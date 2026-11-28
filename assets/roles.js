@@ -1,0 +1,239 @@
+/* ASIC and Analog VLSI job roles mapped to course modules.
+   Skills are the requirements that recur in ASIC and analog job descriptions at Indian design centres (2026).
+   status: y = covered by a module you can open now, p = partly covered now and finished by a planned module,
+           n = in a planned module, g = gap: not in the syllabus yet.
+   {D03} style tokens become module links (or plain names for modules not yet written). */
+window.ROLES = {
+  tracks: [
+    {
+      id: "asic", title: "ASIC roles (digital chip design)", short: "ASIC", track: "digital",
+      intro: "A digital chip passes through a chain of specialist teams, and most freshers join one of them. Product companies (Intel, Qualcomm, NVIDIA, AMD, TI, Samsung) and design-services firms (Tessolve, eInfochips, LTTS, HCLTech, Mirafra) hire for all six roles below. The Digital VLSI track is built along the same chain: design (D01–D09), verification (D10–D14), implementation and sign-off (D15–D21).",
+      roles: [
+        {
+          id: "rtl", title: "RTL / front-end design engineer",
+          aka: "ASIC design engineer, RTL design engineer, SoC design engineer, IP design engineer",
+          does: "Turns a specification into micro-architecture and synthesizable Verilog/SystemVerilog, runs lint and CDC checks, integrates IP blocks and works with verification and physical-design teams to close bugs and timing.",
+          start: ["D01", "D03", "D04", "D06"],
+          skills: [
+            ["Digital logic, sequential design, setup/hold basics", "y", "{D01}: Boolean logic, K-maps, flip-flops, timing diagrams"],
+            ["Verilog / SystemVerilog RTL, synthesizable coding style", "y", "{D03} (always blocks, blocking vs non-blocking, latches), {D04} (always_ff/always_comb, enums, interfaces, packages)"],
+            ["FSM design and reset strategy", "y", "{D04}: Moore/Mealy, state encoding, sequence detector, vending machine, traffic-light labs"],
+            ["Lint-clean RTL", "y", "Verilator lint is a step in every lab from {D01} to {D07}; {D03} lab finds and fixes an inferred latch"],
+            ["Datapath, arithmetic and pipelining", "y", "{D05}: CLA and Kogge-Stone adders, Booth/Wallace multipliers, pipelined MAC, retiming, area/delay in Yosys"],
+            ["Memories, FIFOs and clock domain crossing", "y", "{D06}: SRAM and register files, async FIFO with Gray pointers, 2-flop, pulse and req/ack synchronizers"],
+            ["Computer architecture, RISC-V", "y", "{D07}: RV32I core running C programs, hazards, forwarding, caches"],
+            ["AMBA buses: AXI, AHB, APB", "n", "{D08}: AXI4-Lite slave register block, AHB-to-APB bridge"],
+            ["SoC integration: UART, SPI, I2C, interrupts, memory map", "p", "UART transmitter in {F01}; full peripherals, boot ROM and memory map in {D09}"],
+            ["Synthesis awareness: area, timing and power trade-offs", "p", "{D05} compares adder and multiplier area/delay in Yosys; full synthesis with Liberty and SDC in {D15}"],
+            ["Low-power RTL: clock gating, power intent (UPF)", "n", "{D21}: clock gating, multi-Vt, power gating, UPF concepts"],
+            ["Linux, Git, Python and Tcl scripting", "y", "{D02}: Linux, Git, Make, Python, Tcl and Perl basics; regression runner lab"],
+            ["Tool-based CDC/RDC sign-off (SpyGlass-class)", "g", "{D06} teaches the synchronizer structures these tools check for; running a commercial CDC tool is not in the syllabus"]
+          ]
+        },
+        {
+          id: "dv", title: "Design verification (DV) engineer",
+          aka: "Verification engineer, ASIC/SoC verification engineer, UVM engineer",
+          does: "Proves the RTL works before tape-out: writes the verification plan, builds SystemVerilog/UVM testbenches, writes constrained-random tests, assertions and coverage, and debugs failures with designers. The largest hiring role for freshers in India.",
+          start: ["D03", "D04", "D06", "D07"],
+          skills: [
+            ["Self-checking testbenches and waveform debug", "y", "Every lab from {D01} to {D07} uses a self-checking testbench, GTKWave and log checks"],
+            ["Reference-model comparison", "y", "{D07}: the RISC-V core's register trace is compared with QEMU after every instruction"],
+            ["Regressions and log analysis in Python", "y", "{D02}: Python regression runner and log parser"],
+            ["Verification plan, layered testbench, scoreboard", "n", "{D10}: generator, driver, monitor, scoreboard; layered testbench for the FIFO"],
+            ["SystemVerilog OOP, constrained-random, functional coverage", "n", "{D11}: classes, mailboxes, constraints, covergroups"],
+            ["SystemVerilog assertions (SVA)", "n", "{D11} (SVA), {D14} (formal proofs with SymbiYosys)"],
+            ["UVM: agents, sequences, factory, config_db, TLM", "n", "{D12}: UVM agent for UART (pyuvm, and SV-UVM on EDA Playground)"],
+            ["UVM RAL and protocol VIP (AXI, APB)", "n", "{D13}: register model, AXI4-Lite and APB agents, coverage closure"],
+            ["Formal verification", "n", "{D14}: SymbiYosys proofs and cover properties on the FIFO"],
+            ["Protocols: Ethernet, PCIe, USB", "n", "{D14}: Ethernet MAC frame CRC checker, PCIe TLP/DLLP, USB, CXL"],
+            ["Gate-level simulation with SDF", "n", "{D15}: GLS in Icarus"],
+            ["C for SoC tests", "p", "{D07} compiles C programs with riscv-gcc and runs them on the core; boot code in {D09}"],
+            ["Python verification with cocotb", "p", "{D02} introduces cocotb; cocotb environments in {F10}"]
+          ]
+        },
+        {
+          id: "sta", title: "Synthesis and STA engineer",
+          aka: "Implementation engineer, timing engineer, synthesis engineer",
+          does: "Synthesizes RTL to gates, writes SDC constraints, runs static timing analysis across corners, checks equivalence between RTL and netlist, and drives timing fixes (ECOs) until the design meets frequency.",
+          start: ["D01", "D02", "D05"],
+          skills: [
+            ["CMOS gate delay and power", "y", "{D02}: inverter delay in ngspice, dynamic and static power"],
+            ["Logic synthesis: Liberty, technology mapping, optimisation", "p", "{D05} synthesizes adders and multipliers in Yosys; Liberty, mapping and optimisation in {D15}"],
+            ["SDC constraints: clocks, IO delays, exceptions", "p", "create_clock and timing reports in {F01}; full SDC in {D15}, generated clocks and IO delays in {F03}"],
+            ["STA: setup/hold, slack, skew, false and multicycle paths", "p", "Setup/hold basics in {D01}; critical-path and Fmax reports in {F01}; full STA in {D16}"],
+            ["OCV, derates, corners, CRPR", "n", "{D16}: OpenSTA on the RV32I core, fix a failing path at the slow corner"],
+            ["Logical equivalence checking (LEC)", "n", "{D15}: eqy equivalence between RTL and netlist"],
+            ["Timing ECOs", "n", "{D16} lab: fix a failing path; {D20} sign-off at three corners"],
+            ["Power analysis", "p", "Dynamic and static power in {D02}; sign-off power in {D20}"],
+            ["Tcl scripting for EDA tools", "y", "{D02} (Tcl basics), {F01} (Tcl build script; SDC and XDC are Tcl)"]
+          ]
+        },
+        {
+          id: "pd", title: "Physical design engineer",
+          aka: "PD engineer, place-and-route engineer, backend engineer",
+          does: "Takes the gate-level netlist to GDSII: floorplan, power grid, placement, clock tree, routing, then closes DRC, LVS, timing, IR drop and signal integrity for tape-out. The second-largest fresher role after DV.",
+          start: ["D02", "D15", "D16"],
+          skills: [
+            ["CMOS fundamentals, delay and power", "y", "{D02}: MOSFET operation, inverter, NAND/NOR, propagation delay, power"],
+            ["Open-source RTL-to-GDS tools set up and running", "p", "The <a href='install.html'>Install page</a> sets up OpenROAD, OpenLane, Magic, KLayout and Netgen with smoke tests; the full flow runs in {D18}–{D20}"],
+            ["Floorplanning, macro placement, power planning, IR drop", "n", "{D18}: OpenROAD floorplan with an SRAM macro, PDNSim IR report"],
+            ["Placement and clock tree synthesis", "n", "{D19}: placement, congestion, CTS, skew and insertion delay"],
+            ["Routing, DRC, LVS, antenna, crosstalk", "n", "{D20}: full OpenLane run, DRC/LVS clean"],
+            ["Parasitic extraction (SPEF), sign-off timing and power", "n", "{D20}: timing at three corners"],
+            ["Low-power implementation: multi-Vt, power gating", "n", "{D21}"],
+            ["Advanced nodes: FinFET, double patterning", "n", "{D21}: same design on SKY130 and ASAP7; FinFET devices in {A20}"],
+            ["Tcl and Python flow automation", "y", "{D02}; flow-automation scripts as project D13"],
+            ["Tape-out experience", "p", "Free and low-cost shuttles on the <a href='shuttles.html'>Shuttles page</a>; full-chip RTL-to-GDS of the SoC as project D10"]
+          ]
+        },
+        {
+          id: "dft", title: "DFT engineer",
+          aka: "Design-for-test engineer, scan/ATPG engineer, MBIST engineer",
+          does: "Makes the chip testable after manufacture: inserts scan chains, generates ATPG patterns, adds memory BIST and JTAG, and checks fault coverage and test-mode timing.",
+          start: ["D01", "D03", "D06"],
+          skills: [
+            ["Sequential logic and flip-flop timing", "y", "{D01}, {D03}"],
+            ["Memories (the targets of MBIST)", "y", "{D06}: SRAM and register files"],
+            ["Fault models: stuck-at, transition", "n", "{D17}"],
+            ["Scan insertion, ATPG, fault coverage", "n", "{D17}: scan insertion and ATPG with Fault, coverage report"],
+            ["MBIST", "n", "{D17}"],
+            ["JTAG and boundary scan", "n", "{D17}; JTAG for debug in {F04}"],
+            ["Gate-level simulation of test patterns", "n", "{D15}: GLS with SDF"],
+            ["Test-mode timing (shift and capture)", "n", "{D16}: STA across modes and corners"],
+            ["Tester (ATE) pattern formats: STIL, WGL", "g", "Not in the syllabus yet; {D17} produces patterns from the open-source Fault tool"]
+          ]
+        },
+        {
+          id: "psv", title: "Post-silicon validation and CAD engineer",
+          aka: "Silicon validation engineer, bring-up engineer, CAD/flow engineer",
+          does: "Validation engineers bring up the first silicon on a board, program registers, run tests on lab equipment and find bugs that escaped verification. CAD engineers build the scripts, flows and regression systems every other team uses.",
+          start: ["D02", "D07", "F01"],
+          skills: [
+            ["Linux, Make, Git", "y", "{D02}"],
+            ["Python, Tcl and Perl automation", "y", "{D02}; {F01} report and map scripts"],
+            ["Regression infrastructure", "p", "{D02} regression runner; regression in CI in {F10}"],
+            ["Board bring-up, JTAG debug", "p", "Clock, reset and UART bring-up order in {F01}; OpenOCD in {D09}; JTAG and debug cores in {F04}"],
+            ["Register programming and embedded C", "p", "{D07} runs C on a RISC-V core; soft-processor systems in {F06}"],
+            ["Serial protocols: UART, SPI, I2C", "p", "UART in {F01}; SPI and I2C in {D09} and {F05}"],
+            ["Oscilloscope and logic-analyzer debug", "n", "{F04}"],
+            ["Knowledge of the full EDA flow", "p", "Open flow end to end in {F01}; ASIC flow in {D15}–{D20}"]
+          ]
+        }
+      ]
+    },
+    {
+      id: "analog", title: "Analog VLSI roles", short: "Analog", track: "analog",
+      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach. The specialist blocks follow in A10–A16, and layout and sign-off in A17–A20.",
+      roles: [
+        {
+          id: "acd", title: "Analog / mixed-signal circuit design engineer",
+          aka: "Analog design engineer, AMS design engineer, analog IC designer",
+          does: "Designs transistor-level blocks (amplifiers, references, comparators, bias circuits) to a specification, simulates them across process, voltage and temperature, and hands them to layout with clear constraints.",
+          start: ["A01", "A02", "A05", "A07"],
+          skills: [
+            ["Circuit analysis, Laplace, poles and zeros, Bode plots", "y", "{A01}: RC, RL and RLC step and AC response, 46 checks against hand analysis"],
+            ["MOSFET operation and small-signal model (gm, ro, gmb)", "y", "{A02}: regions, square law, channel-length modulation, body effect, subthreshold"],
+            ["Single-stage amplifiers and gm/Id sizing", "y", "{A05}: CS, CG, source follower, cascode, gm/Id sweep"],
+            ["Current mirrors and biasing", "y", "{A06}: simple, cascode, wide-swing, Wilson, beta-multiplier"],
+            ["Differential pairs and OTAs", "y", "{A07}: active load, 5-transistor OTA, CMRR, offset"],
+            ["Frequency response and noise", "y", "{A08}: Miller effect, poles by inspection, thermal and flicker noise, noise figure"],
+            ["Feedback, stability and compensation", "y", "{A09}: loop gain, phase margin, Miller compensation, pole splitting, RHP zero"],
+            ["Op-amp specifications (GBW, slew, PSRR, CMRR, offset)", "y", "{A03}: measured in ngspice"],
+            ["Op-amp design to a spec: two-stage, folded cascode, CMFB", "n", "{A10}; projects A2 and A3"],
+            ["Bandgap references", "n", "{A11}: -40 to 125 °C sweep and PSRR"],
+            ["Comparators and switched capacitors", "n", "{A13}: StrongARM latch, bootstrapped sample-and-hold"],
+            ["SPICE simulation (ngspice; Spectre/HSPICE in industry)", "p", "ngspice in every lab {A01}–{A09}; mapping to Spectre and HSPICE in {A19}"],
+            ["Schematic entry (Xschem; Virtuoso in industry)", "p", "Xschem test bench in {A01}; Virtuoso equivalents in {A19}"],
+            ["PVT corners and Monte Carlo mismatch", "p", "Mismatch and offset introduced in {A04} and {A07}; full corner and Monte Carlo runs in {A19}"],
+            ["Simulation scripting (Python; SKILL/OCEAN in industry)", "p", "{A04}: Python script generates and runs a 10-netlist sweep. Cadence SKILL/OCEAN is not in the syllabus"],
+            ["Behavioural modelling: Verilog-A, real-number models", "g", "Not in the syllabus yet; {A03} uses a behavioural op-amp model in ngspice"]
+          ]
+        },
+        {
+          id: "layout", title: "Analog layout engineer",
+          aka: "Analog/custom layout engineer, mask design engineer",
+          does: "Draws the transistor-level layout of analog blocks with matching, shielding and reliability in mind, then cleans DRC and LVS and supports post-layout simulation. Many freshers enter analog through layout.",
+          start: ["A02", "A06", "A07"],
+          skills: [
+            ["CMOS cross-section and devices", "y", "{A02}: PN junction, CMOS cross-section, MOSFET regions"],
+            ["Why matching matters (mirrors, differential pairs)", "y", "{A06} (matching), {A07} (offset, CMRR)"],
+            ["Layout tools set up (Magic, KLayout, Netgen; Virtuoso and Calibre in industry)", "p", "The <a href='install.html'>Install page</a> sets up Magic, KLayout and Netgen with smoke tests; layout work starts in {A17}"],
+            ["Layout flow, floorplanning, placement", "n", "{A17}"],
+            ["Matching techniques: common centroid, interdigitation, dummies, guard rings", "n", "{A17}: common-centroid differential pair and mirror in Magic"],
+            ["Routing, shielding, electromigration, IR drop", "n", "{A18}"],
+            ["Antenna, latch-up and ESD", "n", "{A18}"],
+            ["DRC and LVS debugging", "n", "{A18}: op-amp layout, DRC and LVS clean"],
+            ["Parasitic extraction and post-layout simulation", "n", "{A19}"],
+            ["FinFET layout effects, multi-patterning", "n", "{A20}"],
+            ["Layout portfolio", "n", "Project A11 · analog layout portfolio"]
+          ]
+        },
+        {
+          id: "adc", title: "Data converter (ADC/DAC) designer",
+          aka: "Data-converter design engineer, ADC design engineer, mixed-signal designer",
+          does: "Designs ADCs and DACs (SAR, pipeline, sigma-delta, current-steering) together with their comparators, sampling switches, references and calibration logic, and measures them with FFT-based tests.",
+          start: ["A04", "A07", "A08"],
+          skills: [
+            ["Switches, charge injection, non-overlapping clocks", "y", "{A04}"],
+            ["Latches and digital logic for converters", "p", "{A04} (latches, inverter as amplifier), {D01}; SAR logic in {A14}"],
+            ["OTAs for switched-capacitor circuits", "p", "{A07} (5-transistor OTA); {A10} (folded cascode, CMFB)"],
+            ["Noise analysis", "y", "{A08}: thermal, flicker and input-referred noise"],
+            ["Comparators: StrongARM latch, offset, kickback", "n", "{A13}"],
+            ["Sampling, kT/C noise, bootstrapped switches", "n", "{A13}"],
+            ["DAC and Nyquist ADC architectures: SAR, flash, pipeline", "n", "{A14}: 8-bit capacitive DAC, SAR logic; project A6 · 8-bit SAR ADC"],
+            ["INL, DNL, SNDR, ENOB, SFDR and FFT testing in Python", "n", "{A14}: FFT-based ENOB in Python"],
+            ["Sigma-delta modulators and decimation", "n", "{A15}; project A7"]
+          ]
+        },
+        {
+          id: "pll", title: "PLL, high-speed I/O and RF designer",
+          aka: "PLL/clocking designer, SerDes/PHY designer, RFIC designer",
+          does: "Designs clock generators (PLLs, VCOs), high-speed transceivers (SerDes for PCIe, USB, Ethernet, MIPI) and RF front ends (LNAs, mixers), where noise, jitter and loop dynamics set the specifications.",
+          start: ["A08", "A09"],
+          skills: [
+            ["High-frequency device models, fT", "y", "{A08}"],
+            ["Noise analysis", "y", "{A08}"],
+            ["Feedback loop dynamics and stability", "y", "{A09}: the same phase-margin analysis sets PLL loop stability"],
+            ["Ring and LC VCOs, phase noise", "n", "{A16}: ring VCO tuning curve"],
+            ["PLL: PFD, charge pump, loop filter, lock", "n", "{A16}; project A8 · charge-pump PLL with ring VCO"],
+            ["SerDes: CTLE, CDR, eye diagrams, jitter", "n", "{A16}: CTLE frequency response; project A10"],
+            ["PHY standards: PCIe, USB, Ethernet, MIPI", "n", "{A16}; digital side of PCIe and Ethernet in {D14}"],
+            ["RF front ends: LNA basics", "n", "{A16}; project A9 · 2.4 GHz LNA and LC VCO on IHP SG13G2"],
+            ["Electromagnetic simulation of inductors and lines", "g", "Not in the syllabus yet"]
+          ]
+        },
+        {
+          id: "pmic", title: "Power management (PMIC) designer",
+          aka: "Power management IC designer, LDO/DC-DC designer",
+          does: "Designs voltage regulators (LDOs, DC-DC converters), references and protection circuits that power every chip, where loop stability, efficiency and reliability matter most.",
+          start: ["A02", "A06", "A09"],
+          skills: [
+            ["Diodes and rectifiers", "y", "{A02}: diode models, rectifiers, limiters, doublers"],
+            ["Biasing and current references", "y", "{A06}: beta-multiplier and cascode sources"],
+            ["Loop stability and compensation", "y", "{A09}"],
+            ["Error amplifiers", "p", "{A03} (op-amp specs), {A07} (OTA); full op-amp design in {A10}"],
+            ["Bandgap references", "n", "{A11}; project A4"],
+            ["LDO: line/load regulation, PSRR, dropout", "n", "{A12}: LDO load-step and PSRR test bench; project A5"],
+            ["DC-DC (buck) converter basics", "n", "{A12}"],
+            ["Reliability: electromigration, ESD, latch-up", "n", "{A18}"]
+          ]
+        },
+        {
+          id: "ams", title: "AMS verification and characterisation engineer",
+          aka: "AMS verification engineer, analog characterisation engineer, analog validation engineer",
+          does: "Checks that analog blocks meet their specifications across corners and mismatch, automates large simulation sets, verifies analog and digital together, and on silicon measures the real chip against simulation.",
+          start: ["A01", "A03", "A04"],
+          skills: [
+            ["SPICE test benches with automated pass/fail checks", "y", "Every lab {A01}–{A09} ends with a script that checks results against hand analysis"],
+            ["Measuring op-amp and amplifier specifications", "y", "{A03} (gain error, bandwidth, offset, slew), {A05}–{A09}"],
+            ["Simulation automation in Python", "p", "{A04}: 10-netlist sweep generated and run from Python; automated characterisation in {A19}"],
+            ["PVT corners and Monte Carlo", "n", "{A19}: extracted op-amp across five corners"],
+            ["Schematic vs post-layout comparison", "n", "{A19}"],
+            ["Digital and scripting basics for mixed-signal checks", "y", "{A04}: CMOS logic, latches, Linux and Git"],
+            ["Mixed-signal co-simulation, Verilog-A / real-number models, UVM-AMS", "g", "Not in the syllabus yet; the digital verification side is in {D10}–{D13}"]
+          ]
+        }
+      ]
+    }
+  ]
+};

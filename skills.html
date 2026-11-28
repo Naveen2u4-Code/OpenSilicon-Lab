@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Industry job-skills map · OpenSilicon Lab</title>
-  <meta name="description" content="Every required skill from three FPGA job postings (FPGA engineer, FPGA prototyping and emulation engineer, FPGA development engineer) matched to the course module that teaches it.">
+  <meta name="description" content="ASIC, Analog VLSI and FPGA job roles: what each role does, the skills it asks for, and the course module that teaches each skill.">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/style.css">
   <script src="assets/syllabus.js"></script>
+  <script src="assets/roles.js"></script>
   <script src="assets/shell.js"></script>
 </head>
-<body class="fpga">
+<body>
   <header class="topbar">
     <div class="inner">
       <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
@@ -26,26 +27,37 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="index.html">Syllabus</a> › Industry job-skills map</div>
       <h1>Industry job-skills map</h1>
-      <p class="lede">Three current FPGA job postings list 40 technical skills between them: an entry-level FPGA engineer role in data acquisition, an FPGA prototyping and emulation role, and an experienced FPGA development role in networking. This page matches each skill to the module that teaches it. The Digital VLSI track already covered digital design, FSMs, CDC, Verilog/SystemVerilog, testbenches and scripting. The gaps were FPGA-specific: architecture, vendor tools, constraints, reports, VHDL, bring-up, interfaces, soft processors and prototyping. These are now the <a href="index.html#track-fpga">FPGA Engineering</a> track, which starts with <a href="fpga/f01-fpga-architecture-flow.html">F01 · FPGA architecture and the FPGA flow</a>.</p>
+      <p class="lede">The jobs this course prepares you for, role by role. <b>ASIC</b> roles build digital chips (RTL design, verification, synthesis and STA, physical design, DFT, post-silicon validation). <b>Analog VLSI</b> roles build the circuits around them (analog design, layout, data converters, PLLs and SerDes, power management, AMS verification). <b>FPGA</b> roles are mapped from three current job postings. For every role, each skill it asks for is matched to the module that teaches it, and anything the syllabus does not cover yet is marked as a gap.</p>
     </section>
 
-    <div class="skillsum">
-      <div class="panel"><b style="color:var(--ok)">10</b>covered by a module you can open now</div>
-      <div class="panel"><b style="color:var(--warn)">14</b>partly covered now, finished by a planned module</div>
-      <div class="panel"><b style="color:var(--fpga)">16</b>in a planned module (in the syllabus, page coming)</div>
-    </div>
+    <div class="skillsum" id="sk-sum"></div>
+    <div class="skilllegend muted"><span class="cov y">Covered</span> a module you can open now · <span class="cov p">Partly</span> started now, finished by a planned module · <span class="cov n">Planned</span> in a planned module · <span class="cov g">Gap</span> not in the syllabus yet</div>
+
+    <section id="overview">
+      <h2>All roles at a glance</h2>
+      <p class="muted">Pick a role, start with the modules listed, and read its section below for the full skill map. The bar shows how much of the role the course covers today.</p>
+      <div class="table-scroll"><table class="skilltab" id="sk-overview"></table></div>
+    </section>
 
     <div class="doc-grid">
       <aside class="panel toc">
-        <b>Postings</b>
+        <div id="sk-toc"></div>
+        <div>
+        <b>FPGA roles</b>
         <ol>
           <li><a href="#job1">FPGA Engineer (DAQ)</a></li>
           <li><a href="#job2">Prototyping and emulation</a></li>
           <li><a href="#job3">FPGA development (networking)</a></li>
           <li><a href="#track">The FPGA track</a></li>
         </ol>
+        </div>
       </aside>
       <article class="doc">
+        <div id="sk-roles"></div>
+        <section id="fpga-roles">
+          <h2>FPGA roles</h2>
+          <p>Mapped from three current FPGA job postings: an entry-level FPGA engineer in data acquisition, an FPGA prototyping and emulation engineer, and an experienced FPGA development engineer in networking. The Digital VLSI track already covered digital design, FSMs, CDC, Verilog/SystemVerilog, testbenches and scripting. The FPGA-specific gaps (architecture, vendor tools, constraints, reports, VHDL, bring-up, interfaces, soft processors and prototyping) became the <a href="index.html#track-fpga">FPGA Engineering</a> track.</p>
+        </section>
         <section id="job1">
           <h2>FPGA Engineer: embedded data acquisition</h2>
           <p class="muted">0–2 years. Full FPGA/CPLD design cycle for data acquisition products: HDL design, simulation, synthesis, timing, bring-up, IP integration, documentation.</p>
@@ -119,11 +131,68 @@
   </main>
 
   <footer>
-    <div class="wrap">Industry job-skills map · based on three FPGA job postings from November 2026</div>
+    <div class="wrap">Industry job-skills map · ASIC and analog roles from common job requirements at Indian design centres; FPGA roles from three job postings, November 2026</div>
   </footer>
 
   <script src="assets/app.js"></script>
   <script>
+    (function () {
+      "use strict";
+      var MOD = {};
+      SYLLABUS.tracks.forEach(function (t) { t.phases.forEach(function (ph) { ph.modules.forEach(function (m) { MOD[t.code + String(m.n).padStart(2, "0")] = m; }); }); });
+      var LBL = { y: "Covered", p: "Partly", n: "Planned", g: "Gap" };
+      function mod(id, full) {
+        var m = MOD[id]; if (!m) return id;
+        var t = full ? id + " · " + m.title : id;
+        return m.page ? '<a href="' + m.page + '" title="' + m.title + '">' + t + "</a>" : '<span title="' + m.title + ' (coming soon)">' + t + "</span>";
+      }
+      function fill(s) { return s.replace(/\{([DFA]\d{2})\}/g, function (_, id) { return mod(id); }); }
+      function counts(list) { var c = { y: 0, p: 0, n: 0, g: 0 }; list.forEach(function (st) { c[st]++; }); return c; }
+      function bar(c) {
+        var tot = c.y + c.p + c.n + c.g;
+        return '<span class="skbar">' + ["y", "p", "n", "g"].map(function (k) { return c[k] ? '<i class="' + k + '" style="flex:' + c[k] + '" title="' + c[k] + " " + LBL[k].toLowerCase() + '"></i>' : ""; }).join("") +
+          '</span><small class="muted">' + c.y + " of " + tot + " covered now" + (c.p ? ", " + c.p + " partly" : "") + "</small>";
+      }
+
+      // ASIC and analog role sections, built from assets/roles.js
+      var html = "", toc = "", rows = "<tr><th>Role</th><th>Track</th><th>Start with</th><th>Coverage today</th></tr>", sum = {};
+      ROLES.tracks.forEach(function (t) {
+        var all = [];
+        html += '<section id="' + t.id + '-roles"><h2>' + t.title + "</h2><p>" + t.intro + "</p></section>";
+        toc += "<b>" + t.short + " roles</b><ol>";
+        t.roles.forEach(function (r) {
+          var st = r.skills.map(function (k) { return k[1]; }); all = all.concat(st);
+          toc += '<li><a href="#' + r.id + '">' + r.title.replace(/ engineer$| designer$/, "") + "</a></li>";
+          rows += '<tr><td><a href="#' + r.id + '"><b>' + r.title + "</b></a></td><td>" + t.short + "</td><td>" + r.start.map(function (id) { return mod(id); }).join(", ") + "</td><td>" + bar(counts(st)) + "</td></tr>";
+          html += '<section id="' + r.id + '"><h3>' + r.title + '</h3><p class="muted"><b>Also called:</b> ' + r.aka + "</p><p>" + r.does + "</p>" +
+            "<p><b>Start with:</b> " + r.start.map(function (id) { return mod(id, true); }).join(" · ") + "</p>" +
+            '<div class="table-scroll"><table class="skilltab"><tr><th>Skill the role asks for</th><th>Status</th><th>Where it is taught</th></tr>' +
+            r.skills.map(function (k) { return "<tr><td>" + k[0] + '</td><td><span class="cov ' + k[1] + '">' + LBL[k[1]] + "</span></td><td>" + fill(k[2]) + "</td></tr>"; }).join("") +
+            "</table></div></section>";
+        });
+        toc += "</ol>";
+        sum[t.short] = counts(all);
+      });
+
+      // FPGA postings: count the static tables on this page
+      var fst = [];
+      ["job1", "job2", "job3"].forEach(function (id) {
+        var st = [].map.call(document.querySelectorAll("#" + id + " .cov"), function (e) { return e.classList.contains("y") ? "y" : e.classList.contains("p") ? "p" : "n"; });
+        fst = fst.concat(st);
+        var title = document.querySelector("#" + id + " h2").textContent;
+        rows += '<tr><td><a href="#' + id + '"><b>' + title + "</b></a></td><td>FPGA</td><td>" + ["D03", "D04", "F01"].map(function (x) { return mod(x); }).join(", ") + "</td><td>" + bar(counts(st)) + "</td></tr>";
+      });
+      sum.FPGA = counts(fst);
+
+      document.getElementById("sk-roles").innerHTML = html;
+      document.getElementById("sk-toc").innerHTML = toc;
+      document.getElementById("sk-overview").innerHTML = rows;
+      document.getElementById("sk-sum").innerHTML = Object.keys(sum).map(function (k) {
+        var c = sum[k], tot = c.y + c.p + c.n + c.g;
+        return '<div class="panel"><b>' + k + " roles</b>" + tot + " skills: " + c.y + " covered, " + c.p + " partly, " + c.n + " planned" + (c.g ? ", " + c.g + " gap" : "") + bar(c) + "</div>";
+      }).join("");
+    })();
+
     // list the F-track modules from the syllabus, so this page stays in step with it
     (function () {
       var t = SYLLABUS.tracks.filter(function (x) { return x.id === "fpga"; })[0], h = "";
