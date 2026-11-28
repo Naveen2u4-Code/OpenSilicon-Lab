@@ -27,7 +27,7 @@ window.ROLES = {
             ["Synthesis awareness: area, timing and power trade-offs", "p", "{D05} compares adder and multiplier area/delay in Yosys; full synthesis with Liberty and SDC in {D15}"],
             ["Low-power RTL: clock gating, power intent (UPF)", "n", "{D21}: clock gating, multi-Vt, power gating, UPF concepts"],
             ["Linux, Git, Python and Tcl scripting", "y", "{D02}: Linux, Git, Make, Python, Tcl and Perl basics; regression runner lab"],
-            ["Tool-based CDC/RDC sign-off (SpyGlass-class)", "g", "{D06} teaches the synchronizer structures these tools check for; running a commercial CDC tool is not in the syllabus"]
+            ["Tool-based CDC/RDC sign-off (SpyGlass-class)", "p", "{D06} teaches the synchronizer structures the tools check for; structural CDC/RDC checks, waivers and the SpyGlass / Questa CDC equivalents in {D15}"]
           ]
         },
         {
@@ -100,7 +100,7 @@ window.ROLES = {
             ["JTAG and boundary scan", "n", "{D17}; JTAG for debug in {F04}"],
             ["Gate-level simulation of test patterns", "n", "{D15}: GLS with SDF"],
             ["Test-mode timing (shift and capture)", "n", "{D16}: STA across modes and corners"],
-            ["Tester (ATE) pattern formats: STIL, WGL", "g", "Not in the syllabus yet; {D17} produces patterns from the open-source Fault tool"]
+            ["Tester (ATE) pattern formats: STIL, WGL", "n", "{D17}: ATPG patterns exported as STIL; pattern count and test time"]
           ]
         },
         {
@@ -123,7 +123,7 @@ window.ROLES = {
     },
     {
       id: "analog", title: "Analog VLSI roles", short: "Analog", track: "analog",
-      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach. The specialist blocks follow in A10–A16, and layout and sign-off in A17–A20.",
+      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach. The specialist blocks follow in A10–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
       roles: [
         {
           id: "acd", title: "Analog / mixed-signal circuit design engineer",
@@ -145,8 +145,8 @@ window.ROLES = {
             ["SPICE simulation (ngspice; Spectre/HSPICE in industry)", "p", "ngspice in every lab {A01}–{A09}; mapping to Spectre and HSPICE in {A19}"],
             ["Schematic entry (Xschem; Virtuoso in industry)", "p", "Xschem test bench in {A01}; Virtuoso equivalents in {A19}"],
             ["PVT corners and Monte Carlo mismatch", "p", "Mismatch and offset introduced in {A04} and {A07}; full corner and Monte Carlo runs in {A19}"],
-            ["Simulation scripting (Python; SKILL/OCEAN in industry)", "p", "{A04}: Python script generates and runs a 10-netlist sweep. Cadence SKILL/OCEAN is not in the syllabus"],
-            ["Behavioural modelling: Verilog-A, real-number models", "g", "Not in the syllabus yet; {A03} uses a behavioural op-amp model in ngspice"]
+            ["Simulation scripting (Python; SKILL/OCEAN in industry)", "p", "{A04}: Python script generates and runs a 10-netlist sweep; OCEAN/SKILL beside Python in {A19}"],
+            ["Behavioural modelling: Verilog-A, real-number models", "p", "{A03} uses a behavioural op-amp model in ngspice; Verilog-A and real-number models in {A21}"]
           ]
         },
         {
@@ -199,7 +199,7 @@ window.ROLES = {
             ["SerDes: CTLE, CDR, eye diagrams, jitter", "n", "{A16}: CTLE frequency response; project A10"],
             ["PHY standards: PCIe, USB, Ethernet, MIPI", "n", "{A16}; digital side of PCIe and Ethernet in {D14}"],
             ["RF front ends: LNA basics", "n", "{A16}; project A9 · 2.4 GHz LNA and LC VCO on IHP SG13G2"],
-            ["Electromagnetic simulation of inductors and lines", "g", "Not in the syllabus yet"]
+            ["Electromagnetic simulation of inductors and lines", "n", "{A16}: spiral inductor L and Q with openEMS / FastHenry"]
           ]
         },
         {
@@ -230,7 +230,7 @@ window.ROLES = {
             ["PVT corners and Monte Carlo", "n", "{A19}: extracted op-amp across five corners"],
             ["Schematic vs post-layout comparison", "n", "{A19}"],
             ["Digital and scripting basics for mixed-signal checks", "y", "{A04}: CMOS logic, latches, Linux and Git"],
-            ["Mixed-signal co-simulation, Verilog-A / real-number models, UVM-AMS", "g", "Not in the syllabus yet; the digital verification side is in {D10}–{D13}"]
+            ["Mixed-signal co-simulation, Verilog-A / real-number models, UVM-AMS", "n", "{A21}: SAR ADC co-simulated with its Verilog logic, UVM-AMS concepts; digital verification side in {D10}–{D13}"]
           ]
         }
       ]

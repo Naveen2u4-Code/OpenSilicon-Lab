@@ -40,9 +40,9 @@ window.SYLLABUS = {
         {
           title: "Implementation and sign-off",
           modules: [
-            { n: 15, title: "Synthesis, LEC, GLS", topics: ["Liberty", "SDC constraints", "Technology mapping", "Optimisation", "Equivalence checking", "Gate-level simulation with SDF"], lab: "Synthesize RV32I in Yosys; eqy equivalence; GLS in Icarus", sim: "RTL-to-gates mapping viewer", tools: ["Yosys", "eqy", "Icarus Verilog"] },
+            { n: 15, title: "Synthesis, LEC, GLS and CDC sign-off", topics: ["Liberty", "SDC constraints", "Technology mapping", "Optimisation", "Equivalence checking", "Gate-level simulation with SDF", "Lint, CDC and RDC structural checks", "Waivers and sign-off reports (SpyGlass, Questa CDC)"], lab: "Synthesize RV32I in Yosys; eqy equivalence; GLS in Icarus; structural CDC/RDC check of the D06 synchronizers and async FIFO, with a waiver file", sim: "RTL-to-gates mapping viewer", tools: ["Yosys", "eqy", "Icarus Verilog", "Verilator"] },
             { n: 16, title: "Static timing analysis", topics: ["Setup/hold, slack", "Clock skew, jitter, uncertainty", "False and multicycle paths", "OCV/derates", "Corners", "CRPR"], lab: "OpenSTA on RV32I; fix a failing path at the ss corner", sim: "Setup/hold slack calculator with timing diagram", tools: ["OpenSTA"] },
-            { n: 17, title: "DFT", topics: ["Stuck-at and transition faults", "Scan insertion", "ATPG", "Fault coverage", "MBIST", "JTAG/boundary scan"], lab: "Scan insertion and ATPG with Fault; report coverage", sim: "Scan-chain shift/capture animation", tools: ["Fault", "OpenROAD"] },
+            { n: 17, title: "DFT", topics: ["Stuck-at and transition faults", "Scan insertion", "ATPG", "Fault coverage", "MBIST", "JTAG/boundary scan", "ATE pattern formats: STIL, WGL", "Pattern count and test time"], lab: "Scan insertion and ATPG with Fault; report coverage; export the patterns as STIL for a tester", sim: "Scan-chain shift/capture animation", tools: ["Fault", "OpenROAD"] },
             { n: 18, title: "Floorplan and power plan", topics: ["Die/core sizing", "Utilisation", "IO and macro placement", "PDN rings and straps", "IR drop"], lab: "OpenROAD floorplan with an SRAM macro; PDNSim IR report", sim: "Interactive IR-drop heat map", tools: ["OpenROAD", "PDNSim", "OpenRAM"] },
             { n: 19, title: "Placement and CTS", topics: ["Global/detailed placement", "Congestion", "Timing-driven placement", "Clock tree synthesis", "Skew, insertion delay"], lab: "Placement + CTS; compare skew across CTS settings", sim: "H-tree clock distribution and skew", tools: ["OpenROAD"] },
             { n: 20, title: "Routing and sign-off", topics: ["Global/detailed routing", "DRC, LVS, antenna", "Crosstalk/SI", "SPEF extraction", "Sign-off STA and power"], lab: "Full OpenLane run: DRC/LVS clean, timing at 3 corners", sim: "Maze-router step-through", tools: ["OpenLane 2", "Magic", "KLayout", "Netgen"] },
@@ -142,7 +142,7 @@ window.SYLLABUS = {
             { n: 13, title: "Comparators and switched capacitors", topics: ["StrongARM latch", "Offset, kickback", "Sampling switches", "kT/C noise", "Bootstrapped switches", "Sample-and-hold"], lab: "Dynamic comparator; bootstrapped S/H", sim: "Sample-and-hold with kT/C noise", tools: ["ngspice"] },
             { n: 14, title: "Nyquist data converters", topics: ["R-2R, current-steering, capacitive DACs", "SAR, flash, pipeline ADCs", "INL, DNL", "SNDR, ENOB, SFDR"], lab: "8-bit cap-DAC; SAR logic; FFT-based ENOB in Python", sim: "SAR ADC binary search and FFT/ENOB", tools: ["ngspice", "Python", "OpenLane 2"] },
             { n: 15, title: "Oversampling converters", topics: ["Quantisation noise", "Noise shaping", "Sigma-delta modulators", "SNDR", "Decimation"], lab: "2nd-order switched-capacitor sigma-delta modulator", sim: "Sigma-delta bitstream and noise-shaped spectrum", tools: ["ngspice", "Python"] },
-            { n: 16, title: "PLLs, high-speed I/O and RF", topics: ["Ring and LC VCOs", "Phase noise", "PFD, charge pump, loop filter", "PLL dynamics", "SerDes: CTLE, CDR, eye diagram, jitter", "PCIe/USB/Ethernet/MIPI PHYs", "AFE, LNA basics"], lab: "Ring VCO tuning curve; charge-pump PLL lock; CTLE frequency response", sim: "PLL lock transient and eye diagram", tools: ["ngspice", "Qucs-S", "IHP SG13G2"] }
+            { n: 16, title: "PLLs, high-speed I/O and RF", topics: ["Ring and LC VCOs", "Phase noise", "PFD, charge pump, loop filter", "PLL dynamics", "SerDes: CTLE, CDR, eye diagram, jitter", "PCIe/USB/Ethernet/MIPI PHYs", "AFE, LNA basics", "On-chip inductors and transmission lines", "EM simulation: L, Q and S-parameters"], lab: "Ring VCO tuning curve; charge-pump PLL lock; CTLE frequency response; spiral inductor L and Q from EM simulation", sim: "PLL lock transient and eye diagram", tools: ["ngspice", "Qucs-S", "openEMS", "FastHenry", "IHP SG13G2"] }
           ]
         },
         {
@@ -150,8 +150,14 @@ window.SYLLABUS = {
           modules: [
             { n: 17, title: "Analog layout I", topics: ["Layout flow", "Schematic vs layout", "CMOS cross-section in layout", "Floorplanning, placement", "Common centroid, interdigitation", "Dummies, guard rings, well proximity"], lab: "Common-centroid diff pair and mirror in Magic", sim: "Gradient mismatch vs matching pattern", tools: ["Magic", "KLayout"] },
             { n: 18, title: "Analog layout II", topics: ["Routing, shielding", "Electromigration, IR drop", "Antenna, latch-up", "ESD basics", "DRC errors and fixes", "LVS debugging"], lab: "Op-amp layout; DRC and LVS clean", sim: "Wire width vs EM current-density checker", tools: ["Magic", "KLayout", "Netgen"] },
-            { n: 19, title: "Post-layout verification", topics: ["Parasitic extraction", "Post-layout simulation", "PVT corners", "Monte Carlo mismatch", "Automated characterisation", "Mapping to Spectre/HSPICE and Calibre"], lab: "Extracted op-amp vs schematic across 5 corners", sim: "Pre- vs post-layout GBW with parasitics", tools: ["Magic", "ngspice", "CACE"] },
+            { n: 19, title: "Post-layout verification", topics: ["Parasitic extraction", "Post-layout simulation", "PVT corners", "Monte Carlo mismatch", "Automated characterisation", "Mapping to Spectre/HSPICE and Calibre", "Simulator scripting: OCEAN/SKILL beside Python"], lab: "Extracted op-amp vs schematic across 5 corners", sim: "Pre- vs post-layout GBW with parasitics", tools: ["Magic", "ngspice", "CACE"] },
             { n: 20, title: "Advanced nodes and FinFET", topics: ["FinFET device behaviour", "Quantised width", "Layout-dependent effects", "Self-heating", "Multi-patterning", "Design at 2-12 nm"], lab: "FinFET I-V and gm/Id with ASAP7 BSIM-CMG models", sim: "Planar vs FinFET I-V comparison", tools: ["ngspice", "OpenVAF", "ASAP7"] }
+          ]
+        },
+        {
+          title: "Modelling and mixed-signal verification",
+          modules: [
+            { n: 21, title: "Behavioural modelling and mixed-signal verification", topics: ["Verilog-A models", "Real-number models (SystemVerilog real, wreal)", "Model vs transistor correlation", "Mixed-signal co-simulation: analog + digital", "UVM-AMS concepts", "Top-level AMS checks: power-up, trims, digital control"], lab: "Verilog-A and real-number models of the A07 OTA and the A13 comparator, correlated with transistor level; SAR ADC co-simulated with its Verilog control logic", sim: "Transistor vs behavioural model: accuracy and run time", tools: ["OpenVAF", "ngspice", "Verilator", "Icarus Verilog"] }
           ]
         }
       ],
@@ -166,7 +172,8 @@ window.SYLLABUS = {
         ["A8", "Charge-pump PLL with ring VCO", "Industry"],
         ["A9", "2.4 GHz LNA and LC VCO (IHP SG13G2)", "Industry"],
         ["A10", "SerDes receiver front end: CTLE", "Industry"],
-        ["A11", "Analog layout portfolio", "Intermediate"]
+        ["A11", "Analog layout portfolio", "Intermediate"],
+        ["A12", "Mixed-signal SAR ADC: behavioural models and co-simulation", "Industry"]
       ]
     }
   ]
