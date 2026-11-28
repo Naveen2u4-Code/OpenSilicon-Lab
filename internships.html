@@ -27,7 +27,7 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="index.html">Syllabus</a> › Internships</div>
       <h1>Internships for VLSI and ECE students</h1>
-      <p class="lede">Where and when to apply in 2026–27: semiconductor companies, government labs, IITs, NITs, IIITs and other programs, with their usual application windows, duration, eligibility and official pages. Most VLSI company internships open 6 to 9 months before they start, so the calendar below matters more than any single link. Below the tracker is a directory of every place internships are posted.</p>
+      <p class="lede">Where and when to apply in 2026–27: semiconductor companies, government labs, IITs, NITs, IIITs and other programs, with their usual application windows, duration, eligibility and official pages. Most VLSI company internships open 6 to 9 months before they start, so the calendar below matters more than any single link. Below the tracker: a directory of VLSI companies in India with their careers pages, and every place internships are posted.</p>
     </section>
 
     <div class="ac-stats" id="in-stats"></div>
@@ -50,6 +50,17 @@
       </div>
       <div class="table-scroll"><table class="intable" id="in-table"></table></div>
       <div class="callout warn"><b>Windows shift every year.</b> These are the usual application periods. Companies often post earlier or later, and a link can move when a site is redesigned: if a page does not open, start from the organisation's main careers page. Rolling programs accept applications all year.</div>
+    </section>
+
+    <section id="companies">
+      <h2>VLSI companies in India</h2>
+      <p class="muted">Chip, EDA, fab, design-services and government organisations with VLSI teams in India, each with its official careers page. Search "intern" or "graduate" on the careers page to find student roles.</p>
+      <div class="toolbar"><div class="chips" id="co-cats"></div></div>
+      <div class="toolbar">
+        <input id="co-search" class="search" type="search" placeholder="Search company, city or focus (e.g. Hyderabad, analog, RISC-V)">
+        <span id="co-count" class="muted"></span>
+      </div>
+      <div class="table-scroll"><table class="intable" id="co-table"></table></div>
     </section>
 
     <section id="sources">
@@ -101,7 +112,7 @@
       '<div class="panel"><b>' + D.tracker.length + '</b><span>programs tracked</span></div>' +
       '<div class="panel"><b>' + D.tracker.filter(function (r) { return openIn(r, now); }).length + '</b><span>usually open in ' + MON[now - 1] + '</span></div>' +
       '<div class="panel"><b>' + D.tracker.filter(rolling).length + '</b><span>rolling, apply any time</span></div>' +
-      '<div class="panel"><b>' + nSrc + '</b><span>career sources listed</span></div>';
+      '<div class="panel"><b>' + D.companies.length + '</b><span>VLSI companies in India</span></div>';
 
     // calendar
     var cal = document.getElementById("in-cal");
@@ -173,7 +184,40 @@
     }
     document.getElementById("src-search").addEventListener("input", function (e) { drawSrc(e.target.value.trim().toLowerCase()); });
 
+    // VLSI company directory
+    var GRP = {}; D.companyGroups.forEach(function (g) { GRP[g.id] = g; });
+    var co = { grp: "all", q: "" };
+    var coCats = document.getElementById("co-cats");
+    coCats.innerHTML = '<button type="button" class="chip on" data-g="all">All</button>' + D.companyGroups.map(function (g) {
+      return '<button type="button" class="chip" data-g="' + g.id + '"><span class="incdot" style="background:' + g.color + '"></span>' + esc(g.name) + "</button>";
+    }).join("");
+    coCats.querySelectorAll("button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        co.grp = b.dataset.g;
+        coCats.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+        drawCo();
+      });
+    });
+    document.getElementById("co-search").addEventListener("input", function (e) { co.q = e.target.value.trim().toLowerCase(); drawCo(); });
+    function drawCo() {
+      var rows = D.companies.filter(function (c) {
+        if (co.grp !== "all" && c[1] !== co.grp) return false;
+        return !co.q || (c[0] + " " + c[2] + " " + c[3] + " " + GRP[c[1]].name).toLowerCase().indexOf(co.q) >= 0;
+      });
+      document.getElementById("co-count").textContent = rows.length + " of " + D.companies.length + " companies";
+      var h = "<tr><th>Company</th><th>India locations</th><th>Focus</th><th>Careers page</th></tr>", last = null;
+      D.companyGroups.forEach(function (g) {
+        rows.filter(function (c) { return c[1] === g.id; }).forEach(function (c) {
+          if (c[1] !== last) { h += '<tr class="incat"><td colspan="4" style="--cc:' + g.color + '">' + esc(g.name) + "</td></tr>"; last = c[1]; }
+          h += "<tr><td><b>" + esc(c[0]) + "</b></td><td>" + esc(c[2]) + "</td><td>" + esc(c[3]) + "</td><td>" + link(c[4]) + "</td></tr>";
+        });
+      });
+      if (!rows.length) h += '<tr><td colspan="4" class="muted">No company matches.</td></tr>';
+      document.getElementById("co-table").innerHTML = h;
+    }
+
     render();
+    drawCo();
     drawSrc("");
   })();
   </script>
