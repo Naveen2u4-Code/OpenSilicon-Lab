@@ -1,0 +1,1165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D08 · On-chip buses · OpenSilicon Lab</title>
+  <meta name="description" content="AMBA on-chip buses: APB, AHB-Lite, AXI4 and AXI4-Lite, the VALID/READY handshake, bursts and IDs, address decoding, arbitration and bridges, with live simulations and a lab: an AXI4-Lite register block, an AHB-to-APB bridge and a round-robin arbiter, checked by self-checking testbenches.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Architecture and SoC</div>
+      <h1>D08 · On-chip buses</h1>
+      <p class="lede">D07 built a processor. A chip around it needs memory, a UART, timers, DMA and accelerators, and they all talk over on-chip buses. Almost every SoC uses Arm's AMBA family: APB for slow peripherals, AHB for simple high-speed paths, and AXI for everything that needs bandwidth. This module explains each one at the level of signals and clock cycles: how a transfer starts and ends, how a slave makes the master wait, how errors are reported, and why AXI splits a transfer over five independent channels. Then it puts them together: address decoding, arbitration between masters, and bridges between bus types. The lab builds an AXI4-Lite register block, an AHB-to-APB bridge and a round-robin arbiter, and proves them with self-checking testbenches that also check the protocol rules on every clock.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Verilator + Icarus + Yosys</span><span>Prerequisites: D03, D04, D06</span><span>Leads to: D09, D13, F05</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#why">Why buses, and AMBA</a></li>
+          <li><a href="#apb">APB</a></li>
+          <li><a href="#ahb">AHB-Lite</a></li>
+          <li><a href="#axi">AXI: channels and handshake</a></li>
+          <li><a href="#burst">Bursts, strobes and IDs</a></li>
+          <li><a href="#decode">Address decoding</a></li>
+          <li><a href="#arb">Arbitration</a></li>
+          <li><a href="#bridge">Bridges</a></li>
+          <li><a href="#lab">Lab: AXI4-Lite, AHB-to-APB</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Explain the roles of masters, slaves and the interconnect, and choose between APB, AHB and AXI for a block.</li>
+            <li>Draw the waveform of an APB transfer with wait states and an error, and design an APB slave.</li>
+            <li>Explain AHB's address and data phases, its pipelining, HREADY wait states and the two-cycle ERROR response.</li>
+            <li>Name AXI's five channels, apply the VALID/READY handshake rules, and explain why write data may arrive before its address.</li>
+            <li>Compute the beat addresses of FIXED, INCR and WRAP bursts, use write strobes, and explain transaction IDs and out-of-order completion.</li>
+            <li>Build an address decoder for a memory map, including a default slave.</li>
+            <li>Compare fixed-priority and round-robin arbitration, and design a fair arbiter.</li>
+            <li>Design a bus bridge (AHB to APB) and verify bus logic with a protocol-checking testbench.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="why">
+          <h2>1. Why buses, and AMBA</h2>
+          <div class="theory">
+            <div class="panel"><h4>Masters, slaves and the interconnect</h4>
+              <p>A <b>master</b> (initiator, manager) starts transfers: the CPU, a DMA engine, a GPU. A <b>slave</b> (target, subordinate) answers them: memory, a UART, a register block. Every slave sits at a range of addresses, so the CPU reaches a peripheral by loading from or storing to its address (memory-mapped I/O). The <b>interconnect</b> carries each transfer from master to slave: it decodes the address, arbitrates when two masters want the same slave, and converts between bus types.</p></div>
+            <div class="panel"><h4>Why a standard</h4>
+              <p>A chip reuses IP from many sources: a CPU from one vendor, a USB controller from another, your own accelerator. If every block speaks the same bus protocol, they connect without glue logic and can be verified with off-the-shelf verification IP (D13). Arm's AMBA specifications are free to use, which is why they are the de facto standard. Wishbone and TileLink are open alternatives you will meet in open-source SoCs.</p></div>
+            <div class="panel"><h4>Shared bus or crossbar</h4>
+              <p>A <b>shared bus</b> lets one transfer happen at a time; masters take turns. A <b>crossbar</b> (multi-layer AHB, AXI interconnect) has a path from every master to every slave, so the CPU can read SRAM while DMA writes a peripheral. Large SoCs use a network-on-chip: packets routed between many nodes.</p></div>
+          </div>
+          <div class="table-scroll"><table class="tt">
+            <tr><th>Bus</th><th>Used for</th><th>Transfer</th><th>Pipelined</th><th>Bursts</th><th>Masters</th></tr>
+            <tr><td><b>APB</b></td><td>slow peripherals: UART, GPIO, timers, configuration registers</td><td>2 cycles minimum</td><td>no</td><td>no</td><td>one (a bridge)</td></tr>
+            <tr><td><b>AHB-Lite</b></td><td>memory and fast peripherals in microcontrollers</td><td>1 cycle per beat</td><td>address and data phases overlap</td><td>yes</td><td>one per layer</td></tr>
+            <tr><td><b>AXI4</b></td><td>high-performance SoCs: DDR, caches, DMA, accelerators</td><td>1 beat per cycle per channel</td><td>many outstanding transactions</td><td>up to 256 beats</td><td>many, with IDs</td></tr>
+            <tr><td><b>AXI4-Lite</b></td><td>register blocks on an AXI system (the lab)</td><td>single beats</td><td>channels independent</td><td>no</td><td>-</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="apb">
+          <h2>2. APB: the peripheral bus</h2>
+          <div class="theory">
+            <div class="panel"><h4>Signals</h4>
+              <p>Master to slave: <code>PSEL</code> (one per slave), <code>PENABLE</code>, <code>PADDR</code>, <code>PWRITE</code>, <code>PWDATA</code>, and in APB4 <code>PSTRB</code> (byte strobes) and <code>PPROT</code>. Slave to master: <code>PRDATA</code>, <code>PREADY</code> (APB3) and <code>PSLVERR</code> (APB3). There is no pipelining and no burst: APB is meant to be tiny.</p></div>
+            <div class="panel"><h4>SETUP and ACCESS</h4>
+              <p>Every transfer has two phases. <b>SETUP</b>: <code>PSEL</code> rises with the address, direction and write data, <code>PENABLE</code> low, for exactly one cycle. <b>ACCESS</b>: <code>PENABLE</code> rises and the slave answers. All the signals from SETUP must stay stable until the transfer ends.</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>N</mi><mtext>cycles</mtext></msub><mo>=</mo><mn>2</mn><mo>+</mo><msub><mi>N</mi><mtext>wait</mtext></msub></math></div></div>
+            <div class="panel"><h4>Wait states and errors</h4>
+              <p>The transfer ends at the first rising edge in ACCESS with <code>PREADY</code> high. A slow slave holds it low to add wait states. Read data only has to be valid in that last cycle. <code>PSLVERR</code>, sampled with <code>PREADY</code>, reports an error: a write to a read-only register, or an address with no register. The lab's <code>apb_regs</code> does both.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: APB and AHB transfers, cycle by cycle</h3><span class="live">LIVE</span></div>
+            <div data-sim="busxfer"></div>
+          </div>
+          <p class="simnote">In APB mode, add wait states and watch ACCESS stretch while SETUP stays one cycle. Tick "two transfers back to back": PENABLE must drop between them, so APB never moves a word per cycle. Then switch to the AHB pipeline (next section).</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ahb">
+          <h2>3. AHB-Lite: the pipelined bus</h2>
+          <div class="theory">
+            <div class="panel"><h4>Address phase and data phase</h4>
+              <p>An AHB transfer has an <b>address phase</b> (<code>HADDR</code>, <code>HWRITE</code>, <code>HSIZE</code>, <code>HTRANS</code>, <code>HBURST</code>) and, one cycle later, a <b>data phase</b> (<code>HWDATA</code> or <code>HRDATA</code>). The next transfer's address phase overlaps the current data phase, so with no wait states AHB moves one word every cycle.</p></div>
+            <div class="panel"><h4>HTRANS and bursts</h4>
+              <p><code>HTRANS</code>: IDLE (no transfer), BUSY (a pause inside a burst), NONSEQ (the first or only beat), SEQ (the following beats of a burst). <code>HBURST</code> gives the type: SINGLE, INCR, WRAP4/INCR4 up to WRAP16/INCR16. A burst must not cross a 1 KB boundary. AHB-Lite is AHB with a single master per bus segment; several masters use a multi-layer interconnect.</p></div>
+            <div class="panel"><h4>HREADY and HRESP</h4>
+              <p>A slave stretches the data phase by driving <code>HREADYOUT</code> low; the interconnect returns the selected slave's value to everyone as <code>HREADY</code>, and the next address phase waits too. An error takes <b>two cycles</b>: <code>HRESP</code> = ERROR with <code>HREADY</code> low, then again with <code>HREADY</code> high. The first cycle gives the master time to cancel the transfer already in its address phase.</p></div>
+          </div>
+          <p>Switch the simulation above to <b>AHB-Lite pipeline</b>: transfers A, B and C overlap; give B wait states and see C's address held on the bus; tick "slave error" for the two-cycle ERROR. The lab's bridge produces exactly these waveforms, and its testbench checks the two-cycle rule on every error.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="axi">
+          <h2>4. AXI: five channels and one handshake</h2>
+          <div class="theory">
+            <div class="panel"><h4>Five independent channels</h4>
+              <p>Write address <b>AW</b>, write data <b>W</b>, write response <b>B</b>, read address <b>AR</b>, read data <b>R</b>. Each is a one-way stream with its own <code>VALID</code> and <code>READY</code>. Because they are independent, reads and writes proceed at the same time, a master can issue many addresses before any data returns, and a register slice (a pipeline register with a skid buffer) can be inserted on any channel to meet timing.</p></div>
+            <div class="panel"><h4>The handshake</h4>
+              <p>The source drives <code>VALID</code> and the payload; the destination drives <code>READY</code>. A transfer (a "beat") happens at every rising edge where both are high. The rules:</p>
+              <ul>
+                <li>Once <code>VALID</code> is high it stays high, with the same payload, until the handshake.</li>
+                <li>A source must not wait for <code>READY</code> before raising <code>VALID</code> (that is how deadlock is avoided).</li>
+                <li>A destination may raise <code>READY</code> before <code>VALID</code>, or wait for it.</li>
+              </ul></div>
+            <div class="panel"><h4>Write order and AXI4-Lite</h4>
+              <p>Write data may arrive before, with or after its address: a slave must accept both orders, which is exactly the bug the lab's <code>make break</code> shows. The write response on B comes only after both. <b>AXI4-Lite</b> keeps the five channels and the handshake but drops bursts, IDs and most side-band signals: every transaction is one beat of the full data width. It is the standard way to expose control registers.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the VALID/READY handshake</h3><span class="live">LIVE</span></div>
+            <div data-sim="handshake"></div>
+          </div>
+          <p class="simnote">Click VALID and READY for each cycle, or pick a preset. "VALID dropped" breaks the first rule and is flagged; "waiting for each other" shows the deadlock the second rule prevents. Count the beats: with back-pressure, throughput falls to one beat per READY.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="burst">
+          <h2>5. Bursts, strobes and IDs</h2>
+          <div class="theory">
+            <div class="panel"><h4>One address, many beats</h4>
+              <p>An AXI address carries <code>AxLEN</code> (beats − 1: up to 256 beats for INCR, 16 for the others), <code>AxSIZE</code> (bytes per beat: 2<sup>AxSIZE</sup>) and <code>AxBURST</code>. <b>FIXED</b> repeats the address (a FIFO), <b>INCR</b> adds the size (memory), <b>WRAP</b> wraps inside an aligned window (cache lines, critical word first). The last beat is marked by <code>WLAST</code> or <code>RLAST</code>. No burst may cross a 4 KB boundary.</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mtext>low</mtext></msub><mo>=</mo><mo>⌊</mo><mfrac><mi>A</mi><mrow><mi>S</mi><mo>·</mo><mi>L</mi></mrow></mfrac><mo>⌋</mo><mo>·</mo><mi>S</mi><mo>·</mo><mi>L</mi></math></div>
+              <p class="eqnote">WRAP window start for start address A, S bytes per beat, L beats.</p></div>
+            <div class="panel"><h4>Write strobes</h4>
+              <p><code>WSTRB</code> has one bit per byte lane: only the lanes with a 1 are written. This is how a CPU stores one byte (<code>sb</code>) through a 32-bit bus, and how an unaligned first beat is handled. The lab's register block merges each lane separately; try <code>WSTRB = 0101</code> in its testbench output.</p></div>
+            <div class="panel"><h4>IDs and responses</h4>
+              <p>A master tags each transaction with an ID (<code>AWID</code>, <code>ARID</code>). Transactions with the same ID complete in order; with different IDs a slave may answer out of order, so a fast SRAM read need not wait behind a slow DDR one. The interconnect extends IDs with the master number so responses find their way back. Every response is <b>OKAY</b>, <b>EXOKAY</b> (exclusive access succeeded), <b>SLVERR</b> (the slave failed) or <b>DECERR</b> (no slave at that address).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: AXI burst addresses</h3><span class="live">LIVE</span></div>
+            <div data-sim="burst"></div>
+          </div>
+          <p class="simnote">Start at 0x1038 with 4-byte beats: WRAP gives 0x1038, 0x103C, 0x1030, 0x1034, the critical word first and then the rest of the 16-byte line. Switch to INCR and set the start to 0x1FF8 with 4 beats: the burst would cross 0x2000, the 4 KB boundary, and is illegal.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="decode">
+          <h2>6. Address decoding</h2>
+          <div class="theory">
+            <div class="panel"><h4>The memory map</h4>
+              <p>Every slave gets a range: ROM at 0x0000_0000, SRAM at 0x2000_0000, peripherals at 0x4000_0000 (the Arm Cortex-M map has this shape). Making each range a power of two in size and aligned to its size means the decoder compares only a few upper address bits: a handful of gates, fast enough for the address phase.</p></div>
+            <div class="panel"><h4>Two levels</h4>
+              <p>The AHB or AXI decoder selects the APB bridge for a whole window; the bridge decodes again into one <code>PSEL</code> per peripheral. The slave itself sees only the low address bits, its offset. The lab's bridge decodes <code>HADDR[11:8]</code> into <code>PSEL0</code> and <code>PSEL1</code>.</p></div>
+            <div class="panel"><h4>The default slave</h4>
+              <p>An address that matches no slave must still get an answer, or the master would wait for ever. A <b>default slave</b> covers all the gaps and replies with an error (AHB ERROR, AXI DECERR), which the CPU turns into a bus-fault exception. Holes inside a window, like the unused part of the APB space, must be answered too: the lab's bridge does this itself.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: decoding an address</h3><span class="live">LIVE</span></div>
+            <div data-sim="addrmap"></div>
+          </div>
+          <p class="simnote">Try the GPIO address, then "hole in APB": the AHB decoder still selects the bridge, but no peripheral answers, so the bridge must return the error. "unmapped" falls to the default slave.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arb">
+          <h2>7. Arbitration</h2>
+          <div class="theory">
+            <div class="panel"><h4>Fixed priority</h4>
+              <p>The highest-priority requester always wins. It is a priority encoder, the smallest and fastest arbiter, and gives the top master a guaranteed latency. Its flaw is <b>starvation</b>: if a high-priority master keeps requesting, the others never get the bus.</p></div>
+            <div class="panel"><h4>Round-robin</h4>
+              <p>After each grant the winner drops to the lowest priority. With N masters all requesting, each waits at most N − 1 grants. The lab's <code>rr_arbiter</code> keeps a pointer to the requester with the highest priority and searches from there. Weighted round-robin gives some masters more turns; AXI4's <code>AxQOS</code> signals let the interconnect favour urgent traffic.</p></div>
+            <div class="panel"><h4>What the arbiter must guarantee</h4>
+              <ul>
+                <li>At most one grant (one-hot).</li>
+                <li>A grant only to a requester.</li>
+                <li>No idle bus while someone requests (work-conserving).</li>
+                <li>A bounded wait for every requester (no starvation).</li>
+              </ul>
+              <p>The lab testbench checks all four on every cycle.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: round-robin and fixed priority</h3><span class="live">LIVE</span></div>
+            <div data-sim="arbiter"></div>
+          </div>
+          <p class="simnote">With all four requesting, "Run 8" in round-robin gives M0, M1, M2, M3, M0, … Switch to fixed priority and run again: M0 takes every cycle. Untick "keeps requesting" for M0 and fixed priority starts serving the others.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bridge">
+          <h2>8. Bridges</h2>
+          <div class="theory">
+            <div class="panel"><h4>AHB to APB</h4>
+              <p>The bridge is an AHB slave on one side and the only APB master on the other. For every AHB transfer it runs one APB SETUP and ACCESS, holding <code>HREADYOUT</code> low meanwhile, and maps <code>PSLVERR</code> to the two-cycle AHB ERROR. It captures write data during the AHB data phase, because <code>HWDATA</code> arrives one cycle after the address. The lab's <code>ahb2apb</code> is this bridge, with the address decoder inside.</p></div>
+            <div class="panel"><h4>Other conversions</h4>
+              <ul>
+                <li><b>Protocol</b>: AXI to AHB, AXI to APB, AXI4 to AXI4-Lite (splitting bursts into single beats).</li>
+                <li><b>Width</b>: a 64-bit bus to a 32-bit one splits each beat; the other way packs beats.</li>
+                <li><b>Clock domain</b>: peripherals often run slower than the CPU; the bridge crosses with asynchronous FIFOs (D06).</li>
+              </ul></div>
+            <div class="panel"><h4>The cost</h4>
+              <p>Every bridge adds latency: an APB access through an AHB-to-APB bridge takes at least two extra cycles, and through a clock-domain crossing several more. That is fine for configuration registers, which software touches rarely. Data that moves often belongs on AXI, close to the memory.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: an AXI4-Lite register block, an AHB-to-APB bridge and an arbiter</h2>
+          <p><b>Goal.</b> Read, run and break three pieces of real bus logic. Each has a self-checking testbench with a reference model and protocol checkers that run on every clock: AXI's VALID-must-wait rule, APB's SETUP-then-ACCESS sequence and stable signals, AHB's two-cycle ERROR, and the arbiter's fairness bound. The same tests run on Verilator and Icarus.</p>
+          <p><b>Files</b> (<a href="../labs/d08/d08_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d08/rtl/axil_regs.sv" download><code>rtl/axil_regs.sv</code></a>: AXI4-Lite slave with CTRL, STATUS (read-only), DATA (byte strobes) and SCRATCH; SLVERR for read-only and unmapped addresses</li>
+            <li><a href="../labs/d08/rtl/apb_regs.sv" download><code>rtl/apb_regs.sv</code></a>: APB4 slave with programmable wait states, PSTRB and PSLVERR</li>
+            <li><a href="../labs/d08/rtl/ahb2apb.sv" download><code>rtl/ahb2apb.sv</code></a>: AHB-Lite to APB bridge with a two-slave address decoder and the two-cycle ERROR response</li>
+            <li><a href="../labs/d08/rtl/rr_arbiter.sv" download><code>rtl/rr_arbiter.sv</code></a>: N-way round-robin arbiter</li>
+            <li><a href="../labs/d08/tb/tb_axil.sv" download><code>tb/tb_axil.sv</code></a>, <a href="../labs/d08/tb/tb_ahb2apb.sv" download><code>tb/tb_ahb2apb.sv</code></a>, <a href="../labs/d08/tb/tb_arb.sv" download><code>tb/tb_arb.sv</code></a>: random masters, reference models and protocol checkers</li>
+            <li><a href="../labs/d08/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make SIM=icarus</code>, <code>make break</code>, <code>make synth</code>, <code>make wave</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile8" role="tablist">
+            <button type="button" data-tab="axil" role="tab">axil_regs.sv</button>
+            <button type="button" data-tab="apb" role="tab">apb_regs.sv</button>
+            <button type="button" data-tab="br" role="tab">ahb2apb.sv</button>
+            <button type="button" data-tab="arb" role="tab">rr_arbiter.sv</button>
+            <button type="button" data-tab="tbx" role="tab">tb_axil.sv</button>
+            <button type="button" data-tab="tbb" role="tab">tb_ahb2apb.sv</button>
+            <button type="button" data-tab="tba" role="tab">tb_arb.sv</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile8" data-tab="axil"><pre data-copy>// D08 lab: an AXI4-Lite slave with four 32-bit registers.
+//
+//   offset  name     access  notes
+//   0x00    CTRL     RW
+//   0x04    STATUS   RO      {16'hD008, number of successful writes}
+//   0x08    DATA     RW      honours WSTRB byte by byte
+//   0x0C    SCRATCH  RW
+//   other   -        -       SLVERR, writes ignored, reads return 0
+//   A write to STATUS also gets SLVERR.
+//
+// The AW and W channels are independent: the address may arrive before, after or
+// together with the data. Each channel has a one-entry holding register; the write
+// happens once both are full, and the response waits on BREADY.
+module axil_regs #(
+  parameter int AW = 8
+) (
+  input  logic          clk,
+  input  logic          rst_n,
+  // write address
+  input  logic [AW-1:0] s_awaddr,
+  input  logic          s_awvalid,
+  output logic          s_awready,
+  // write data
+  input  logic [31:0]   s_wdata,
+  input  logic [3:0]    s_wstrb,
+  input  logic          s_wvalid,
+  output logic          s_wready,
+  // write response
+  output logic [1:0]    s_bresp,
+  output logic          s_bvalid,
+  input  logic          s_bready,
+  // read address
+  input  logic [AW-1:0] s_araddr,
+  input  logic          s_arvalid,
+  output logic          s_arready,
+  // read data
+  output logic [31:0]   s_rdata,
+  output logic [1:0]    s_rresp,
+  output logic          s_rvalid,
+  input  logic          s_rready
+);
+  localparam logic [1:0] OKAY = 2'b00, SLVERR = 2'b10;
+
+  logic [31:0] ctrl, data, scratch;
+  logic [15:0] nwrites;
+
+  // ---------------- write channels ----------------
+  logic          aw_full, w_full;
+  logic [AW-1:0] aw_q;
+  logic [31:0]   w_q;
+  logic [3:0]    strb_q;
+
+  assign s_awready = !aw_full;
+  assign s_wready  = !w_full;
+
+  // byte-lane merge for WSTRB
+  function automatic logic [31:0] merge(input logic [31:0] old, input logic [31:0] nw, input logic [3:0] strb);
+    logic [31:0] r;
+    for (int i = 0; i &lt; 4; i++) r[8*i +: 8] = strb[i] ? nw[8*i +: 8] : old[8*i +: 8];
+    merge = r;
+  endfunction
+
+`ifdef BUG_W_ORDER
+  // BUG: write as soon as the address is held, assuming the data came with it
+  wire do_write = aw_full &amp;&amp; !s_bvalid;
+`else
+  wire do_write = aw_full &amp;&amp; w_full &amp;&amp; !s_bvalid;
+`endif
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      aw_full &lt;= 1'b0; w_full &lt;= 1'b0; s_bvalid &lt;= 1'b0; s_bresp &lt;= OKAY;
+      aw_q &lt;= '0; w_q &lt;= '0; strb_q &lt;= '0;
+      ctrl &lt;= '0; data &lt;= '0; scratch &lt;= '0; nwrites &lt;= '0;
+    end else begin
+      if (s_awvalid &amp;&amp; s_awready) begin aw_q &lt;= s_awaddr; aw_full &lt;= 1'b1; end
+      if (s_wvalid &amp;&amp; s_wready) begin w_q &lt;= s_wdata; strb_q &lt;= s_wstrb; w_full &lt;= 1'b1; end
+      if (do_write) begin
+        aw_full  &lt;= 1'b0;
+        w_full   &lt;= 1'b0;
+        s_bvalid &lt;= 1'b1;
+        s_bresp  &lt;= OKAY;
+        case (aw_q[AW-1:2])
+          0: ctrl    &lt;= merge(ctrl,    w_q, strb_q);
+          2: data    &lt;= merge(data,    w_q, strb_q);
+          3: scratch &lt;= merge(scratch, w_q, strb_q);
+          default: s_bresp &lt;= SLVERR;          // STATUS (1) and unmapped
+        endcase
+        if (aw_q[AW-1:2] == 0 || aw_q[AW-1:2] == 2 || aw_q[AW-1:2] == 3) nwrites &lt;= nwrites + 16'd1;
+      end else if (s_bvalid &amp;&amp; s_bready) begin
+        s_bvalid &lt;= 1'b0;
+      end
+    end
+  end
+
+  // ---------------- read channels ----------------
+  assign s_arready = !s_rvalid;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      s_rvalid &lt;= 1'b0; s_rdata &lt;= '0; s_rresp &lt;= OKAY;
+    end else if (s_arvalid &amp;&amp; s_arready) begin
+      s_rvalid &lt;= 1'b1;
+      s_rresp  &lt;= OKAY;
+      case (s_araddr[AW-1:2])
+        0: s_rdata &lt;= ctrl;
+        1: s_rdata &lt;= {16'hD008, nwrites};
+        2: s_rdata &lt;= data;
+        3: s_rdata &lt;= scratch;
+        default: begin s_rdata &lt;= '0; s_rresp &lt;= SLVERR; end
+      endcase
+    end else if (s_rvalid &amp;&amp; s_rready) begin
+      s_rvalid &lt;= 1'b0;
+    end
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="apb"><pre data-copy>// D08 lab: an APB4 slave with four 32-bit registers and programmable wait states.
+//
+//   offset  name   access
+//   0x0     ID     RO      the ID parameter; a write gets PSLVERR
+//   0x4     R1     RW      byte strobes (PSTRB)
+//   0x8     R2     RW
+//   0xC     R3     RW
+//   other   -      -       PSLVERR
+//
+// WAITS = number of wait states in every ACCESS phase (PREADY low for WAITS cycles).
+module apb_regs #(
+  parameter logic [31:0] ID    = 32'h0000_0000,
+  parameter int          WAITS = 0
+) (
+  input  logic        pclk,
+  input  logic        presetn,
+  input  logic        psel,
+  input  logic        penable,
+  input  logic        pwrite,
+  input  logic [7:0]  paddr,
+  input  logic [31:0] pwdata,
+  input  logic [3:0]  pstrb,
+  output logic [31:0] prdata,
+  output logic        pready,
+  output logic        pslverr
+);
+  logic [31:0] r1, r2, r3;
+  logic [3:0]  cnt;
+
+  wire access = psel &amp;&amp; penable;
+  assign pready = access &amp;&amp; (cnt == WAITS[3:0]);
+
+  wire [5:0] idx = paddr[7:2];
+  wire bad = (idx &gt; 6'd3) || (pwrite &amp;&amp; idx == 6'd0);
+  assign pslverr = pready &amp;&amp; bad;
+
+  always_comb begin
+    case (idx)
+      6'd0:    prdata = ID;
+      6'd1:    prdata = r1;
+      6'd2:    prdata = r2;
+      6'd3:    prdata = r3;
+      default: prdata = 32'h0;
+    endcase
+  end
+
+  function automatic logic [31:0] merge(input logic [31:0] old, input logic [31:0] nw, input logic [3:0] strb);
+    logic [31:0] r;
+    for (int i = 0; i &lt; 4; i++) r[8*i +: 8] = strb[i] ? nw[8*i +: 8] : old[8*i +: 8];
+    merge = r;
+  endfunction
+
+  always_ff @(posedge pclk or negedge presetn) begin
+    if (!presetn) begin
+      cnt &lt;= '0; r1 &lt;= '0; r2 &lt;= '0; r3 &lt;= '0;
+    end else begin
+      cnt &lt;= (access &amp;&amp; !pready) ? cnt + 4'd1 : 4'd0;
+      if (pready &amp;&amp; pwrite &amp;&amp; !bad) begin
+        case (idx)
+          6'd1: r1 &lt;= merge(r1, pwdata, pstrb);
+          6'd2: r2 &lt;= merge(r2, pwdata, pstrb);
+          6'd3: r3 &lt;= merge(r3, pwdata, pstrb);
+          default: ;
+        endcase
+      end
+    end
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="br"><pre data-copy>// D08 lab: AHB-Lite slave to APB master bridge with a two-slave address decoder.
+//
+//   HADDR[11:8] = 0  -&gt; APB slave 0 (PSEL0)
+//   HADDR[11:8] = 1  -&gt; APB slave 1 (PSEL1)
+//   anything else    -&gt; no slave: the bridge answers with an AHB ERROR itself
+//
+// One AHB transfer becomes one APB transfer: SETUP (PSEL=1, PENABLE=0) then ACCESS
+// (PENABLE=1) until PREADY. HREADYOUT stays low meanwhile. A PSLVERR, or an address
+// with no slave, gives the two-cycle AHB ERROR response (HRESP=1 with HREADYOUT low,
+// then HRESP=1 with HREADYOUT high). Word transfers only (HSIZE is not used).
+module ahb2apb (
+  input  logic        hclk,
+  input  logic        hresetn,
+  // AHB-Lite slave side
+  input  logic        hsel,
+  input  logic [11:0] haddr,
+  input  logic [1:0]  htrans,     // 2'b10 NONSEQ, 2'b11 SEQ start a transfer
+  input  logic        hwrite,
+  input  logic [31:0] hwdata,
+  input  logic        hready,     // HREADY of the bus (here: our own HREADYOUT)
+  output logic        hreadyout,
+  output logic        hresp,      // 0 OKAY, 1 ERROR
+  output logic [31:0] hrdata,
+  // APB master side, shared signals
+  output logic [7:0]  paddr,
+  output logic        penable,
+  output logic        pwrite,
+  output logic [31:0] pwdata,
+  output logic [3:0]  pstrb,
+  // one select and one return path per slave
+  output logic        psel0,
+  output logic        psel1,
+  input  logic [31:0] prdata0,
+  input  logic [31:0] prdata1,
+  input  logic        pready0,
+  input  logic        pready1,
+  input  logic        pslverr0,
+  input  logic        pslverr1
+);
+  typedef enum logic [2:0] {IDLE, SETUP, ACCESS, ERR1, ERR2} state_t;
+  state_t state;
+
+  logic [11:0] addr_q;
+  logic        write_q;
+  logic [31:0] wdata_q;
+
+  // address decoding
+  wire [3:0] region   = addr_q[11:8];
+  wire       sel0     = (region == 4'd0);
+  wire       sel1     = (region == 4'd1);
+  wire       start    = hsel &amp;&amp; htrans[1] &amp;&amp; hready;          // a new address phase is accepted
+  wire       mapped_n = (haddr[11:8] == 4'd0) || (haddr[11:8] == 4'd1);
+
+  wire       pready_m  = sel0 ? pready0  : pready1;
+  wire       pslverr_m = sel0 ? pslverr0 : pslverr1;
+
+  // the bridge can take a new address phase whenever it is driving HREADYOUT high
+  wire       done_ok   = (state == ACCESS) &amp;&amp; pready_m &amp;&amp; !pslverr_m;
+
+  always_ff @(posedge hclk or negedge hresetn) begin
+    if (!hresetn) begin
+      state &lt;= IDLE; addr_q &lt;= '0; write_q &lt;= 1'b0; wdata_q &lt;= '0;
+    end else begin
+      case (state)
+        IDLE, ERR2: if (start) begin
+          addr_q &lt;= haddr; write_q &lt;= hwrite;
+          state  &lt;= mapped_n ? SETUP : ERR1;
+        end else state &lt;= IDLE;
+        SETUP: begin
+          wdata_q &lt;= hwdata;                                  // AHB data phase: HWDATA is valid now
+          state   &lt;= ACCESS;
+        end
+        ACCESS: if (pready_m) begin
+          if (pslverr_m) state &lt;= ERR1;
+          else if (start) begin                               // pipelined: next address phase arrives now
+            addr_q &lt;= haddr; write_q &lt;= hwrite;
+            state  &lt;= mapped_n ? SETUP : ERR1;
+          end else state &lt;= IDLE;
+        end
+        ERR1: state &lt;= ERR2;
+        default: state &lt;= IDLE;
+      endcase
+    end
+  end
+
+  // AHB side
+  assign hreadyout = (state == IDLE) || (state == ERR2) || done_ok;
+  assign hresp     = (state == ERR1) || (state == ERR2);
+  assign hrdata    = sel0 ? prdata0 : prdata1;
+
+  // APB side
+  wire in_xfer = (state == SETUP) || (state == ACCESS);
+  assign paddr   = addr_q[7:0];
+  assign pwrite  = write_q;
+  assign pwdata  = (state == SETUP) ? hwdata : wdata_q;
+  assign pstrb   = write_q ? 4'hF : 4'h0;
+`ifdef BUG_NO_SETUP
+  assign penable = in_xfer;                                    // BUG: PENABLE already high in SETUP
+`else
+  assign penable = (state == ACCESS);
+`endif
+  assign psel0   = in_xfer &amp;&amp; sel0;
+  assign psel1   = in_xfer &amp;&amp; sel1;
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="arb"><pre data-copy>// D08 lab: N-way round-robin arbiter.
+//
+// grant is one-hot (or zero when nobody requests). ptr holds the requester that has the
+// highest priority next; after a grant is used it moves to the one just after the winner,
+// so the winner drops to the lowest priority and every requester waits at most N-1 grants.
+// 'accept' tells the arbiter that the current grant was used (the bus transfer finished);
+// only then does the priority rotate.
+module rr_arbiter #(
+  parameter int N = 4,
+  parameter int W = $clog2(N)
+) (
+  input  logic         clk,
+  input  logic         rst_n,
+  input  logic [N-1:0] req,
+  input  logic         accept,
+  output logic [N-1:0] grant
+);
+  logic [W-1:0] ptr;   // highest-priority requester this cycle
+  logic [W-1:0] win;   // index of the winner
+
+  always_comb begin
+    grant = '0;
+    win   = '0;
+`ifdef BUG_FIXED_PRIO
+    // BUG: fixed priority, the lowest index always wins
+    for (int j = N - 1; j &gt;= 0; j--)
+      if (req[j]) begin grant = '0; grant[j] = 1'b1; win = W'(j); end
+`else
+    // scan from ptr + N-1 down to ptr, so the last hit is the first requester at or after ptr
+    for (int j = N - 1; j &gt;= 0; j--)
+      if (req[(ptr + j) % N]) begin grant = '0; grant[(ptr + j) % N] = 1'b1; win = W'((ptr + j) % N); end
+`endif
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)                 ptr &lt;= '0;
+    else if (accept &amp;&amp; |grant)  ptr &lt;= W'((win + 1) % N);
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="tbx"><pre data-copy>// D08 lab: self-checking testbench for axil_regs.
+// An AXI4-Lite master with random timing (AW before W, W before AW, or together; random
+// BREADY/RREADY delays), a reference model of the four registers, and protocol checks:
+// once BVALID or RVALID is high it must stay high, with the same payload, until READY.
+`timescale 1ns/1ps
+// print the first five failures, count the rest
+`define FAIL(msg) begin n_fail++; if (n_fail &lt;= 5) $display msg; else if (n_fail == 6) $display("  ... further failures not shown"); end
+module tb_axil;
+  logic clk = 1'b0, rst_n = 1'b0;
+  always #5 clk = ~clk;
+
+  logic [7:0]  awaddr = '0, araddr = '0;
+  logic        awvalid = 1'b0, wvalid = 1'b0, bready = 1'b0, arvalid = 1'b0, rready = 1'b0;
+  logic [31:0] wdata = '0;
+  logic [3:0]  wstrb = '0;
+  wire         awready, wready, bvalid, arready, rvalid;
+  wire [1:0]   bresp, rresp;
+  wire [31:0]  rdata;
+
+  axil_regs dut (
+    .clk(clk), .rst_n(rst_n),
+    .s_awaddr(awaddr), .s_awvalid(awvalid), .s_awready(awready),
+    .s_wdata(wdata), .s_wstrb(wstrb), .s_wvalid(wvalid), .s_wready(wready),
+    .s_bresp(bresp), .s_bvalid(bvalid), .s_bready(bready),
+    .s_araddr(araddr), .s_arvalid(arvalid), .s_arready(arready),
+    .s_rdata(rdata), .s_rresp(rresp), .s_rvalid(rvalid), .s_rready(rready));
+
+  // ---------------- reference model ----------------
+  logic [31:0] m_ctrl = 0, m_data = 0, m_scr = 0;
+  int          m_nw = 0;
+  int          n_wr = 0, n_rd = 0, n_err = 0, n_fail = 0;
+
+  function automatic logic [31:0] mrg(input logic [31:0] o, input logic [31:0] n, input logic [3:0] s);
+    logic [31:0] r;
+    for (int i = 0; i &lt; 4; i++) r[8*i +: 8] = s[i] ? n[8*i +: 8] : o[8*i +: 8];
+    mrg = r;
+  endfunction
+
+  // ---------------- protocol checks ----------------
+  logic b_hold = 0, r_hold = 0;
+  logic [1:0]  bresp_h, rresp_h;
+  logic [31:0] rdata_h;
+  always @(posedge clk) begin
+    if (b_hold &amp;&amp; !(bvalid &amp;&amp; bresp == bresp_h)) begin
+      `FAIL(("PROTOCOL ERROR at %0t: BVALID dropped or BRESP changed before BREADY", $time))
+    end
+    if (r_hold &amp;&amp; !(rvalid &amp;&amp; rresp == rresp_h &amp;&amp; rdata == rdata_h)) begin
+      `FAIL(("PROTOCOL ERROR at %0t: RVALID dropped or RDATA/RRESP changed before RREADY", $time))
+    end
+    b_hold &lt;= bvalid &amp;&amp; !bready; bresp_h &lt;= bresp;
+    r_hold &lt;= rvalid &amp;&amp; !rready; rresp_h &lt;= rresp; rdata_h &lt;= rdata;
+  end
+
+  // ---------------- master tasks (drive on the falling edge) ----------------
+  // order 0: AW first, 1: W first, 2: together
+  task automatic axi_write(input logic [7:0] a, input logic [31:0] d, input logic [3:0] s,
+                           input int order, output logic [1:0] resp);
+    int d_aw, d_w, d_b;
+    d_aw = $urandom_range(0, 2); d_w = $urandom_range(0, 2); d_b = $urandom_range(0, 3);
+    if (order == 0) d_w  = d_aw + 2 + d_w;
+    if (order == 1) d_aw = d_w + 2 + d_aw;
+    if (order == 2) d_w  = d_aw;
+    fork
+      begin
+        repeat (d_aw) @(negedge clk);
+        awaddr = a; awvalid = 1'b1;
+        while (!awready) @(negedge clk);
+        @(negedge clk); awvalid = 1'b0;
+      end
+      begin
+        repeat (d_w) @(negedge clk);
+        wdata = d; wstrb = s; wvalid = 1'b1;
+        while (!wready) @(negedge clk);
+        @(negedge clk); wvalid = 1'b0;
+      end
+      begin
+        @(negedge clk);
+        while (!bvalid) @(negedge clk);
+        repeat (d_b) @(negedge clk);              // hold BREADY low for a while: BVALID must wait
+        resp = bresp; bready = 1'b1;
+        @(negedge clk); bready = 1'b0;
+      end
+    join
+  endtask
+
+  task automatic axi_read(input logic [7:0] a, output logic [31:0] d, output logic [1:0] resp);
+    int d_r;
+    d_r = $urandom_range(0, 3);
+    araddr = a; arvalid = 1'b1;
+    while (!arready) @(negedge clk);
+    @(negedge clk); arvalid = 1'b0;
+    while (!rvalid) @(negedge clk);
+    repeat (d_r) @(negedge clk);
+    d = rdata; resp = rresp; rready = 1'b1;
+    @(negedge clk); rready = 1'b0;
+  endtask
+
+  // ---------------- checked operations ----------------
+  task automatic do_write(input logic [7:0] a, input logic [31:0] d, input logic [3:0] s, input int order);
+    logic [1:0] resp, exp;
+    axi_write(a, d, s, order, resp);
+    n_wr++;
+    exp = 2'b00;
+    case (a[7:2])
+      0: m_ctrl = mrg(m_ctrl, d, s);
+      2: m_data = mrg(m_data, d, s);
+      3: m_scr  = mrg(m_scr,  d, s);
+      default: exp = 2'b10;
+    endcase
+    if (exp == 2'b00) m_nw++; else n_err++;
+    if (resp !== exp) begin
+      `FAIL(("FAIL write %02h &lt;= %08h strb %b order %0d: BRESP %b, expected %b", a, d, s, order, resp, exp))
+    end
+  endtask
+
+  task automatic do_read(input logic [7:0] a);
+    logic [31:0] d, exp_d;
+    logic [1:0]  resp, exp_r;
+    axi_read(a, d, resp);
+    n_rd++;
+    exp_r = 2'b00;
+    case (a[7:2])
+      0: exp_d = m_ctrl;
+      1: exp_d = {16'hD008, m_nw[15:0]};
+      2: exp_d = m_data;
+      3: exp_d = m_scr;
+      default: begin exp_d = 0; exp_r = 2'b10; end
+    endcase
+    if (exp_r != 2'b00) n_err++;
+    if (d !== exp_d || resp !== exp_r) begin
+      `FAIL(("FAIL read %02h: got %08h/%b, expected %08h/%b", a, d, resp, exp_d, exp_r))
+    end
+  endtask
+
+  // ---------------- test sequence ----------------
+  function automatic logic [7:0] pick_addr(input int k);   // the four registers and two unmapped addresses
+    case (k) 0: pick_addr = 8'h00; 1: pick_addr = 8'h04; 2: pick_addr = 8'h08;
+             3: pick_addr = 8'h0C; 4: pick_addr = 8'h10; default: pick_addr = 8'h40; endcase
+  endfunction
+  int n_rand = 400;
+  initial begin
+    if ($value$plusargs("N=%d", n_rand)) ;
+    repeat (3) @(negedge clk); rst_n = 1'b1; @(negedge clk);
+
+    do_read(8'h04);                                   // STATUS at reset
+    do_write(8'h00, 32'h1111_1111, 4'hF, 0);          // AW first
+    do_write(8'h08, 32'h2222_2222, 4'hF, 1);          // W first
+    do_write(8'h0C, 32'h3333_3333, 4'hF, 2);          // together
+    do_read(8'h00); do_read(8'h08); do_read(8'h0C);
+    do_write(8'h08, 32'hAABB_CCDD, 4'b0101, 0);       // byte strobes: lanes 0 and 2 only
+    do_read(8'h08);
+    do_write(8'h04, 32'hFFFF_FFFF, 4'hF, 2);          // STATUS is read-only: SLVERR
+    do_write(8'h40, 32'h1234_5678, 4'hF, 1);          // unmapped: SLVERR
+    do_read(8'h40);                                   // unmapped: SLVERR, data 0
+    do_read(8'h04);
+
+    for (int i = 0; i &lt; n_rand; i++) begin
+      logic [7:0] a;
+      a = pick_addr($urandom_range(0, 5));
+      if ($urandom_range(0, 1))
+        do_write(a, $urandom, 4'($urandom_range(1, 15)), $urandom_range(0, 2));
+      else
+        do_read(a);
+    end
+
+    if (n_fail == 0)
+      $display("PASS: %0d writes, %0d reads, %0d error responses, all as expected; no protocol errors", n_wr, n_rd, n_err);
+    else
+      $display("FAIL: %0d mismatches", n_fail);
+    $finish;
+  end
+
+  initial begin
+    #5_000_000; $display("FAIL: timeout"); $finish;
+  end
+
+`ifdef WAVES
+  initial begin $dumpfile("build/axil.vcd"); $dumpvars(0, tb_axil); end
+`endif
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="tbb"><pre data-copy>// D08 lab: self-checking testbench for the AHB-Lite to APB bridge.
+// A pipelined AHB-Lite master issues random reads and writes (with idle cycles) to two APB
+// slaves (slave 1 has two wait states) and to an unmapped region. A reference model checks
+// every read value and every response; APB and AHB protocol checkers run on every clock.
+`timescale 1ns/1ps
+// print the first five failures, count the rest
+`define FAIL(msg) begin n_fail++; if (n_fail &lt;= 5) $display msg; else if (n_fail == 6) $display("  ... further failures not shown"); end
+module tb_ahb2apb;
+  logic clk = 1'b0, rst_n = 1'b0;
+  always #5 clk = ~clk;
+
+  // AHB master signals
+  logic [11:0] haddr = '0;
+  logic [1:0]  htrans = 2'b00;
+  logic        hwrite = 1'b0;
+  logic [31:0] hwdata = '0;
+  wire         hreadyout, hresp;
+  wire  [31:0] hrdata;
+
+  // APB
+  wire [7:0]  paddr;  wire penable, pwrite, psel0, psel1; wire [31:0] pwdata; wire [3:0] pstrb;
+  wire [31:0] prdata0, prdata1; wire pready0, pready1, pslverr0, pslverr1;
+
+  ahb2apb dut (
+    .hclk(clk), .hresetn(rst_n), .hsel(1'b1), .haddr(haddr), .htrans(htrans), .hwrite(hwrite),
+    .hwdata(hwdata), .hready(hreadyout), .hreadyout(hreadyout), .hresp(hresp), .hrdata(hrdata),
+    .paddr(paddr), .penable(penable), .pwrite(pwrite), .pwdata(pwdata), .pstrb(pstrb),
+    .psel0(psel0), .psel1(psel1), .prdata0(prdata0), .prdata1(prdata1),
+    .pready0(pready0), .pready1(pready1), .pslverr0(pslverr0), .pslverr1(pslverr1));
+
+  apb_regs #(.ID(32'h5A0E_0000), .WAITS(0)) s0 (
+    .pclk(clk), .presetn(rst_n), .psel(psel0), .penable(penable), .pwrite(pwrite), .paddr(paddr),
+    .pwdata(pwdata), .pstrb(pstrb), .prdata(prdata0), .pready(pready0), .pslverr(pslverr0));
+  apb_regs #(.ID(32'h5A0E_0001), .WAITS(2)) s1 (
+    .pclk(clk), .presetn(rst_n), .psel(psel1), .penable(penable), .pwrite(pwrite), .paddr(paddr),
+    .pwdata(pwdata), .pstrb(pstrb), .prdata(prdata1), .pready(pready1), .pslverr(pslverr1));
+
+  int n_fail = 0, n_wr = 0, n_rd = 0, n_err = 0, n_wait = 0, n_apb = 0;
+
+  // ---------------- reference model ----------------
+  logic [31:0] m [0:1][0:3];
+  initial begin
+    m[0][0] = 32'h5A0E_0000; m[1][0] = 32'h5A0E_0001;
+    for (int s = 0; s &lt; 2; s++) for (int r = 1; r &lt; 4; r++) m[s][r] = 0;
+  end
+  function automatic logic expect_err(input logic [11:0] a, input logic w);
+    if (a[11:8] &gt; 1) expect_err = 1'b1;                        // no slave there
+    else if (a[7:2] &gt; 3) expect_err = 1'b1;                    // slave: unmapped register
+    else expect_err = w &amp;&amp; (a[7:2] == 0);                      // slave: ID is read-only
+  endfunction
+
+  // ---------------- APB protocol checker ----------------
+  logic p_sel = 0, p_en = 0, p_rdy = 0, p_wr = 0; logic [7:0] p_addr; logic [31:0] p_wd; logic [1:0] p_which;
+  wire  sel_any = psel0 | psel1;
+  wire  rdy     = psel0 ? pready0 : pready1;
+  always @(posedge clk) if (rst_n) begin
+    if (psel0 &amp;&amp; psel1) begin `FAIL(("APB ERROR at %0t: PSEL0 and PSEL1 both high", $time)) end
+    if (sel_any &amp;&amp; penable &amp;&amp; !(p_sel &amp;&amp; (!p_en || !p_rdy))) begin
+      `FAIL(("APB ERROR at %0t: ACCESS phase (PENABLE=1) without a SETUP phase", $time))
+    end
+    if (p_sel &amp;&amp; !p_en &amp;&amp; !(sel_any &amp;&amp; penable)) begin
+      `FAIL(("APB ERROR at %0t: SETUP phase not followed by ACCESS", $time))
+    end
+    if (p_sel &amp;&amp; !(p_en &amp;&amp; p_rdy) &amp;&amp; sel_any &amp;&amp;
+        (paddr != p_addr || pwrite != p_wr || (pwrite &amp;&amp; pwdata != p_wd) || {psel1, psel0} != p_which)) begin
+      `FAIL(("APB ERROR at %0t: address, data or PSEL changed during a transfer", $time))
+    end
+    if (sel_any &amp;&amp; penable &amp;&amp; !rdy) n_wait++;
+    if (sel_any &amp;&amp; penable &amp;&amp; rdy) n_apb++;
+    p_sel &lt;= sel_any; p_en &lt;= penable; p_rdy &lt;= rdy; p_addr &lt;= paddr; p_wr &lt;= pwrite; p_wd &lt;= pwdata; p_which &lt;= {psel1, psel0};
+  end
+
+  // ---------------- AHB error-response checker ----------------
+  logic h_rdy_d = 1, h_resp_d = 0;
+  always @(posedge clk) if (rst_n) begin
+    if (hresp &amp;&amp; hreadyout &amp;&amp; !(h_resp_d &amp;&amp; !h_rdy_d)) begin
+      `FAIL(("AHB ERROR at %0t: ERROR response not preceded by its first cycle (HRESP=1, HREADY=0)", $time))
+    end
+    h_rdy_d &lt;= hreadyout; h_resp_d &lt;= hresp;
+  end
+
+  // ---------------- pipelined AHB-Lite master ----------------
+  // the address phase is accepted, and the data phase completes, at a rising edge with HREADY=1
+  logic        dp_valid = 0, dp_write = 0;
+  logic [11:0] dp_addr;
+  logic [31:0] dp_wdata;
+
+  task automatic next_addr_phase(input logic idle);
+    int k;
+    if (idle) htrans = 2'b00;                                       // IDLE: no transfer this cycle
+    else begin
+      k = $urandom_range(0, 9);
+      case (k)
+        0:       haddr = 12'h200 + 12'($urandom_range(0, 3) * 4);   // no slave
+        1:       haddr = 12'h010 + 12'($urandom_range(0, 1) * 12'h100); // slave register that does not exist
+        default: haddr = 12'($urandom_range(0, 1) * 12'h100 + $urandom_range(0, 3) * 4);
+      endcase
+      hwrite = $urandom_range(0, 1);
+      htrans = 2'b10;                                               // NONSEQ
+    end
+  endtask
+
+  int n_xfers = 500, issued = 0;
+  initial begin
+    if ($value$plusargs("N=%d", n_xfers)) ;
+    repeat (3) @(negedge clk); rst_n = 1'b1;
+    next_addr_phase(1'b0); issued++;
+    while (issued &lt; n_xfers || dp_valid || htrans[1]) begin
+      // sample in the middle of the cycle: HREADY=1 means the next rising edge both completes
+      // the data phase in flight and accepts the address phase now on the bus
+      @(negedge clk);
+      if (hreadyout) begin
+        if (dp_valid) begin
+          logic e; logic [1:0] s; logic [1:0] r;
+          e = expect_err(dp_addr, dp_write); s = dp_addr[9:8]; r = dp_addr[3:2];
+          if (hresp !== e) begin
+            `FAIL(("FAIL %s %03h: HRESP %b, expected %b", dp_write ? "write" : "read", dp_addr, hresp, e))
+          end else if (e) n_err++;
+          else if (dp_write) begin m[s[0]][r] = dp_wdata; n_wr++; end
+          else begin
+            n_rd++;
+            if (hrdata !== m[s[0]][r]) begin
+              `FAIL(("FAIL read %03h: %08h, expected %08h", dp_addr, hrdata, m[s[0]][r]))
+            end
+          end
+        end
+        // after that edge, the accepted address phase becomes the data phase and the next
+        // address phase goes on the bus
+        @(posedge clk); #1;
+        dp_valid = htrans[1]; dp_addr = haddr; dp_write = hwrite;
+        if (htrans[1]) begin dp_wdata = $urandom; hwdata = dp_wdata; end
+        if (issued &lt; n_xfers) begin
+          if ($urandom_range(0, 3) == 0) next_addr_phase(1'b1);
+          else begin next_addr_phase(1'b0); issued++; end
+        end else htrans = 2'b00;
+      end
+    end
+    if (n_fail == 0)
+      $display("PASS: %0d writes, %0d reads, %0d error responses; %0d APB transfers, %0d wait states; no protocol errors",
+               n_wr, n_rd, n_err, n_apb, n_wait);
+    else
+      $display("FAIL: %0d errors", n_fail);
+    $finish;
+  end
+
+  initial begin
+    #5_000_000; $display("FAIL: timeout"); $finish;
+  end
+
+`ifdef WAVES
+  initial begin $dumpfile("build/ahb2apb.vcd"); $dumpvars(0, tb_ahb2apb); end
+`endif
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="tba"><pre data-copy>// D08 lab: self-checking testbench for rr_arbiter (N = 4).
+// Phase 1: all four masters request on every cycle (the worst case for fairness).
+// Phase 2: random requests; a master keeps requesting until it is granted.
+// Checks: the grant is one-hot, goes only to a requester, is never idle while someone
+// requests, and no requester waits for more than N-1 grants to others.
+`timescale 1ns/1ps
+// print the first five failures, count the rest
+`define FAIL(msg) begin n_fail++; if (n_fail &lt;= 5) $display msg; else if (n_fail == 6) $display("  ... further failures not shown"); end
+module tb_arb;
+  localparam int N = 4;
+  logic clk = 1'b0, rst_n = 1'b0;
+  always #5 clk = ~clk;
+
+  logic [N-1:0] req = '0;
+  wire  [N-1:0] grant;
+  rr_arbiter #(.N(N)) dut (.clk(clk), .rst_n(rst_n), .req(req), .accept(1'b1), .grant(grant));
+
+  // the grant that the rising edge actually used (grant is combinational and changes after it)
+  logic [N-1:0] used = '0;
+  always @(posedge clk) used &lt;= grant;
+
+  int waited [N];      // grants given to others while this one was waiting
+  int maxwait [N];
+  int ngrant [N];
+  int n_fail = 0, cycles = 0;
+
+  function automatic int ones(input logic [N-1:0] v);
+    ones = 0;
+    for (int i = 0; i &lt; N; i++) ones += v[i];
+  endfunction
+
+  task automatic check_and_count();
+    if (ones(grant) &gt; 1)        begin `FAIL(("FAIL: grant %b is not one-hot", grant)) end
+    if ((grant &amp; ~req) != 0)    begin `FAIL(("FAIL: grant %b to a master that is not requesting (req %b)", grant, req)) end
+    if (req != 0 &amp;&amp; grant == 0) begin `FAIL(("FAIL: requests %b but no grant", req)) end
+    for (int i = 0; i &lt; N; i++) begin
+      if (grant[i]) begin ngrant[i]++; waited[i] = 0; end
+      else if (req[i] &amp;&amp; grant != 0) begin
+        waited[i]++;
+        if (waited[i] &gt; maxwait[i]) maxwait[i] = waited[i];
+      end
+    end
+  endtask
+
+  int n_cyc = 2000;
+  initial begin
+    if ($value$plusargs("N=%d", n_cyc)) ;
+    for (int i = 0; i &lt; N; i++) begin waited[i] = 0; maxwait[i] = 0; ngrant[i] = 0; end
+    repeat (2) @(negedge clk); rst_n = 1'b1;
+
+    // phase 1: everyone requests all the time
+    req = '1;
+    repeat (200) begin @(negedge clk); check_and_count(); end
+    $display("all requesting, 200 grants: %0d %0d %0d %0d", ngrant[0], ngrant[1], ngrant[2], ngrant[3]);
+
+    // phase 2: random requests, held until granted
+    for (int c = 0; c &lt; n_cyc; c++) begin
+      @(negedge clk);
+      req = req &amp; ~used;                                       // the master granted at the last edge was served
+      for (int i = 0; i &lt; N; i++) if (!req[i] &amp;&amp; $urandom_range(0, 2) == 0) req[i] = 1'b1;
+      #1 check_and_count();
+    end
+
+    for (int i = 0; i &lt; N; i++)
+      if (maxwait[i] &gt; N - 1) begin
+        `FAIL(("FAIL: master %0d waited for %0d grants to others (limit %0d)", i, maxwait[i], N - 1))
+      end
+    $display("longest wait (grants to others): %0d %0d %0d %0d", maxwait[0], maxwait[1], maxwait[2], maxwait[3]);
+    if (n_fail == 0) $display("PASS: one-hot, work-conserving, no master waited more than %0d grants", N - 1);
+    else             $display("FAIL: %0d errors", n_fail);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile8" data-tab="mk"><pre data-copy># D08 lab: AXI4-Lite register block, AHB-Lite to APB bridge, round-robin arbiter.
+#
+#   make                 run the three self-checking tests (Verilator)
+#   make SIM=icarus      the same tests on Icarus Verilog
+#   make axil N=2000     one test, with more random operations
+#   make break           the same tests on three deliberately broken designs
+#   make synth           Yosys: cells and flip-flops of each block
+#   make wave            dump the bridge test to build/ahb2apb.vcd and open GTKWave
+#   make clean
+
+SIM  ?= verilator
+DEFS ?=
+TAG  ?=
+N    ?=
+ARGS  = $(if $(N),+N=$(N),)
+
+RTL_axil    = rtl/axil_regs.sv
+RTL_ahb2apb = rtl/ahb2apb.sv rtl/apb_regs.sv
+RTL_arb     = rtl/rr_arbiter.sv
+
+VFLAGS = --binary --timing -j 0 -Wno-fatal -Wno-lint -Wno-style
+
+.PHONY: all axil ahb2apb arb break synth wave clean
+all: axil ahb2apb arb
+
+axil ahb2apb arb:
+	@mkdir -p build
+	@echo "== $@ ($(SIM)$(if $(DEFS), $(DEFS),))"
+ifeq ($(SIM),icarus)
+	@iverilog -g2012 $(DEFS) -o build/$@$(TAG).vvp $(RTL_$@) tb/tb_$@.sv
+	@vvp -n build/$@$(TAG).vvp $(ARGS) | grep -v -e '^VCD info' -e 'finish called'
+else
+	@verilator $(VFLAGS) $(DEFS) --top-module tb_$@ -Mdir build/obj_$@$(TAG) -o sim \
+	    $(RTL_$@) tb/tb_$@.sv &gt; build/$@$(TAG).build.log 2&gt;&amp;1 || (cat build/$@$(TAG).build.log; false)
+	@build/obj_$@$(TAG)/sim $(ARGS) | grep -v -e '^- ' -e 'finish'
+endif
+
+break:
+	@$(MAKE) --no-print-directory axil    DEFS=-DBUG_W_ORDER    TAG=_bug
+	@$(MAKE) --no-print-directory ahb2apb DEFS=-DBUG_NO_SETUP   TAG=_bug N=40
+	@$(MAKE) --no-print-directory arb     DEFS=-DBUG_FIXED_PRIO TAG=_bug
+
+synth:
+	@mkdir -p build
+	@for m in axil_regs apb_regs ahb2apb rr_arbiter; do \
+	  yosys -q -p "read_verilog -sv rtl/$$m.sv; synth -flatten -top $$m; tee -q -o build/$$m.stat stat" || exit 1; \
+	  printf '== %-11s ' $$m; \
+	  awk '/Number of cells/ {c=$$4} /DFF/ {f+=$$2} END {printf "%5d cells, %4d flip-flops\n", c, f}' build/$$m.stat; \
+	done
+
+wave:
+	@$(MAKE) --no-print-directory ahb2apb SIM=icarus DEFS=-DWAVES N=30
+	gtkwave build/ahb2apb.vcd &amp;
+
+clean:
+	rm -rf build</pre></div>
+
+          <div class="callout tip"><b>Tools.</b> On Ubuntu 24.04 / WSL: <code>sudo apt install verilator iverilog yosys gtkwave make</code>. Verilator needs version 5 for the testbenches' timing (<code>--timing</code>); with an older Verilator, use <code>make SIM=icarus</code>. The IIC-OSIC-TOOLS container has everything.</div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d08-s1"><label for="s1">Run the three tests</label></div>
+          <div class="step-body">
+<pre data-copy>unzip d08_lab.zip -d d08 &amp;&amp; cd d08
+git init &amp;&amp; printf 'build/\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D08 lab: starting point"
+make</pre>
+<pre class="mini">== axil (verilator)
+PASS: 212 writes, 201 reads, 174 error responses, all as expected; no protocol errors
+== ahb2apb (verilator)
+PASS: 149 writes, 193 reads, 158 error responses; 449 APB transfers, 410 wait states; no protocol errors
+== arb (verilator)
+all requesting, 200 grants: 50 50 50 50
+longest wait (grants to others): 3 3 3 3
+PASS: one-hot, work-conserving, no master waited more than 3 grants</pre>
+            <p>The AXI test sends every write in one of three orders (address first, data first, together) with random delays, and holds BREADY and RREADY low for random times; the checker confirms BVALID and RVALID never drop early. The bridge test runs a pipelined AHB master against two APB slaves (slave 1 has two wait states) and an unmapped region. Why are there almost as many wait states as APB transfers? (Count the cycles of one transfer to slave 1.)</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d08-s2"><label for="s2">Run them on a second simulator</label></div>
+          <div class="step-body">
+<pre data-copy>make SIM=icarus</pre>
+<pre class="mini">== axil (icarus)
+PASS: 207 writes, 206 reads, 174 error responses, all as expected; no protocol errors
+== ahb2apb (icarus)
+PASS: 157 writes, 218 reads, 125 error responses; 461 APB transfers, 490 wait states; no protocol errors
+== arb (icarus)
+all requesting, 200 grants: 50 50 50 50
+longest wait (grants to others): 3 3 3 3
+PASS: one-hot, work-conserving, no master waited more than 3 grants</pre>
+            <p>The counts differ because the two simulators draw different random numbers, so the tests exercise different sequences: a free second regression. Run <code>make axil N=5000</code> for a longer test.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d08-s3"><label for="s3">Break all three</label></div>
+          <div class="step-body">
+<pre data-copy>make break</pre>
+<pre class="mini">== axil (verilator -DBUG_W_ORDER)
+FAIL read 00: got 00000000/00, expected 11111111/00
+FAIL read 08: got 11111111/00, expected 22222222/00
+FAIL read 0c: got 22222222/00, expected 33333333/00
+FAIL read 08: got 33333333/00, expected 22bb22dd/00
+FAIL read 08: got 33333333/00, expected 22bb22dd/00
+  ... further failures not shown
+FAIL: 90 mismatches
+== ahb2apb (verilator -DBUG_NO_SETUP)
+APB ERROR at 85000: ACCESS phase (PENABLE=1) without a SETUP phase
+APB ERROR at 95000: ACCESS phase (PENABLE=1) without a SETUP phase
+...
+FAIL: 59 errors
+== arb (verilator -DBUG_FIXED_PRIO)
+all requesting, 200 grants: 200 0 0 0
+FAIL: master 1 waited for 200 grants to others (limit 3)
+FAIL: master 2 waited for 207 grants to others (limit 3)
+FAIL: master 3 waited for 210 grants to others (limit 3)
+longest wait (grants to others): 0 200 207 210
+FAIL: 3 errors</pre>
+            <p><code>BUG_W_ORDER</code> writes as soon as the address arrives, assuming the data came with it. Every register ends up holding the <i>previous</i> write's data: look at the first four lines. That design works with a master that always sends address and data together, and fails the day it meets one that does not. <code>BUG_NO_SETUP</code> raises PENABLE in the first cycle: the APB slaves still work, but the protocol checker catches it. <code>BUG_FIXED_PRIO</code> starves masters 1 to 3.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d08-s4"><label for="s4">How big is bus logic?</label></div>
+          <div class="step-body">
+<pre data-copy>make synth</pre>
+<pre class="mini">== axil_regs     520 cells,  192 flip-flops
+== apb_regs      356 cells,  100 flip-flops
+== ahb2apb       167 cells,   48 flip-flops
+== rr_arbiter     55 cells,    2 flip-flops</pre>
+            <p>The register block is mostly its registers: 3 × 32 bits of data, 16 for the write counter, and about 80 more for the AW and W holding registers and the read data. The bridge's 48 flip-flops hold the address, the write data and the state; the arbiter needs only its 2-bit pointer. Which of these blocks would you instantiate twenty times in an SoC?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d08-s5"><label for="s5">Read the bridge waveforms</label></div>
+          <div class="step-body">
+<pre data-copy>make wave             <span class="c"># 30 transfers on Icarus, opens build/ahb2apb.vcd in GTKWave</span></pre>
+            <p>Add <code>htrans</code>, <code>haddr</code>, <code>hreadyout</code>, <code>hresp</code> and, under <code>dut</code>, <code>state</code>, then <code>psel0</code>, <code>psel1</code>, <code>penable</code>, <code>pready1</code>. Find one write to slave 1: count the cycles from its address phase to the end of its data phase, and match each one to IDLE, SETUP, ACCESS and the two wait states. Then find an access to 0x200: no PSEL rises, and HRESP is high for two cycles.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Full throughput.</b> <code>axil_regs</code> accepts one write every three cycles. Change it so that it accepts a write every cycle when BREADY is high (hint: allow AW and W to be accepted in the same cycle the previous response is taken). Prove it with the testbench and count the cycles.</li>
+            <li><b>An APB timer.</b> Write an APB slave with a 32-bit counter, a compare register and an interrupt flag (write 1 to clear). Put it on the bridge as slave 2 at 0x200, and extend the bridge's decoder and the testbench.</li>
+            <li><b>AHB bursts.</b> Add INCR4 bursts to the testbench's master (NONSEQ then three SEQ beats) and check the bridge handles them as four single APB transfers.</li>
+            <li><b>Weighted arbitration.</b> Give master 0 two turns for every turn of the others, and measure the share with all four requesting.</li>
+            <li><b>A protocol bug of your own.</b> Introduce a subtle bug (PADDR changing during ACCESS, or BRESP changing while BVALID waits) and show which checker catches it.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL and testbenches, the logs of <code>make</code>, <code>make SIM=icarus</code>, <code>make break</code> and <code>make synth</code>, a GTKWave screenshot of one bridge write with each cycle labelled, and a README with the answers to the questions in steps 1–5.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. Why do SoCs use three different buses instead of AXI everywhere?</summary><p>Cost. An AXI slave needs five channels, handshake logic and often buffering; a UART that is touched a few times a second needs none of it. APB peripherals are tiny and sit behind one bridge, AHB is simple and fast enough for microcontroller memory, and AXI is used where bandwidth and many outstanding transactions matter.</p></details>
+          <details><summary>2. An APB slave adds 2 wait states. How many cycles does a transfer take, and how many does a burst of 8 words take?</summary><p>2 + 2 = 4 cycles per transfer. APB has no bursts, so 8 words are 8 transfers: 32 cycles (the next SETUP can follow the last ACCESS directly).</p></details>
+          <details><summary>3. In APB, which signals must stay stable from SETUP to the end of ACCESS?</summary><p>PSEL, PADDR, PWRITE, PWDATA (for writes), and PSTRB and PPROT in APB4. Only PENABLE changes (low in SETUP, high in ACCESS).</p></details>
+          <details><summary>4. Why does AHB need its ERROR response to last two cycles?</summary><p>Because of pipelining: when the error is reported, the next transfer's address phase is already on the bus. The first cycle (HREADY low) gives the master time to see the error and change HTRANS to IDLE, cancelling that transfer before it is accepted in the second cycle.</p></details>
+          <details><summary>5. VALID is high and READY is low. May the source change the data on the next cycle? May it drop VALID?</summary><p>Neither. Once VALID is asserted, the source must keep VALID high and the payload unchanged until the cycle in which READY is also high.</p></details>
+          <details><summary>6. Why must a source never wait for READY before asserting VALID?</summary><p>A destination is allowed to wait for VALID before asserting READY. If the source also waited for READY, each would wait for the other for ever: deadlock. The rule makes one side always move first.</p></details>
+          <details><summary>7. A write's data arrives two cycles before its address. What must an AXI slave do?</summary><p>Accept and hold it (or stall W with WREADY low) until the address arrives, then do the write and send the response on B. A slave that assumes address and data arrive together writes wrong data, as <code>make break</code> shows.</p></details>
+          <details><summary>8. A WRAP burst: start 0x48, 4-byte beats, 8 beats. List the addresses.</summary><p>The window is 32 bytes, aligned: 0x40–0x5F. Addresses 0x48, 0x4C, 0x50, 0x54, 0x58, 0x5C, then wrap: 0x40, 0x44.</p></details>
+          <details><summary>9. Why may an AXI burst not cross a 4 KB boundary?</summary><p>4 KB is the smallest page, and slaves (and memory-protection units) are mapped at 4 KB granularity. A burst that stays inside one 4 KB block is guaranteed to go to one slave with one set of permissions, so the interconnect never has to split it.</p></details>
+          <details><summary>10. Two reads with different IDs are outstanding, one to DDR and one to SRAM. What can happen to the order of the responses, and why is it useful?</summary><p>The SRAM response may return first. Transactions with different IDs may complete out of order, so a fast slave is not held up behind a slow one. Responses with the same ID always come back in order.</p></details>
+          <details><summary>11. Four masters, all requesting continuously, round-robin. How many grants does master 2 wait at most? With fixed priority?</summary><p>Round-robin: at most N − 1 = 3. Fixed priority (master 0 highest): for ever while masters 0 and 1 keep requesting. That is starvation.</p></details>
+          <details><summary>12. A CPU reads an address that no slave decodes. What should happen, and what happens if the interconnect has no default slave?</summary><p>The default slave answers with an error (AHB ERROR, AXI DECERR) and the CPU takes a bus-fault exception. Without a default slave nobody drives HREADY or the response, and the bus hangs: the CPU waits for ever.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d07-riscv-architecture.html"><small>← Previous</small>D07 · Computer architecture and RISC-V</a>
+            <a class="panel" href="../index.html#track-digital" style="text-align:right"><small>Next →</small>D09 · Peripherals, SoC integration, FPGA (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D08 · On-chip buses · Lab verified with Verilator 5.050, Icarus Verilog 12 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d08/busxfer.js"></script>
+  <script src="../assets/sims/d08/handshake.js"></script>
+  <script src="../assets/sims/d08/burst.js"></script>
+  <script src="../assets/sims/d08/addrmap.js"></script>
+  <script src="../assets/sims/d08/arbiter.js"></script>
+</body>
+</html>

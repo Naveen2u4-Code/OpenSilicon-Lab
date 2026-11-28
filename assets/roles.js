@@ -22,7 +22,7 @@ window.ROLES = {
             ["Datapath, arithmetic and pipelining", "y", "{D05}: CLA and Kogge-Stone adders, Booth/Wallace multipliers, pipelined MAC, retiming, area/delay in Yosys"],
             ["Memories, FIFOs and clock domain crossing", "y", "{D06}: SRAM and register files, async FIFO with Gray pointers, 2-flop, pulse and req/ack synchronizers"],
             ["Computer architecture, RISC-V", "y", "{D07}: RV32I core running C programs, hazards, forwarding, caches"],
-            ["AMBA buses: AXI, AHB, APB", "n", "{D08}: AXI4-Lite slave register block, AHB-to-APB bridge"],
+            ["AMBA buses: AXI, AHB, APB", "y", "{D08}: APB, AHB-Lite, AXI4 and AXI4-Lite; lab: AXI4-Lite register block, AHB-to-APB bridge, round-robin arbiter"],
             ["SoC integration: UART, SPI, I2C, interrupts, memory map", "p", "UART transmitter in {F01}; full peripherals, boot ROM and memory map in {D09}"],
             ["Synthesis awareness: area, timing and power trade-offs", "p", "{D05} compares adder and multiplier area/delay in Yosys; full synthesis with Liberty and SDC in {D15}"],
             ["Low-power RTL: clock gating, power intent (UPF)", "n", "{D21}: clock gating, multi-Vt, power gating, UPF concepts"],
