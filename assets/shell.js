@@ -58,6 +58,7 @@
       '<a class="ac-link' + (onIndex ? " on" : "") + '" href="' + ROOT + 'index.html">Course</a>' +
       '<a class="ac-link' + (onInstall ? " on" : "") + '" href="' + ROOT + 'install.html">Setup</a>' +
       (S ? S.tracks.map(menu).join("") : "") +
+      '<a class="ac-link" href="' + ROOT + 'edc/index.html">EDC</a>' +
       '<a class="ac-link' + (onSkills ? " on" : "") + '" href="' + ROOT + 'skills.html">Job skills</a>' +
       '<a class="ac-link' + (onIntern ? " on" : "") + '" href="' + ROOT + 'internships.html">Internships</a>' +
       '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
