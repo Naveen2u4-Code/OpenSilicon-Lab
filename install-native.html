@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install the EDA Tools One by One (Native) · OpenSilicon Lab</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="install.html" class="active">Install EDA tools</a>
+        <a href="index.html#track-digital">Digital VLSI</a>
+        <a href="index.html#track-analog">Analog VLSI</a>
+        <a href="edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section style="padding-bottom:1rem">
+      <div class="eyebrow">Step 0 · Setup · Route B</div>
+      <h1>Install the open-source EDA tools one by one</h1>
+      <p class="lede">A native install on Ubuntu (or Ubuntu inside WSL2 on Windows), with no Docker. Each tool gets its own section: what it does, how to install it, and how to check it works. Tick each tool off as you go.</p>
+      <div class="routes">
+        <a class="panel route" href="install.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Route A · Recommended for labs</div>
+          <b>IIC-OSIC-TOOLS container →</b>
+          <p>Everything in one Docker image, already configured with the PDKs.</p>
+        </a>
+        <div class="panel route" style="border-left:4px solid var(--accent)">
+          <div class="eyebrow">Route B · You are here</div>
+          <b>Native install, tool by tool</b>
+          <p>Lighter on disk, no Docker, and you learn what each tool needs. More steps.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>On this page</b>
+        <ol>
+          <li><a href="#before">Before you start</a></li>
+          <li><a href="#iverilog">Icarus Verilog</a></li>
+          <li><a href="#gtkwave">GTKWave / Surfer</a></li>
+          <li><a href="#verilator">Verilator</a></li>
+          <li><a href="#yosys">Yosys</a></li>
+          <li><a href="#svtools">sv2v and Verible</a></li>
+          <li><a href="#formal">SymbiYosys and eqy</a></li>
+          <li><a href="#cocotb">cocotb and pyuvm</a></li>
+          <li><a href="#ngspice">ngspice</a></li>
+          <li><a href="#xschem">Xschem</a></li>
+          <li><a href="#magic">Magic</a></li>
+          <li><a href="#klayout">KLayout</a></li>
+          <li><a href="#netgen">Netgen</a></li>
+          <li><a href="#pdks">PDKs (SKY130, GF180, IHP)</a></li>
+          <li><a href="#connect">Connect tools to the PDK</a></li>
+          <li><a href="#openroad">OpenROAD and OpenSTA</a></li>
+          <li><a href="#openlane">OpenLane 2 / LibreLane</a></li>
+          <li><a href="#analog-extras">OpenVAF, Qucs-S, Xyce</a></li>
+          <li><a href="#bundle">Shortcut: OSS CAD Suite</a></li>
+          <li><a href="#verify">Check everything</a></li>
+        </ol>
+        <div class="progress">
+          <div class="bar"><i></i></div>
+          <small>0 steps done</small>
+          <div><button type="button" class="btn" id="reset-progress" style="margin-top:.5rem;font-size:.8rem;padding:.2rem .6rem">Reset ticks</button></div>
+        </div>
+      </aside>
+
+      <article class="doc">
+        <!-- ============================================================ -->
+        <section id="before">
+          <h2>1. Before you start</h2>
+          <p>All commands on this page are for <b>Ubuntu 24.04</b>. Most tools have two ways in:</p>
+          <ul>
+            <li><b>apt package:</b> one command, done in seconds. Versions are older (the numbers below are what Ubuntu 24.04 ships).</li>
+            <li><b>From source:</b> the latest release. Takes longer, but some labs need it (noted per tool).</li>
+          </ul>
+
+          <div class="tabs" data-group="os" role="tablist">
+            <button type="button" data-tab="win" role="tab">Windows 10 / 11</button>
+            <button type="button" data-tab="linux" role="tab">Ubuntu / Linux</button>
+            <button type="button" data-tab="mac" role="tab">macOS</button>
+          </div>
+          <div class="tabpanel" data-group="os" data-tab="win">
+            <p>Install WSL2 with Ubuntu 24.04 (Admin PowerShell), reboot, and run every command on this page in the <b>Ubuntu</b> terminal. Windows 11 shows Linux GUI windows (Xschem, Magic, KLayout, GTKWave) directly through WSLg.</p>
+            <div class="shell-label">PowerShell (Admin)</div>
+<pre data-copy><span class="p">PS&gt; </span>wsl --install -d Ubuntu-24.04
+<span class="p">PS&gt; </span>wsl --update</pre>
+            <div class="callout warn">Work inside the Linux home folder (<code>~/eda</code>), not <code>/mnt/c</code>. Builds and simulations on <code>/mnt/c</code> are many times slower.</div>
+          </div>
+          <div class="tabpanel" data-group="os" data-tab="linux" hidden>
+            <p>Ubuntu 24.04 or 22.04 works. On 22.04 the apt versions are older still, so build Verilator and Yosys from source.</p>
+          </div>
+          <div class="tabpanel" data-group="os" data-tab="mac" hidden>
+            <p>Many of these tools are Linux-first. On a Mac, use the <a href="install.html">IIC-OSIC-TOOLS container</a>. For the early digital modules only, Homebrew is enough:</p>
+<pre data-copy><span class="p">$ </span>brew install icarus-verilog verilator yosys ngspice</pre>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-base"><span class="step-title">Install the common build dependencies (once)</span></div>
+          <div class="step-body">
+            <p>These cover every from-source build below:</p>
+<pre data-copy><span class="p">$ </span>sudo apt update
+<span class="p">$ </span>sudo apt install -y build-essential git make cmake autoconf automake libtool pkg-config \
+     python3 python3-pip python3-venv curl wget unzip gawk m4 tcsh flex bison gperf \
+     help2man perl ccache libfl2 libfl-dev zlib1g-dev libreadline-dev libffi-dev \
+     tcl-dev tk-dev libx11-dev libxpm-dev libxrender-dev libxcb1-dev libx11-xcb-dev \
+     libcairo2-dev libglu1-mesa-dev mesa-common-dev libncurses-dev
+<span class="p">$ </span>mkdir -p ~/eda/src ~/eda/designs ~/.local/bin</pre>
+            <p>Ubuntu adds <code>~/.local/bin</code> to <code>PATH</code> when you next log in, so close and reopen the terminal once. Source code goes in <code>~/eda/src</code>.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="iverilog">
+          <h2>2. Icarus Verilog <span class="pill d">Digital</span></h2>
+          <p>Event-driven Verilog simulator. Used from D01 onwards for every testbench.</p>
+          <div class="tabs" data-group="t-iverilog">
+            <button type="button" data-tab="apt">apt (12.0)</button>
+            <button type="button" data-tab="src">From source</button>
+          </div>
+          <div class="tabpanel" data-group="t-iverilog" data-tab="apt">
+<pre data-copy><span class="p">$ </span>sudo apt install -y iverilog</pre>
+            <p>Version 12.0 is enough for the course labs.</p>
+          </div>
+          <div class="tabpanel" data-group="t-iverilog" data-tab="src" hidden>
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/steveicarus/iverilog.git &amp;&amp; cd iverilog
+<span class="p">$ </span>sh autoconf.sh &amp;&amp; ./configure
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-iverilog"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>iverilog -V 2&gt;&amp;1 | head -1     <span class="c"># Icarus Verilog version 12.0 (stable)</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="gtkwave">
+          <h2>3. GTKWave and Surfer <span class="pill d">Digital</span></h2>
+          <p>Waveform viewers for the <code>.vcd</code>/<code>.fst</code> files your testbenches dump.</p>
+<pre data-copy><span class="p">$ </span>sudo apt install -y gtkwave      <span class="c"># 3.3.116</span></pre>
+          <p><b>Surfer</b> (optional, modern viewer) needs no install: open <a href="https://app.surfer-project.org" target="_blank" rel="noopener">app.surfer-project.org</a> and drag a <code>.vcd</code> onto it. Desktop builds are on the project's GitLab releases page.</p>
+          <div class="step"><input type="checkbox" data-key="n-gtkwave"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>gtkwave --version | head -1
+<span class="p">$ </span>gtkwave &amp;          <span class="c"># an empty GTKWave window should open</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="verilator">
+          <h2>4. Verilator <span class="pill d">Digital</span></h2>
+          <p>Fast cycle-based simulator and the strictest Verilog/SystemVerilog linter. Used for lint in every lab and for large simulations.</p>
+          <div class="tabs" data-group="t-verilator">
+            <button type="button" data-tab="src">From source (recommended)</button>
+            <button type="button" data-tab="apt">apt (5.020)</button>
+          </div>
+          <div class="tabpanel" data-group="t-verilator" data-tab="src">
+            <p>The course labs were checked with Verilator 5.050. Build the latest stable release (about 10–15 minutes):</p>
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/verilator/verilator.git &amp;&amp; cd verilator
+<span class="p">$ </span>git checkout stable
+<span class="p">$ </span>autoconf &amp;&amp; ./configure
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="tabpanel" data-group="t-verilator" data-tab="apt" hidden>
+<pre data-copy><span class="p">$ </span>sudo apt install -y verilator</pre>
+            <p>5.020 lints and simulates the early labs, but newer SystemVerilog features and warnings differ. If you install both, the source build in <code>/usr/local/bin</code> wins on <code>PATH</code>.</p>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-verilator"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>verilator --version          <span class="c"># Verilator 5.0xx</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="yosys">
+          <h2>5. Yosys <span class="pill d">Digital</span></h2>
+          <p>Logic synthesis (with ABC for technology mapping). Used from D03 for gate counts, then in every RTL-to-GDS flow.</p>
+          <div class="tabs" data-group="t-yosys">
+            <button type="button" data-tab="apt">apt (0.33)</button>
+            <button type="button" data-tab="src">From source (latest)</button>
+          </div>
+          <div class="tabpanel" data-group="t-yosys" data-tab="apt">
+<pre data-copy><span class="p">$ </span>sudo apt install -y yosys</pre>
+            <div class="callout warn">Yosys 0.33 cannot read some SystemVerilog: package types in ports, <code>import</code> in module headers, <code>string</code>, and <code>return</code> in functions. Use <a href="#svtools">sv2v</a> first, or build the latest Yosys.</div>
+          </div>
+          <div class="tabpanel" data-group="t-yosys" data-tab="src" hidden>
+<pre data-copy><span class="p">$ </span>sudo apt install -y clang lld graphviz xdot libboost-system-dev \
+     libboost-python-dev libboost-filesystem-dev
+<span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone --recurse-submodules https://github.com/YosysHQ/yosys.git &amp;&amp; cd yosys
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-yosys"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>yosys -V
+<span class="p">$ </span>yosys -p "help synth" | head -3</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="svtools">
+          <h2>6. sv2v and Verible <span class="pill d">Digital</span></h2>
+          <p>Neither is packaged for Ubuntu. Both ship as ready-made Linux binaries, so you only download and copy.</p>
+
+          <div class="step"><input type="checkbox" data-key="n-sv2v"><span class="step-title">sv2v: SystemVerilog to Verilog-2005 (D04 onwards)</span></div>
+          <div class="step-body">
+            <p>Download <code>sv2v-Linux.zip</code> from the <a href="https://github.com/zachjs/sv2v/releases" target="_blank" rel="noopener">sv2v releases page</a> into <code>~/Downloads</code>, then:</p>
+<pre data-copy><span class="p">$ </span>cd ~/Downloads &amp;&amp; unzip -o sv2v-Linux.zip
+<span class="p">$ </span>cp sv2v-Linux/sv2v ~/.local/bin/ &amp;&amp; chmod +x ~/.local/bin/sv2v
+<span class="p">$ </span>sv2v --version</pre>
+            <p>Usage: <code>sv2v pkg.sv top.sv &gt; top.v</code>, then <code>read_verilog top.v</code> in Yosys.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-verible"><span class="step-title">Verible: SystemVerilog lint and formatter (D03–D04)</span></div>
+          <div class="step-body">
+            <p>Download the <code>linux-static-x86_64</code> archive from the <a href="https://github.com/chipsalliance/verible/releases" target="_blank" rel="noopener">Verible releases page</a>, then:</p>
+<pre data-copy><span class="p">$ </span>cd ~/Downloads &amp;&amp; tar -xzf verible-*-linux-static-x86_64.tar.gz
+<span class="p">$ </span>cp verible-*/bin/* ~/.local/bin/
+<span class="p">$ </span>verible-verilog-lint --version</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="formal">
+          <h2>7. SymbiYosys and eqy <span class="pill d">Digital</span></h2>
+          <p>Formal property checking (SymbiYosys, <code>sby</code>) and equivalence checking (<code>eqy</code>). Both are front ends to Yosys plus SMT solvers. Install <a href="#yosys">Yosys</a> first.</p>
+
+          <div class="step"><input type="checkbox" data-key="n-solvers"><span class="step-title">Install the solvers</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>sudo apt install -y z3 boolector</pre>
+            <p>Yices 2 is not in Ubuntu's archive. Most course examples use <code>smtbmc boolector</code> or <code>smtbmc z3</code>, so it is optional (OSS CAD Suite includes it).</p>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-sby"><span class="step-title">Install sby and eqy</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/YosysHQ/sby.git &amp;&amp; (cd sby &amp;&amp; sudo make install)
+<span class="p">$ </span>git clone https://github.com/YosysHQ/eqy.git &amp;&amp; (cd eqy &amp;&amp; make &amp;&amp; sudo make install)</pre>
+            <div class="callout tip">eqy is built as a Yosys plugin and must match your Yosys version. If <code>make</code> fails against Yosys 0.33, build Yosys from source or use <a href="#bundle">OSS CAD Suite</a>.</div>
+<pre data-copy><span class="p">$ </span>sby --help | head -3
+<span class="p">$ </span>eqy --help | head -3</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="cocotb">
+          <h2>8. cocotb and pyuvm <span class="pill d">Digital</span></h2>
+          <p>Python testbenches (cocotb) and a Python UVM library (pyuvm), used in the verification modules D10–D14. They drive Icarus or Verilator, so install those first.</p>
+          <div class="step"><input type="checkbox" data-key="n-cocotb"><span class="step-title">Create a virtual environment and install</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>python3 -m venv ~/venvs/eda
+<span class="p">$ </span>source ~/venvs/eda/bin/activate
+<span class="p">$ </span>pip install --upgrade pip
+<span class="p">$ </span>pip install cocotb cocotb-bus pyuvm pytest numpy matplotlib
+<span class="p">$ </span>cocotb-config --version</pre>
+            <p>Add <code>source ~/venvs/eda/bin/activate</code> to <code>~/.bashrc</code> so the environment is active in every new terminal. The <a href="#pdks">ciel</a> PDK manager goes in the same environment.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="ngspice">
+          <h2>9. ngspice <span class="pill a">Analog</span><span class="pill d">Digital</span></h2>
+          <p>SPICE circuit simulator, used from D02 (CMOS inverter) and in every analog module.</p>
+          <div class="tabs" data-group="t-ngspice">
+            <button type="button" data-tab="apt">apt (42)</button>
+            <button type="button" data-tab="src">From source (latest, OSDI)</button>
+          </div>
+          <div class="tabpanel" data-group="t-ngspice" data-tab="apt">
+<pre data-copy><span class="p">$ </span>sudo apt install -y ngspice</pre>
+            <p>Enough for SKY130 and GF180 labs.</p>
+          </div>
+          <div class="tabpanel" data-group="t-ngspice" data-tab="src" hidden>
+            <p>Build from source for the newest release with OSDI enabled. OSDI loads compiled Verilog-A models (IHP SG13G2's PSP transistors, <a href="#analog-extras">OpenVAF</a>).</p>
+<pre data-copy><span class="p">$ </span>sudo apt install -y libxaw7-dev libfftw3-dev libreadline-dev
+<span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://git.code.sf.net/p/ngspice/ngspice ngspice &amp;&amp; cd ngspice
+<span class="p">$ </span>./autogen.sh
+<span class="p">$ </span>mkdir release &amp;&amp; cd release
+<span class="p">$ </span>../configure --with-x --enable-xspice --enable-cider --enable-osdi \
+     --enable-openmp --with-readline=yes --disable-debug
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-ngspice"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>ngspice --version | head -2</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="xschem">
+          <h2>10. Xschem <span class="pill a">Analog</span></h2>
+          <p>Schematic capture that writes SPICE netlists for ngspice. The analog track's main front end.</p>
+          <div class="tabs" data-group="t-xschem">
+            <button type="button" data-tab="apt">apt (3.4.4)</button>
+            <button type="button" data-tab="src">From source (latest)</button>
+          </div>
+          <div class="tabpanel" data-group="t-xschem" data-tab="apt">
+<pre data-copy><span class="p">$ </span>sudo apt install -y xschem</pre>
+          </div>
+          <div class="tabpanel" data-group="t-xschem" data-tab="src" hidden>
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/StefanSchippers/xschem.git &amp;&amp; cd xschem
+<span class="p">$ </span>./configure
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-xschem"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>xschem --version | head -2
+<span class="p">$ </span>xschem &amp;          <span class="c"># opens with the built-in demo library</span></pre>
+            <p>The SKY130 device symbols appear only after the <a href="#connect">PDK is connected</a>.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="magic">
+          <h2>11. Magic <span class="pill a">Analog</span><span class="pill d">Digital</span></h2>
+          <p>Layout editor with live DRC and parasitic extraction (<code>ext2spice</code>). OpenLane also uses it for DRC and GDS streaming.</p>
+          <div class="tabs" data-group="t-magic">
+            <button type="button" data-tab="src">From source (recommended)</button>
+            <button type="button" data-tab="apt">apt (8.3.105)</button>
+          </div>
+          <div class="tabpanel" data-group="t-magic" data-tab="src">
+            <p>Ubuntu's Magic is old compared with the PDK tech files. Build the current 8.3 release:</p>
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/RTimothyEdwards/magic.git &amp;&amp; cd magic
+<span class="p">$ </span>./configure
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="tabpanel" data-group="t-magic" data-tab="apt" hidden>
+<pre data-copy><span class="p">$ </span>sudo apt install -y magic</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-magic"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>magic --version
+<span class="p">$ </span>magic -noconsole -dnull &lt;&lt;&lt; "quit -noprompt"     <span class="c"># starts and exits without a window</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="klayout">
+          <h2>12. KLayout <span class="pill a">Analog</span><span class="pill d">Digital</span></h2>
+          <p>Fast GDS/OASIS viewer and editor with scriptable DRC and LVS decks. Used to inspect every finished layout.</p>
+          <div class="tabs" data-group="t-klayout">
+            <button type="button" data-tab="apt">apt (0.28.16)</button>
+            <button type="button" data-tab="deb">Latest .deb</button>
+          </div>
+          <div class="tabpanel" data-group="t-klayout" data-tab="apt">
+<pre data-copy><span class="p">$ </span>sudo apt install -y klayout</pre>
+          </div>
+          <div class="tabpanel" data-group="t-klayout" data-tab="deb" hidden>
+            <p>The PDK DRC decks track recent KLayout releases. Download the Ubuntu 24 package from <a href="https://www.klayout.de/build.html" target="_blank" rel="noopener">klayout.de/build.html</a>, then:</p>
+<pre data-copy><span class="p">$ </span>sudo apt install -y ~/Downloads/klayout_*_amd64.deb</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-klayout"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>klayout -v</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="netgen">
+          <h2>13. Netgen <span class="pill a">Analog</span><span class="pill d">Digital</span></h2>
+          <p>LVS: compares the layout netlist from Magic against the schematic netlist from Xschem.</p>
+          <div class="tabs" data-group="t-netgen">
+            <button type="button" data-tab="apt">apt (1.5.133)</button>
+            <button type="button" data-tab="src">From source (latest)</button>
+          </div>
+          <div class="tabpanel" data-group="t-netgen" data-tab="apt">
+<pre data-copy><span class="p">$ </span>sudo apt install -y netgen-lvs</pre>
+          </div>
+          <div class="tabpanel" data-group="t-netgen" data-tab="src" hidden>
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/RTimothyEdwards/netgen.git &amp;&amp; cd netgen
+<span class="p">$ </span>./configure
+<span class="p">$ </span>make -j$(nproc) &amp;&amp; sudo make install</pre>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-netgen"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>netgen -batch quit          <span class="c"># prints the Netgen version banner</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="pdks">
+          <h2>14. Install the PDKs</h2>
+          <p>A PDK holds the transistor models, standard cells, layer rules and tool setup files for one process. <code>ciel</code> downloads prebuilt PDKs, so nothing has to be compiled.</p>
+
+          <div class="step"><input type="checkbox" data-key="n-sky130"><span class="step-title">SKY130 (main teaching PDK)</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>source ~/venvs/eda/bin/activate
+<span class="p">$ </span>pip install ciel
+<span class="p">$ </span>ciel ls-remote --pdk-family sky130               <span class="c"># lists version hashes, newest first</span>
+<span class="p">$ </span>ciel enable --pdk-family sky130 &lt;version-hash&gt;   <span class="c"># paste a hash from the list</span></pre>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-gf180"><span class="step-title">GF180MCU (analog power modules, optional)</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>ciel ls-remote --pdk-family gf180mcu
+<span class="p">$ </span>ciel enable --pdk-family gf180mcu &lt;version-hash&gt;</pre>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-ihp"><span class="step-title">IHP SG13G2 (RF modules, optional)</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>cd ~/eda
+<span class="p">$ </span>git clone --depth=1 https://github.com/IHP-GmbH/IHP-Open-PDK.git</pre>
+            <p>Its PSP transistor models need ngspice built with OSDI (see <a href="#ngspice">ngspice → From source</a>). Follow the repository's README for the model compile step.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-env"><span class="step-title">Set the PDK variables</span></div>
+          <div class="step-body">
+            <p>Add these lines to the end of <code>~/.bashrc</code>, then open a new terminal:</p>
+<pre data-copy>export PDK_ROOT=$HOME/.ciel
+export PDK=sky130A
+export STD_CELL_LIBRARY=sky130_fd_sc_hd</pre>
+<pre data-copy><span class="p">$ </span>ls $PDK_ROOT/$PDK/libs.tech     <span class="c"># klayout magic netgen ngspice xschem ...</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="connect">
+          <h2>15. Connect the tools to the PDK</h2>
+          <p>The container does this for you. On a native install, each tool needs to be pointed at the PDK's setup files once.</p>
+
+          <div class="step"><input type="checkbox" data-key="n-c-ngspice"><span class="step-title">ngspice: PDK compatibility settings</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>cp $PDK_ROOT/$PDK/libs.tech/ngspice/spinit ~/.spiceinit</pre>
+            <p>Without this file the SKY130 models load slowly and some parameters are rejected.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-c-tools"><span class="step-title">Xschem, Magic, Netgen, KLayout: short commands</span></div>
+          <div class="step-body">
+            <p>Add these to <code>~/.bashrc</code>:</p>
+<pre data-copy>alias xschem-pdk='xschem --rcfile $PDK_ROOT/$PDK/libs.tech/xschem/xschemrc'
+alias magic-pdk='magic -rcfile $PDK_ROOT/$PDK/libs.tech/magic/$PDK.magicrc'
+alias lvs-pdk='netgen -batch lvs'   # then: lvs-pdk "a.spice top" "b.spice top" $PDK_ROOT/$PDK/libs.tech/netgen/${PDK}_setup.tcl
+export KLAYOUT_PATH=$PDK_ROOT/$PDK/libs.tech/klayout</pre>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-c-check"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>xschem-pdk &amp;     <span class="c"># Ins key: the sky130_fd_pr library should be listed</span>
+<span class="p">$ </span>magic-pdk &amp;      <span class="c"># title bar shows technology sky130A</span></pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="openroad">
+          <h2>16. OpenROAD and OpenSTA <span class="pill d">Digital</span></h2>
+          <p>OpenROAD does floorplanning, placement, clock-tree synthesis and routing. Its built-in <code>sta</code> engine is OpenSTA, used for static timing in D15 onwards. It is the largest build on this page: allow 30–60 minutes and about 10 GB of disk.</p>
+          <div class="step"><input type="checkbox" data-key="n-openroad"><span class="step-title">Build OpenROAD</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone --recursive https://github.com/The-OpenROAD-Project/OpenROAD.git &amp;&amp; cd OpenROAD
+<span class="p">$ </span>sudo ./etc/DependencyInstaller.sh -base
+<span class="p">$ </span>./etc/DependencyInstaller.sh -common -local
+<span class="p">$ </span>./etc/Build.sh
+<span class="p">$ </span>cd build &amp;&amp; sudo make install</pre>
+            <p>The dependency script's options change between releases. If a flag is rejected, run <code>./etc/DependencyInstaller.sh -help</code> and follow the repository's <code>docs/user/Build.md</code>.</p>
+            <div class="callout tip">OpenROAD needs at least 8 GB of RAM to compile. In WSL, raise the memory limit in <code>%UserProfile%\.wslconfig</code> first (see <a href="install.html#trouble">Troubleshooting</a>).</div>
+          </div>
+          <div class="step"><input type="checkbox" data-key="n-openroad-check"><span class="step-title">Check</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>openroad -version
+<span class="p">$ </span>echo 'puts [sta::version]; exit' | openroad -no_init -no_splash</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="openlane">
+          <h2>17. OpenLane 2 / LibreLane <span class="pill d">Digital</span></h2>
+          <p>The RTL-to-GDS flow that runs Yosys, OpenROAD, Magic, KLayout and Netgen in order. It needs tool versions that match each other exactly, so it is not installed tool by tool. Pick one way:</p>
+          <div class="tabs" data-group="t-openlane">
+            <button type="button" data-tab="nix">Nix (native)</button>
+            <button type="button" data-tab="dock">pip + Docker</button>
+          </div>
+          <div class="tabpanel" data-group="t-openlane" data-tab="nix">
+            <p>Nix fetches the exact tool versions OpenLane was tested with and keeps them separate from your apt and source installs. Install Nix with the OpenLane binary cache as described in the <a href="https://openlane2.readthedocs.io/en/latest/getting_started/" target="_blank" rel="noopener">OpenLane 2 getting-started guide</a>, then:</p>
+<pre data-copy><span class="p">$ </span>cd ~/eda/src
+<span class="p">$ </span>git clone https://github.com/efabless/openlane2.git &amp;&amp; cd openlane2
+<span class="p">$ </span>nix-shell              <span class="c"># first run downloads the tools; later runs are instant</span>
+<span class="p">[nix-shell]$ </span>openlane --smoke-test</pre>
+          </div>
+          <div class="tabpanel" data-group="t-openlane" data-tab="dock" hidden>
+            <p>Installs only the Python front end and runs the tools in OpenLane's own container. Needs Docker.</p>
+<pre data-copy><span class="p">$ </span>source ~/venvs/eda/bin/activate
+<span class="p">$ </span>pip install openlane
+<span class="p">$ </span>openlane --dockerized --smoke-test</pre>
+          </div>
+          <div class="callout tip"><b>LibreLane</b> is the community continuation of OpenLane 2 and takes the same <code>config.json</code>. Its install steps are the same with <code>librelane</code> in place of <code>openlane</code>; see the <a href="https://github.com/librelane/librelane" target="_blank" rel="noopener">LibreLane repository</a>.</div>
+          <div class="step"><input type="checkbox" data-key="n-openlane"><span class="step-title">Smoke test ends with "Flow complete"</span></div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="analog-extras">
+          <h2>18. OpenVAF, Qucs-S, Xyce <span class="pill a">Analog</span></h2>
+          <p>Needed only in later analog modules. Install each when you reach it.</p>
+
+          <div class="step"><input type="checkbox" data-key="n-openvaf"><span class="step-title">OpenVAF: Verilog-A compiler (behavioural models, IHP PSP)</span></div>
+          <div class="step-body">
+            <p>Download the Linux build from the <a href="https://github.com/OpenVAF/OpenVAF-Reloaded/releases" target="_blank" rel="noopener">OpenVAF-Reloaded releases</a> and copy the binary to <code>~/.local/bin</code>. Recent builds name it <code>openvaf-r</code>; add a link so lab scripts find <code>openvaf</code>:</p>
+<pre data-copy><span class="p">$ </span>chmod +x ~/.local/bin/openvaf-r &amp;&amp; ln -sf ~/.local/bin/openvaf-r ~/.local/bin/openvaf
+<span class="p">$ </span>openvaf --version
+<span class="p">$ </span>openvaf model.va        <span class="c"># writes model.osdi; load in ngspice with: pre_osdi model.osdi</span></pre>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-qucs"><span class="step-title">Qucs-S: GUI front end for ngspice (RF, S-parameters)</span></div>
+          <div class="step-body">
+            <p>Not in Ubuntu 24.04's archive. Download the AppImage from the <a href="https://github.com/ra3xdh/qucs_s/releases" target="_blank" rel="noopener">Qucs-S releases</a>:</p>
+<pre data-copy><span class="p">$ </span>sudo apt install -y libfuse2t64          <span class="c"># AppImages need FUSE 2</span>
+<span class="p">$ </span>chmod +x ~/Downloads/Qucs-S-*.AppImage
+<span class="p">$ </span>~/Downloads/Qucs-S-*.AppImage &amp;</pre>
+            <p>In Qucs-S, set ngspice as the simulator under Simulation → Select default simulator.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" data-key="n-xyce"><span class="step-title">Xyce: parallel SPICE (optional)</span></div>
+          <div class="step-body">
+            <p>Xyce is not packaged and its build needs the Trilinos library, which takes about an hour. Every course lab runs on ngspice, so skip it unless a project needs very large transient runs. If you do need it, follow the <a href="https://xyce.sandia.gov/documentation-tutorials/building-guide/" target="_blank" rel="noopener">Xyce building guide</a>, or use it from the <a href="install.html">container</a>.</p>
+          </div>
+
+          <p>For the RISC-V toolchain, Spike, QEMU, FPGA tools and OpenROAD-flow-scripts, see <a href="install.html#extras">Extra tools</a>. Those instructions already work on a native install.</p>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="bundle">
+          <h2>19. Shortcut: OSS CAD Suite for the digital tools</h2>
+          <p>If building Verilator, Yosys, SymbiYosys and eqy from source is too slow, YosysHQ publishes a nightly bundle with current versions of all of them plus Icarus, GTKWave, nextpnr and the Yices/Z3/Boolector solvers. Nothing is compiled.</p>
+          <p>Download <code>oss-cad-suite-linux-x64-&lt;date&gt;.tgz</code> from the <a href="https://github.com/YosysHQ/oss-cad-suite-build/releases" target="_blank" rel="noopener">OSS CAD Suite releases</a>, then:</p>
+<pre data-copy><span class="p">$ </span>cd ~/eda &amp;&amp; tar -xzf ~/Downloads/oss-cad-suite-linux-x64-*.tgz
+<span class="p">$ </span>source ~/eda/oss-cad-suite/environment
+<span class="p">$ </span>yosys -V &amp;&amp; verilator --version &amp;&amp; sby --help | head -1</pre>
+          <div class="callout warn"><code>environment</code> puts the bundle first on <code>PATH</code> and changes the prompt. Source it only in terminals where you want the bundle's versions, rather than in <code>~/.bashrc</code>, so it does not shadow the analog tools' setup.</div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="verify">
+          <h2>20. Check everything in one go</h2>
+          <p>Paste this into a terminal. Each tool prints <b>ok</b> with its version, or <b>MISSING</b>.</p>
+<pre data-copy>for t in "iverilog -V" "verilator --version" "yosys -V" "gtkwave --version" \
+         "sv2v --version" "verible-verilog-lint --version" "sby --help" "eqy --help" \
+         "cocotb-config --version" "ngspice --version" "xschem --version" \
+         "magic --version" "klayout -v" "netgen -batch quit" \
+         "openroad -version" "openlane --version" "openvaf --version"; do
+  set -- $t
+  if command -v "$1" &gt;/dev/null 2&gt;&amp;1; then
+    printf "ok       %-22s %s\n" "$1" "$($t 2&gt;&amp;1 | grep -m1 -E '[0-9]+\.[0-9]+' | cut -c1-60)"
+  else
+    printf "MISSING  %s\n" "$1"
+  fi
+done
+echo "PDK: ${PDK_ROOT:-unset}/${PDK:-unset}"</pre>
+          <p>Tools you have not reached yet (OpenROAD, OpenLane, OpenVAF) can show MISSING. Then run the same smoke tests as the container route, with <code>~/eda/designs</code> in place of <code>/foss/designs</code>:</p>
+          <ul>
+            <li><a href="install.html#smoke-digital">Smoke test: digital flow</a> (Icarus, GTKWave, Verilator, Yosys, OpenLane)</li>
+            <li><a href="install.html#smoke-analog">Smoke test: analog flow</a> (ngspice, Xschem, Magic, KLayout). Use <code>magic-pdk</code> and <code>xschem-pdk</code> from step 15.</li>
+          </ul>
+        </section>
+
+        <section>
+          <div class="panel" style="padding:1rem 1.2rem;border-left:4px solid var(--ok)">
+            <b>All green?</b> Go to the <a href="index.html#syllabus-index">syllabus</a> and start with <b>D01 Digital electronics</b> or <b>A01 Circuit analysis</b>. Lab instructions say <code>/foss/designs</code>; on a native install that is <code>~/eda/designs</code>.
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">Open-source EDA setup guide · Tool versions change often: when a command differs, the project's own documentation wins.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A06 · Current mirrors and biasing · OpenSilicon Lab</title>
+  <meta name="description" content="Why mirrors replace resistor biasing, the simple mirror and its error, cascode current sources and mirrors, wide-swing cascode, Wilson mirror, beta-multiplier reference, bipolar mirrors and matching, with a live IOUT-VOUT simulation and an ngspice lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A06 · Current mirrors and biasing</h1>
+      <p class="lede">Analog circuits run on bias currents, and on a chip those currents cannot come from resistor dividers: threshold voltages, mobility and supply all vary too much. Instead, one good reference current is copied everywhere with current mirrors. This module shows how a mirror copies a current, how channel-length modulation spoils the copy, how a cascode fixes it at the cost of headroom, and how to lay mirrors out so they match. The lab measures a simple and a cascode mirror in ngspice.</p>
+      <div class="tagline"><span>1 live simulation</span><span>Lab: ngspice, 5 checks</span><span>Prerequisite: A05</span><span>Leads to: A07, A10, A11</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#why">The biasing problem</a></li><li><a href="#simple">The simple mirror</a></li><li><a href="#cascode">Cascode mirrors</a></li><li><a href="#other">Wilson, beta multiplier, bipolar</a></li><li><a href="#matching">Matching, proper scaling</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Explain why resistor-divider biasing fails in integrated circuits and why current mirrors are used instead.</li>
+            <li>Design a simple current mirror for a given ratio, and compute its error from channel-length modulation.</li>
+            <li>Analyse cascode current sources and cascode mirrors: output resistance and minimum output voltage.</li>
+            <li>Explain the wide-swing cascode, the Wilson mirror and the beta-multiplier reference.</li>
+            <li>Lay out mirrors that match: unit devices, proper scaling, and the bipolar base-current error.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="why">
+          <h2>1. The biasing problem</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why not a resistor divider?</h4>
+              <p>Bias a transistor with V<sub>GS</sub> from a divider and the current is I<sub>D</sub> = ½μ<sub>n</sub>C<sub>ox</sub>(W/L)(V<sub>GS</sub> − V<sub>TH</sub>)². Every term moves: V<sub>TH</sub> varies by ±50 mV across process corners and by about −1 mV/°C, mobility falls with temperature, and V<sub>GS</sub> follows the supply. With V<sub>ov</sub> = 0.2 V, a 50 mV shift in V<sub>TH</sub> changes the current by about 50 %.</p></div>
+            <div class="panel"><h4>Copy a good current instead</h4>
+              <p>Make one accurate reference current I<sub>REF</sub> (from a bandgap, A11), then <b>copy</b> it wherever a bias current is needed. A transistor with its gate shorted to its drain (diode-connected) converts I<sub>REF</sub> into the exact V<sub>GS</sub> that this transistor, at this temperature and corner, needs for that current. Any identical transistor with the same V<sub>GS</sub> carries the same current.</p></div>
+            <div class="panel"><h4>Current sources everywhere</h4>
+              <p>A typical op-amp has a tail current source, load mirrors, an output-stage current source, and bias for cascodes. Each of them is one or two transistors of a mirror connected to one shared bias line. The quality of a current source is measured by its output resistance and its minimum voltage (compliance).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="simple">
+          <h2>2. The simple current mirror</h2>
+          <div class="theory">
+            <div class="panel"><h4>The copy</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>I</mi><mi>REF</mi></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mo>(</mo><mfrac><mi>W</mi><mi>L</mi></mfrac><msub><mo>)</mo><mn>1</mn></msub><msubsup><mi>V</mi><mi>ov</mi><mn>2</mn></msubsup></math><math display="block" class="eq"><msub><mi>I</mi><mi>OUT</mi></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mo>(</mo><mfrac><mi>W</mi><mi>L</mi></mfrac><msub><mo>)</mo><mn>2</mn></msub><msubsup><mi>V</mi><mi>ov</mi><mn>2</mn></msubsup></math><math display="block" class="eq"><mfrac><msub><mi>I</mi><mi>OUT</mi></msub><msub><mi>I</mi><mi>REF</mi></msub></mfrac><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>2</mn></msub></mrow><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>1</mn></msub></mrow></mfrac></math></div>
+              <p>V<sub>TH</sub>, μ<sub>n</sub> and C<sub>ox</sub> cancel: the ratio depends only on geometry. With λ included, the copy is exact only when V<sub>DS2</sub> = V<sub>DS1</sub> = V<sub>GS</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>I</mi><mi>OUT</mi></msub><mo>=</mo><msub><mi>I</mi><mi>REF</mi></msub><mspace width="0.17em"/><mfrac><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>2</mn></msub></mrow><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>1</mn></msub></mrow></mfrac><mo>·</mo><mfrac><mrow><mn>1</mn><mo>+</mo><mi>λ</mi><msub><mi>V</mi><mrow><mi>DS</mi><mn>2</mn></mrow></msub></mrow><mrow><mn>1</mn><mo>+</mo><mi>λ</mi><msub><mi>V</mi><mi>GS</mi></msub></mrow></mfrac></math></div></div>
+            <div class="panel"><h4>Output resistance and compliance</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><mi>λ</mi><msub><mi>I</mi><mi>OUT</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>OUT</mi><mo>,</mo><mi>min</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mi>ov</mi></msub></math></div>
+              <p>The output moves with V<sub>DS2</sub> by 1/r<sub>o2</sub>. The lab measures I<sub>OUT</sub> = 102.65 µA instead of 100 µA at V<sub>OUT</sub> = 1 V: a 2.7 % error from λ alone. Below V<sub>ov</sub> the output transistor leaves saturation and the current collapses.</p></div>
+            <div class="panel"><h4>PMOS mirrors</h4>
+              <p>The same circuit with PMOS devices, sources at V<sub>DD</sub>, <b>sources</b> current into a load instead of sinking it. Op-amps use both: NMOS mirrors for tail currents, PMOS mirrors as active loads (A07).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cascode">
+          <h2>3. Cascode current sources and mirrors</h2>
+          <div class="theory">
+            <div class="panel"><h4>Cascode current source</h4>
+              <p>Put a common-gate transistor M4 on top of the mirror transistor M2. M2's drain is now held steady, so its current no longer changes with V<sub>OUT</sub>. Looking into M4's drain, r<sub>o2</sub> is multiplied (A05):</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo>+</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>4</mn></mrow></msub><mo>+</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>4</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>4</mn></mrow></msub></math><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>≈</mo><msub><mi>g</mi><mi>m</mi></msub><msubsup><mi>r</mi><mi>o</mi><mn>2</mn></msubsup></math></div></div>
+            <div class="panel"><h4>Cascode mirror</h4>
+              <p>For the copy to be exact, M2's drain must sit at M1's V<sub>GS</sub>. Stack a second diode-connected device on top of M1: its gate gives 2V<sub>GS</sub>, so M4's source settles at V<sub>GS</sub>. Then V<sub>DS2</sub> = V<sub>DS1</sub> and the copy is exact even with λ: the lab measures 100.006 µA for 100 µA.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>OUT</mi><mo>,</mo><mi>min</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mi>GS</mi></msub><mo>+</mo><msub><mi>V</mi><mi>ov</mi></msub></math><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>OUT</mi><mo>,</mo><mi>min</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mi>TH</mi></msub><mo>+</mo><mn>2</mn><msub><mi>V</mi><mi>ov</mi></msub></math></div></div>
+            <div class="panel"><h4>Wide-swing cascode</h4>
+              <p>The cascode mirror wastes a threshold voltage of headroom: M2 only needs V<sub>ov</sub> across it, but gets V<sub>GS</sub>. Bias the cascode gate at V<sub>TH</sub> + 2V<sub>ov</sub> (a separate small bias branch) instead of 2V<sub>GS</sub>, and the minimum output voltage falls to 2V<sub>ov</sub>. Essential at 1.8 V and below.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: I<sub>OUT</sub> versus V<sub>OUT</sub> for simple and cascode mirrors</h3><span class="live">LIVE</span></div>
+            <div data-sim="mirror"></div>
+          </div>
+          <p class="simnote">The cascode curve is computed by solving the two-transistor stack at each V<sub>OUT</sub>, so the knee is real. Raise λ: the simple mirror tilts, the cascode stays flat. Raise I<sub>REF</sub>: V<sub>ov</sub> grows, and both minimum voltages move right. Note that the cascode is only better above its knee at V<sub>GS</sub> + V<sub>ov</sub>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="other">
+          <h2>4. Other mirrors and references</h2>
+          <div class="theory">
+            <div class="panel"><h4>Wilson mirror</h4>
+              <p>Three transistors with feedback: the output device's source current is mirrored back to its own gate drive. The output resistance is about g<sub>m</sub>r<sub>o</sub><sup>2</sup>/2, like a cascode, with one fewer bias branch. Common in bipolar designs, where it also cancels the base-current error.</p></div>
+            <div class="panel"><h4>Beta multiplier</h4>
+              <p>Where does I<sub>REF</sub> come from? Two mirrors in a loop, one with a resistor R<sub>S</sub> in the source of a K-times-wider device, settle at a current set only by R<sub>S</sub> and the device:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>I</mi><mo>=</mo><mfrac><mn>2</mn><mrow><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo stretchy="false">)</mo><mspace width="0.17em"/><msubsup><mi>R</mi><mi>S</mi><mn>2</mn></msubsup></mrow></mfrac><mo>(</mo><mn>1</mn><mo>−</mo><mfrac><mn>1</mn><msqrt><mi>K</mi></msqrt></mfrac><msup><mo>)</mo><mn>2</mn></msup></math></div>
+              <p>It needs a start-up circuit, because zero current is also a stable solution. A bandgap (A11) gives a better temperature coefficient.</p></div>
+            <div class="panel"><h4>Bipolar mirrors</h4>
+<div class="eqblock"><math display="block" class="eq"><mfrac><msub><mi>I</mi><mi>OUT</mi></msub><msub><mi>I</mi><mi>REF</mi></msub></mfrac><mo>=</mo><mfrac><mrow><msub><mi>A</mi><mrow><mi mathvariant="normal">E</mi><mn>2</mn></mrow></msub><mo>/</mo><msub><mi>A</mi><mrow><mi mathvariant="normal">E</mi><mn>1</mn></mrow></msub></mrow><mrow><mn>1</mn><mo>+</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>N</mi><mo stretchy="false">)</mo><mo>/</mo><mi>β</mi></mrow></mfrac></math></div>
+              <p>Emitter area plays the role of W/L. Both bases draw current from the reference side, so the copy is low by about (N + 1)/β. A helper transistor (beta helper) divides that error by β again.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="matching">
+          <h2>5. Matching and proper scaling</h2>
+          <div class="theory">
+            <div class="panel"><h4>Scale width, not length</h4>
+              <p>A 2:1 mirror should use two identical unit transistors in parallel against one, not one device of double width, and never a different length. V<sub>TH</sub>, the effective channel length (lateral diffusion) and edge effects all depend on L and on the device's edges. Identical units see identical effects, so they cancel.</p></div>
+            <div class="panel"><h4>Random mismatch</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>σ</mi><mo stretchy="false">(</mo><mi>Δ</mi><msub><mi>V</mi><mi>TH</mi></msub><mo stretchy="false">)</mo><mo>=</mo><mfrac><msub><mi>A</mi><mi>VT</mi></msub><msqrt><mrow><mi>W</mi><mi>L</mi></mrow></msqrt></mfrac></math><math display="block" class="eq"><mi>σ</mi><mo>(</mo><mfrac><mrow><mi>Δ</mi><mi>I</mi></mrow><mi>I</mi></mfrac><mo>)</mo><mo>≈</mo><mfrac><mn>2</mn><msub><mi>V</mi><mi>ov</mi></msub></mfrac><mspace width="0.17em"/><mi>σ</mi><mo stretchy="false">(</mo><mi>Δ</mi><msub><mi>V</mi><mi>TH</mi></msub><mo stretchy="false">)</mo></math></div>
+              <p>Mismatch shrinks with device area. For a given area, a <b>larger</b> V<sub>ov</sub> makes the current less sensitive to V<sub>TH</sub> mismatch: the opposite of what g<sub>m</sub>/I<sub>D</sub> efficiency wants. Bias mirrors at V<sub>ov</sub> ≈ 0.2–0.3 V.</p></div>
+            <div class="panel"><h4>Layout</h4>
+              <p>Common-centroid and interdigitated arrangements (ABBA, ABAB) cancel linear gradients across the die. Dummy devices at the ends keep every unit's surroundings identical. A17 covers this in Magic.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: simple and cascode mirrors in ngspice</h2>
+          <p><b>Goal.</b> A 1:2 mirror from a 50 µA reference, first simple, then cascode. Measure the output current and output resistance of each, and check them against the formulas of sections 2 and 3.</p>
+<p><b>Files</b> (<a href="../labs/a06/a06_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a06/spice/mirror.spice" download><code>spice/mirror.spice</code></a>: 1:2 simple and cascode NMOS mirrors</li><li><a href="../labs/a06/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlist and compares with the hand formulas</li><li><a href="../labs/a06/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba06" role="tablist"><button type="button" data-tab="t0" role="tab">mirror.spice</button><button type="button" data-tab="t1" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba06" data-tab="t0"><pre data-copy>* A06 lab: simple and cascode current mirrors (square-law NMOS, lambda = 0.1 V^-1)
+*   IREF = 50 uA into M1 (W/L = 10/1), M2 = 2x M1  -&gt;  ideal IOUT = 100 uA
+*   simple mirror:  IOUT = 2 IREF (1 + lambda VOUT)/(1 + lambda VGS1);  Rout = ro2
+*   cascode mirror: Rout = ro2 + ro4 + gm4 ro2 ro4
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+* ---- simple mirror
+Ir1 vdd a 50u
+M1  a a 0 0 NL W=10u L=1u
+M2  o a 0 0 NL W=20u L=1u
+Vo  o 0 DC 1.0 AC 1
+* ---- cascode mirror: M3/M5 diode stack makes the cascode gate voltage
+Ir2 vdd c 50u
+M3  b b 0 0 NL W=10u L=1u
+M5  c c b b NL W=10u L=1u
+M4  x b 0 0 NL W=20u L=1u
+M6  oc c x x NL W=20u L=1u
+Voc oc 0 DC 1.5 AC 1
+
+.control
+op
+let iout = -i(vo)
+echo RESULT vgs1 $&amp;v(a)
+echo RESULT iout_1v $&amp;iout
+echo RESULT casc_vx $&amp;v(x)
+echo RESULT casc_vc $&amp;v(c)
+let ioc = -i(voc)
+echo RESULT casc_iout $&amp;ioc
+ac lin 1 1k 1k
+let rs = real(-1 / i(vo))
+let rc = real(-1 / i(voc))
+echo RESULT rout_simple $&amp;rs
+echo RESULT rout_cascode $&amp;rc
+* IOUT vs VOUT for both mirrors (plot): compliance of the cascode is VGS + Vov
+dc vo 0 1.8 10m
+if $?batchmode = 0
+  plot -i(vo) title 'simple mirror IOUT vs VOUT'
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba06" data-tab="t1" hidden><pre data-copy>#!/usr/bin/env python3
+"""A06 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['mirror.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    K1 = KP * 10                                   # M1 W/L = 10, M2 = 2 x M1
+    exp = {}
+    vgs = solve(lambda v: 0.5 * K1 * (v - VTH) ** 2 * (1 + LAM * v) - 50e-6, VTH, 1.5)
+    exp["vgs1"] = (vgs, 0.002, "IREF = (K/2) Vov^2 (1 + lambda VGS)")
+    exp["iout_1v"] = (2 * 50e-6 * (1 + LAM * 1.0) / (1 + LAM * vgs), 0.002, "2 IREF (1 + lambda VOUT)/(1 + lambda VGS)")
+    vov = vgs - VTH
+    exp["rout_simple"] = (1 / (LAM * 0.5 * 2 * K1 * vov ** 2), 0.002, "ro2 = 1/(lambda (K2/2) Vov^2)")
+    if "casc_vx" in sim:
+        vx, vc = sim["casc_vx"], sim["casc_vc"]
+        ro2 = 1 / (LAM * 0.5 * 2 * K1 * vov ** 2)
+        vov4 = vc - vx - VTH
+        gm4 = 2 * K1 * vov4 * (1 + LAM * (1.5 - vx))
+        ro4 = 1 / (LAM * 0.5 * 2 * K1 * vov4 ** 2)
+        exp["rout_cascode"] = (ro2 + ro4 + gm4 * ro2 * ro4, 0.02, "ro2 + ro4 + gm4 ro2 ro4 (bias measured)")
+        exp["casc_iout"] = (100e-6, 0.01, "2 IREF: the cascode holds VDS2 = VDS1")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a06-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a06_lab.zip -d a06 &amp;&amp; cd a06
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+vgs1                0.71601      0.71601    0.00%  IREF = (K/2) Vov^2 (1 + lambda VGS)
+iout_1v          0.00010265   0.00010265    0.00%  2 IREF (1 + lambda VOUT)/(1 + lambda VGS)
+rout_simple      1.0716e+05   1.0716e+05    0.00%  ro2 = 1/(lambda (K2/2) Vov^2)
+rout_cascode     1.0947e+07   1.0948e+07    0.00%  ro2 + ro4 + gm4 ro2 ro4 (bias measured)
+casc_iout        0.00010001       0.0001    0.01%  2 IREF: the cascode holds VDS2 = VDS1
+5 of 5 checks pass</pre>
+            <p>The cascode raises the output resistance from 107 kΩ to 10.9 MΩ, about 100 times, and removes the 2.7 % copy error.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a06-s2"><label for="s2">Find the compliance voltage</label></div>
+          <div class="step-body">
+<pre data-copy>make mirror            <span class="c"># IOUT vs VOUT for the simple mirror</span></pre>
+            <p>Add a DC sweep of <code>Voc</code> from 0 to 1.8 V and plot both mirrors' output currents. Find each knee and compare with V<sub>ov</sub> and V<sub>GS</sub> + V<sub>ov</sub>.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Convert the cascode mirror to a wide-swing cascode (a separate bias branch for the cascode gate) and show the compliance voltage falls by about V<sub>TH</sub>.</li>
+            <li>Build the 1:2 mirror twice: once as a single 20/1 device, once as two 10/1 units. Give the devices a ±10 mV random V<sub>TH</sub> offset with a Monte Carlo loop and compare the spread of I<sub>OUT</sub>.</li>
+            <li>Build a beta-multiplier reference with K = 4 and R<sub>S</sub> = 5 kΩ, add a start-up circuit, and compare its current with the formula.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. A mirror has (W/L)₁ = 5/1 and (W/L)₂ = 20/1, with I<sub>REF</sub> = 20 µA. What is the ideal I<sub>OUT</sub>?</summary><p>80 µA.</p></details>
+          <details><summary>2. With λ = 0.1 V<sup>−1</sup>, V<sub>GS</sub> = 0.7 V and V<sub>OUT</sub> = 1.5 V, how large is the copy error of a simple mirror?</summary><p>(1 + 0.15)/(1 + 0.07) − 1 ≈ 7.5 %.</p></details>
+          <details><summary>3. Why is the diode-connected transistor always in saturation?</summary><p>V<sub>DS</sub> = V<sub>GS</sub> > V<sub>GS</sub> − V<sub>TH</sub> = V<sub>ov</sub>, so the saturation condition always holds.</p></details>
+          <details><summary>4. What is the minimum output voltage of a cascode mirror with V<sub>TH</sub> = 0.5 V and V<sub>ov</sub> = 0.2 V? And of a wide-swing cascode?</summary><p>Cascode: V<sub>TH</sub> + 2V<sub>ov</sub> = 0.9 V. Wide swing: 2V<sub>ov</sub> = 0.4 V.</p></details>
+          <details><summary>5. Why should a mirror be made of identical unit transistors?</summary><p>V<sub>TH</sub>, effective length and edge effects depend on geometry. Identical units have identical errors, which cancel in the ratio; scaled devices do not.</p></details>
+          <details><summary>6. Does a larger overdrive improve or worsen current matching for a given device area?</summary><p>It improves it: σ(ΔI/I) ≈ (2/V<sub>ov</sub>)σ(ΔV<sub>TH</sub>). The cost is headroom and lower g<sub>m</sub>/I<sub>D</sub>.</p></details>
+          <details><summary>7. A bipolar 1:1 mirror has β = 100. How large is the base-current error?</summary><p>About 2/β = 2 %: I<sub>OUT</sub> ≈ I<sub>REF</sub>/(1 + 2/β).</p></details>
+          <details><summary>8. Why does a beta-multiplier need a start-up circuit?</summary><p>Its loop equations also have the solution I = 0: with every transistor off, nothing turns them on. A start-up circuit injects a little current at power-up and then disconnects.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a05-single-stage-amplifiers.html"><small>← Previous</small>A05 · Single-stage amplifiers and gm/ID</a>
+            <a class="panel" href="a07-differential-pairs.html" style="text-align:right"><small>Next →</small>A07 · Differential pairs</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A06 · Current mirrors and biasing · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a06/mirror.js"></script>
+</body>
+</html>

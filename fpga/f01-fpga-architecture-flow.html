@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F01 · FPGA architecture and the FPGA flow · OpenSilicon Lab</title>
+  <meta name="description" content="FPGA architecture (LUTs, carry chains, block RAM, DSP, clocking, I/O), the synthesis, place-and-route and bitstream flow in open-source tools and in Vivado, Quartus and Radiant, pin and clock constraints, and reading utilisation and timing reports, with live simulations and a lab verified on Yosys, nextpnr and icestorm.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="fpga">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-fpga" class="active">FPGA Engineering</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-fpga">FPGA Engineering</a> › FPGA fundamentals</div>
+      <h1>F01 · FPGA architecture and the FPGA flow</h1>
+      <p class="lede">The D track designs logic that becomes a chip. An FPGA lets you run the same RTL on real hardware today, at hundreds of MHz, and change it in minutes. That is why FPGAs are used for data acquisition, networking, test equipment, and for prototyping SoCs before tape-out. FPGA job postings ask for the same few things: you know what is inside an FPGA, you can take RTL through synthesis, place and route to a bitstream in the vendor's tools (Vivado, Quartus, Radiant), you can write pin and timing constraints, and you can read the utilisation and timing reports. This module covers each of these. The lab takes a UART design from testbench to bitstream on an iCE40 with the open tools, reads every report, and maps each step to its Vivado Tcl equivalent.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Icarus + Yosys + nextpnr + icestorm (+ Vivado Tcl)</span><span>Prerequisites: D03, D04, D06</span><span>Leads to: F02, F03, F04</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#what">FPGA, CPLD, ASIC</a></li>
+          <li><a href="#lut">LUTs, carry chains, flip-flops</a></li>
+          <li><a href="#hard">Block RAM, DSP, clocks, I/O</a></li>
+          <li><a href="#flow">The flow and the tools</a></li>
+          <li><a href="#cons">Pin and clock constraints</a></li>
+          <li><a href="#rep">Reading the reports</a></li>
+          <li><a href="#lab">Lab: UART on an iCE40</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Explain how an FPGA differs from a CPLD and an ASIC, and when each is the right choice.</li>
+            <li>Show how a 4-input LUT implements any function of 4 inputs, write its INIT value, and estimate how many LUTs a block needs.</li>
+            <li>Explain why adders use a dedicated carry chain, and why memories and multipliers should map to block RAM and DSP blocks.</li>
+            <li>Name the resources of a real device (logic cells, BRAM, DSP, PLL/MMCM, global buffers, I/O banks, transceivers) and find them in a utilisation report.</li>
+            <li>Run the complete flow (simulation, synthesis, place and route, timing, bitstream, programming) with open tools, and name the matching step, command and file in Vivado, Quartus and Radiant.</li>
+            <li>Write pin and clock constraints in PCF and XDC, and say what goes wrong without a clock constraint.</li>
+            <li>Read a critical-path report: logic vs routing delay, slack, Fmax, and decide whether to fix the RTL or the constraints.</li>
+            <li>Script a Vivado build in non-project mode with Tcl.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="what">
+          <h2>1. FPGA, CPLD, ASIC</h2>
+          <div class="theory">
+            <div class="panel"><h4>A chip you configure</h4>
+              <p>An FPGA (field-programmable gate array) is a grid of small programmable logic blocks connected by programmable wires. Each block has look-up tables (LUTs) and flip-flops. Configuration memory, usually SRAM, sets every LUT's truth table and every routing switch. Loading a different <b>bitstream</b> makes it a different circuit. SRAM-based FPGAs forget their configuration at power-off, so they load it from a flash chip at every start-up.</p></div>
+            <div class="panel"><h4>CPLD</h4>
+              <p>A CPLD (complex programmable logic device) is smaller and simpler: a few dozen to a few thousand macrocells, each a wide AND-OR (sum-of-products) array and a flip-flop. Its configuration is in non-volatile memory, so it works the instant power comes on, and its delays are fixed and predictable. Boards use CPLDs for power sequencing, reset and glue logic. MAX 10 (Intel), MachXO (Lattice) and CoolRunner-II (Xilinx) are typical. The design flow is the same as for an FPGA.</p></div>
+            <div class="panel"><h4>ASIC</h4>
+              <p>An ASIC builds the logic directly in standard cells (D15–D20). For the same function it is about 10–30× smaller, 3–5× faster and uses much less power than an FPGA, because there are no LUTs or programmable switches. But masks cost millions and a fix means a new tape-out. That is why ASIC teams prototype their RTL on FPGAs first (F09).</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th></th><th>CPLD</th><th>FPGA</th><th>ASIC</th></tr>
+            <tr><td>Logic element</td><td>sum-of-products macrocell</td><td>LUT4 / LUT6 + flip-flop</td><td>standard cells</td></tr>
+            <tr><td>Size</td><td>32 – 2,000 macrocells</td><td>1k – 4M+ LUTs</td><td>any</td></tr>
+            <tr><td>Configuration</td><td>non-volatile, instant-on</td><td>SRAM, loaded from flash at power-up</td><td>fixed in the masks</td></tr>
+            <tr><td>Change the design</td><td>reprogram (seconds)</td><td>new bitstream (minutes)</td><td>new masks (months)</td></tr>
+            <tr><td>Typical use</td><td>glue logic, power sequencing</td><td>DAQ, networking, video, prototyping, low-volume products</td><td>high volume, lowest power and cost per unit</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lut">
+          <h2>2. LUTs, carry chains and flip-flops</h2>
+          <div class="theory">
+            <div class="panel"><h4>A LUT is a truth table</h4>
+              <p>A K-input LUT is 2<sup>K</sup> configuration bits and a 2<sup>K</sup>:1 multiplexer. The inputs are the multiplexer's select lines, so they pick one bit: the output for that input combination. Any function of K inputs fits, in the same delay. iCE40 and ECP5 use 4-input LUTs. Xilinx 7-series, UltraScale and Intel's ALMs use 6-input LUTs (an ALM can also split into two smaller ones).</p></div>
+            <div class="panel"><h4>Carry chains</h4>
+              <p>A ripple adder built from LUTs would send the carry through a LUT and a routing hop per bit: about 3 ns per bit on an iCE40. So every FPGA has a dedicated <b>carry chain</b> beside the LUTs: SB_CARRY on iCE40, CARRY4 (4 bits) on 7-series. Synthesis maps <code>+</code>, <code>-</code>, <code>&lt;</code> and counters onto it automatically. This is also why D05's clever adders (Kogge-Stone) rarely help on an FPGA: the plain ripple chain is already fast.</p></div>
+            <div class="panel"><h4>Flip-flops</h4>
+              <p>Every LUT has a flip-flop next to it, with clock enable and set/reset. Use them freely: on an FPGA, registers are almost free, and pipelining (D05) is the main way to raise the clock speed. Two rules from D04 matter more here: use a synchronous design with one clock edge, and avoid latches. A latch is built from a LUT with feedback, which is slow and very hard to time.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: inside a 4-input LUT</h3><span class="live">LIVE</span></div>
+            <div data-sim="lut"></div>
+          </div>
+          <p class="simnote">Start with the majority function and toggle a, b and c (keys <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>D</kbd>): the highlighted path through the multiplexer tree picks one configuration bit. Then load <i>XOR4</i> and <i>AND4</i>: completely different functions, same hardware, same delay, only the 16 bits change. Click bits to make your own function and watch the INIT value. This is the value you see in a netlist as <code>LUT_INIT</code> (iCE40) or <code>INIT</code> (Xilinx).</p>
+
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: how many LUTs does it cost?</h3><span class="live">LIVE</span></div>
+            <div data-sim="lutmap"></div>
+          </div>
+          <p class="simnote">Compare a 16-input AND with LUT4 (5 LUTs) and LUT6 (3 LUTs). Then pick <i>Any function</i> and raise N from 4 to 12: the worst case doubles with each input. That is why wide random logic (big case statements, wide comparators) is what makes FPGA designs big and slow, while adders are cheap. The green boxes are the numbers Yosys produced in the lab's <code>make map</code>.</p>
+          <h4>Measured in the lab (<code>make map</code>, Yosys 0.33, <code>synth_ice40</code>)</h4>
+          <div class="table-scroll"><table>
+            <tr><th>Block (rtl/infer.sv)</th><th>LUT4</th><th>SB_CARRY</th><th>flip-flops</th><th>BRAM</th><th>DSP</th></tr>
+            <tr><td>counter 8 / 16 / 32 bits</td><td>8 / 16 / 32</td><td>6 / 14 / 30</td><td>8 / 16 / 32</td><td>0</td><td>0</td></tr>
+            <tr><td>AND of 4 / 16 / 64 inputs (registered)</td><td>1 / 5 / 21</td><td>0</td><td>5 / 17 / 65</td><td>0</td><td>0</td></tr>
+            <tr><td>parity of 16 inputs</td><td>5</td><td>0</td><td>17</td><td>0</td><td>0</td></tr>
+            <tr><td>512 × 8 RAM, registered read</td><td>14</td><td>0</td><td>27</td><td><b>1</b></td><td>0</td></tr>
+            <tr><td>512 × 8 RAM, combinational read</td><td><b>3,945</b></td><td>0</td><td><b>4,096</b></td><td>0</td><td>0</td></tr>
+            <tr><td>16 × 16 MAC, default</td><td>741</td><td>25</td><td>32</td><td>0</td><td>0</td></tr>
+            <tr><td>16 × 16 MAC, <code>synth_ice40 -dsp</code></td><td>0</td><td>0</td><td>0</td><td>0</td><td><b>1</b></td></tr>
+          </table></div>
+          <p>Two lines matter most. The same 512 × 8 memory is one block RAM with a registered read, and 4,096 flip-flops plus 3,945 LUTs (75 % of this FPGA) with a combinational read, because block RAM can only read on a clock edge. And a multiplier is 741 LUTs, or one DSP block. Write RTL that lets synthesis use the hard blocks. With the registered read, Yosys adds 14 LUTs and 27 flops (<code>emulate_transparency</code> in its log) so that the block RAM gives exactly the read-during-write behaviour the RTL describes.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="hard">
+          <h2>3. Block RAM, DSP, clocking and I/O</h2>
+          <div class="theory">
+            <div class="panel"><h4>Hard blocks in columns</h4>
+              <p>Between the columns of logic tiles sit columns of <b>block RAM</b> (dual-port SRAM, 4–36 kbit each) and <b>DSP</b> blocks (multiplier + adder + accumulator). They are 10–50× denser and faster than the same function in LUTs. Synthesis infers them from the right RTL patterns (registered memory reads; <code>a * b + c</code> with registers), or you instantiate them, or you generate them as IP (Vivado IP Catalog, Quartus IP, Lattice IPexpress).</p></div>
+            <div class="panel"><h4>Clocks</h4>
+              <p><b>PLLs</b> (and Xilinx <b>MMCMs</b>) make new frequencies and phases from a board oscillator. <b>Global buffers</b> (SB_GB, BUFG) drive dedicated low-skew clock trees to every flip-flop. Clocks must come in on clock-capable pins, go through a global buffer, and never through LUTs: gated or divided clocks in logic cause skew and hold violations. To run part of a design slower, use a <b>clock enable</b>, as the lab's UART does.</p></div>
+            <div class="panel"><h4>I/O banks</h4>
+              <p>Pins are grouped in banks. All pins in a bank share one output supply (VCCO), so they must use compatible <b>I/O standards</b>: LVCMOS33, LVCMOS18, LVDS (differential), SSTL15 (DDR3). Each I/O cell has its own registers, DDR flip-flops and (on bigger parts) delay lines for capturing fast data (F08). Choosing pins is a board-level decision made together with the hardware engineer.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: FPGA fabric explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="fabric"></div>
+          </div>
+          <p class="simnote">Click each resource for what it does. Then switch between the four devices: the iCE40 UP5K in the lab (5,280 LUT4), a Lattice ECP5, the Artix-7 on the Arty and Basys 3 boards, and a Zynq-7020, where a dual ARM processor takes a large part of the die. Notice how the BRAM and DSP counts grow faster than the logic: modern FPGA designs are mostly memory and arithmetic.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="flow">
+          <h2>4. The flow and the tools</h2>
+          <div class="theory">
+            <div class="panel"><h4>Same steps everywhere</h4>
+              <p>Every vendor's tool runs the same steps: <b>synthesis</b> (RTL to LUTs, flops, BRAM, DSP), <b>place</b> (a site for each cell), <b>route</b> (connect them through the programmable wires), <b>static timing analysis</b>, <b>bitstream generation</b>, <b>programming</b>. Vivado (AMD Xilinx), Quartus Prime (Intel/Altera) and Radiant or Diamond (Lattice) wrap them in one GUI, but each step is a command you can script.</p></div>
+            <div class="panel"><h4>The open flow</h4>
+              <p><b>Yosys</b> synthesises, <b>nextpnr</b> places and routes, and <b>Project IceStorm</b> (iCE40), <b>Trellis</b> (ECP5) or <b>Apicula</b> (Gowin) make the bitstream. <b>openFPGALoader</b> programs most boards. The iCE40 and ECP5 flows are complete and used in products. For Xilinx, Yosys can synthesise (<code>synth_xilinx</code>, used in the lab) and openXC7 can place and route some 7-series parts, but Vivado is the normal choice there.</p></div>
+            <div class="panel"><h4>Project vs non-project mode</h4>
+              <p>Vivado has a GUI <b>project mode</b> and a scripted <b>non-project mode</b>: a Tcl file that reads sources, runs <code>synth_design</code>, <code>place_design</code>, <code>route_design</code>, writes reports and the bitstream. Teams use scripts because they are repeatable, reviewable and run in CI regressions. The lab's <code>vivado/build.tcl</code> is one. Vitis is the software side: it compiles firmware for MicroBlaze or the Zynq ARM against the hardware platform (.xsa) exported from Vivado (F06).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: one flow, four tool chains</h3><span class="live">LIVE</span></div>
+            <div data-sim="flow"></div>
+          </div>
+          <p class="simnote">Step through with <kbd>→</kbd>. For each step, the table gives the tool, the command and what to read, for the open flow, Vivado, Quartus and Lattice. If you learn the steps and the reports once, switching vendors means learning new command names, not a new flow.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cons">
+          <h2>5. Pin and clock constraints</h2>
+          <div class="theory">
+            <div class="panel"><h4>Pins</h4>
+              <p>Every top-level port needs a package pin and an I/O standard, taken from the board schematic. A wrong pin can damage the board, for example by driving a pin that another chip also drives. nextpnr refuses to run if a port has no pin (unless you add <code>--pcf-allow-unconstrained</code>).</p>
+<pre class="mini"># iCE40, PCF
+set_io tx 9
+
+# Xilinx, XDC (Tcl)
+set_property -dict {
+  PACKAGE_PIN D10
+  IOSTANDARD LVCMOS33
+} [get_ports tx]
+
+# Intel, QSF
+set_location_assignment   PIN_AB12 -to tx</pre></div>
+            <div class="panel"><h4>Clocks</h4>
+              <p>The clock constraint tells static timing analysis the period it must meet. Without one, Vivado reports every path as <i>unconstrained</i> and does not optimise them for timing. A bitstream that "works on the bench" can then fail at a different temperature or on another board. XDC and Intel's SDC use the same command:</p>
+<pre class="mini">create_clock \
+  -name sys_clk \
+  -period 10.000 \
+  [get_ports CLK100MHZ]
+
+# nextpnr: --freq 100</pre></div>
+            <div class="panel"><h4>Everything else is F03</h4>
+              <p>Clocks made by a PLL are derived automatically (Vivado) or with <code>create_generated_clock</code>. Paths to and from other chips need <code>set_input_delay</code> and <code>set_output_delay</code>. Paths that need no timing, like a push button into a synchronizer, get <code>set_false_path</code>. Clock-domain crossings (D06) need <code>set_max_delay -datapath_only</code> or <code>set_clock_groups</code>, and <code>ASYNC_REG</code> on synchronizer flops. All of this is in F03.</p></div>
+          </div>
+          <div class="callout warn"><b>Constraints are part of the design.</b> Review them like RTL, keep them in Git, and read the synthesis and implementation logs for "port not found", "constraint ignored" and "unconstrained path" warnings. A constraint written with a misspelled port name is silently ignored by some tools.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="rep">
+          <h2>6. Reading the reports</h2>
+          <div class="theory">
+            <div class="panel"><h4>Utilisation</h4>
+              <p>How much of each resource the design uses: LUTs, flip-flops, BRAM, DSP, I/O, global buffers, PLLs. Check it after synthesis (rough) and after place and route (final). Above about 80 % logic use, routing gets congested and timing gets much harder. A sudden jump in LUTs usually means a memory or multiplier that did not map to its hard block.</p></div>
+            <div class="panel"><h4>Timing</h4>
+              <p>For each clock: the slowest register-to-register path (the <b>critical path</b>) and its <b>slack</b> = required time − arrival time. Vivado summarises it as WNS (worst negative slack), TNS (total negative slack, summed over failing endpoints) and WHS (worst hold slack). Positive slack is a pass. nextpnr prints the critical path and "Max frequency ... (PASS at 12.00 MHz)".</p></div>
+            <div class="panel"><h4>Logic vs routing</h4>
+              <p>The path report splits each path into cell delays and net (routing) delays. On FPGAs routing is often 50–70 % of the total. Many logic levels means: change the RTL (pipeline, precompute, simpler comparisons). Few levels with long nets means: high fan-out or poor placement, so duplicate the register, or floorplan.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: critical path and Fmax</h3><span class="live">LIVE</span></div>
+            <div data-sim="timing"></div>
+          </div>
+          <p class="simnote">The first view replays the lab's real critical path: 13 ns of its 20.3 ns is routing. Switch to <i>Build a path</i>, set 8 LUT levels and a 100 MHz target: timing fails. Then split it over 2 and 3 pipeline stages and watch the slack turn positive. The sweep in lab step 5 shows the other half of the lesson: changing the target or the seed moved Fmax by only a few percent.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: a UART on an iCE40, from testbench to bitstream</h2>
+          <p><b>Goal.</b> Take a small but complete design through the whole FPGA flow with open tools: a UART that sends <code>Hello FPGA 0000</code>, <code>0001</code>, … once a second, a blinking LED and a reset synchronizer on the button. Simulate it, synthesise, place and route it for the iCE40 UP5K on an iCEBreaker board, make the bitstream, and read the utilisation and timing reports. Then find out how RTL choices map onto LUTs, carries, block RAM and DSP, and compare the same design for a Xilinx Artix-7. A Vivado Tcl script and XDC file build the same design in Vivado for an Arty A7.</p>
+          <p><b>Files</b> (<a href="../labs/f01/f01_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/f01/rtl/uart_tx.sv" download><code>rtl/uart_tx.sv</code></a>: 8N1 UART transmitter with a valid/ready handshake</li>
+            <li><a href="../labs/f01/rtl/top.sv" download><code>rtl/top.sv</code></a>: reset synchronizer, LED blinker, message generator, UART</li>
+            <li><a href="../labs/f01/rtl/infer.sv" download><code>rtl/infer.sv</code></a>: counters, wide AND, parity, two RAMs, a MAC: blocks for the resource-mapping study</li>
+            <li><a href="../labs/f01/rtl/arty_top.sv" download><code>rtl/arty_top.sv</code></a>: wrapper for the Arty A7 (100 MHz, active-high button and LEDs)</li>
+            <li><a href="../labs/f01/tb/tb_top.sv" download><code>tb/tb_top.sv</code></a>: self-checking testbench with a UART receiver model</li>
+            <li><a href="../labs/f01/constraints/icebreaker.pcf" download><code>constraints/icebreaker.pcf</code></a>: iCE40 pin constraints; <a href="../labs/f01/vivado/arty_a7.xdc" download><code>vivado/arty_a7.xdc</code></a>: the Xilinx equivalent with a clock constraint</li>
+            <li><a href="../labs/f01/vivado/build.tcl" download><code>vivado/build.tcl</code></a>: Vivado non-project-mode build script</li>
+            <li><a href="../labs/f01/scripts/report.py" download><code>scripts/report.py</code></a>: utilisation and Fmax from nextpnr's JSON report; <a href="../labs/f01/scripts/map.py" download><code>scripts/map.py</code></a>: the mapping study</li>
+            <li><a href="../labs/f01/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make sim</code>, <code>make report</code>, <code>make timing</code>, <code>make map</code>, <code>make xilinx</code>, <code>make sweep</code>, <code>make prog</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfilef1" role="tablist">
+            <button type="button" data-tab="tx" role="tab">uart_tx.sv</button>
+            <button type="button" data-tab="top" role="tab">top.sv</button>
+            <button type="button" data-tab="inf" role="tab">infer.sv</button>
+            <button type="button" data-tab="tb" role="tab">tb_top.sv</button>
+            <button type="button" data-tab="pcf" role="tab">icebreaker.pcf</button>
+            <button type="button" data-tab="xdc" role="tab">arty_a7.xdc</button>
+            <button type="button" data-tab="tcl" role="tab">build.tcl</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="tx"><pre data-copy>// F01 lab: UART transmitter, 8N1 (1 start bit, 8 data bits LSB first, 1 stop bit).
+//
+// The line idles high. Each bit lasts CLKS_PER_BIT clock cycles:
+//   12 MHz / 115200 baud = 104.17, so 104 (0.16 % fast, well inside the ~2 % a UART allows).
+// Handshake: when ready = 1, a cycle with valid = 1 loads data and starts a frame.
+`default_nettype none
+
+module uart_tx #(
+  parameter int CLKS_PER_BIT = 104
+) (
+  input  logic       clk,
+  input  logic       rst,          // synchronous, active high
+  input  logic [7:0] data,
+  input  logic       valid,
+  output logic       ready,
+  output logic       tx
+);
+  localparam int CW = $clog2(CLKS_PER_BIT);
+
+  logic [CW-1:0] baud;             // counts cycles inside one bit
+  logic [3:0]    nbit;             // 0 = start, 1..8 = data, 9 = stop
+  logic [8:0]    shreg;            // {data, start bit}, shifted out LSB first
+  logic          busy;
+
+  assign ready = !busy;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      busy  &lt;= 1'b0;
+      tx    &lt;= 1'b1;
+      baud  &lt;= '0;
+      nbit  &lt;= '0;
+      shreg &lt;= '1;
+    end else if (!busy) begin
+      tx &lt;= 1'b1;
+      if (valid) begin
+        busy  &lt;= 1'b1;
+        shreg &lt;= {data, 1'b0};
+        tx    &lt;= 1'b0;             // start bit goes out immediately
+        baud  &lt;= '0;
+        nbit  &lt;= '0;
+      end
+    end else if (baud == CW'(CLKS_PER_BIT - 1)) begin
+      baud &lt;= '0;
+      if (nbit == 4'd9) begin
+        busy &lt;= 1'b0;              // stop bit done
+        tx   &lt;= 1'b1;
+      end else begin
+        nbit  &lt;= nbit + 4'd1;
+        shreg &lt;= {1'b1, shreg[8:1]};
+        tx    &lt;= (nbit == 4'd8) ? 1'b1 : shreg[1];  // after bit 8 comes the stop bit
+      end
+    end else begin
+      baud &lt;= baud + CW'(1);
+    end
+  end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="top" hidden><pre data-copy>// F01 lab: top level for an iCE40 UP5K board (iCEBreaker pinout, see constraints/).
+//
+//   * a reset synchronizer on the push button (asynchronous assert, synchronous release)
+//   * a free-running counter that blinks the green LED at about 1.4 Hz
+//   * a message ROM + uart_tx that sends "Hello FPGA nnnn\r\n" once per second
+//     (nnnn = a hex message counter), 115200 baud, 8N1
+//   * the red LED lights while the button is held
+//
+// Parameters let the same RTL run fast in simulation (small CLKS_PER_BIT and PERIOD).
+`default_nettype none
+
+module top #(
+  parameter int CLK_HZ       = 12_000_000,
+  parameter int BAUD         = 115_200,
+  parameter int PERIOD       = 12_000_000,   // clock cycles between messages
+  parameter int BLINK_BIT    = 22            // LED = counter[BLINK_BIT]: 12 MHz / 2^23 = 1.43 Hz
+) (
+  input  logic clk,           // 12 MHz oscillator
+  input  logic btn_n,         // push button, active low (pressed = 0)
+  output logic tx,            // UART to the FTDI chip
+  output logic ledg_n,        // LEDs are active low
+  output logic ledr_n
+);
+  // ---------------------------------------------------------------- reset
+  // Button press asserts reset at once; release is synchronised to clk with two flops
+  // so every flop leaves reset in the same cycle (D04 reset strategy).
+  logic [1:0] rsync;
+  logic       rst;
+  always_ff @(posedge clk or negedge btn_n)
+    if (!btn_n) rsync &lt;= 2'b11;
+    else        rsync &lt;= {rsync[0], 1'b0};
+  assign rst = rsync[1];
+
+  // ---------------------------------------------------------------- blink
+  logic [BLINK_BIT:0] cnt;
+  always_ff @(posedge clk)
+    if (rst) cnt &lt;= '0;
+    else     cnt &lt;= cnt + 1'b1;
+  assign ledg_n = ~cnt[BLINK_BIT];
+  assign ledr_n = btn_n;
+
+  // ---------------------------------------------------------------- message
+  localparam int LEN = 17;              // "Hello FPGA " + 4 hex digits + CR LF
+  function automatic logic [7:0] hexch(input logic [3:0] n);
+    hexch = (n &lt; 4'd10) ? 8'h30 + {4'h0, n} : 8'h37 + {4'h0, n};   // '0'..'9', 'A'..'F'
+  endfunction
+  function automatic logic [7:0] msg(input logic [4:0] i, input logic [15:0] num);
+    case (i)
+      5'd0:  msg = "H";  5'd1:  msg = "e";  5'd2:  msg = "l";  5'd3:  msg = "l";
+      5'd4:  msg = "o";  5'd5:  msg = " ";  5'd6:  msg = "F";  5'd7:  msg = "P";
+      5'd8:  msg = "G";  5'd9:  msg = "A";  5'd10: msg = " ";
+      5'd11: msg = hexch(num[15:12]);
+      5'd12: msg = hexch(num[11:8]);
+      5'd13: msg = hexch(num[7:4]);
+      5'd14: msg = hexch(num[3:0]);
+      5'd15: msg = 8'h0d;
+      default: msg = 8'h0a;
+    endcase
+  endfunction
+
+  logic [$clog2(PERIOD)-1:0] tick;
+  logic [4:0]  idx;
+  logic        sending;
+  logic [15:0] num;
+  logic        ready, valid;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      tick &lt;= '0; idx &lt;= '0; sending &lt;= 1'b0; num &lt;= '0;
+    end else begin
+      tick &lt;= (tick == PERIOD - 1) ? '0 : tick + 1'b1;
+      if (!sending &amp;&amp; tick == 0) begin
+        sending &lt;= 1'b1; idx &lt;= '0;
+      end else if (sending &amp;&amp; ready &amp;&amp; valid) begin
+        if (idx == LEN - 1) begin sending &lt;= 1'b0; num &lt;= num + 1'b1; end
+        else idx &lt;= idx + 1'b1;
+      end
+    end
+  end
+  assign valid = sending;
+
+  uart_tx #(.CLKS_PER_BIT(CLK_HZ / BAUD)) u_tx (
+    .clk(clk), .rst(rst), .data(msg(idx, num)), .valid(valid), .ready(ready), .tx(tx)
+  );
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="inf" hidden><pre data-copy>// F01 lab: small blocks used to see how synthesis maps RTL onto FPGA resources.
+// "make map" synthesises each one for the iCE40 UP5K and counts the cells it used.
+`default_nettype none
+
+// N-bit counter: one LUT and one SB_CARRY per bit, plus N flip-flops.
+module cnt #(parameter int N = 16) (
+  input  logic         clk, rst,
+  output logic [N-1:0] q
+);
+  always_ff @(posedge clk) q &lt;= rst ? '0 : q + 1'b1;
+endmodule
+
+// N-input AND: a tree of 4-input LUTs, ceil((N-1)/3) of them.
+module wide_and #(parameter int N = 16) (
+  input  logic         clk,
+  input  logic [N-1:0] a,
+  output logic         y
+);
+  logic [N-1:0] r;
+  always_ff @(posedge clk) begin r &lt;= a; y &lt;= &amp;r; end    // registered, so timing is flop-to-flop
+endmodule
+
+// N-input parity (XOR of every bit): same LUT count as wide_and.
+module parity #(parameter int N = 16) (
+  input  logic         clk,
+  input  logic [N-1:0] a,
+  output logic         y
+);
+  logic [N-1:0] r;
+  always_ff @(posedge clk) begin r &lt;= a; y &lt;= ^r; end
+endmodule
+
+// 512 x 8 memory with a REGISTERED read: synthesis maps it to one SB_RAM40_4K block RAM.
+module ram_sync #(parameter int AW = 9, parameter int DW = 8) (
+  input  logic          clk, we,
+  input  logic [AW-1:0] waddr, raddr,
+  input  logic [DW-1:0] wdata,
+  output logic [DW-1:0] rdata
+);
+  logic [DW-1:0] mem [1 &lt;&lt; AW];
+  always_ff @(posedge clk) begin
+    if (we) mem[waddr] &lt;= wdata;
+    rdata &lt;= mem[raddr];
+  end
+endmodule
+
+// The same memory with a COMBINATIONAL read: block RAM cannot do that, and the iCE40 has
+// no LUT RAM, so it becomes 4096 flip-flops plus a read multiplexer.
+module ram_async #(parameter int AW = 9, parameter int DW = 8) (
+  input  logic          clk, we,
+  input  logic [AW-1:0] waddr, raddr,
+  input  logic [DW-1:0] wdata,
+  output logic [DW-1:0] rdata
+);
+  logic [DW-1:0] mem [1 &lt;&lt; AW];
+  always_ff @(posedge clk) if (we) mem[waddr] &lt;= wdata;
+  assign rdata = mem[raddr];
+endmodule
+
+// 16 x 16 multiply-accumulate. With -dsp it maps to one SB_MAC16; without, to LUTs.
+module mac16 (
+  input  logic        clk, rst,
+  input  logic [15:0] a, b,
+  output logic [31:0] acc
+);
+  always_ff @(posedge clk) acc &lt;= rst ? '0 : acc + a * b;
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="tb" hidden><pre data-copy>// F01 lab: testbench for top.sv. A UART receiver model decodes tx and checks that the
+// first three messages are exactly "Hello FPGA 0000\r\n", "...0001\r\n", "...0002\r\n".
+// The clock and baud rate are scaled down so the simulation is quick:
+// CLK_HZ = 1.2 MHz, BAUD = 100 kbaud -&gt; 12 clocks per bit.
+`timescale 1ns/1ps
+`default_nettype none
+
+module tb_top;
+  localparam int CLK_HZ = 1_200_000, BAUD = 100_000, BIT = CLK_HZ / BAUD;
+  localparam int PERIOD = 4000;                  // cycles between messages (17 chars need 17*10*12 = 2040)
+  logic clk = 0, btn_n = 0;
+  wire  tx, ledg_n, ledr_n;
+  always #5 clk = ~clk;                          // the period does not matter, only cycles
+
+  top #(.CLK_HZ(CLK_HZ), .BAUD(BAUD), .PERIOD(PERIOD), .BLINK_BIT(6)) dut (
+    .clk(clk), .btn_n(btn_n), .tx(tx), .ledg_n(ledg_n), .ledr_n(ledr_n));
+
+  // ---- UART receiver model: wait for a falling edge, sample in the middle of each bit
+  task automatic rx_byte(output logic [7:0] b, output logic framing_ok);
+    @(negedge tx);
+    repeat (BIT / 2) @(posedge clk);
+    if (tx !== 1'b0) $display("FAIL t=%0t glitch: start bit not low in the middle", $time);
+    for (int i = 0; i &lt; 8; i++) begin
+      repeat (BIT) @(posedge clk);
+      b[i] = tx;
+    end
+    repeat (BIT) @(posedge clk);
+    framing_ok = (tx === 1'b1);                  // stop bit must be high
+  endtask
+
+  // byte i of message number m that top.sv must send: "Hello FPGA mmmm" CR LF
+  localparam logic [87:0] HEAD = "Hello FPGA ";  // 11 characters, the first in the top byte
+  function automatic logic [7:0] hexdig(input logic [3:0] d);
+    hexdig = (d &lt; 4'd10) ? 8'h30 + {4'h0, d} : 8'h37 + {4'h0, d};   // '0'..'9', 'A'..'F'
+  endfunction
+  function automatic logic [7:0] exp_byte(input logic [15:0] m, input int i);
+    if (i &lt; 11)       exp_byte = HEAD[8 * (10 - i) +: 8];
+    else if (i &lt; 15)  exp_byte = hexdig(m[4 * (14 - i) +: 4]);
+    else if (i == 15) exp_byte = 8'h0d;
+    else              exp_byte = 8'h0a;
+  endfunction
+
+  int    errors = 0, blink_edges = 0;
+  logic [7:0] ch;
+  logic       ok;
+  logic [8*15-1:0] line;                         // the 15 printable characters, for display
+
+  // receive one 17-byte message and check it against message number m
+  task automatic check_msg(input logic [15:0] m, input string what);
+    int bad = 0;
+    for (int i = 0; i &lt; 17; i++) begin
+      rx_byte(ch, ok);
+      if (!ok) begin bad++; $display("FAIL framing error on byte %0d", i); end
+      if (ch !== exp_byte(m, i)) begin
+        bad++; $display("FAIL %s byte %0d: got 0x%02h, expected 0x%02h", what, i, ch, exp_byte(m, i));
+      end
+      if (i &lt; 15) line[8 * (14 - i) +: 8] = ch;
+    end
+    errors += bad;
+    if (bad == 0) $display("%s: %s", what, line);
+  endtask
+
+  always @(ledg_n) if ($time &gt; 0) blink_edges++;
+
+  initial begin
+    repeat (5) @(posedge clk);
+    btn_n = 1;                                   // release reset
+    check_msg(0, "message 0");
+    check_msg(1, "message 1");
+    check_msg(2, "message 2");
+    // a button press must reset the message counter
+    btn_n = 0; repeat (3) @(posedge clk); btn_n = 1;
+    check_msg(0, "after button reset");
+    $display("green LED toggled %0d times", blink_edges);
+    if (blink_edges == 0) begin errors++; $display("FAIL LED never toggled"); end
+    if (errors == 0) $display("PASS: top, 4 messages, 68 bytes, 0 errors");
+    else             $display("FAIL: top, %0d errors", errors);
+    $finish;
+  end
+
+  initial begin
+    $dumpfile("top.vcd");
+    $dumpvars(0, tb_top);
+    #20_000_000 $display("FAIL: timeout"); $finish;
+  end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="pcf" hidden><pre data-copy># F01 lab: pin constraints for the iCEBreaker board (iCE40UP5K-SG48).
+# Format: set_io &lt;port name&gt; &lt;package pin&gt;.  The FPGA vendor equivalent is the XDC file
+# in ../vivado/arty_a7.xdc (Xilinx) or a .qsf file (Intel/Altera).
+set_io clk     35     # 12 MHz oscillator
+set_io btn_n   10     # user button, active low
+set_io tx       9     # UART TX -&gt; FTDI RX (shows up as the 2nd USB serial port)
+set_io ledg_n  37     # green LED, active low
+set_io ledr_n  11     # red LED, active low</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="xdc" hidden><pre data-copy>## F01 lab: Xilinx Design Constraints (XDC) for the Arty A7-35T, the Vivado counterpart of
+## constraints/icebreaker.pcf. XDC is Tcl: every line is a Tcl command.
+##
+## Pin assignment and I/O standard: what the PCF file does with "set_io".
+set_property -dict { PACKAGE_PIN E3  IOSTANDARD LVCMOS33 } [get_ports CLK100MHZ]
+set_property -dict { PACKAGE_PIN D9  IOSTANDARD LVCMOS33 } [get_ports btn0]
+set_property -dict { PACKAGE_PIN D10 IOSTANDARD LVCMOS33 } [get_ports uart_rxd_out]
+set_property -dict { PACKAGE_PIN H5  IOSTANDARD LVCMOS33 } [get_ports led0]
+set_property -dict { PACKAGE_PIN J5  IOSTANDARD LVCMOS33 } [get_ports led1]
+
+## Timing: the clock. This replaces nextpnr's "--freq 12". Without it, Vivado does not
+## know the period and reports every path as unconstrained.
+create_clock -name sys_clk -period 10.000 -waveform {0 5} [get_ports CLK100MHZ]
+
+## The button and the UART/LED outputs are asynchronous to the board's other chips.
+## The button goes through a reset synchronizer, the outputs are slow, so these paths are
+## not timed (F03 covers set_input_delay / set_output_delay for real interfaces).
+set_false_path -from [get_ports btn0]
+set_false_path -to   [get_ports {uart_rxd_out led0 led1}]
+
+## Bitstream options
+set_property CFGBVS VCCO        [current_design]
+set_property CONFIG_VOLTAGE 3.3 [current_design]</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="tcl" hidden><pre data-copy># F01 lab: Vivado NON-PROJECT-mode build script for the Arty A7-35T.
+# This is the vendor counterpart of "make synth pnr bit report timing".
+#
+#   vivado -mode batch -source vivado/build.tcl      (run from the lab directory)
+#
+# Not run on this course's machines (Vivado is not open source; the free "ML Standard"
+# edition supports the Artix-7 35T). Every command below is standard Vivado Tcl.
+set part  xc7a35ticsg324-1L
+set top   arty_top
+set out   build_vivado
+file mkdir $out
+
+# ---- read sources and constraints           (yosys: read_verilog -sv)
+read_verilog -sv {rtl/uart_tx.sv rtl/top.sv rtl/arty_top.sv}
+read_xdc vivado/arty_a7.xdc
+
+# ---- synthesis                              (yosys: synth_ice40)
+synth_design -top $top -part $part
+write_checkpoint -force $out/post_synth.dcp
+report_utilization    -file $out/post_synth_util.rpt
+report_timing_summary -file $out/post_synth_timing.rpt
+
+# ---- implementation: optimise, place, route (nextpnr-ice40)
+opt_design
+place_design
+phys_opt_design
+route_design
+write_checkpoint -force $out/post_route.dcp
+
+# ---- reports                                (scripts/report.py, icetime)
+report_utilization    -file $out/post_route_util.rpt
+report_timing_summary -max_paths 10 -file $out/post_route_timing.rpt
+report_clock_utilization -file $out/clock_util.rpt
+report_drc            -file $out/drc.rpt
+
+# stop here if timing failed: WNS &lt; 0 means some path is slower than the clock
+set wns [get_property SLACK [get_timing_paths -max_paths 1 -nworst 1 -setup]]
+puts "Worst negative slack (setup): $wns ns"
+if {$wns &lt; 0} { puts "ERROR: timing not met"; exit 1 }
+
+# ---- bitstream                              (icepack)
+write_bitstream -force $out/$top.bit
+
+# ---- program over JTAG                      (iceprog / openFPGALoader)
+# open_hw_manager; connect_hw_server; open_hw_target
+# set_property PROGRAM.FILE $out/$top.bit [current_hw_device]; program_hw_devices</pre></div>
+          <div class="tabpanel" data-group="labfilef1" data-tab="mk" hidden><pre data-copy># F01 lab: the open-source FPGA flow on an iCE40 UP5K (iCEBreaker board).
+#
+#   make            simulate top.sv in Icarus (must print PASS), then build the bitstream
+#   make sim        Icarus simulation with a UART receiver model
+#   make synth      Yosys synth_ice40          -&gt; build/top.json, build/synth.log
+#   make pnr        nextpnr-ice40 place &amp; route -&gt; build/top.asc,  build/pnr.log, build/report.json
+#   make bit        icepack                     -&gt; build/top.bin (the bitstream)
+#   make report     utilisation and Fmax from build/report.json
+#   make timing     icetime static timing on the routed design
+#   make map        how each block in rtl/infer.sv maps onto LUTs, carries, BRAM and DSP
+#   make xilinx     the same design synthesised for a Xilinx Artix-7 (6-input LUTs) by Yosys
+#   make sweep      place &amp; route at several target clocks and seeds
+#   make prog       program the board over USB (iceprog or openFPGALoader)
+#   make waves      open the simulation waveform in GTKWave
+#   make clean
+IVERILOG ?= iverilog -g2012
+YOSYS    ?= yosys
+NEXTPNR  ?= nextpnr-ice40
+ICEPACK  ?= icepack
+ICETIME  ?= icetime
+PYTHON   ?= python3
+DEVICE   := --up5k --package sg48
+PCF      := constraints/icebreaker.pcf
+FREQ     ?= 12
+SEED     ?= 1
+BUILD    := build
+RTL      := rtl/uart_tx.sv rtl/top.sv
+
+all: sim bit report
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+sim: | $(BUILD)
+	@$(IVERILOG) -o $(BUILD)/tb_top.vvp $(RTL) tb/tb_top.sv
+	@cd $(BUILD) &amp;&amp; vvp -n tb_top.vvp | grep -v VCD | tee sim.log &amp;&amp; grep -q '^PASS' sim.log
+
+synth: $(BUILD)/top.json
+$(BUILD)/top.json: $(RTL) | $(BUILD)
+	$(YOSYS) -q -l $(BUILD)/synth.log -p "read_verilog -sv $(RTL); synth_ice40 -top top -json $@; stat"
+
+pnr: $(BUILD)/top.asc
+$(BUILD)/top.asc: $(BUILD)/top.json $(PCF)
+	$(NEXTPNR) $(DEVICE) --json $&lt; --pcf $(PCF) --freq $(FREQ) --seed $(SEED) \
+	  --asc $@ --report $(BUILD)/report.json -q -l $(BUILD)/pnr.log
+
+bit: $(BUILD)/top.bin
+$(BUILD)/top.bin: $(BUILD)/top.asc
+	$(ICEPACK) $&lt; $@
+	@ls -l $@ | awk '{print "bitstream: " $$5 " bytes"}'
+
+report: $(BUILD)/top.asc
+	@$(PYTHON) scripts/report.py $(BUILD)/report.json $(BUILD)/pnr.log
+
+timing: $(BUILD)/top.asc
+	$(ICETIME) -d up5k -P sg48 -p $(PCF) -c $(FREQ) -t $&lt; | tail -n 25
+
+map: | $(BUILD)
+	@$(PYTHON) scripts/map.py "$(YOSYS)"
+
+sweep: $(BUILD)/top.json
+	@for f in 12 50 100 150; do for s in 1 2 3; do \
+	  $(NEXTPNR) $(DEVICE) --json $(BUILD)/top.json --pcf $(PCF) --freq $$f --seed $$s \
+	    --report $(BUILD)/sw.json -q -l $(BUILD)/sw.log &gt;/dev/null 2&gt;&amp;1; \
+	  printf "target %3s MHz seed %s: " $$f $$s; $(PYTHON) scripts/report.py --fmax $(BUILD)/sw.json; \
+	done; done
+
+xilinx: | $(BUILD)
+	@$(YOSYS) -q -l $(BUILD)/xilinx.log -p "read_verilog -sv $(RTL) rtl/arty_top.sv; synth_xilinx -flatten -top arty_top -family xc7; tee -o $(BUILD)/xilinx_stat.txt stat" &gt;/dev/null
+	@grep -E '^ +(LUT|FD|CARRY|BUFG|IBUF|OBUF)' $(BUILD)/xilinx_stat.txt
+
+prog: $(BUILD)/top.bin
+	iceprog $&lt; || openFPGALoader -b ice40_generic $&lt;
+
+waves:
+	gtkwave $(BUILD)/top.vcd &amp;
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all sim synth pnr bit report timing map xilinx sweep prog waves clean</pre></div>
+
+          <div class="callout tip"><b>Tools.</b> On Ubuntu 24.04 / WSL: <code>sudo apt install yosys nextpnr-ice40 fpga-icestorm iverilog gtkwave make python3</code>. The <a href="https://github.com/YosysHQ/oss-cad-suite-build">OSS CAD Suite</a> is a single download with newer versions of all of them, for Linux, macOS and Windows. This lab was verified with Yosys 0.33, nextpnr-ice40 0.6, IceStorm (2023-02-18) and Icarus Verilog 12. No board is needed until step 7.</div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="f01-s1"><label for="s1">Simulate first</label></div>
+          <div class="step-body">
+<pre data-copy>unzip f01_lab.zip -d f01 &amp;&amp; cd f01
+git init &amp;&amp; printf 'build/\nbuild_vivado/\n*.vcd\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "F01 lab: starting point"
+make sim               <span class="c"># Icarus, with a UART receiver model</span></pre>
+<pre class="mini">message 0: Hello FPGA 0000
+message 1: Hello FPGA 0001
+message 2: Hello FPGA 0002
+after button reset: Hello FPGA 0000
+green LED toggled 191 times
+PASS: top, 4 messages, 68 bytes, 0 errors</pre>
+            <p>The testbench runs the design at 12 clocks per bit instead of 104, through parameters, so it finishes in a second. Open the waveform (<code>make waves</code>) and measure one bit time on <code>tx</code> in clock cycles. Find where the receiver model samples each bit, and explain why it waits half a bit after the falling edge of the start bit.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="f01-s2"><label for="s2">Build the bitstream and read the reports</label></div>
+          <div class="step-body">
+<pre data-copy>make                   <span class="c"># sim, then synth -&gt; pnr -&gt; bit -&gt; report</span></pre>
+<pre class="mini">bitstream: 104090 bytes
+== utilisation (used / available)
+    222 /  5280    4.2 %  logic cells (LUT4 + flip-flop + carry)
+      0 /    30    0.0 %  block RAM (SB_RAM40_4K, 4 kbit)
+      5 /    96    5.2 %  I/O pins
+      4 /     8   50.0 %  global clock/reset buffers
+      0 /     8    0.0 %  DSP (SB_MAC16)
+      0 /     1    0.0 %  PLL
+      0 /     4    0.0 %  single-port RAM (256 kbit)
+== timing
+  clk$SB_IO_IN_$glb_clk: 49.2 MHz achieved, 12.0 MHz target  PASS
+  critical path: 7.30 ns in logic + 13.00 ns in routing = 20.30 ns</pre>
+            <p>Open <code>build/synth.log</code> and find the final <code>stat</code>: 200 SB_LUT4, 79 SB_CARRY and 92 flip-flops (SB_DFF*). After packing these became 222 logic cells. Why are there 79 carry cells in such a small design? (Count the bits of <code>cnt</code>, <code>tick</code>, <code>baud</code> and <code>num</code>.) Why does the design use 4 global buffers when it has only one clock? (Search <code>build/pnr.log</code> for <code>promoting</code>: the clock (fan-out 92), the reset (61), a second reset (24) and a clock enable (16) were moved onto global nets.)</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="f01-s3"><label for="s3">Find the critical path</label></div>
+          <div class="step-body">
+<pre data-copy>grep -A 33 "Critical path report for clock" build/pnr.log | head -34
+make timing            <span class="c"># a second opinion from icetime</span></pre>
+<pre class="mini">Info:  1.4  1.4  Source tick_SB_DFFSR_Q_D_SB_LUT4_O_5_LC.O
+Info:  1.8  3.2    Net tick[4] budget 12.661000 ns (14,1) -&gt; (15,1)
+  ...
+Info:  0.9 17.2  Source idx_SB_DFFESR_Q_E_SB_LUT4_O_LC.O
+Info:  3.0 20.2    Net idx_SB_DFFESR_Q_E budget 12.660000 ns (13,2) -&gt; (13,3)
+Info:                Sink idx_SB_DFFESR_Q_D_SB_LUT4_O_LC.CEN
+Info:  0.1 20.3  Setup idx_SB_DFFESR_Q_D_SB_LUT4_O_LC.CEN
+Info: 7.3 ns logic, 13.0 ns routing
+
+Total number of logic levels: 6
+Total path delay: 19.54 ns (51.17 MHz)
+// Checking 83.33 ns (12.00 MHz) clock constraint: PASSED.</pre>
+            <p>Cell names come from the nets synthesis connected them to: <code>tick_…</code> is a bit of the <code>tick</code> register and <code>idx_…CEN</code> is the clock enable of <code>idx</code>. Write down the RTL lines this path goes through. nextpnr says 20.3 ns and icetime 19.5 ns for the same routed design: two timing models of the same chip. The vendor's tool is the one that counts for sign-off.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="f01-s4"><label for="s4">How RTL maps onto the fabric</label></div>
+          <div class="step-body">
+<pre data-copy>make map</pre>
+<pre class="mini">block                LUT4  CARRY    DFF  BRAM  DSP
+cnt N=8                 8      6      8     0    0
+cnt N=16               16     14     16     0    0
+cnt N=32               32     30     32     0    0
+wide_and N=4            1      0      5     0    0
+wide_and N=16           5      0     17     0    0
+wide_and N=64          21      0     65     0    0
+parity N=16             5      0     17     0    0
+ram_sync 512x8         14      0     27     1    0
+ram_async 512x8      3945      0   4096     0    0
+mac16, no DSP         741     25     32     0    0
+mac16 -dsp              0      0      0     0    1</pre>
+            <p>Check the AND and counter rows against the formulas in section 2. Then explain in one sentence each: why <code>ram_async</code> cannot use block RAM, and why the MAC uses no DSP unless you ask (<code>-dsp</code>; Vivado infers DSPs by default).</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="f01-s5"><label for="s5">Does a harder target help?</label></div>
+          <div class="step-body">
+<pre data-copy>make sweep             <span class="c"># place and route at 12, 50, 100, 150 MHz, seeds 1-3</span></pre>
+<pre class="mini">target  12 MHz seed 1: clk$SB_IO_IN_$glb_clk: 49.2 MHz achieved, 12.0 MHz target  PASS
+target  12 MHz seed 2: clk$SB_IO_IN_$glb_clk: 52.2 MHz achieved, 12.0 MHz target  PASS
+target  50 MHz seed 1: clk$SB_IO_IN_$glb_clk: 49.2 MHz achieved, 50.0 MHz target  FAIL
+target  50 MHz seed 2: clk$SB_IO_IN_$glb_clk: 52.2 MHz achieved, 50.0 MHz target  PASS
+target 100 MHz seed 1: clk$SB_IO_IN_$glb_clk: 49.2 MHz achieved, 100.0 MHz target  FAIL
+target 150 MHz seed 3: clk$SB_IO_IN_$glb_clk: 49.3 MHz achieved, 150.0 MHz target  FAIL
+  ...</pre>
+            <p>The seed moved Fmax between 49.2 and 52.2 MHz. The target made no difference at all: on this design the placer already treated the path as critical. At 50 MHz, one seed passes and two fail: a design with no margin. "Try seeds until it passes" is not timing closure. The fix is in the RTL (task 2).</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="f01-s6"><label for="s6">The same design for a Xilinx Artix-7</label></div>
+          <div class="step-body">
+<pre data-copy>make xilinx            <span class="c"># Yosys synth_xilinx on rtl/arty_top.sv (100 MHz clock)</span></pre>
+<pre class="mini">     BUFG                            1
+     CARRY4                         32
+     FDPE                            2
+     FDRE                           90
+     FDSE                            9
+     IBUF                            2
+     LUT1                            3
+     LUT2                           20
+     LUT3                            6
+     LUT4                            9
+     LUT5                           24
+     LUT6                           39
+     OBUF                            3</pre>
+            <p>101 LUTs on the Artix-7 against 200 LUT4 on the iCE40, although the Arty version has wider counters (100 MHz clock). Where do the savings come from? (LUT6 and CARRY4, which handles 4 bits per cell.) If you have Vivado (the free edition supports the Artix-7 35T), run <code>vivado -mode batch -source vivado/build.tcl</code> and compare its <code>post_route_util.rpt</code> with these numbers, and its WNS at 100 MHz with section 6. (This script was not run on the course machines, which have no Vivado.)</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s7" data-key="f01-s7"><label for="s7">On the board (iCEBreaker)</label></div>
+          <div class="step-body">
+<pre data-copy>make prog                          <span class="c"># iceprog, or openFPGALoader -b ice40_generic</span>
+picocom -b 115200 /dev/ttyUSB1     <span class="c"># Windows: PuTTY on the second COM port; Ctrl-A Ctrl-X quits</span></pre>
+            <p>You should see one line per second, the green LED blinking, and the count restarting at 0000 when you press the button. If nothing appears: check the baud rate and the port first (the FTDI chip has two, and the UART is the second), then probe <code>tx</code> (pin 9) with an oscilloscope or logic analyzer and measure the bit time: it should be 104 clocks = 8.67 µs. This step is the bring-up order F04 builds on: power, clock, reset, then one simple output you can measure.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Use the PLL.</b> Run <code>icepll -i 12 -o 48</code>, instantiate <code>SB_PLL40_PAD</code> with its settings, and run the whole design at 48 MHz (CLKS_PER_BIT = 417). Does it still meet timing? Report Fmax and the PLL in the utilisation table.</li>
+            <li><b>Close timing by changing the RTL.</b> Register <code>tick == 0</code> one cycle early (a <code>start</code> flag) and remove the 24-bit comparison from the critical path. Measure Fmax with three seeds before and after. Target: above 70 MHz on all three seeds.</li>
+            <li><b>Add a receiver.</b> Write <code>uart_rx.sv</code> (start-bit detection, mid-bit sampling, a 2-flop synchronizer on <code>rx</code>, pin 6) and echo every received byte back. Extend the testbench to send bytes into <code>rx</code>.</li>
+            <li><b>Message ROM in block RAM.</b> Put the message in a 256 × 8 ROM initialised with <code>$readmemh</code> and read it on a clock edge. Show from the utilisation report that it became an SB_RAM40_4K.</li>
+            <li><b>Port it.</b> Write the constraints for another board you can use (an ECP5 board with <code>nextpnr-ecp5</code>, or a Basys 3 / Arty in Vivado). Document the pin choices from the board schematic.</li>
+            <li><b>Automate the report.</b> Write a Python or Tcl script that runs the build for several seeds and writes a CSV and a short Markdown report: LUTs, flops, BRAM, DSP, Fmax, pass/fail per seed.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL, testbench and constraints; the logs of <code>make</code>, <code>make map</code> and <code>make sweep</code> before and after task 2; your report CSV; and a README with your answers to the questions in steps 1–6.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. A board needs a power-on sequencer that must work within microseconds of power-up, and a 100 MHz image-processing pipeline. Which goes in a CPLD and which in an FPGA, and why?</summary><p>The sequencer goes in a CPLD (or a non-volatile FPGA such as MAX 10): its configuration is non-volatile, so it works the instant power is good. An SRAM FPGA needs milliseconds to load its bitstream from flash. The image pipeline needs thousands of LUTs, block RAM and DSPs, so it goes in an FPGA.</p></details>
+          <details><summary>2. Write the 16-bit INIT value of a LUT4 that computes y = a &amp; b (c and d unused), with a = I0.</summary><p>Bit i of INIT is the output for i = {d,c,b,a}. y = 1 when a = b = 1, which is i = 3, 7, 11, 15. Those bits give binary 1000 1000 1000 1000 = 16'h8888.</p></details>
+          <details><summary>3. How many LUT4s does a 64-input AND need, and how many levels? With LUT6?</summary><p>LUT4: ⌈63/3⌉ = 21 LUTs (the lab measured 21), ⌈log<sub>4</sub>64⌉ = 3 levels. LUT6: ⌈63/5⌉ = 13 LUTs, ⌈log<sub>6</sub>64⌉ = 3 levels (6 × 6 = 36 &lt; 64).</p></details>
+          <details><summary>4. Why is a 32-bit counter only 32 LUTs, when a 32-bit ripple adder in LUTs would be very slow?</summary><p>The carry does not go through LUTs. Each bit's LUT computes the sum, and the dedicated carry chain beside the LUTs passes the carry from bit to bit in a fraction of a nanosecond, without using general routing.</p></details>
+          <details><summary>5. The lab's 512 × 8 RAM with a combinational read used 4,096 flip-flops. Why, and what are two ways to fix it?</summary><p>Block RAM only reads on a clock edge, and the iCE40 has no LUT RAM, so synthesis builds the memory from flip-flops and a 512:1 read multiplexer per bit. Fixes: register the read (and adapt the logic to one cycle of read latency), or, on a device with distributed RAM such as a Xilinx part, accept LUT RAM for small memories.</p></details>
+          <details><summary>6. Why should you not make a slow clock by dividing the main clock with a counter and using the counter bit as a clock?</summary><p>The divided clock comes out of a flip-flop and travels on general routing, not a global clock buffer, so it has large and unknown skew, and paths between the two clocks are hard to time. Keep one clock and use a clock enable that is high once every N cycles (as <code>uart_tx</code> does with its baud counter), or make a real clock with a PLL.</p></details>
+          <details><summary>7. Name the Vivado commands for synthesis, placement, routing, the timing report and the bitstream in non-project mode.</summary><p><code>synth_design</code>, <code>place_design</code> (after <code>opt_design</code>), <code>route_design</code>, <code>report_timing_summary</code>, <code>write_bitstream</code>.</p></details>
+          <details><summary>8. What happens if you forget <code>create_clock</code> in the XDC file?</summary><p>Vivado does not know the clock period, so it reports the register-to-register paths as unconstrained and does not optimise them for timing. The bitstream may work on the bench by luck and fail at another temperature, voltage or board.</p></details>
+          <details><summary>9. A path has WNS = −1.2 ns at 200 MHz, and the report shows 9 logic levels with short nets. What do you change?</summary><p>The path needs 6.2 ns against a 5 ns period, and most of it is logic. Change the RTL: pipeline it (split the logic with a register), precompute part of it a cycle earlier, or simplify it. New seeds or placement effort might save a few percent, not 20 %.</p></details>
+          <details><summary>10. In the lab, routing was 13.0 of 20.3 ns. What does that tell you about FPGA design compared with ASIC design?</summary><p>On an FPGA, programmable interconnect (wire segments through switches) is a large part of every path, often more than the logic. Logic levels cost both a LUT delay and a routing hop. So keeping logic shallow, and keeping connected logic close (no high fan-out nets across the chip), matters more than on an ASIC.</p></details>
+          <details><summary>11. The lab design uses 4 global buffers but has one clock. Why might the tool use global buffers for non-clock nets?</summary><p>Global networks reach every logic cell with low skew and do not use general routing. nextpnr promotes high-fan-out nets, such as the synchronous reset and clock enables, to global buffers when some are free. Vivado does the same with BUFGs for high-fan-out resets in some cases.</p></details>
+          <details><summary>12. What do Vivado and Vitis each do in a Zynq or MicroBlaze design?</summary><p>Vivado builds the hardware: RTL and IP (block design), synthesis, implementation, bitstream, and exports the hardware platform (.xsa) with the memory map. Vitis builds the software on top of that platform: drivers, a bare-metal or Linux application, the boot image, and software debugging.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="../skills.html"><small>← Why this track</small>Industry job-skills map</a>
+            <a class="panel" href="../index.html#track-fpga" style="text-align:right"><small>Next →</small>F02 · VHDL for FPGA design (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">F01 · FPGA architecture and the FPGA flow · Lab verified with Icarus Verilog 12, Yosys 0.33, nextpnr-ice40 0.6 and IceStorm (2023-02-18). The Vivado script was not run.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/f01/lut.js"></script>
+  <script src="../assets/sims/f01/lutmap.js"></script>
+  <script src="../assets/sims/f01/fabric.js"></script>
+  <script src="../assets/sims/f01/flow.js"></script>
+  <script src="../assets/sims/f01/timing.js"></script>
+</body>
+</html>

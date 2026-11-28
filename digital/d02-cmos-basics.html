@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D02 · CMOS Basics and Scripting · OpenSilicon Lab</title>
+  <meta name="description" content="MOSFET operation, CMOS inverter, NAND/NOR, propagation delay, dynamic and static power, Linux, Git, Make, Python, TCL and Perl, with live simulations and an ngspice lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
+      <h1>D02 · CMOS basics and scripting</h1>
+      <p class="lede">What is inside every gate from D01: the MOSFET, how two of them make an inverter, how they combine into NAND and NOR, and what sets a gate's delay and power. The second half covers the tools every chip engineer uses daily: Linux, Git, Make, and Python, TCL and Perl for automation. The lab measures inverter delay in ngspice on SKY130 and automates it with a regression script.</p>
+      <div class="tagline">
+        <span>6 live simulations</span><span>Lab: ngspice + Python + TCL</span><span>Prerequisite: D01</span><span>Leads to: D03, D15, D16, D21</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#mosfet">MOSFET operation</a></li>
+          <li><a href="#inverter">CMOS inverter</a></li>
+          <li><a href="#gates">NAND, NOR, complex gates</a></li>
+          <li><a href="#delay">Propagation delay</a></li>
+          <li><a href="#power">Dynamic and static power</a></li>
+          <li><a href="#linux">Linux, Git, Make</a></li>
+          <li><a href="#scripting">Python, TCL, Perl</a></li>
+          <li><a href="#lab">Lab: ngspice + regression</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Explain how a MOSFET's channel forms, identify cutoff, linear and saturation, and use the square-law equations.</li>
+            <li>Derive the inverter VTC regions, switching threshold and noise margins, and size W<sub>p</sub>/W<sub>n</sub>.</li>
+            <li>Build any static CMOS gate from dual pull-up and pull-down networks, and explain why NAND is preferred over NOR.</li>
+            <li>Estimate and measure propagation delay, and explain how fan-out, wire load, sizing, slew and V<sub>DD</sub> affect it.</li>
+            <li>Compute dynamic, short-circuit and leakage power, and explain why lowering V<sub>DD</sub> is the strongest power lever.</li>
+            <li>Work from the Linux shell, keep work in Git, drive flows with Make, and write Python, TCL and Perl scripts that run simulations and parse their logs.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="mosfet">
+          <h2>1. MOSFET operation</h2>
+          <div class="theory">
+            <div class="panel"><h4>Structure and threshold</h4>
+              <p>An NMOS is two n+ regions (source, drain) in a p-type body, with a gate above a thin oxide. When V<sub>GS</sub> exceeds the threshold V<sub>t</sub>, electrons gather under the gate and form a conducting <b>inversion channel</b>. A PMOS is the mirror image, with holes in an n-well and all voltages reversed.</p></div>
+            <div class="panel"><h4>Three regions (NMOS)</h4>
+              <ul>
+                <li><b>Cutoff</b> <math><msub><mi>V</mi><mi mathvariant='normal'>GS</mi></msub><mo>&lt;</mo><msub><mi>V</mi><mi>t</mi></msub></math>: <math><msub><mi>I</mi><mi mathvariant='normal'>D</mi></msub><mo>≈</mo><mn>0</mn></math> (only subthreshold leakage).</li>
+                <li><b>Linear</b> <math><msub><mi>V</mi><mi mathvariant='normal'>DS</mi></msub><mo>&lt;</mo><msub><mi>V</mi><mi mathvariant='normal'>GS</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub></math>, acts like a resistor:<math display="block" class="eq"><msub><mi>I</mi><mi mathvariant='normal'>D</mi></msub><mo>=</mo><mi>k</mi><mo lspace='0' rspace='0'>′</mo><mrow><mo>(</mo><mfrac><mrow><mi>W</mi></mrow><mrow><mi>L</mi></mrow></mfrac><mo>)</mo></mrow><mrow><mo>[</mo><mrow><mo>(</mo><msub><mi>V</mi><mi mathvariant='normal'>GS</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub><mo>)</mo></mrow><msub><mi>V</mi><mi mathvariant='normal'>DS</mi></msub><mo>−</mo><mfrac><mrow><msubsup><mi>V</mi><mi>DS</mi><mn>2</mn></msubsup></mrow><mrow><mn>2</mn></mrow></mfrac><mo>]</mo></mrow></math></li>
+                <li><b>Saturation</b> <math><msub><mi>V</mi><mi mathvariant='normal'>DS</mi></msub><mo>≥</mo><msub><mi>V</mi><mi mathvariant='normal'>GS</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub></math>, the channel pinches off at the drain end:<math display="block" class="eq"><msub><mi>I</mi><mi mathvariant='normal'>D</mi></msub><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac><mi>k</mi><mo lspace='0' rspace='0'>′</mo><mrow><mo>(</mo><mfrac><mrow><mi>W</mi></mrow><mrow><mi>L</mi></mrow></mfrac><mo>)</mo></mrow><msup><mrow><mo>(</mo><msub><mi>V</mi><mi mathvariant='normal'>GS</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub><mo>)</mo></mrow><mn>2</mn></msup><mrow><mo>(</mo><mn>1</mn><mo>+</mo><mi>λ</mi><msub><mi>V</mi><mi mathvariant='normal'>DS</mi></msub><mo>)</mo></mrow></math></li>
+              </ul></div>
+            <div class="panel"><h4>Real-device effects</h4>
+              <ul>
+                <li><b>Channel-length modulation</b> (λ): I<sub>D</sub> still rises slightly in saturation, giving finite r<sub>o</sub>.</li>
+                <li><b>Body effect</b>: V<sub>t</sub> rises when the source sits above the body (stacked transistors).</li>
+                <li><b>Subthreshold</b>: below V<sub>t</sub>, current falls about 10× per 60–90 mV, and this is leakage.</li>
+                <li><b>Velocity saturation</b>: short channels give less current than the square law predicts.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: NMOS cross-section and I-V curves</h3><span class="live">LIVE</span></div>
+            <div data-sim="mosfet"></div>
+          </div>
+          <p class="simnote">Try this: set V<sub>GS</sub> = 1.2 V and sweep V<sub>DS</sub> from 0 up. The channel tapers, pinches off at V<sub>DS</sub> = V<sub>ov</sub>, and the current stops rising (saturation). Switch to the log view and drop V<sub>GS</sub> below V<sub>t</sub>: the current does not reach zero, it falls exponentially. That residual current is leakage.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="inverter">
+          <h2>2. The CMOS inverter</h2>
+          <div class="theory">
+            <div class="panel"><h4>How it works</h4>
+              <p>A PMOS from V<sub>DD</sub> and an NMOS to ground share the input. For a low input, the PMOS is on and the NMOS off, so the output is pulled to V<sub>DD</sub>. For a high input, the opposite happens. In either steady state one transistor is off, so <b>no static current flows</b>. This property is why CMOS won.</p></div>
+            <div class="panel"><h4>VTC and noise margins</h4>
+              <p>V<sub>IL</sub> and V<sub>IH</sub> are the input levels where the VTC slope is −1. The noise margins say how much noise a logic level can absorb:<math display="block" class="eq"><msub><mi>NM</mi><mi mathvariant='normal'>L</mi></msub><mo>=</mo><msub><mi>V</mi><mi mathvariant='normal'>IL</mi></msub><mo>−</mo><msub><mi>V</mi><mi mathvariant='normal'>OL</mi></msub><mspace width='2em'/><msub><mi>NM</mi><mi mathvariant='normal'>H</mi></msub><mo>=</mo><msub><mi>V</mi><mi mathvariant='normal'>OH</mi></msub><mo>−</mo><msub><mi>V</mi><mi mathvariant='normal'>IH</mi></msub></math> The high gain around V<sub>M</sub> restores degraded levels at every stage.</p></div>
+            <div class="panel"><h4>Sizing</h4>
+              <p>Holes are about 2–3× slower than electrons, so a PMOS needs to be wider for equal current. W<sub>p</sub>/W<sub>n</sub> sets V<sub>M</sub> and balances t<sub>pLH</sub> against t<sub>pHL</sub>. Standard-cell libraries usually pick W<sub>p</sub> ≈ 2W<sub>n</sub> as an area and speed compromise.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: inverter schematic and voltage transfer curve</h3><span class="live">LIVE</span></div>
+            <div data-sim="inverter2"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gates">
+          <h2>3. NAND, NOR and complex gates</h2>
+          <div class="theory">
+            <div class="panel"><h4>Dual networks</h4>
+              <p>A static CMOS gate has an NMOS <b>pull-down network</b> that conducts when the output should be 0, and a PMOS <b>pull-up network</b> that is its dual (series ↔ parallel). One gate stage always gives an <i>inverting</i> function: NAND, NOR, AOI, OAI. AND and OR need an extra inverter.</p></div>
+            <div class="panel"><h4>Series stacks are slow</h4>
+              <p>Two transistors in series behave like one transistor of half the width. To keep the same drive, a NAND2's NMOS are made 2× wide, and a NOR2's PMOS 2× of an already wide PMOS. NOR therefore costs much more area and speed, so libraries and synthesis favour NAND. Stacks deeper than 3–4 are avoided.</p></div>
+            <div class="panel"><h4>Complex gates</h4>
+              <p>AOI/OAI gates such as Y = (AB + C)' fit a small sum-of-products into one stage with fewer transistors and less delay than separate AND, OR and NOT gates. Standard-cell libraries (SKY130 <code>sky130_fd_sc_hd</code>) contain dozens of these.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: transistor-level gate explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="cmosgates"></div>
+          </div>
+          <p class="simnote">Pick the two <i>Broken</i> gates and step through the inputs. A missing pull-up leaves the output floating (Z), and networks that are not duals fight each other (X). The same mistakes cause X propagation in gate-level simulation and failed LVS in layout.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="delay">
+          <h2>4. Propagation delay</h2>
+          <div class="theory">
+            <div class="panel"><h4>The RC picture</h4>
+              <p>A switching gate is a resistor (the on transistor) charging or discharging a capacitor <math><msub><mi>C</mi><mi mathvariant='normal'>L</mi></msub></math>:</p><math display="block" class="eq"><msub><mi>R</mi><mi>eff</mi></msub><mo>∝</mo><mfrac><mrow><mi>L</mi></mrow><mrow><mi>W</mi><mi>k</mi><mo lspace='0' rspace='0'>′</mo><mrow><mo>(</mo><msub><mi>V</mi><mi mathvariant='normal'>DD</mi></msub><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub><mo>)</mo></mrow></mrow></mfrac></math><math display="block" class="eq"><msub><mi>t</mi><mi>p</mi></msub><mo>≈</mo><mn>0.69</mn><msub><mi>R</mi><mi>eff</mi></msub><msub><mi>C</mi><mi mathvariant='normal'>L</mi></msub></math><p>measured from the 50% point of the input to the 50% point of the output, and averaged over both edges:</p><math display="block" class="eq"><msub><mi>t</mi><mi>p</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>t</mi><mi>pHL</mi></msub><mo>+</mo><msub><mi>t</mi><mi>pLH</mi></msub></mrow><mrow><mn>2</mn></mrow></mfrac></math></div>
+            <div class="panel"><h4>What makes up C<sub>L</sub></h4>
+              <ul>
+                <li>The gate's own drain capacitance (self-loading).</li>
+                <li>The input capacitance of every gate it drives (fan-out).</li>
+                <li>The wire. In modern designs wires often dominate, which is why placement and routing (D19–D20) matter so much for timing.</li>
+              </ul></div>
+            <div class="panel"><h4>FO4: the process yardstick</h4>
+              <p>The delay of an inverter driving four copies of itself is roughly constant across sizes, so it is used to compare technologies. A clock period is often quoted in FO4 delays (about 15–25 per cycle in high-performance designs). You will measure the SKY130 FO4 delay in the lab.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: inverter transient and ring oscillator</h3><span class="live">LIVE</span></div>
+            <div data-sim="delay"></div>
+          </div>
+          <p class="simnote">This is a real transient simulation: the browser integrates <math><msub><mi>C</mi><mi mathvariant='normal'>L</mi></msub><mfrac><mrow><mi>d</mi><msub><mi>V</mi><mi>out</mi></msub></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><msub><mi>I</mi><mi>p</mi></msub><mo>−</mo><msub><mi>I</mi><mi>n</mi></msub></math> in 0.1 ps steps, just as SPICE does, but with a simplified transistor model. The lab compares these numbers with ngspice and the real SKY130 BSIM4 models.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="power">
+          <h2>5. Dynamic and static power</h2>
+          <div class="theory">
+            <div class="panel"><h4>Dynamic (switching)</h4>
+              <p>Every 0→1 transition draws this energy from the supply:</p><math display="block" class="eq"><mi>E</mi><mo>=</mo><msub><mi>C</mi><mi mathvariant='normal'>L</mi></msub><msubsup><mi>V</mi><mi>DD</mi><mn>2</mn></msubsup></math><p>Half is stored on the capacitor and half burned in the PMOS; the stored half is then burned in the NMOS on 1→0. Chip-wide:</p><math display="block" class="eq"><msub><mi>P</mi><mi>dyn</mi></msub><mo>=</mo><mi>α</mi><mi>C</mi><msubsup><mi>V</mi><mi>DD</mi><mn>2</mn></msubsup><mi>f</mi></math><p>where <math><mi>α</mi></math> is the fraction of nodes switching per cycle.</p></div>
+            <div class="panel"><h4>Short-circuit</h4>
+              <p>During an input transition, both transistors are briefly on and current flows straight from V<sub>DD</sub> to ground. This is typically 5–15% of dynamic power, and larger with slow input slews. You can see it as the overlap of the two current traces in the delay simulation.</p></div>
+            <div class="panel"><h4>Static (leakage)</h4>
+              <p>Off transistors still conduct subthreshold current, plus gate and junction leakage:</p><math display="block" class="eq"><msub><mi>I</mi><mi>off</mi></msub><mo>∝</mo><msup><mi>e</mi><mrow><mo>−</mo><mfrac><mrow><msub><mi>V</mi><mi>t</mi></msub></mrow><mrow><mi>n</mi><mi>k</mi><mi>T</mi><mo>/</mo><mi>q</mi></mrow></mfrac></mrow></msup></math><p> Lower V<sub>t</sub> or higher temperature raise it exponentially. Leakage flows even when the clock stops, so it decides battery standby life. Multi-V<sub>t</sub> cells and power gating (D21) attack it.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: chip power calculator and V<sub>DD</sub> scaling</h3><span class="live">LIVE</span></div>
+            <div data-sim="power"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="linux">
+          <h2>6. Linux, Git and Make</h2>
+          <p>EDA tools run on Linux, design data lives in Git, and flows are driven by Make. These are the commands you will use every day in this course.</p>
+          <div class="twocol">
+            <div>
+              <h4>Shell essentials</h4>
+              <div class="table-scroll"><table>
+                <tr><th>Command</th><th>Purpose</th></tr>
+                <tr><td><code>pwd</code>, <code>ls -la</code>, <code>cd dir</code></td><td>where am I, list, move</td></tr>
+                <tr><td><code>mkdir -p a/b</code>, <code>cp -r</code>, <code>mv</code>, <code>rm -r</code></td><td>make, copy, move, delete</td></tr>
+                <tr><td><code>cat</code>, <code>less</code>, <code>head -20</code>, <code>tail -f run.log</code></td><td>read files, follow a running log</td></tr>
+                <tr><td><code>grep -n "Error" *.log</code></td><td>search text</td></tr>
+                <tr><td><code>find . -name "*.v"</code></td><td>find files</td></tr>
+                <tr><td><code>cmd &gt; out.txt 2&gt;&amp;1</code></td><td>redirect output and errors</td></tr>
+                <tr><td><code>cmd1 | cmd2</code></td><td>pipe one tool into the next</td></tr>
+                <tr><td><code>echo $?</code></td><td>exit status of the last command (0 = success)</td></tr>
+                <tr><td><code>chmod +x run.sh</code></td><td>make a script executable</td></tr>
+                <tr><td><code>htop</code>, <code>nproc</code>, <code>df -h</code></td><td>CPU, cores, disk</td></tr>
+              </table></div>
+            </div>
+            <div>
+              <h4>Git workflow</h4>
+<pre data-copy>git init                     <span class="c"># once per project</span>
+git status                   <span class="c"># what changed?</span>
+git add rtl/ tb/ Makefile    <span class="c"># stage files</span>
+git commit -m "Add FO4 testbench"
+git log --oneline            <span class="c"># history</span>
+git diff                     <span class="c"># unstaged changes</span>
+git switch -c sizing-sweep   <span class="c"># new branch</span>
+git remote add origin git@github.com:you/vlsi-lab.git
+git push -u origin main</pre>
+              <p class="simnote">Commit sources and scripts, never generated files. Add <code>build/</code>, <code>*.vcd</code>, <code>*.log</code> and <code>*.vvp</code> to <code>.gitignore</code>.</p>
+            </div>
+          </div>
+          <h4>Make in one example</h4>
+<pre>d01.vvp: tb/tb_d01.v rtl/adders.v        <span class="c"># target: prerequisites</span>
+	iverilog -o $@ $^                    <span class="c"># recipe (must start with a TAB); $@ = target, $^ = all prerequisites</span>
+
+sim: d01.vvp                             <span class="c"># 'make sim' rebuilds d01.vvp only if a source is newer</span>
+	vvp d01.vvp
+
+.PHONY: sim                              <span class="c"># sim is a command, not a file</span></pre>
+          <p>Make compares file timestamps and redoes only the out-of-date steps. That is exactly what you want when a flow has twenty steps and you changed one input. OpenLane and the lab Makefiles in this course all work this way.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="scripting">
+          <h2>7. Python, TCL and Perl for EDA</h2>
+          <div class="theory">
+            <div class="panel"><h4>Python</h4>
+              <p>The main glue language: regression runners, log and report parsing, plotting (Matplotlib), cocotb testbenches (D10–D13), OpenLane 2 configuration. Use it for anything bigger than a one-liner.</p></div>
+            <div class="panel"><h4>TCL</h4>
+              <p>The command language <i>inside</i> EDA tools: OpenROAD, OpenSTA, Magic, Yosys scripts, and commercial tools such as PrimeTime, Innovus and Genus. You will read and write TCL constantly in D15–D21.</p></div>
+            <div class="panel"><h4>Perl and shell</h4>
+              <p>Older flows are full of Perl, which is still the fastest way to write a one-line text filter. Shell scripts chain tools together. Knowing enough to read them is part of the job.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Regex piece</th><th>Meaning</th><th>Example</th></tr>
+            <tr><td><code>^</code> <code>$</code></td><td>start / end of line</td><td><code>^Error</code></td></tr>
+            <tr><td><code>\s</code> <code>\d</code> <code>\w</code></td><td>space, digit, word character</td><td><code>tphl\s*=</code></td></tr>
+            <tr><td><code>*</code> <code>+</code> <code>?</code></td><td>0+, 1+, optional</td><td><code>\d+</code></td></tr>
+            <tr><td><code>( )</code></td><td>capture group: the part you extract</td><td><code>=\s*([-\d.eE+]+)</code></td></tr>
+            <tr><td><code>a|b</code></td><td>either</td><td><code>(tphl|tplh)</code></td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: log-parsing playground</h3><span class="live">LIVE</span></div>
+            <div data-sim="logparse"></div>
+          </div>
+          <p class="simnote">Edit the regular expression and watch the matches update. The code tabs show the same extraction in Python, Perl, TCL and grep, ready to paste. The lab's regression script uses the first preset's pattern.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: inverter delay in ngspice and an automated regression</h2>
+          <p><b>Goal.</b> Measure the FO4 delay, rise/fall times and power of a SKY130 inverter in ngspice. Then automate the measurement across process corners, supply voltages and fan-outs with a Python regression that parses the logs, checks a spec and fails loudly. Finally, summarise the results with TCL.</p>
+          <p><b>Files</b> (<a href="../labs/d02/d02_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d02/spice/inv_fo4.spice" download><code>spice/inv_fo4.spice</code></a>: interactive FO4 testbench with plots</li>
+            <li><a href="../labs/d02/regress/run_regress.py" download><code>regress/run_regress.py</code></a>: regression runner (netlist generation, parallel ngspice, log parsing, CSV, pass/fail)</li>
+            <li><a href="../labs/d02/regress/summarize.tcl" download><code>regress/summarize.tcl</code></a>: TCL summary per corner</li>
+            <li><a href="../labs/d02/Makefile" download><code>Makefile</code></a>: <code>make sim</code>, <code>make regress</code>, <code>make summary</code>, <code>make selftest</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile2" role="tablist">
+            <button type="button" data-tab="sp" role="tab">inv_fo4.spice</button>
+            <button type="button" data-tab="py" role="tab">run_regress.py</button>
+            <button type="button" data-tab="tcl" role="tab">summarize.tcl</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile2" data-tab="sp"><pre data-copy>* D02 lab: FO4 inverter delay on SKY130 (tt corner, 1.8 V, 27 C)
+* Run inside IIC-OSIC-TOOLS:   ngspice spice/inv_fo4.spice
+* (the container's .spiceinit already sets ngbehavior=hsa for the SKY130 models)
+
+.lib /foss/pdks/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+.temp 27
+.param vdd=1.8 wn=1 wp=2
+
+* static CMOS inverter, sizes in micrometres
+.subckt inv in out vdd vss wn=1 wp=2
+XMP out in vdd vdd sky130_fd_pr__pfet_01v8 W={wp} L=0.15
+XMN out in vss vss sky130_fd_pr__nfet_01v8 W={wn} L=0.15
+.ends
+
+Vdd vdd 0 {vdd}
+Vin in  0 PULSE(0 {vdd} 100p 30p 30p 1n 2n)
+
+* the first inverter gives the device under test a realistic input slope
+Xshape in a  vdd 0 inv wn={wn} wp={wp}
+Xdut   a  y  vdd 0 inv wn={wn} wp={wp}
+* fan-out of 4: four copies of the DUT form the load
+Xl1    y  l1 vdd 0 inv wn={wn} wp={wp}
+Xl2    y  l2 vdd 0 inv wn={wn} wp={wp}
+Xl3    y  l3 vdd 0 inv wn={wn} wp={wp}
+Xl4    y  l4 vdd 0 inv wn={wn} wp={wp}
+
+.tran 1p 2.2n
+
+.control
+run
+* 50% crossings: input a falls -&gt; output y rises (tplh); a rises -&gt; y falls (tphl)
+meas tran tplh trig v(a) val=0.9 fall=1 targ v(y) val=0.9 rise=1
+meas tran tphl trig v(a) val=0.9 rise=1 targ v(y) val=0.9 fall=1
+* 10%-90% output transition times
+meas tran trise trig v(y) val=0.18 rise=1 targ v(y) val=1.62 rise=1
+meas tran tfall trig v(y) val=1.62 fall=1 targ v(y) val=0.18 fall=1
+* average supply current over one period -&gt; average power
+meas tran iavg avg i(Vdd) from=0 to=2n
+let tp = (tphl + tplh) / 2
+let pavg_uw = -iavg * 1.8 * 1e6
+echo
+echo "----- FO4 inverter, SKY130 tt, 1.8 V -----"
+print tp pavg_uw
+plot v(in) v(a) v(y)
+plot -i(Vdd)
+.endc
+.end</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="py" hidden><pre data-copy>#!/usr/bin/env python3
+"""D02 lab: inverter-delay regression.
+
+For every combination of process corner x supply voltage x fan-out this script
+  1. writes a SPICE netlist from a template,
+  2. runs `ngspice -b` on it (several runs in parallel),
+  3. parses the .meas results out of the log,
+  4. checks them against a spec,
+and writes build/results.csv plus a summary table.
+
+The exit status is 0 only when every run passes, so `make regress` (or a CI job)
+fails loudly when something breaks.
+
+Examples
+  python3 regress/run_regress.py                         # SKY130, 3 corners x 3 VDD x 3 fan-outs
+  python3 regress/run_regress.py --corners tt --vdd 1.8  # one point
+  python3 regress/run_regress.py --pdk generic           # level-1 models, no PDK needed
+  python3 regress/run_regress.py --dry-run               # write netlists only
+  python3 regress/run_regress.py --selftest              # test the log parser
+"""
+import argparse
+import csv
+import itertools
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BUILD = HERE.parent / "build"
+
+# ---------------------------------------------------------------- netlists
+SKY130 = """\
+* {name}: FO{fo} inverter delay, SKY130 {corner}, VDD={vdd} V, {temp} C
+.lib {lib} {corner}
+.temp {temp}
+.subckt inv in out vdd vss
+XMP out in vdd vdd sky130_fd_pr__pfet_01v8 W={wp} L=0.15
+XMN out in vss vss sky130_fd_pr__nfet_01v8 W={wn} L=0.15
+.ends
+"""
+
+GENERIC = """\
+* {name}: FO{fo} inverter delay, generic level-1 models ({corner}), VDD={vdd} V
+.temp {temp}
+.model nch nmos level=1 vto={vtn} kp={kpn} lambda=0.12 tox=4n cgso=0.25n cgdo=0.25n
+.model pch pmos level=1 vto=-{vtp} kp={kpp} lambda=0.15 tox=4n cgso=0.25n cgdo=0.25n
+.subckt inv in out vdd vss
+MP out in vdd vdd pch W={wp}u L=0.15u
+MN out in vss vss nch W={wn}u L=0.15u
+.ends
+"""
+
+BENCH = """\
+Vdd vdd 0 {vdd}
+Vin in 0 PULSE(0 {vdd} 100p 30p 30p {half}p {period}p)
+Xshape in a vdd 0 inv
+Xdut a y vdd 0 inv
+{loads}
+.tran 1p {tstop}p
+.meas tran tplh TRIG v(a) VAL={v50} FALL=1 TARG v(y) VAL={v50} RISE=1
+.meas tran tphl TRIG v(a) VAL={v50} RISE=1 TARG v(y) VAL={v50} FALL=1
+.meas tran trise TRIG v(y) VAL={v10} RISE=1 TARG v(y) VAL={v90} RISE=1
+.meas tran tfall TRIG v(y) VAL={v90} FALL=1 TARG v(y) VAL={v10} FALL=1
+.meas tran iavg AVG i(Vdd) FROM=0 TO={period}p
+.end
+"""
+
+# generic-model corners: (NMOS Vt, NMOS kp, PMOS |Vt|, PMOS kp)
+GENERIC_CORNERS = {
+    "tt": (0.45, "260u", 0.45, "85u"),
+    "ff": (0.40, "300u", 0.40, "98u"),
+    "ss": (0.50, "220u", 0.50, "72u"),
+    "fs": (0.40, "300u", 0.50, "72u"),
+    "sf": (0.50, "220u", 0.40, "98u"),
+}
+
+WANTED = ("tplh", "tphl", "trise", "tfall", "iavg")
+
+
+def netlist(pdk, lib, corner, vdd, fo, temp, wn, wp):
+    name = f"{corner}_{vdd:.2f}V_fo{fo}"
+    period = 2000
+    fields = dict(name=name, corner=corner, vdd=vdd, fo=fo, temp=temp, wn=wn, wp=wp, lib=lib)
+    if pdk == "sky130":
+        head = SKY130.format(**fields)
+    else:
+        vtn, kpn, vtp, kpp = GENERIC_CORNERS[corner]
+        head = GENERIC.format(vtn=vtn, kpn=kpn, vtp=vtp, kpp=kpp, **fields)
+    loads = "\n".join(f"Xl{i} y l{i} vdd 0 inv" for i in range(1, fo + 1)) or "* no load gates (FO0)"
+    bench = BENCH.format(vdd=vdd, half=period // 2, period=period, tstop=period + 200, loads=loads,
+                         v50=round(vdd * 0.5, 4), v10=round(vdd * 0.1, 4), v90=round(vdd * 0.9, 4))
+    return name, head + bench
+
+
+# ---------------------------------------------------------------- log parsing
+MEAS_RE = re.compile(r"^\s*([A-Za-z_]\w*)\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)", re.M)
+FAILED_RE = re.compile(r"^\s*([A-Za-z_]\w*)\s*=\s*failed", re.M | re.I)
+ERROR_RE = re.compile(r"^\s*(?:Error|ERROR)\b.*$", re.M)
+
+
+def parse_log(text):
+    """Return ({name: float}, [failed measure names], [error lines])."""
+    meas = {}
+    for name, value in MEAS_RE.findall(text):
+        if name.lower() in WANTED:
+            meas[name.lower()] = float(value)
+    failed = sorted({n.lower() for n in FAILED_RE.findall(text)})
+    errors = [e.strip() for e in ERROR_RE.findall(text)]
+    return meas, failed, errors
+
+
+def evaluate(run, meas, failed, errors, max_tp_ps):
+    row = dict(run)
+    missing = [w for w in WANTED if w not in meas]
+    for k in ("tphl", "tplh", "trise", "tfall"):
+        row[k + "_ps"] = round(meas[k] * 1e12, 2) if k in meas else ""
+    if "tphl" in meas and "tplh" in meas:
+        row["tp_ps"] = round((meas["tphl"] + meas["tplh"]) / 2 * 1e12, 2)
+    else:
+        row["tp_ps"] = ""
+    row["power_uw"] = round(-meas["iavg"] * run["vdd"] * 1e6, 3) if "iavg" in meas else ""
+    reasons = []
+    if missing:
+        reasons.append("missing " + ",".join(missing))
+    if failed:
+        reasons.append("failed " + ",".join(failed))
+    if errors:
+        reasons.append(errors[0][:60])
+    if row["tp_ps"] != "" and row["tp_ps"] &gt; max_tp_ps:
+        reasons.append(f"tp {row['tp_ps']} ps &gt; spec {max_tp_ps} ps")
+    row["status"] = "FAIL" if reasons else "PASS"
+    row["reason"] = "; ".join(reasons)
+    return row
+
+
+# ---------------------------------------------------------------- running
+def run_one(ngspice, rundir, name, text, timeout):
+    rundir.mkdir(parents=True, exist_ok=True)
+    cir, log = rundir / f"{name}.spice", rundir / f"{name}.log"
+    cir.write_text(text)
+    t0 = time.time()
+    try:
+        proc = subprocess.run([ngspice, "-b", "-o", str(log), str(cir)], cwd=rundir,
+                              capture_output=True, text=True, timeout=timeout)
+        out = (log.read_text(errors="replace") if log.exists() else "") + proc.stdout + proc.stderr
+    except subprocess.TimeoutExpired:
+        out = f"Error: timeout after {timeout} s"
+    return out, time.time() - t0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--pdk", choices=["sky130", "generic"], default="sky130")
+    ap.add_argument("--corners", nargs="+", default=["tt", "ff", "ss"], choices=list(GENERIC_CORNERS))
+    ap.add_argument("--vdd", nargs="+", type=float, default=[1.62, 1.80, 1.98])
+    ap.add_argument("--fanout", nargs="+", type=int, default=[1, 4, 8])
+    ap.add_argument("--temp", type=float, default=27)
+    ap.add_argument("--wn", type=float, default=1.0, help="NMOS width in um")
+    ap.add_argument("--wp", type=float, default=2.0, help="PMOS width in um")
+    ap.add_argument("--max-tp", type=float, default=150.0, help="spec: max average delay in ps")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
+    ap.add_argument("--timeout", type=int, default=120)
+    ap.add_argument("--ngspice", default=shutil.which("ngspice") or "ngspice")
+    ap.add_argument("--dry-run", action="store_true", help="write netlists, do not simulate")
+    ap.add_argument("--selftest", action="store_true", help="check the log parser and exit")
+    a = ap.parse_args(argv)
+
+    if a.selftest:
+        return selftest()
+
+    lib = Path(os.environ.get("PDK_ROOT", "/foss/pdks")) / "sky130A/libs.tech/ngspice/sky130.lib.spice"
+    if a.pdk == "sky130" and not a.dry_run and not lib.exists():
+        sys.exit(f"SKY130 model library not found: {lib}\nSet PDK_ROOT, run inside IIC-OSIC-TOOLS, or use --pdk generic.")
+    if not a.dry_run and not shutil.which(a.ngspice):
+        sys.exit(f"ngspice not found ('{a.ngspice}'). Install it or pass --ngspice /path/to/ngspice.")
+
+    rundir = BUILD / "runs"
+    runs = []
+    for corner, vdd, fo in itertools.product(a.corners, a.vdd, a.fanout):
+        name, text = netlist(a.pdk, lib, corner, vdd, fo, a.temp, a.wn, a.wp)
+        runs.append((dict(name=name, corner=corner, vdd=vdd, fanout=fo), text))
+
+    if a.dry_run:
+        rundir.mkdir(parents=True, exist_ok=True)
+        for run, text in runs:
+            (rundir / f"{run['name']}.spice").write_text(text)
+        print(f"wrote {len(runs)} netlists to {rundir}")
+        return 0
+
+    print(f"Running {len(runs)} simulations with {a.jobs} parallel jobs ...")
+    t0 = time.time()
+    with ThreadPoolExecutor(max_workers=a.jobs) as pool:
+        futures = [pool.submit(run_one, a.ngspice, rundir, r["name"], text, a.timeout) for r, text in runs]
+        results = []
+        for (run, _), fut in zip(runs, futures):
+            out, secs = fut.result()
+            meas, failed, errors = parse_log(out)
+            row = evaluate(run, meas, failed, errors, a.max_tp)
+            row["seconds"] = round(secs, 2)
+            results.append(row)
+
+    cols = ["name", "corner", "vdd", "fanout", "tphl_ps", "tplh_ps", "tp_ps", "trise_ps", "tfall_ps",
+            "power_uw", "status", "reason", "seconds"]
+    BUILD.mkdir(exist_ok=True)
+    with open(BUILD / "results.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(results)
+
+    print_table(results, ["name", "tphl_ps", "tplh_ps", "tp_ps", "power_uw", "status"])
+    npass = sum(r["status"] == "PASS" for r in results)
+    print(f"\n{npass}/{len(results)} passed in {time.time() - t0:.1f} s  -&gt;  {BUILD / 'results.csv'}")
+    for r in results:
+        if r["status"] != "PASS":
+            print(f"  FAIL {r['name']}: {r['reason']}  (log: build/runs/{r['name']}.log)")
+    return 0 if npass == len(results) else 1
+
+
+def print_table(rows, cols):
+    widths = [max(len(c), *(len(str(r[c])) for r in rows)) for c in cols]
+    print("  ".join(c.ljust(w) for c, w in zip(cols, widths)))
+    print("  ".join("-" * w for w in widths))
+    for r in rows:
+        print("  ".join(str(r[c]).ljust(w) for c, w in zip(cols, widths)))
+
+
+def selftest():
+    sample = """\
+Circuit: * tt_1.80V_fo4: FO4 inverter delay
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+tplh                =  4.655000e-11 targ=  1.815500e-10 trig=  1.350000e-10
+tphl                =  3.912000e-11 targ=  1.227100e-09 trig=  1.188000e-09
+trise               =  5.100000e-11 targ=  2.0e-10 trig=  1.5e-10
+tfall               =  4.200000e-11 targ=  1.3e-09 trig=  1.2e-09
+iavg                = -2.104000e-05 from=  0.000000e+00 to=  2.000000e-09
+"""
+    meas, failed, errors = parse_log(sample)
+    assert set(meas) == set(WANTED), meas
+    assert abs(meas["tphl"] - 3.912e-11) &lt; 1e-20 and not failed and not errors
+    row = evaluate(dict(name="t", corner="tt", vdd=1.8, fanout=4), meas, failed, errors, 150)
+    assert row["status"] == "PASS" and abs(row["tp_ps"] - 42.84) &lt; 0.011 and abs(row["power_uw"] - 37.872) &lt; 1e-6, row
+
+    bad = sample.replace("tplh                =  4.655000e-11", "tplh                = failed") + \
+        "Error: measure  tplh  tran  : failed\n"
+    meas, failed, errors = parse_log(bad)
+    row = evaluate(dict(name="t", corner="tt", vdd=1.8, fanout=4), meas, failed, errors, 150)
+    assert row["status"] == "FAIL" and failed == ["tplh"] and errors, row
+
+    slow = evaluate(dict(name="t", corner="ss", vdd=1.62, fanout=8), {"tphl": 2e-10, "tplh": 2e-10, "trise": 1e-10,
+                    "tfall": 1e-10, "iavg": -1e-5}, [], [], 150)
+    assert slow["status"] == "FAIL" and "spec" in slow["reason"], slow
+
+    for pdk in ("sky130", "generic"):
+        name, text = netlist(pdk, "/foss/pdks/sky130A/libs.tech/ngspice/sky130.lib.spice", "ss", 1.62, 4, 27, 1.0, 2.0)
+        assert name == "ss_1.62V_fo4" and text.count("Xl") == 4 and "VAL=0.81" in text and ".end\n" in text, text
+    print("selftest: parser, spec check and netlist generation OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="tcl" hidden><pre data-copy>#!/usr/bin/env tclsh
+# D02 lab: summarise build/results.csv per corner with TCL.
+# Usage: tclsh regress/summarize.tcl build/results.csv
+#
+# TCL is the command language of OpenROAD, OpenSTA, Magic, Yosys scripts and most
+# commercial EDA tools, so it is worth knowing the basics: set, lists, dicts,
+# foreach, string/regexp, file I/O, proc.
+
+proc read_csv {path} {
+    set fh [open $path r]
+    set header [split [gets $fh] ","]
+    set rows {}
+    while {[gets $fh line] &gt;= 0} {
+        if {$line eq ""} continue
+        set row [dict create]
+        foreach key $header value [split $line ","] { dict set row $key $value }
+        lappend rows $row
+    }
+    close $fh
+    return $rows
+}
+
+if {$argc != 1} {
+    puts stderr "usage: tclsh summarize.tcl results.csv"
+    exit 2
+}
+
+set rows [read_csv [lindex $argv 0]]
+set worst [dict create]
+set fails 0
+
+foreach r $rows {
+    set corner [dict get $r corner]
+    set tp     [dict get $r tp_ps]
+    if {[dict get $r status] ne "PASS"} { incr fails }
+    if {$tp eq ""} continue
+    if {![dict exists $worst $corner] || $tp &gt; [lindex [dict get $worst $corner] 0]} {
+        dict set worst $corner [list $tp [dict get $r name]]
+    }
+}
+
+puts [format "%-8s %12s   %s" corner "worst tp/ps" "run"]
+puts [string repeat - 40]
+foreach corner [lsort [dict keys $worst]] {
+    lassign [dict get $worst $corner] tp name
+    puts [format "%-8s %12.2f   %s" $corner $tp $name]
+}
+puts "\n[llength $rows] runs, $fails failing"
+exit [expr {$fails &gt; 0}]</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="mk" hidden><pre data-copy># D02 lab: inverter delay in ngspice + scripted regression.
+#   make sim              interactive FO4 run with plots (SKY130 tt)
+#   make regress          corners x VDD x fan-out regression -&gt; build/results.csv
+#   make regress-generic  same flow with built-in level-1 models (no PDK needed)
+#   make summary          TCL summary of the results
+#   make selftest         check the log parser without running ngspice
+NGSPICE ?= ngspice
+PY      ?= python3
+
+sim:
+	$(NGSPICE) spice/inv_fo4.spice
+
+regress:
+	$(PY) regress/run_regress.py
+
+regress-generic:
+	$(PY) regress/run_regress.py --pdk generic
+
+summary: build/results.csv
+	tclsh regress/summarize.tcl build/results.csv
+
+selftest:
+	$(PY) regress/run_regress.py --selftest
+
+clean:
+	rm -rf build
+
+.PHONY: sim regress regress-generic summary selftest clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d02-s1"><label for="s1">Set up the project under Git</label></div>
+          <div class="step-body">
+<pre data-copy>cd /foss/designs
+unzip d02_lab.zip -d d02 &amp;&amp; cd d02
+git init
+printf 'build/\n*.log\n*.raw\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D02 lab: starting point"
+make selftest          <span class="c"># checks the log parser: no ngspice needed</span></pre>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d02-s2"><label for="s2">Run the FO4 testbench interactively</label></div>
+          <div class="step-body">
+<pre data-copy>make sim               <span class="c"># = ngspice spice/inv_fo4.spice</span></pre>
+            <p>Two plot windows open (voltages and supply current), and the console prints <code>tplh</code>, <code>tphl</code>, <code>trise</code>, <code>tfall</code>, <code>tp</code> and <code>pavg_uw</code>. Record them in your notebook. Then type <code>quit</code>.</p>
+            <ul>
+              <li>Compare t<sub>pHL</sub> with t<sub>pLH</sub>. Which is larger, and why? (Hint: W<sub>p</sub> = 2W<sub>n</sub>, but holes are more than 2× slower.)</li>
+              <li>Set the same conditions in the <a href="#delay">browser simulation</a> (V<sub>DD</sub> 1.8 V, Wn 1 µm, Wp/Wn 2, FO4). How close is the simple model to BSIM4?</li>
+            </ul>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d02-s3"><label for="s3">Run the regression (27 simulations)</label></div>
+          <div class="step-body">
+<pre data-copy>make regress           <span class="c"># corners tt ff ss × VDD 1.62 1.80 1.98 × FO1 FO4 FO8</span>
+echo $?                <span class="c"># 0 = every run passed</span>
+column -s, -t build/results.csv | less -S</pre>
+            <p>Each run's netlist and log are kept in <code>build/runs/</code>. Open one of each and match what you see with the parser's regular expressions.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d02-s4"><label for="s4">Summarise with TCL and Perl</label></div>
+          <div class="step-body">
+<pre data-copy>make summary           <span class="c"># worst delay per corner</span>
+<span class="c"># Perl one-liner: average power of the FO4 runs (column 10 = power_uw)</span>
+perl -F, -lane '$s+=$F[9],$n++ if $F[3]==4; END{printf "FO4 mean power %.2f uW over %d runs\n",$s/$n,$n}' build/results.csv</pre>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d02-s5"><label for="s5">Make it fail on purpose</label></div>
+          <div class="step-body">
+<pre data-copy>python3 regress/run_regress.py --corners ss --vdd 1.62 --fanout 8 --max-tp 20
+echo $?                <span class="c"># must be 1: the script reports FAIL with the reason</span></pre>
+            <p>A regression is only useful if it can fail. This exit code is what lets Make, CI pipelines and your own scripts stop on a broken result.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d02-s6"><label for="s6">Commit your results</label></div>
+          <div class="step-body">
+<pre data-copy>cp build/results.csv results_fo4.csv
+git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"</pre>
+          </div>
+
+          <div class="callout tip">No SKY130 PDK yet? <code>make regress-generic</code> runs the same flow with built-in level-1 models, so you can practise the scripting part on any machine with ngspice.</div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Sizing sweep:</b> add a <code>--ratio</code> option to the script and sweep W<sub>p</sub>/W<sub>n</sub> from 1 to 4 at tt, 1.8 V, FO4. Find the ratio that makes t<sub>pHL</sub> = t<sub>pLH</sub> and the one that minimises t<sub>p</sub>.</li>
+            <li><b>Plot:</b> write <code>plot.py</code> (Matplotlib) that reads <code>results.csv</code> and plots t<sub>p</sub> against V<sub>DD</sub>, one line per corner, for FO4.</li>
+            <li><b>Temperature:</b> run tt and ss at −40, 27 and 125 °C. Which way does delay move, and why?</li>
+            <li><b>NAND2:</b> add a NAND2 subcircuit (NMOS 2× wide). Measure the delay with the input on the transistor nearest the output and then on the one nearest ground, and explain the difference.</li>
+            <li><b>Ring oscillator:</b> build an 11-stage ring of FO1 inverters, measure its frequency with <code>.meas</code>, and check <math><mi>f</mi><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn><mi>N</mi><msub><mi>t</mi><mi>p</mi></msub></mrow></mfrac></math> against your FO1 result.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your scripts and netlists, <code>results.csv</code>, the plots, and a README with a table of FO4 delay and power per corner and a few sentences explaining the trends.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>1. An NMOS has V<sub>t</sub> = 0.45 V, V<sub>GS</sub> = 1.2 V, V<sub>DS</sub> = 0.5 V. Which region is it in?</summary><p>V<sub>ov</sub> = 0.75 V, and V<sub>DS</sub> = 0.5 V &lt; 0.75 V, so it is in the <b>linear</b> (triode) region.</p></details>
+          <details><summary>2. Why does a CMOS inverter draw (almost) no static current?</summary><p>In both steady states one of the two series transistors is off, so there is no DC path from V<sub>DD</sub> to ground. Only leakage flows.</p></details>
+          <details><summary>3. Draw the pull-down and pull-up networks of Y = (A·(B + C))'.</summary><p>PDN: A in series with (B ∥ C). PUN: A ∥ (B in series with C). Six transistors.</p></details>
+          <details><summary>4. Why is NAND preferred over NOR in CMOS?</summary><p>NOR puts PMOS (already about 2–3× weaker) in series, so they must be made very wide to keep the same drive. NAND puts the stronger NMOS in series instead. NAND is smaller and faster for the same drive.</p></details>
+          <details><summary>5. An inverter's load doubles. What happens to t<sub>p</sub>? And if you also double its width?</summary><p><math><msub><mi>t</mi><mi>p</mi></msub><mo>≈</mo><mn>0.69</mn><mi>R</mi><mi>C</mi></math> roughly doubles. Doubling the width halves R but adds self-load, so t<sub>p</sub> returns close to the original, plus a little, and the gate now loads its own driver twice as much.</p></details>
+          <details><summary>6. Halving V<sub>DD</sub> at the same frequency changes dynamic power by how much?</summary><p>P ∝ V<sub>DD</sub>², so it falls to ¼. In practice the frequency must drop too, which saves more power but costs performance.</p></details>
+          <details><summary>7. Why does leakage rise sharply with temperature?</summary><p>Subthreshold current <math><mo>∝</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>V</mi><mi>t</mi></msub><mo>/</mo><mo>(</mo><mi>n</mi><mi>k</mi><mi>T</mi><mo>/</mo><mi>q</mi><mo>)</mo></mrow></msup></math>: <math><mi>k</mi><mi>T</mi><mo>/</mo><mi>q</mi></math> grows with temperature and V<sub>t</sub> falls, so the exponent shrinks in magnitude and the current rises steeply, roughly doubling every 10–20 °C.</p></details>
+          <details><summary>8. What does <code>$@</code> mean in a Makefile recipe, and why must recipes start with a TAB?</summary><p><code>$@</code> is the target name (<code>$^</code> all prerequisites, <code>$&lt;</code> the first). The TAB is how Make tells recipe lines from rule lines. Spaces give "missing separator".</p></details>
+          <details><summary>9. Why should a regression script return a non-zero exit code on failure?</summary><p>So that Make, shell <code>&amp;&amp;</code> chains and CI systems stop and report the failure automatically, instead of someone having to read every log.</p></details>
+          <details><summary>10. Write a regex that captures the number in <code>tphl = 3.912e-11 targ= ...</code>.</summary><p><code>^tphl\s*=\s*([-+]?[\d.]+(?:[eE][-+]?\d+)?)</code>. Group 1 is the value in seconds.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d01-digital-electronics.html"><small>← Previous</small>D01 · Digital electronics</a>
+            <a class="panel" href="d03-verilog-rtl.html" style="text-align:right"><small>Next →</small>D03 · Verilog for RTL</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D02 · CMOS basics and scripting · The browser simulations use a simplified long-channel model; the ngspice lab uses the SKY130 BSIM4 models.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/lib/mos.js"></script>
+  <script src="../assets/sims/d02/mosfet.js"></script>
+  <script src="../assets/sims/d02/inverter.js"></script>
+  <script src="../assets/sims/d02/cmosgates.js"></script>
+  <script src="../assets/sims/d02/delay.js"></script>
+  <script src="../assets/sims/d02/power.js"></script>
+  <script src="../assets/sims/d02/logparse.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+* A01 lab: RC low-pass, step and AC response
+*   R = 1 kOhm, C = 1 nF  ->  tau = RC = 1 us,  f_3dB = 1/(2 pi RC) = 159.15 kHz
+* Run: ngspice spice/rc.spice          (interactive, with plots)
+*      ngspice -b spice/rc.spice       (batch, prints the RESULT lines only)
+
+.param R=1k C=1n
+V1 in 0 DC 0 AC 1 PULSE(0 1 0 1n 1n 20u 40u)
+R1 in out {R}
+C1 out 0 {C} IC=0
+
+.control
+* ---- step response: 0 -> 1 V at t = 0 ----
+tran 10n 10u uic
+meas tran t63  when v(out)=0.6321 rise=1
+meas tran t10  when v(out)=0.1    rise=1
+meas tran t90  when v(out)=0.9    rise=1
+meas tran v5tau find v(out) at=5u
+let trise = t90 - t10
+echo RESULT rc_tau    $&t63
+echo RESULT rc_trise  $&trise
+echo RESULT rc_v5tau  $&v5tau
+if $?batchmode = 0
+  plot v(in) v(out) title 'RC step response'
+end
+
+* ---- AC response: 10 Hz .. 100 MHz ----
+ac dec 50 10 100meg
+let gain_db = vdb(out)
+let phase_deg = 180/pi*cph(v(out))
+meas ac f3db  when gain_db=-3.0103 fall=1
+meas ac ph3db find phase_deg at=159.155k
+meas ac g10fc find gain_db at=1.59155meg
+echo RESULT rc_f3db   $&f3db
+echo RESULT rc_ph_fc  $&ph3db
+echo RESULT rc_g_10fc $&g10fc
+wrdata rc_ac.txt gain_db phase_deg
+if $?batchmode = 0
+  plot gain_db xlog ylabel 'dB' title 'RC Bode magnitude'
+  plot phase_deg xlog ylabel 'degrees' title 'RC Bode phase'
+end
+.endc
+.end

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C · Silicon die · OpenSilicon Lab</title>
+<style>
+:root {
+  --bg: #07090d; --panel: #0f141b; --ink: #e9edf2; --ink-2: #9aa6b5; --ink-3: #5f6b7a; --line: #1f2834;
+  --digital: #5aa9ff; --analog: #ff9a4d; --ok: #46d28c; --gold: #d8b25a; --mono: Consolas, "Cascadia Code", monospace;
+  --sans: "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(ellipse at 50% -10%, #142033 0%, var(--bg) 60%); color: var(--ink); font-family: var(--sans); min-height: 100vh; }
+header { display: flex; align-items: center; gap: 2rem; padding: 1.1rem 2.5rem; }
+.logo { font-family: var(--mono); font-weight: 700; letter-spacing: .25em; font-size: .95rem; color: var(--gold); text-decoration: none; }
+nav { display: flex; gap: 1.8rem; margin-left: auto; font-size: .9rem; }
+nav a { color: var(--ink-2); text-decoration: none; }
+nav a:hover { color: var(--ink); }
+.intro { text-align: center; padding: 1.5rem 1rem .5rem; }
+.intro h1 { font-size: 2.6rem; font-weight: 300; letter-spacing: -.02em; margin: 0; }
+.intro h1 b { font-weight: 700; }
+.intro p { color: var(--ink-2); margin: .6rem auto 0; max-width: 40rem; }
+.legend { display: flex; justify-content: center; gap: 1.6rem; margin: 1.2rem 0 0; font: .8rem var(--mono); color: var(--ink-2); }
+.legend i { display: inline-block; width: 11px; height: 11px; margin-right: .4rem; vertical-align: -1px; }
+/* the die */
+.dieout { display: flex; justify-content: center; padding: 1.8rem 1rem 1rem; }
+.die {
+  position: relative; width: min(1180px, 96vw); padding: 46px; border-radius: 6px;
+  background: linear-gradient(135deg, #1b2028, #11151b 40%, #191e26); border: 1px solid #2c3440;
+  box-shadow: 0 0 0 10px #0c0f14, 0 0 0 11px #2a313b, 0 30px 80px -20px rgba(0,0,0,.8);
+}
+.pads { position: absolute; inset: 12px; pointer-events: none;
+  background:
+    repeating-linear-gradient(to right, var(--gold) 0 18px, transparent 18px 34px) top / 100% 16px no-repeat,
+    repeating-linear-gradient(to right, var(--gold) 0 18px, transparent 18px 34px) bottom / 100% 16px no-repeat,
+    repeating-linear-gradient(to bottom, var(--gold) 0 18px, transparent 18px 34px) left / 16px 100% no-repeat,
+    repeating-linear-gradient(to bottom, var(--gold) 0 18px, transparent 18px 34px) right / 16px 100% no-repeat;
+  opacity: .55; }
+.core { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
+.half { border: 1px dashed color-mix(in srgb, var(--tc) 45%, transparent); padding: 12px; border-radius: 3px; }
+.half > h2 { margin: 0 0 10px; font: 700 .78rem var(--mono); letter-spacing: .18em; color: var(--tc); text-transform: uppercase; display: flex; justify-content: space-between; }
+.block-row { margin-bottom: 10px; }
+.block-row h3 { margin: 0 0 5px; font: .66rem var(--mono); letter-spacing: .12em; color: var(--ink-3); text-transform: uppercase; }
+.blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.blk {
+  position: relative; min-height: 62px; padding: 7px 8px; border: 1px solid color-mix(in srgb, var(--tc) 45%, transparent);
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--tc) 10%, transparent) 0 2px, transparent 2px 7px), #10151c;
+  color: var(--ink-2); text-decoration: none; font-size: .76rem; line-height: 1.25; transition: .15s; border-radius: 2px;
+}
+.blk b { display: block; font: 700 .7rem var(--mono); color: var(--tc); margin-bottom: 2px; }
+a.blk { color: var(--ink); background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 28%, transparent), color-mix(in srgb, var(--tc) 8%, transparent)), #121924; border-color: var(--tc); box-shadow: 0 0 18px -6px var(--tc); }
+a.blk::after { content: "●"; position: absolute; right: 6px; top: 5px; font-size: .55rem; color: var(--ok); }
+.blk:hover { transform: translateY(-2px); border-color: var(--tc); color: var(--ink); }
+.tip { position: fixed; z-index: 9; max-width: 260px; padding: .6rem .8rem; background: #0b0f15; border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); pointer-events: none; display: none; border-radius: 4px; }
+.tip b { color: var(--ink); display: block; margin-bottom: .2rem; }
+.mark { position: absolute; bottom: 18px; right: 52px; font: .62rem var(--mono); color: var(--ink-3); letter-spacing: .1em; }
+/* lesson */
+.lesson { max-width: 1180px; margin: 3rem auto; padding: 0 1.5rem; display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.5rem; }
+.lesson h2 { grid-column: 1 / -1; font-weight: 300; font-size: 1.8rem; margin: 0; }
+.lesson h2 small { display: block; font: .75rem var(--mono); letter-spacing: .18em; color: var(--gold); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 1.2rem 1.4rem; }
+.card h4 { margin: 0 0 .5rem; font: 700 .78rem var(--mono); letter-spacing: .14em; color: var(--digital); text-transform: uppercase; }
+.card p { color: var(--ink-2); font-size: .95rem; line-height: 1.6; }
+.scope { background: #050806; border: 1px solid #1c2b22; border-radius: 6px; padding: 1rem; box-shadow: inset 0 0 40px rgba(70,210,140,.06); }
+.pv-controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: .9rem; margin-top: .8rem; }
+.pv-controls label { font: .75rem var(--mono); color: var(--ink-2); display: flex; flex-direction: column; gap: .2rem; }
+.pv-controls output { color: var(--ok); }
+input[type=range] { accent-color: var(--gold); }
+.pv-readout { display: flex; flex-wrap: wrap; gap: 1.1rem; font: .75rem var(--mono); color: var(--ink-3); margin-top: .5rem; }
+.pv-readout b { color: var(--ok); font-weight: 400; }
+math[display=block] { font-size: 1.15em; margin: .8rem 0; color: var(--ink); }
+footer { text-align: center; color: var(--ink-3); font: .78rem var(--mono); padding: 2rem; }
+@media (max-width: 900px) { .core, .lesson { grid-template-columns: 1fr; } .die { padding: 34px 26px; } nav { display: none; } .pv-controls { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header><a class="logo" href="#">VLSI//DIE</a><nav><a href="#">Floorplan</a><a href="../install.html">Install tools</a><a href="../digital/d01-digital-electronics.html">Start D01</a></nav></header>
+<div class="intro">
+  <h1>The whole course is <b>one chip</b></h1>
+  <p>Every module is a block on this die. Lit blocks are published. Hover to see topics, click to open.</p>
+  <div class="legend"><span><i style="background:var(--digital)"></i>Digital VLSI</span><span><i style="background:var(--analog)"></i>Analog VLSI</span><span><i style="background:var(--gold)"></i>I/O pads: <a href="../install.html" style="color:var(--gold)">tool setup</a></span></div>
+</div>
+<div class="dieout"><div class="die"><div class="pads"></div><div class="core" id="core"></div><div class="mark">VLSI-OSS-2026 · SKY130 · REV A</div></div></div>
+
+<section class="lesson">
+  <h2><small>INSIDE BLOCK D02</small>CMOS basics, under the microscope</h2>
+  <div class="card"><h4>Saturation</h4><div class="pv-eq"></div><p>When V<sub>DS</sub> passes the overdrive, the channel pinches off at the drain and the current flattens. Two such devices make the inverter on the right.</p></div>
+  <div class="scope"><div id="sim"></div></div>
+</section>
+<footer>Preview C · Silicon die: the home page is a chip floorplan; dark, gold pads, glowing published blocks.</footer>
+<div class="tip" id="tip"></div>
+
+<script src="../assets/syllabus.js"></script>
+<script src="preview.js"></script>
+<script>
+document.querySelectorAll(".pv-eq").forEach(function (e) { e.innerHTML = PV.EQ; });
+document.getElementById("sim").innerHTML = PV.sim(250);
+var core = "";
+["digital", "analog"].forEach(function (t) {
+  var tr = PV.track(t), ph = null, h = "", n = 0;
+  PV.mods(t).forEach(function (m) {
+    if (m.phase !== ph) { if (ph !== null) h += "</div></div>"; ph = m.phase; h += '<div class="block-row"><h3>' + PV.esc(ph) + '</h3><div class="blocks">'; }
+    if (m.page) n++;
+    var a = ' data-t="' + PV.esc(m.id + " · " + m.title) + '" data-d="' + PV.esc(m.topics.join(", ")) + '"';
+    h += m.page ? '<a class="blk" href="' + m.page + '"' + a + "><b>" + m.id + "</b>" + PV.esc(m.title) + "</a>" : '<div class="blk"' + a + "><b>" + m.id + "</b>" + PV.esc(m.title) + "</div>";
+  });
+  h += "</div></div>";
+  core += '<div class="half" style="--tc:var(--' + t + ')"><h2><span>' + PV.esc(tr.title) + "</span><span>" + n + "/" + PV.mods(t).length + " lit</span></h2>" + h + "</div>";
+});
+document.getElementById("core").innerHTML = core;
+var tip = document.getElementById("tip");
+document.querySelectorAll(".blk").forEach(function (b) {
+  b.addEventListener("mousemove", function (e) { tip.style.display = "block"; tip.innerHTML = "<b>" + b.dataset.t + "</b>" + b.dataset.d; tip.style.left = Math.min(e.clientX + 14, innerWidth - 280) + "px"; tip.style.top = e.clientY + 14 + "px"; });
+  b.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+});
+</script>
+<script src="../assets/sims/inverter.js"></script>
+</body>
+</html>

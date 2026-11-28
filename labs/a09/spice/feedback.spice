@@ -1,0 +1,52 @@
+* A09 lab: negative feedback and stability
+*   Amplifier A1: A0 = 1000 with poles at 1 kHz and 1 MHz (two VCVS + RC stages, buffered)
+*   Feedback network: resistor divider, K = R2 / (R1 + R2) = 0.1
+* Part 1, closed loop: gain = A0 / (1 + K A0), bandwidth ~ fp1 (1 + K A0) when the 2nd pole is far
+* Part 2, open loop: loop gain K A(f): unity-gain frequency and phase margin
+.param A0=1000 FP1=1k FP2=1meg
+* ---- closed loop (non-inverting amplifier)
+Vin in 0 DC 0 AC 1
+E1  p1 0 in fb {A0}
+Rp1 p1 q1 1k
+Cp1 q1 0 {1/(2*3.14159265*1k*FP1)}
+E2  p2 0 q1 0 1
+Rp2 p2 out 1k
+Cp2 out 0 {1/(2*3.14159265*1k*FP2)}
+R1  out fb 9k
+R2  fb 0 1k
+* ---- open loop: the same amplifier driven directly, then K
+Vol ino 0 DC 0 AC 1
+E1o p1o 0 ino 0 {A0}
+Rq1 p1o q1o 1k
+Cq1 q1o 0 {1/(2*3.14159265*1k*FP1)}
+E2o p2o 0 q1o 0 1
+Rq2 p2o outo 1k
+Cq2 outo 0 {1/(2*3.14159265*1k*FP2)}
+Eko loop 0 outo 0 0.1
+* the same amplifier as a unity-gain buffer (K = 1): the loop gain is ten times larger
+Ek1 loop1 0 outo 0 1
+
+.control
+ac dec 200 1 100meg
+let g = vdb(out)
+meas ac acl find vm(out) at=1
+let g3 = g[0] - 3.0103
+meas ac fcl when g = g3 fall=1
+let lg = vdb(loop)
+let ph = 180/pi*cph(loop)
+meas ac fu when lg = 0 fall=1
+meas ac phu find ph at=fu
+let pm = 180 + phu
+echo RESULT fb_gain $&acl
+echo RESULT fb_bw   $&fcl
+echo RESULT fb_fu   $&fu
+echo RESULT fb_pm   $&pm
+let lg1 = vdb(loop1)
+let ph1 = 180/pi*cph(loop1)
+meas ac fu1 when lg1 = 0 fall=1
+meas ac phu1 find ph1 at=fu1
+let pm1 = 180 + phu1
+echo RESULT buf_fu $&fu1
+echo RESULT buf_pm $&pm1
+.endc
+.end

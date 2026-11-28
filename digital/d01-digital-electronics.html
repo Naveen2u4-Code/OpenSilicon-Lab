@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D01 · Digital Electronics · OpenSilicon Lab</title>
+  <meta name="description" content="Number systems, Boolean algebra, K-maps, combinational and sequential logic, flip-flops, setup/hold and timing diagrams, with live simulations and an Icarus Verilog lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
+      <h1>D01 · Digital electronics</h1>
+      <p class="lede">The building blocks under every chip: how numbers are stored in bits, how gates combine them, how flip-flops remember them, and the timing rules that decide how fast a design can run. Every topic has a live simulation; the lab builds the same circuits in Verilog and checks them in Icarus Verilog and GTKWave.</p>
+      <div class="tagline">
+        <span>9 live simulations</span><span>Lab: Icarus Verilog + GTKWave</span><span>Prerequisite: none</span><span>Leads to: D02, D03, D16</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#numbers">Number systems</a></li>
+          <li><a href="#gates">Logic gates</a></li>
+          <li><a href="#boolean">Boolean algebra</a></li>
+          <li><a href="#kmaps">K-maps</a></li>
+          <li><a href="#combo">Combinational logic</a></li>
+          <li><a href="#flipflops">Latches and flip-flops</a></li>
+          <li><a href="#sequential">Counters and timing diagrams</a></li>
+          <li><a href="#setuphold">Setup and hold</a></li>
+          <li><a href="#lab">Lab: Icarus + GTKWave</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Convert between binary, hex, octal, decimal, BCD and Gray code, and do 2's-complement arithmetic including overflow detection.</li>
+            <li>Simplify a Boolean function with algebra and with a K-map, and write the result as minimal SOP or POS.</li>
+            <li>Design adders, multiplexers, decoders, encoders and comparators from gates, and explain their propagation delay.</li>
+            <li>Explain the difference between a latch and a flip-flop, and read and draw timing diagrams for flip-flops, counters and shift registers.</li>
+            <li>State the setup and hold conditions, compute slack and maximum clock frequency, and describe metastability.</li>
+            <li>Write gate-level Verilog, verify it with an exhaustive self-checking testbench in Icarus Verilog, and inspect waveforms in GTKWave.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="numbers">
+          <h2>1. Number systems</h2>
+          <div class="theory">
+            <div class="panel"><h4>Positional notation</h4>
+              <p>A digit's value is its symbol times the base raised to its position: 1011<sub>2</sub> = 1·8 + 0·4 + 1·2 + 1·1 = 11. Hex groups 4 bits per digit and octal groups 3, which is why engineers read wide buses in hex.</p>
+              <p>To convert decimal to binary, divide by 2 repeatedly and read the remainders from bottom to top.</p></div>
+            <div class="panel"><h4>Signed numbers</h4>
+              <ul>
+                <li><b>2's complement</b> (used by all hardware): −x = invert all bits + 1. The MSB has weight −2<sup>n−1</sup>.</li>
+                <li>n-bit range: −2<sup>n−1</sup> … 2<sup>n−1</sup>−1, with a single zero.</li>
+                <li>The same adder works for signed and unsigned numbers; only the overflow rule differs.</li>
+                <li><b>Signed overflow</b>: two operands with the same sign give a result with the other sign (carry into the MSB ≠ carry out).</li>
+              </ul></div>
+            <div class="panel"><h4>Codes</h4>
+              <ul>
+                <li><b>BCD</b>: each decimal digit in 4 bits; used by displays and clocks.</li>
+                <li><b>Gray</b>: neighbouring values differ in one bit. The async FIFO pointers in D06 rely on this so a pointer read mid-change is never wildly wrong.</li>
+                <li><b>Excess-3</b>: BCD + 3; self-complementing.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: number converter and 2's-complement arithmetic</h3><span class="live">LIVE</span></div>
+            <div data-sim="numbers"></div>
+          </div>
+          <p class="simnote">Try this: in 8-bit mode set 0111 1111 (127) and press +1. The unsigned value becomes 128, while the signed value jumps to −128. That is signed overflow.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gates">
+          <h2>2. Logic gates</h2>
+          <div class="theory">
+            <div class="panel"><h4>The seven basic gates</h4>
+              <p>NOT, AND, OR and their inverted forms NAND and NOR, plus XOR and XNOR. Any Boolean function can be built from AND, OR and NOT.</p></div>
+            <div class="panel"><h4>Universal gates</h4>
+              <p>NAND alone (or NOR alone) can build every function: NOT A = NAND(A, A); AND = NAND followed by NOT; OR = NAND(A', B'). An XOR needs four 2-input NANDs.</p></div>
+            <div class="panel"><h4>Why NAND and NOR are cheap in CMOS</h4>
+              <p>CMOS gates are naturally inverting. A 2-input NAND takes 4 transistors, while an AND is a NAND plus an inverter (6). Standard-cell libraries and synthesis (D15) therefore prefer inverting gates. D02 shows the transistors.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: gate playground</h3><span class="live">LIVE</span></div>
+            <div data-sim="gates"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="boolean">
+          <h2>3. Boolean algebra</h2>
+          <div class="table-scroll">
+          <table>
+            <tr><th>Law</th><th>AND form</th><th>OR form</th></tr>
+            <tr><td>Identity</td><td><code>A·1 = A</code></td><td><code>A + 0 = A</code></td></tr>
+            <tr><td>Null</td><td><code>A·0 = 0</code></td><td><code>A + 1 = 1</code></td></tr>
+            <tr><td>Idempotent</td><td><code>A·A = A</code></td><td><code>A + A = A</code></td></tr>
+            <tr><td>Complement</td><td><code>A·A' = 0</code></td><td><code>A + A' = 1</code></td></tr>
+            <tr><td>Involution</td><td colspan="2"><code>(A')' = A</code></td></tr>
+            <tr><td>Distributive</td><td><code>A(B + C) = AB + AC</code></td><td><code>A + BC = (A + B)(A + C)</code></td></tr>
+            <tr><td>Absorption</td><td><code>A(A + B) = A</code></td><td><code>A + AB = A</code></td></tr>
+            <tr><td>De Morgan</td><td><code>(AB)' = A' + B'</code></td><td><code>(A + B)' = A'B'</code></td></tr>
+            <tr><td>Consensus</td><td colspan="2"><code>AB + A'C + BC = AB + A'C</code></td></tr>
+          </table>
+          </div>
+          <p><b>Canonical forms.</b> Any function is the OR of the minterms where it is 1 (<b>sum of products</b>, Σm), or the AND of the maxterms where it is 0 (<b>product of sums</b>, ΠM). Minimising means finding an equivalent form with fewer literals, which means fewer transistors, less area and less delay.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: expression analyser and identity prover</h3><span class="live">LIVE</span></div>
+            <div data-sim="boolean"></div>
+          </div>
+          <p class="simnote">To prove an identity, type the left side in F and the right side in G. The tool checks every input combination, which is exactly what a formal equivalence checker (Yosys <code>eqy</code>, module D15) does on whole designs.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="kmaps">
+          <h2>4. Karnaugh maps</h2>
+          <div class="theory">
+            <div class="panel"><h4>Method</h4>
+              <ol>
+                <li>Fill the map: rows and columns follow Gray order (00, 01, 11, 10), so neighbouring cells differ in one variable.</li>
+                <li>Circle groups of 1, 2, 4, 8 or 16 adjacent 1s. Groups may wrap around the edges.</li>
+                <li>Make groups as large as possible and use as few as possible.</li>
+                <li>Each group is one product term: keep only the variables that do not change inside it.</li>
+              </ol></div>
+            <div class="panel"><h4>Don't-cares and POS</h4>
+              <p>Inputs that never occur (for example BCD codes 10–15) are marked X and may be treated as 1 or 0, whichever makes bigger groups. Grouping the 0s instead gives the minimal POS form.</p></div>
+            <div class="panel"><h4>Beyond 4 variables</h4>
+              <p>K-maps stop being practical at 5–6 variables. Tools use the Quine–McCluskey algorithm (what this simulator runs) or heuristics such as Espresso. Yosys hands logic minimisation to ABC.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: K-map solver</h3><span class="live">LIVE</span></div>
+            <div data-sim="kmap"></div>
+          </div>
+          <p class="simnote">Click a cell to cycle 0 → 1 → X. The coloured loops are the minimal cover, and the corner loops in the default map show wrap-around.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="combo">
+          <h2>5. Combinational logic</h2>
+          <div class="theory">
+            <div class="panel"><h4>Adders</h4>
+              <p>Half adder: S = A ⊕ B, C = AB. Full adder: S = A ⊕ B ⊕ C<sub>in</sub>, C<sub>out</sub> = AB + C<sub>in</sub>(A ⊕ B). A ripple-carry adder chains N full adders, so its delay grows with N: the carry is the <b>critical path</b>.</p></div>
+            <div class="panel"><h4>Delay and glitches</h4>
+              <p>Outputs are only valid after the slowest path has settled. Until then they can show wrong values (glitches). Synchronous design samples outputs only at the clock edge, after everything has settled, so glitches don't matter. The timing rule for this is in topic 8.</p></div>
+            <div class="panel"><h4>Data-routing blocks</h4>
+              <ul>
+                <li><b>MUX</b>: selects one of 2<sup>n</sup> inputs. A 2<sup>n</sup>:1 mux can implement any n-input function, which is how FPGA LUTs work.</li>
+                <li><b>Decoder</b>: n inputs to 2<sup>n</sup> one-hot outputs (memory row select).</li>
+                <li><b>Priority encoder</b>: reports the highest active input (interrupts).</li>
+                <li><b>Comparator</b>: A&gt;B, A=B and A&lt;B, decided by the first differing bit from the MSB.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: combinational blocks</h3><span class="live">LIVE</span></div>
+            <div data-sim="combo"></div>
+          </div>
+          <p class="simnote">In the adder, press <i>Worst case: 1111 + 0001</i> and watch the carry move one stage per delay while the sum shows wrong intermediate values. You will see the same ripple in GTKWave in the lab.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="flipflops">
+          <h2>6. Latches and flip-flops</h2>
+          <div class="theory">
+            <div class="panel"><h4>Storage from feedback</h4>
+              <p>Two cross-coupled NOR (or NAND) gates form an SR latch: the loop holds a bit. S = R = 1 is forbidden, because both outputs go to 0 and releasing both inputs together causes a race with an unpredictable result.</p></div>
+            <div class="panel"><h4>Level vs edge</h4>
+              <p>A <b>D latch</b> is transparent while EN = 1: Q follows D. A <b>D flip-flop</b> is two latches in master–slave form, so Q changes only at the clock edge. Industry designs use edge-triggered D flip-flops almost exclusively. Latches appear mostly by accident, from incomplete <code>if</code>/<code>case</code> statements (D03).</p></div>
+            <div class="panel"><h4>Characteristic equations</h4>
+              <ul>
+                <li>SR: Q⁺ = S + R'Q (SR = 0)</li>
+                <li>D: Q⁺ = D</li>
+                <li>JK: Q⁺ = JQ' + K'Q (J = K = 1 toggles)</li>
+                <li>T: Q⁺ = T ⊕ Q</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: latches and flip-flops with a live timing diagram</h3><span class="live">LIVE</span></div>
+            <div data-sim="flipflops"></div>
+          </div>
+          <p class="simnote">Choose <i>D latch vs D flip-flop</i> and toggle D several times during one clock-high phase. The latch output copies every change, while the flip-flop output changes only at the next rising edge.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sequential">
+          <h2>7. Counters, shift registers and timing diagrams</h2>
+          <div class="theory">
+            <div class="panel"><h4>Synchronous vs ripple counters</h4>
+              <p>In a <b>synchronous</b> counter every flip-flop shares one clock, so all outputs change together, one t<sub>cq</sub> after the edge. In a <b>ripple</b> counter each flip-flop clocks the next, so the delays add up and the outputs pass through false intermediate codes. Use synchronous counters.</p></div>
+            <div class="panel"><h4>Reading a timing diagram</h4>
+              <ul>
+                <li>Time runs left to right; the dotted lines mark the active clock edges.</li>
+                <li>Read the inputs just before an edge and the outputs just after it.</li>
+                <li>A bus is drawn as a band with its value written inside.</li>
+              </ul></div>
+            <div class="panel"><h4>Shift registers and LFSRs</h4>
+              <p>A shift register moves data one place per clock (serial to parallel, as in UART and SPI). Feeding back an XOR of chosen bits gives an LFSR, which cycles through 2<sup>n</sup>−1 states. LFSRs generate test patterns in DFT (D17), scrambling and CRCs (D14).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: counters and shift registers</h3><span class="live">LIVE</span></div>
+            <div data-sim="counters"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="setuphold">
+          <h2>8. Setup, hold and clock speed</h2>
+          <div class="theory">
+            <div class="panel"><h4>Definitions</h4>
+              <ul>
+                <li><b>Setup time t<sub>su</sub></b>: D must be stable this long <i>before</i> the clock edge.</li>
+                <li><b>Hold time t<sub>h</sub></b>: D must stay stable this long <i>after</i> the edge.</li>
+                <li><b>Clock-to-Q t<sub>cq</sub></b>: delay from the edge to a valid Q.</li>
+              </ul></div>
+            <div class="panel"><h4>Metastability</h4>
+              <p>If D changes inside the window, the flip-flop can hang between 0 and 1 for an unbounded time before falling to a random value. You cannot prevent it for asynchronous inputs, only make it rare. A two-flop synchronizer (D06) gives the first flop a whole clock period to resolve.</p></div>
+            <div class="panel"><h4>Register-to-register rules</h4>
+              <p><b>Setup:</b> T<sub>clk</sub> ≥ t<sub>cq</sub> + t<sub>pd,max</sub> + t<sub>su</sub> − skew<br>
+              <b>Hold:</b> t<sub>cq</sub> + t<sub>cd,min</sub> ≥ t<sub>h</sub> + skew<br>
+              Setup limits the clock frequency. Hold does not depend on the clock period, so a hold violation is a functional bug at <i>any</i> frequency. These two checks are all that static timing analysis (D16) does, on millions of paths.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the capture window</h3><span class="live">LIVE</span></div>
+            <div data-sim="setuphold"></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: register-to-register path, slack and f<sub>max</sub></h3><span class="live">LIVE</span></div>
+            <div data-sim="regpath"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: gate-level blocks in Icarus Verilog and GTKWave</h2>
+          <p><b>Goal.</b> Build a 4-bit ripple-carry adder, a 4:1 mux, a 2:4 decoder and a 4-bit magnitude comparator from gate primitives. Verify all 840 input combinations with a self-checking testbench, and see the carry ripple in GTKWave.</p>
+          <p><b>Files</b> (<a href="../labs/d01/d01_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d01/rtl/adders.v" download><code>rtl/adders.v</code></a>: half adder, full adder, N-bit ripple-carry adder</li>
+            <li><a href="../labs/d01/rtl/mux_dec_cmp.v" download><code>rtl/mux_dec_cmp.v</code></a>: 4:1 mux, 2:4 decoder, 4-bit comparator</li>
+            <li><a href="../labs/d01/tb/tb_d01.v" download><code>tb/tb_d01.v</code></a>: exhaustive self-checking testbench</li>
+            <li><a href="../labs/d01/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make waves</code>, <code>make lint</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile" role="tablist">
+            <button type="button" data-tab="add" role="tab">adders.v</button>
+            <button type="button" data-tab="mdc" role="tab">mux_dec_cmp.v</button>
+            <button type="button" data-tab="tb" role="tab">tb_d01.v</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile" data-tab="add"><pre data-copy>// D01 lab: gate-level adders.
+// Every gate has a 1-time-unit delay (#1) so the carry ripple and the
+// glitches it causes are visible in GTKWave.
+`timescale 1ns/1ps
+
+// Half adder: s = a ^ b, c = a &amp; b
+module half_adder (
+  input  wire a,
+  input  wire b,
+  output wire s,
+  output wire c
+);
+  xor #1 g_s (s, a, b);
+  and #1 g_c (c, a, b);
+endmodule
+
+// Full adder built from two half adders and an OR gate
+//   s    = a ^ b ^ cin
+//   cout = a&amp;b | cin&amp;(a^b)
+module full_adder (
+  input  wire a,
+  input  wire b,
+  input  wire cin,
+  output wire s,
+  output wire cout
+);
+  wire s1, c1, c2;
+  half_adder ha1 (.a(a),  .b(b),   .s(s1), .c(c1));
+  half_adder ha2 (.a(s1), .b(cin), .s(s),  .c(c2));
+  or #1 g_cout (cout, c1, c2);
+endmodule
+
+// N-bit ripple-carry adder (default 4 bits)
+module rca #(
+  parameter N = 4
+) (
+  input  wire [N-1:0] a,
+  input  wire [N-1:0] b,
+  input  wire         cin,
+  output wire [N-1:0] s,
+  output wire         cout
+);
+  wire [N:0] c;
+  assign c[0] = cin;
+  genvar i;
+  generate
+    for (i = 0; i &lt; N; i = i + 1) begin : g_fa
+      full_adder fa (.a(a[i]), .b(b[i]), .cin(c[i]), .s(s[i]), .cout(c[i+1]));
+    end
+  endgenerate
+  assign cout = c[N];
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile" data-tab="mdc" hidden><pre data-copy>// D01 lab: gate-level multiplexer, decoder and magnitude comparator.
+`timescale 1ns/1ps
+
+// 4:1 multiplexer: y = s1's0'i0 + s1's0 i1 + s1 s0'i2 + s1 s0 i3
+module mux4 (
+  input  wire [3:0] i,
+  input  wire [1:0] sel,
+  output wire       y
+);
+  wire s0n, s1n, t0, t1, t2, t3;
+  not #1 n0 (s0n, sel[0]);
+  not #1 n1 (s1n, sel[1]);
+  and #1 a0 (t0, s1n,    s0n,    i[0]);
+  and #1 a1 (t1, s1n,    sel[0], i[1]);
+  and #1 a2 (t2, sel[1], s0n,    i[2]);
+  and #1 a3 (t3, sel[1], sel[0], i[3]);
+  or  #1 o0 (y, t0, t1, t2, t3);
+endmodule
+
+// 2:4 decoder with active-high enable: y[k] = en &amp; (a == k)
+module dec2to4 (
+  input  wire       en,
+  input  wire [1:0] a,
+  output wire [3:0] y
+);
+  wire a0n, a1n;
+  not #1 n0 (a0n, a[0]);
+  not #1 n1 (a1n, a[1]);
+  and #1 g0 (y[0], en, a1n,  a0n);
+  and #1 g1 (y[1], en, a1n,  a[0]);
+  and #1 g2 (y[2], en, a[1], a0n);
+  and #1 g3 (y[3], en, a[1], a[0]);
+endmodule
+
+// 4-bit magnitude comparator.
+// x[k] = a[k] XNOR b[k] (bit k equal). The first unequal bit from the MSB decides.
+module cmp4 (
+  input  wire [3:0] a,
+  input  wire [3:0] b,
+  output wire       gt,
+  output wire       eq,
+  output wire       lt
+);
+  wire [3:0] x, an, bn;
+  wire g3, g2, g1, g0, l3, l2, l1, l0;
+
+  xnor #1 x0 (x[0], a[0], b[0]);
+  xnor #1 x1 (x[1], a[1], b[1]);
+  xnor #1 x2 (x[2], a[2], b[2]);
+  xnor #1 x3 (x[3], a[3], b[3]);
+  not  #1 na[3:0] (an, a);   // array of 4 inverters
+  not  #1 nb[3:0] (bn, b);
+
+  and #1 ag3 (g3, a[3], bn[3]);
+  and #1 ag2 (g2, x[3], a[2], bn[2]);
+  and #1 ag1 (g1, x[3], x[2], a[1], bn[1]);
+  and #1 ag0 (g0, x[3], x[2], x[1], a[0], bn[0]);
+  or  #1 og  (gt, g3, g2, g1, g0);
+
+  and #1 al3 (l3, an[3], b[3]);
+  and #1 al2 (l2, x[3], an[2], b[2]);
+  and #1 al1 (l1, x[3], x[2], an[1], b[1]);
+  and #1 al0 (l0, x[3], x[2], x[1], an[0], b[0]);
+  or  #1 ol  (lt, l3, l2, l1, l0);
+
+  and #1 ae  (eq, x[3], x[2], x[1], x[0]);
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile" data-tab="tb" hidden><pre data-copy>// D01 lab: exhaustive self-checking testbench.
+// Applies every input combination to each block, compares against a
+// behavioural reference model and prints PASS/FAIL with an error count.
+`timescale 1ns/1ps
+
+module tb_d01;
+  integer errors = 0;
+  integer k;
+
+  // ---------------- 4-bit ripple-carry adder ----------------
+  reg  [3:0] a, b;
+  reg        cin;
+  wire [3:0] s;
+  wire       cout;
+  reg  [4:0] expected;
+  rca #(.N(4)) dut_add (.a(a), .b(b), .cin(cin), .s(s), .cout(cout));
+
+  // ---------------- 4:1 mux ----------------
+  reg  [3:0] mi;
+  reg  [1:0] msel;
+  wire       my;
+  mux4 dut_mux (.i(mi), .sel(msel), .y(my));
+
+  // ---------------- 2:4 decoder ----------------
+  reg        den;
+  reg  [1:0] da;
+  wire [3:0] dy;
+  dec2to4 dut_dec (.en(den), .a(da), .y(dy));
+
+  // ---------------- 4-bit comparator ----------------
+  reg  [3:0] ca, cb;
+  wire       gt, eq, lt;
+  cmp4 dut_cmp (.a(ca), .b(cb), .gt(gt), .eq(eq), .lt(lt));
+
+  // Each block has a worst-case delay well under 20 ns (gates are #1),
+  // so every check waits 20 ns after applying the inputs.
+  localparam SETTLE = 20;
+
+  initial begin
+    $dumpfile("d01.vcd");
+    $dumpvars(0, tb_d01);
+    {a, b, cin, mi, msel, den, da, ca, cb} = 0;
+
+    // adder: 2^9 = 512 combinations
+    for (k = 0; k &lt; 512; k = k + 1) begin
+      {a, b, cin} = k[8:0];
+      expected = {1'b0, a} + {1'b0, b} + {4'b0000, cin};
+      #SETTLE;
+      if ({cout, s} !== expected) begin
+        errors = errors + 1;
+        $display("ADD FAIL: %0d + %0d + %0d = %0d, expected %0d", a, b, cin, {cout, s}, expected);
+      end
+    end
+    $display("adder      : 512 vectors checked");
+
+    // mux: 2^6 = 64 combinations
+    for (k = 0; k &lt; 64; k = k + 1) begin
+      {mi, msel} = k[5:0];
+      #SETTLE;
+      if (my !== mi[msel]) begin
+        errors = errors + 1;
+        $display("MUX FAIL: i=%b sel=%0d y=%b", mi, msel, my);
+      end
+    end
+    $display("mux4       : 64 vectors checked");
+
+    // decoder: 2^3 = 8 combinations
+    for (k = 0; k &lt; 8; k = k + 1) begin
+      {den, da} = k[2:0];
+      #SETTLE;
+      if (dy !== (den ? (4'b0001 &lt;&lt; da) : 4'b0000)) begin
+        errors = errors + 1;
+        $display("DEC FAIL: en=%b a=%0d y=%b", den, da, dy);
+      end
+    end
+    $display("dec2to4    : 8 vectors checked");
+
+    // comparator: 2^8 = 256 combinations
+    for (k = 0; k &lt; 256; k = k + 1) begin
+      {ca, cb} = k[7:0];
+      #SETTLE;
+      if ({gt, eq, lt} !== {ca &gt; cb, ca == cb, ca &lt; cb}) begin
+        errors = errors + 1;
+        $display("CMP FAIL: a=%0d b=%0d gt=%b eq=%b lt=%b", ca, cb, gt, eq, lt);
+      end
+    end
+    $display("cmp4       : 256 vectors checked");
+
+    if (errors == 0) $display("PASS: all 840 vectors correct");
+    else             $display("FAIL: %0d errors", errors);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile" data-tab="mk" hidden><pre data-copy># D01 lab: run with `make` (simulate), `make waves` (GTKWave), `make lint`, `make clean`.
+RTL = rtl/adders.v rtl/mux_dec_cmp.v
+TB  = tb/tb_d01.v
+
+sim: d01.vvp
+	vvp d01.vvp
+
+d01.vvp: $(RTL) $(TB)
+	iverilog -g2012 -Wall -o $@ $(TB) $(RTL)
+
+waves: sim
+	gtkwave d01.vcd &amp;
+
+# UNOPTFLAT is a Verilator performance note about the ripple-carry vector, not a bug.
+lint:
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-MULTITOP -Wno-UNOPTFLAT --timing $(RTL)
+
+clean:
+	rm -f d01.vvp d01.vcd
+
+.PHONY: sim waves lint clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d01-s1"><label for="s1">Put the files in your design folder</label></div>
+          <div class="step-body">
+            <p>Inside the IIC-OSIC-TOOLS container (see <a href="../install.html">Install EDA tools</a>), unzip the lab into <code>/foss/designs</code>:</p>
+<pre data-copy>cd /foss/designs
+unzip d01_lab.zip -d d01 &amp;&amp; cd d01
+ls -R</pre>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d01-s2"><label for="s2">Compile and run the testbench</label></div>
+          <div class="step-body">
+<pre data-copy>make          <span class="c"># = iverilog -g2012 -Wall -o d01.vvp tb/tb_d01.v rtl/*.v ; vvp d01.vvp</span></pre>
+            <p>Expected output:</p>
+<pre>adder      : 512 vectors checked
+mux4       : 64 vectors checked
+dec2to4    : 8 vectors checked
+cmp4       : 256 vectors checked
+PASS: all 840 vectors correct</pre>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d01-s3"><label for="s3">Look at the waveforms in GTKWave</label></div>
+          <div class="step-body">
+<pre data-copy>make waves</pre>
+            <ol>
+              <li>In the SST pane (top left), expand <code>tb_d01 → dut_add</code>. Drag <code>a</code>, <code>b</code>, <code>cin</code>, <code>s</code>, <code>cout</code> and <code>c[4:0]</code> into the Signals pane.</li>
+              <li>Right-click <code>a</code>, <code>b</code> and <code>s</code> → <i>Data Format → Decimal</i>.</li>
+              <li>Zoom to t = 9620 ns. There the testbench changes the inputs from a=15, b=0, cin=0 to a=15, b=0, cin=1, so a carry must ripple through all four stages.</li>
+              <li>Expand <code>c</code>: the carry bits rise one after another, 2 ns apart, because each full-adder carry passes through two gates of #1. The sum settles to 0 with cout = 1 about 8 ns after the change. This is the ripple you saw in the simulation above.</li>
+              <li>Look for short pulses on <code>s</code> before it settles: these are glitches.</li>
+              <li>Save your signal setup with <i>File → Write Save File</i> as <code>d01.gtkw</code>, then reopen it later with <code>gtkwave d01.vcd d01.gtkw</code>.</li>
+            </ol>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d01-s4"><label for="s4">Lint the RTL with Verilator</label></div>
+          <div class="step-body">
+<pre data-copy>make lint     <span class="c"># no output = clean</span></pre>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d01-s5"><label for="s5">Break it on purpose</label></div>
+          <div class="step-body">
+            <p>Change <code>or #1 g_cout (cout, c1, c2);</code> to <code>and</code> in <code>adders.v</code> and run <code>make</code> again. The testbench must print <code>ADD FAIL</code> lines and a non-zero error count. A testbench that cannot fail is useless. Undo the change afterwards.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>8-bit adder:</b> instantiate <code>rca #(.N(8))</code>, extend the testbench to all 2<sup>17</sup> vectors, and measure the worst-case delay in GTKWave. Compare it with the 4-bit adder.</li>
+            <li><b>Subtractor:</b> add a <code>sub</code> input that computes A − B by XOR-ing B with <code>sub</code> and setting C<sub>in</sub> = <code>sub</code>. Add a signed-overflow output.</li>
+            <li><b>8:1 mux</b> built from two <code>mux4</code> instances and one 2:1 mux.</li>
+            <li><b>BCD to 7-segment decoder:</b> derive each segment with a K-map (use don't-cares for 10–15), write it at gate level and check it against a <code>case</code>-statement reference.</li>
+            <li><b>8-bit comparator</b> made by cascading two <code>cmp4</code> blocks.</li>
+          </ol>
+          <p><b>Deliverables:</b> a GitHub repository with <code>rtl/</code>, <code>tb/</code>, the <code>Makefile</code>, the passing simulation log, a GTKWave screenshot of the carry ripple, and a README that states the problem, approach, tools and results.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. What is −1 in 8-bit 2's complement, and what is the 8-bit signed range?</summary><p><code>1111 1111</code> (0xFF). The range is −128 … +127.</p></details>
+          <details><summary>2. 8-bit signed: 0x7F + 0x01 = ? Is there overflow?</summary><p>0x80 = −128. Yes: two positive operands gave a negative result, which is signed overflow. There is no unsigned overflow (127 + 1 = 128 fits).</p></details>
+          <details><summary>3. Why do async FIFOs pass Gray-coded pointers between clock domains?</summary><p>Consecutive Gray values differ in only one bit, so if the receiving clock samples the pointer mid-change, it sees either the old or the new value, never an unrelated one.</p></details>
+          <details><summary>4. Minimise F(A,B,C,D) = Σm(0, 1, 2, 5, 8, 9, 10).</summary><p>F = B'C' + B'D' + A'C'D. Check it in the K-map simulator.</p></details>
+          <details><summary>5. How many 2-input NAND gates make an XOR?</summary><p>Four: n1 = NAND(A,B); Y = NAND(NAND(A,n1), NAND(B,n1)).</p></details>
+          <details><summary>6. Why is a ripple-carry adder slow, and what does its delay depend on?</summary><p>Each stage waits for the carry from the previous one, so the worst case is about N × t<sub>carry</sub>, linear in the width. Carry-lookahead and prefix adders (D05) make it logarithmic.</p></details>
+          <details><summary>7. What is the difference between a latch and a flip-flop?</summary><p>A latch is level-sensitive: it is transparent while enable is active. A flip-flop is edge-triggered: it samples D only at the clock edge. Flip-flops make timing analysis simple, which is why synchronous designs use them.</p></details>
+          <details><summary>8. T<sub>clk</sub> = 5 ns, t<sub>cq</sub> = 0.5 ns, t<sub>pd</sub> = 4 ns, t<sub>su</sub> = 0.3 ns, no skew. Setup slack and f<sub>max</sub>?</summary><p>Slack = 5 − (0.5 + 4 + 0.3) = 0.2 ns, which passes. f<sub>max</sub> = 1 / 4.8 ns ≈ 208 MHz.</p></details>
+          <details><summary>9. A path fails hold. Will lowering the clock frequency fix it?</summary><p>No. The hold check (t<sub>cq</sub> + t<sub>cd</sub> ≥ t<sub>h</sub> + skew) does not contain T<sub>clk</sub>. Fix it by adding delay on the short path or reducing skew.</p></details>
+          <details><summary>10. How many states do a 4-bit ring counter, a 4-bit Johnson counter and a 4-bit maximal LFSR have?</summary><p>4, 8 and 15. The LFSR skips the all-zero state, which would lock it up.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="../install.html"><small>← Previous</small>Install the EDA tools</a>
+            <a class="panel" href="d02-cmos-basics.html" style="text-align:right"><small>Next →</small>D02 · CMOS basics and scripting</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D01 · Digital electronics · Simulations run entirely in your browser; the lab runs on Icarus Verilog, GTKWave and Verilator.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/logic.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d01/numbers.js"></script>
+  <script src="../assets/sims/d01/gates.js"></script>
+  <script src="../assets/sims/d01/boolean.js"></script>
+  <script src="../assets/sims/d01/kmap.js"></script>
+  <script src="../assets/sims/d01/combo.js"></script>
+  <script src="../assets/sims/d01/flipflops.js"></script>
+  <script src="../assets/sims/d01/counters.js"></script>
+  <script src="../assets/sims/d01/timing.js"></script>
+</body>
+</html>

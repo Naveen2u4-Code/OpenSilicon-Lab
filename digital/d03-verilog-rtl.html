@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D03 · Verilog for RTL · OpenSilicon Lab</title>
+  <meta name="description" content="Verilog modules, always blocks, blocking vs non-blocking assignments, latches, parameters, generate and synthesizable coding style, with live simulations and an Icarus/Verilator/Yosys lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
+      <h1>D03 · Verilog for RTL</h1>
+      <p class="lede">In D01 you wired gates by hand. From here on you describe hardware in Verilog and let synthesis build the gates. This module covers the parts of the language that become real hardware: modules and ports, the two kinds of always block, the blocking/non-blocking rule that decides whether your flip-flops are wired correctly, the coding mistakes that create latches, and parameters and generate for reusable blocks. The lab builds an 8-bit ALU, an up/down counter and a universal shift register, checks them with self-checking testbenches in two simulators, and lints and synthesizes them.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Icarus + Verilator + Yosys</span><span>Prerequisites: D01, D02</span><span>Leads to: D04, D05, D15</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#modules">Modules, ports, data types</a></li>
+          <li><a href="#always">always blocks</a></li>
+          <li><a href="#nba">Blocking vs non-blocking</a></li>
+          <li><a href="#latches">Latches</a></li>
+          <li><a href="#params">Parameters and generate</a></li>
+          <li><a href="#style">Synthesizable coding style</a></li>
+          <li><a href="#lab">Lab: ALU, counter, shifter</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Write a module with ANSI-style ports, choose between <code>wire</code> and <code>reg</code>, size every literal, and predict how widths extend or truncate.</li>
+            <li>Describe combinational logic with <code>assign</code> or <code>always @*</code>, and sequential logic with <code>always @(posedge clk)</code> and a synchronous or asynchronous reset.</li>
+            <li>Explain how the simulator's Active and NBA regions execute <code>=</code> and <code>&lt;=</code>, and apply the rule: <code>&lt;=</code> in clocked blocks, <code>=</code> in combinational blocks.</li>
+            <li>Recognise every coding pattern that infers a latch, and remove it with default assignments or complete <code>case</code>/<code>if</code> coverage.</li>
+            <li>Write reusable blocks with <code>parameter</code>, <code>localparam</code>, <code>$clog2</code> and <code>generate</code> for/if, and override parameters at instantiation.</li>
+            <li>Separate synthesizable RTL from testbench-only code, lint with Verilator and Verible, simulate in Icarus and Verilator, and check the synthesized result in Yosys.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="modules">
+          <h2>1. Modules, ports and data types</h2>
+          <div class="theory">
+            <div class="panel"><h4>A module is a block of hardware</h4>
+              <p>Everything lives inside <code>module … endmodule</code>. The port list is the block's pins. Use ANSI style (direction, type and width in the header) and connect instances <b>by name</b>, never by position:</p>
+<pre class="mini">module mux2 #(parameter W = 8) (
+  input  wire [W-1:0] a, b,
+  input  wire         sel,
+  output wire [W-1:0] y
+);
+  assign y = sel ? b : a;
+endmodule
+
+mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
+            <div class="panel"><h4>wire vs reg</h4>
+              <ul>
+                <li><b><code>wire</code></b>: driven by an <code>assign</code> or by an instance output. It holds nothing, it is a connection.</li>
+                <li><b><code>reg</code></b>: anything assigned inside an <code>always</code> or <code>initial</code> block. The name is misleading: a <code>reg</code> written in <code>always @*</code> becomes plain gates, not a register.</li>
+                <li>SystemVerilog's <code>logic</code> (D04) works in both places and ends the confusion.</li>
+                <li>Add <code>`default_nettype none</code> at the top of each file. Without it, a typo in a signal name silently creates a new 1-bit wire.</li>
+              </ul></div>
+            <div class="panel"><h4>Four values, sized numbers</h4>
+              <ul>
+                <li>Every bit is <b>0</b>, <b>1</b>, <b>x</b> (unknown: uninitialised, or two drivers fighting) or <b>z</b> (high impedance: undriven).</li>
+                <li>Literals are <code>size'base digits</code>: <code>8'hA5</code>, <code>4'b10x1</code>, <code>3'd5</code>. Unsized literals are 32 bits; a plain <code>42</code> is a 32-bit <i>signed</i> integer.</li>
+                <li>Vectors are <code>[msb:lsb]</code>. Concatenate with <code>{a, b}</code>, replicate with <code>{4{1'b1}}</code>, slice with <code>a[7:4]</code>.</li>
+                <li><code>==</code> gives x if either side has x/z; <code>===</code> compares x and z literally and is for testbenches only.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: literal and width explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="literals"></div>
+          </div>
+          <p class="simnote">Try <code>-4'd3</code> into an 8-bit wire, then <code>-4'sd3</code>. The bits are identical (1101), but the first is unsigned and zero-extends to 13; the second is signed and sign-extends to −3. Width and signedness bugs like this pass casual tests and fail in silicon, which is why the lab treats every Verilator <code>WIDTH</code> warning as an error.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="always">
+          <h2>2. always blocks and continuous assignment</h2>
+          <p>Synthesizable RTL uses exactly three constructs to describe behaviour. Everything you design in this course is built from them.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Construct</th><th>Becomes</th><th>Assign with</th><th>Template</th></tr>
+            <tr><td><code>assign</code></td><td>combinational gates</td><td>(continuous)</td><td><code>assign y = a &amp; b | c;</code></td></tr>
+            <tr><td><code>always @*</code></td><td>combinational gates</td><td><code>=</code> only</td><td><code>always @* begin y = 0; if (en) y = d; end</code></td></tr>
+            <tr><td><code>always @(posedge clk)</code></td><td>flip-flops (+ logic in front)</td><td><code>&lt;=</code> only</td><td><code>always @(posedge clk) q &lt;= d;</code></td></tr>
+          </table></div>
+          <div class="theory">
+            <div class="panel"><h4>Sensitivity lists</h4>
+              <p>An always block runs when something in its <b>event control</b> changes. For combinational logic always write <code>@*</code>: a hand-written list that misses a signal makes simulation hold a stale value while the synthesized gates do not (synthesis ignores the list). You will see this mismatch in the stepper below.</p></div>
+            <div class="panel"><h4>Synchronous reset</h4>
+<pre class="mini">always @(posedge clk)
+  if (rst) q &lt;= 0;
+  else     q &lt;= d;</pre>
+              <p>The reset is just another input to the logic in front of the D pin, sampled on the clock edge. Easy to time; needs a running clock to reset.</p></div>
+            <div class="panel"><h4>Asynchronous reset</h4>
+<pre class="mini">always @(posedge clk or
+         negedge rst_n)
+  if (!rst_n) q &lt;= 0;
+  else        q &lt;= d;</pre>
+              <p>Uses the flip-flop's reset pin and works with no clock. The reset test must come first and match the edge (<code>negedge</code> ↔ <code>!rst_n</code>). <b>Release</b> must still be synchronised to the clock (reset synchronizer, D06).</p></div>
+          </div>
+          <div class="callout tip"><code>initial</code> blocks, <code>#</code> delays, <code>$display</code> and <code>forever</code> belong in testbenches. Synthesis ignores or rejects them; FPGA flows accept some <code>initial</code> values, ASIC flows do not. Reset every register that needs a known value.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nba">
+          <h2>3. Blocking vs non-blocking</h2>
+          <div class="theory">
+            <div class="panel"><h4>Blocking <code>=</code></h4>
+              <p>Evaluate the right side and update the left side <b>immediately</b>. The next statement sees the new value, like a variable in C. Inside <code>always @*</code> this is exactly what you want: temporaries are computed in order, top to bottom, like wires.</p></div>
+            <div class="panel"><h4>Non-blocking <code>&lt;=</code></h4>
+              <p>Evaluate the right side <b>now</b>, but <b>schedule</b> the update for the NBA region, after every block triggered by this clock edge has read its inputs. All flip-flops sample their old values at once, then all change together, which is how real edge-triggered hardware behaves.</p></div>
+            <div class="panel"><h4>The scheduler in one picture</h4>
+              <p>Each simulation time step runs <b>Active</b> (execute blocks, blocking updates, evaluate <code>&lt;=</code> right sides) → <b>NBA</b> (apply non-blocking updates) → if anything woke a block up, repeat (a <b>delta cycle</b>, zero time). The order in which two blocks run within Active is <b>not defined</b> by the standard.</p></div>
+          </div>
+          <div class="callout warn"><b>The rule (Cummings):</b> clocked blocks use <code>&lt;=</code>; combinational blocks use <code>=</code>; never mix both in one block; never assign the same variable from two always blocks. Follow it and simulation matches synthesis, whatever the order of statements or blocks.</div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: blocking vs non-blocking event stepper</h3><span class="live">LIVE</span></div>
+            <div data-sim="nba"></div>
+          </div>
+          <p class="simnote">Work through all four scenarios. In <i>3-stage shift register</i>, step with <code>=</code> and watch d race through all three stages in one edge; switch to <code>&lt;=</code> and reorder the lines: nothing changes. In <i>Two always blocks</i>, flip the block order with <code>=</code>: the simulated result changes, the synthesized hardware does not. That is a race, and the lab shows one passing in Icarus and failing in Verilator. Keyboard: ← and →.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="latches">
+          <h2>4. Latches: how they sneak in</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why a latch appears</h4>
+              <p>In <code>always @*</code>, if some path through the block does not assign an output, that output must <b>keep its previous value</b> on that path. Keeping a value needs storage, and without a clock the only storage available is a level-sensitive latch. Synthesis adds one without asking.</p></div>
+            <div class="panel"><h4>The usual causes</h4>
+              <ul>
+                <li><code>if</code> without <code>else</code>.</li>
+                <li><code>case</code> that does not cover every value and has no <code>default</code>.</li>
+                <li>An output assigned in some branches and forgotten in others.</li>
+                <li>A variable read before it is assigned in the same block.</li>
+              </ul></div>
+            <div class="panel"><h4>The cure</h4>
+              <p>Start every combinational block by assigning a <b>default value to every output</b>, then override it in the branches. Add <code>default:</code> to every <code>case</code>. Then a forgotten branch gives a known value instead of a latch. In SystemVerilog, <code>always_comb</code> makes the tools check this for you (D04).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: latch-inference explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="latch"></div>
+          </div>
+          <p class="simnote">This decoder is the lab's <code>rtl/latch_bug.v</code>. Tick the fixes one at a time and watch the hardware and the tool messages change. Only <i>Default assignments at the top</i> fixes both outputs at once. The messages are the real ones from Verilator 5 and Yosys on this file.</p>
+          <div class="callout tip">A latch in a clocked block does not exist: <code>if (en) q &lt;= d;</code> inside <code>always @(posedge clk)</code> without an <code>else</code> is a flip-flop with an enable (a mux feeding back Q), which is exactly what you want. The rule about defaults is for <b>combinational</b> blocks.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="params">
+          <h2>5. Parameters and generate</h2>
+          <div class="theory">
+            <div class="panel"><h4>parameter and localparam</h4>
+              <ul>
+                <li><code>parameter</code> is a module's configurable constant, overridden per instance: <code>fifo #(.DEPTH(64)) u_f (…);</code></li>
+                <li><code>localparam</code> is derived inside the module and cannot be overridden: <code>localparam AW = $clog2(DEPTH);</code></li>
+                <li>Name states and opcodes with <code>localparam</code> instead of bare numbers.</li>
+                <li>Never use <code>defparam</code>: it changes parameters from far away and is deprecated.</li>
+              </ul></div>
+            <div class="panel"><h4>generate for</h4>
+              <p>A <code>for</code> loop over a <code>genvar</code> runs at <b>elaboration</b>, before simulation, and stamps out copies of hardware: instances, assigns, always blocks. Name the block (<code>begin : gen_fa</code>) and every copy gets a hierarchical name, <code>gen_fa[3].u_fa</code>, that you will see in waveforms, synthesis reports and timing paths.</p></div>
+            <div class="panel"><h4>generate if / case</h4>
+              <p>Choose between implementations at elaboration time: with or without a pipeline register, a fast adder for wide buses and a ripple adder for narrow ones. The branch that is not chosen <b>does not exist</b>: no gates, no area, no timing paths.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: parameter and generate elaborator</h3><span class="live">LIVE</span></div>
+            <div data-sim="generate"></div>
+          </div>
+          <p class="simnote">The source text stays the same while N changes; elaboration does the rest. The <i>shift register</i> view is the lab's <code>rtl/shift_reg.v</code>: one mux and one flip-flop per bit, with the serial inputs at the two ends.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="style">
+          <h2>6. Synthesizable coding style</h2>
+          <div class="twocol">
+            <div>
+              <h4>Synthesizable</h4>
+              <ul>
+                <li><code>assign</code>, <code>always @*</code>, <code>always @(posedge clk [or negedge rst_n])</code></li>
+                <li><code>if</code>/<code>else</code>, <code>case</code>, <code>? :</code></li>
+                <li>Operators <code>+ - * &amp; | ^ ~ &lt;&lt; &gt;&gt; &gt;&gt;&gt;</code>, comparisons, concatenation</li>
+                <li><code>for</code> loops with constant bounds (unrolled into hardware)</li>
+                <li><code>parameter</code>, <code>localparam</code>, <code>generate</code>, <code>function</code></li>
+                <li><code>$signed</code>, <code>$unsigned</code>, <code>$clog2</code></li>
+              </ul>
+            </div>
+            <div>
+              <h4>Testbench only</h4>
+              <ul>
+                <li><code>initial</code>, <code>#delay</code>, <code>wait</code>, <code>forever</code></li>
+                <li><code>$display</code>, <code>$monitor</code>, <code>$dumpfile</code>, <code>$random</code>, <code>$finish</code></li>
+                <li><code>===</code>, <code>!==</code> (x/z comparison)</li>
+                <li><code>real</code>, <code>time</code>, file I/O</li>
+                <li><code>/</code> and <code>%</code> by a non-constant (synthesizable in principle, but huge and slow: build a divider on purpose)</li>
+                <li><code>while</code> loops without a constant bound</li>
+              </ul>
+            </div>
+          </div>
+          <h4>House rules used in this course</h4>
+          <ol>
+            <li>One module per file, file named after the module. <code>`default_nettype none</code> at the top.</li>
+            <li>Clocked blocks: <code>&lt;=</code> only. Combinational blocks: <code>@*</code>, <code>=</code> only, defaults first, <code>default:</code> in every <code>case</code>.</li>
+            <li>Every register driven from exactly one always block. Every signal driven from exactly one place.</li>
+            <li>Names: <code>clk</code>, active-low <code>rst_n</code>, <code>_q</code> for registers and <code>_d</code> for their next value, <code>u_</code> for instances, <code>gen_</code> for generate blocks, UPPER_CASE for parameters.</li>
+            <li>Size every literal: <code>q + 1'b1</code>, <code>{W{1'b0}}</code>, not <code>q + 1</code> and <code>0</code>.</li>
+            <li><code>verilator --lint-only -Wall</code> must be clean before you simulate. Waive a warning only with a comment explaining why.</li>
+          </ol>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: 8-bit ALU with flags (the lab design)</h3><span class="live">LIVE</span></div>
+            <div data-sim="alu"></div>
+          </div>
+          <p class="simnote">This is <code>rtl/alu8.v</code> in the browser. Use the presets to see each flag fire: <b>C</b> is about unsigned numbers (carry out, or borrow on SUB), <b>V</b> is about signed numbers (overflow). 127 + 1 sets V but not C; 200 + 100 sets C but not V. The hardware is the same adder: only your interpretation of the bits differs.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: ALU, up/down counter and universal shift register</h2>
+          <p><b>Goal.</b> Read, simulate, lint and synthesize three synthesizable blocks: an 8-bit ALU with Z/N/C/V flags, a parameterised up/down counter with load and terminal count, and a universal shift register built with <code>generate</code>. Each has a self-checking testbench that compares the design against an independent model. Then you will hunt latches in a broken decoder, and expose a blocking-assignment race that one simulator hides and another catches.</p>
+          <p><b>Files</b> (<a href="../labs/d03/d03_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d03/rtl/alu8.v" download><code>rtl/alu8.v</code></a>: 8-bit ALU, 8 operations, flags</li>
+            <li><a href="../labs/d03/rtl/updown_counter.v" download><code>rtl/updown_counter.v</code></a>: up/down counter, async reset, load, enable, terminal count</li>
+            <li><a href="../labs/d03/rtl/shift_reg.v" download><code>rtl/shift_reg.v</code></a>: universal shift register (hold, shift right, shift left, load) using generate</li>
+            <li><a href="../labs/d03/rtl/latch_bug.v" download><code>rtl/latch_bug.v</code></a>: a decoder with two latch bugs, for step 4</li>
+            <li><a href="../labs/d03/tb/tb_alu8.v" download><code>tb/tb_alu8.v</code></a>, <a href="../labs/d03/tb/tb_counter.v" download><code>tb/tb_counter.v</code></a>, <a href="../labs/d03/tb/tb_shift_reg.v" download><code>tb/tb_shift_reg.v</code></a>: self-checking testbenches</li>
+            <li><a href="../labs/d03/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make lint</code>, <code>make verilator</code>, <code>make synth</code>, <code>make latch</code>, <code>make waves-…</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile3" role="tablist">
+            <button type="button" data-tab="alu" role="tab">alu8.v</button>
+            <button type="button" data-tab="cnt" role="tab">updown_counter.v</button>
+            <button type="button" data-tab="sr" role="tab">shift_reg.v</button>
+            <button type="button" data-tab="tb" role="tab">tb_counter.v</button>
+            <button type="button" data-tab="bug" role="tab">latch_bug.v</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile3" data-tab="alu"><pre data-copy>// D03 lab: 8-bit ALU with Z, N, C, V flags.
+//
+//   op   mnemonic  result                  C (carry)                V (signed overflow)
+//   000  ADD       a + b                   carry out of bit 7       sign(a)==sign(b) != sign(y)
+//   001  SUB       a - b                   borrow: 1 when a &lt; b     sign(a)!=sign(b), sign(y)!=sign(a)
+//   010  AND       a &amp; b                   0                        0
+//   011  OR        a | b                   0                        0
+//   100  XOR       a ^ b                   0                        0
+//   101  SHL       a &lt;&lt; 1                  bit shifted out (a[7])   0
+//   110  SHR       a &gt;&gt; 1  (logical)       bit shifted out (a[0])   0
+//   111  SAR       a &gt;&gt;&gt; 1 (arithmetic)    bit shifted out (a[0])   0
+//
+//   Z = (y == 0)   N = y[7]
+//
+// Purely combinational, written to synthesize cleanly:
+//   * one always @* block, blocking assignments only
+//   * every output gets a default value first, so no latch can be inferred
+//   * case has a default branch
+`timescale 1ns/1ps
+`default_nettype none   // a typo in a signal name is now an error, not a new wire
+
+module alu8 #(
+  parameter WIDTH = 8
+) (
+  input  wire [WIDTH-1:0] a,
+  input  wire [WIDTH-1:0] b,
+  input  wire [2:0]       op,
+  output reg  [WIDTH-1:0] y,
+  output wire             z,      // zero
+  output wire             n,      // negative (sign bit of y)
+  output reg              c,      // carry / borrow / shifted-out bit
+  output reg              v       // signed overflow
+);
+  localparam [2:0] OP_ADD = 3'b000,
+                   OP_SUB = 3'b001,
+                   OP_AND = 3'b010,
+                   OP_OR  = 3'b011,
+                   OP_XOR = 3'b100,
+                   OP_SHL = 3'b101,
+                   OP_SHR = 3'b110,
+                   OP_SAR = 3'b111;
+
+  localparam MSB = WIDTH - 1;
+
+  // one extra bit catches the carry (ADD) or the borrow (SUB)
+  wire [WIDTH:0] sum  = {1'b0, a} + {1'b0, b};
+  wire [WIDTH:0] diff = {1'b0, a} - {1'b0, b};
+
+  always @* begin
+    // defaults: every output is assigned on every path -&gt; no latches
+    y = {WIDTH{1'b0}};
+    c = 1'b0;
+    v = 1'b0;
+    case (op)
+      OP_ADD: begin
+        y = sum[MSB:0];
+        c = sum[WIDTH];
+        v = (a[MSB] == b[MSB]) &amp;&amp; (y[MSB] != a[MSB]);
+      end
+      OP_SUB: begin
+        y = diff[MSB:0];
+        c = diff[WIDTH];                       // 1 = borrow (a &lt; b, unsigned)
+        v = (a[MSB] != b[MSB]) &amp;&amp; (y[MSB] != a[MSB]);
+      end
+      OP_AND: y = a &amp; b;
+      OP_OR:  y = a | b;
+      OP_XOR: y = a ^ b;
+      OP_SHL: begin y = a &lt;&lt; 1;  c = a[MSB]; end
+      OP_SHR: begin y = a &gt;&gt; 1;  c = a[0];   end
+      OP_SAR: begin y = $unsigned($signed(a) &gt;&gt;&gt; 1); c = a[0]; end
+      default: ;                              // all 8 codes are listed; kept for style
+    endcase
+  end
+
+  assign z = (y == {WIDTH{1'b0}});
+  assign n = y[MSB];
+endmodule
+
+`default_nettype wire    // restore the default for files compiled after this one</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="cnt" hidden><pre data-copy>// D03 lab: parameterised up/down counter.
+//
+//   rst_n  asynchronous, active-low reset to 0
+//   load   synchronous parallel load of d (highest priority after reset)
+//   en     count enable
+//   up     1 = count up, 0 = count down (wraps around at both ends)
+//   tc     terminal count: high while the counter sits at the value where the
+//          next enabled count wraps (all ones counting up, zero counting down)
+//
+// Sequential logic: always @(posedge clk ...) with non-blocking assignments only.
+`timescale 1ns/1ps
+`default_nettype none   // a typo in a signal name is now an error, not a new wire
+
+module updown_counter #(
+  parameter WIDTH = 4
+) (
+  input  wire             clk,
+  input  wire             rst_n,
+  input  wire             en,
+  input  wire             up,
+  input  wire             load,
+  input  wire [WIDTH-1:0] d,
+  output reg  [WIDTH-1:0] q,
+  output wire             tc
+);
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n)
+      q &lt;= {WIDTH{1'b0}};
+    else if (load)
+      q &lt;= d;
+    else if (en)
+      q &lt;= up ? q + 1'b1 : q - 1'b1;
+    // no final else: a flip-flop simply keeps its value, which is what we want.
+    // (In a clocked block this is NOT a latch: the storage is the flip-flop.)
+  end
+
+  assign tc = up ? (q == {WIDTH{1'b1}}) : (q == {WIDTH{1'b0}});
+endmodule
+
+`default_nettype wire    // restore the default for files compiled after this one</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="sr" hidden><pre data-copy>// D03 lab: universal shift register, built with generate.
+//
+//   mode  action
+//   00    hold
+//   01    shift right: q &lt;= {sin_r, q[W-1:1]}   (serial in at the MSB, out at q[0])
+//   10    shift left : q &lt;= {q[W-2:0], sin_l}   (serial in at the LSB, out at q[W-1])
+//   11    parallel load: q &lt;= d
+//
+// Each bit is one 4:1 mux in front of one flip-flop. A generate-for loop
+// stamps out WIDTH copies; the end bits pick up the serial inputs.
+// After elaboration the flops are named gen_bit[0].q_r ... gen_bit[W-1].q_r.
+`timescale 1ns/1ps
+`default_nettype none   // a typo in a signal name is now an error, not a new wire
+
+module shift_reg #(
+  parameter WIDTH = 8
+) (
+  input  wire             clk,
+  input  wire             rst_n,
+  input  wire [1:0]       mode,
+  input  wire             sin_r,   // serial input for shift right
+  input  wire             sin_l,   // serial input for shift left
+  input  wire [WIDTH-1:0] d,
+  output wire [WIDTH-1:0] q
+);
+  localparam [1:0] HOLD = 2'b00, SHR = 2'b01, SHL = 2'b10, LOAD = 2'b11;
+
+  genvar i;
+  generate
+    for (i = 0; i &lt; WIDTH; i = i + 1) begin : gen_bit
+      // neighbours, with the serial inputs at the two ends
+      wire from_left  = (i == WIDTH - 1) ? sin_r : q[(i == WIDTH - 1) ? i : i + 1];
+      wire from_right = (i == 0)         ? sin_l : q[(i == 0) ? i : i - 1];
+      reg  q_r;
+
+      always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+          q_r &lt;= 1'b0;
+        else
+          case (mode)
+            HOLD:    q_r &lt;= q_r;
+            SHR:     q_r &lt;= from_left;
+            SHL:     q_r &lt;= from_right;
+            LOAD:    q_r &lt;= d[i];
+            default: q_r &lt;= q_r;           // unreachable: all 4 codes listed
+          endcase
+      end
+
+      assign q[i] = q_r;
+    end
+  endgenerate
+endmodule
+
+`default_nettype wire    // restore the default for files compiled after this one</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="tb" hidden><pre data-copy>// D03 lab: self-checking testbench for updown_counter.
+// Directed tests (reset, wrap both ways, load, enable) followed by 2000 cycles
+// of random stimulus checked against a cycle-accurate model.
+`timescale 1ns/1ps
+
+module tb_counter;
+  localparam W = 4;
+  reg          clk = 0, rst_n = 0, en = 0, up = 1, load = 0;
+  reg  [W-1:0] d = 0;
+  wire [W-1:0] q;
+  wire         tc;
+
+  updown_counter #(.WIDTH(W)) dut (.clk(clk), .rst_n(rst_n), .en(en), .up(up),
+                                   .load(load), .d(d), .q(q), .tc(tc));
+
+  always #5 clk = ~clk;                       // 100 MHz
+
+  // ---------------- model ----------------
+  reg [W-1:0] mq = 0;
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n)    mq &lt;= 0;
+    else if (load) mq &lt;= d;
+    else if (en)   mq &lt;= up ? mq + 1'b1 : mq - 1'b1;
+
+  integer errors = 0, checks = 0;
+  // compare on the falling edge, half a period after the outputs changed
+  always @(negedge clk) begin
+    checks = checks + 1;
+    if (q !== mq || tc !== (up ? &amp;mq : ~|mq)) begin
+      errors = errors + 1;
+      if (errors &lt;= 10)
+        $display("FAIL t=%0t en=%b up=%b load=%b d=%0d : q=%0d tc=%b, expected q=%0d", $time, en, up, load, d, q, tc, mq);
+    end
+  end
+
+  // drive inputs just after a rising edge, like a real synchronous source
+  task cycles(input integer nc);
+    repeat (nc) @(posedge clk) #1;
+  endtask
+
+  integer i;
+  initial begin
+    $dumpfile("counter.vcd");
+    $dumpvars(0, tb_counter);
+
+    cycles(2); rst_n = 1;
+    // count up through the wrap 15 -&gt; 0
+    en = 1; up = 1;          cycles(20);
+    // count down through the wrap 0 -&gt; 15
+    up = 0;                  cycles(20);
+    // hold
+    en = 0;                  cycles(4);
+    // load 9, then count up
+    load = 1; d = 9;         cycles(1);
+    load = 0; en = 1; up = 1; cycles(3);
+    // async reset in the middle of a cycle
+    #3 rst_n = 0; #4 rst_n = 1; cycles(2);
+
+    // random phase
+    for (i = 0; i &lt; 2000; i = i + 1) begin
+      en   = $random;
+      up   = $random;
+      load = ($random % 16) == 0;
+      d    = $random;
+      cycles(1);
+    end
+
+    if (errors == 0) $display("PASS: updown_counter, %0d checks, 0 errors", checks);
+    else             $display("FAIL: updown_counter, %0d errors in %0d checks", errors, checks);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="bug" hidden><pre data-copy>// D03 lab: a decoder with deliberate coding mistakes.
+// It simulates "fine" for the cases you happen to test, but synthesis infers
+// latches. Step 4 of the lab asks you to find them with Verilator and Yosys,
+// then fix the block. Do not copy this style.
+`timescale 1ns/1ps
+`default_nettype none   // a typo in a signal name is now an error, not a new wire
+
+module latch_bug (
+  input  wire [1:0] sel,
+  input  wire [7:0] a,
+  input  wire [7:0] b,
+  input  wire [7:0] c,
+  output reg  [7:0] y,
+  output reg        valid
+);
+  always @* begin
+    case (sel)
+      2'd0: begin y = a; valid = 1'b1; end
+      2'd1: begin y = b;               end   // mistake 1: valid not assigned
+      2'd2: begin y = c; valid = 1'b1; end
+      // mistake 2: no 2'd3 item and no default -&gt; y and valid keep old values
+    endcase
+  end
+endmodule
+
+`default_nettype wire    // restore the default for files compiled after this one</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="mk" hidden><pre data-copy># D03 lab: Verilog for RTL.
+#   make            run all three self-checking testbenches (Icarus Verilog)
+#   make alu | counter | shift      run one of them
+#   make waves-alu | waves-counter | waves-shift   open the VCD in GTKWave
+#   make lint       Verilator lint of all RTL (must be clean)
+#   make verilator  run the same three testbenches with Verilator (--binary --timing)
+#   make verible    Verible lint + format check (skipped if Verible is not installed)
+#   make synth      Yosys: cell count per design, and a latch check
+#   make latch      lint + synthesize the deliberately broken decoder (step 4)
+#   make clean
+IVERILOG ?= iverilog -g2012 -Wall
+VERILATOR ?= verilator
+YOSYS    ?= yosys
+BUILD    := build
+
+RTL := rtl/alu8.v rtl/updown_counter.v rtl/shift_reg.v
+
+all: alu counter shift
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+# ---------------------------------------------------------------- simulation
+$(BUILD)/alu8.vvp: rtl/alu8.v tb/tb_alu8.v | $(BUILD)
+	$(IVERILOG) -o $@ $^
+$(BUILD)/counter.vvp: rtl/updown_counter.v tb/tb_counter.v | $(BUILD)
+	$(IVERILOG) -o $@ $^
+$(BUILD)/shift_reg.vvp: rtl/shift_reg.v tb/tb_shift_reg.v | $(BUILD)
+	$(IVERILOG) -o $@ $^
+
+# vvp exits 0 even when a test fails, so grep for the PASS line to fail loudly
+alu: $(BUILD)/alu8.vvp
+	cd $(BUILD) &amp;&amp; vvp -n alu8.vvp | tee alu8.log &amp;&amp; grep -q '^PASS' alu8.log
+counter: $(BUILD)/counter.vvp
+	cd $(BUILD) &amp;&amp; vvp -n counter.vvp | tee counter.log &amp;&amp; grep -q '^PASS' counter.log
+shift: $(BUILD)/shift_reg.vvp
+	cd $(BUILD) &amp;&amp; vvp -n shift_reg.vvp | tee shift_reg.log &amp;&amp; grep -q '^PASS' shift_reg.log
+
+waves-alu: alu
+	gtkwave $(BUILD)/alu8.vcd &amp;
+waves-counter: counter
+	gtkwave $(BUILD)/counter.vcd &amp;
+waves-shift: shift
+	gtkwave $(BUILD)/shift_reg.vcd &amp;
+
+# ---------------------------------------------------------------- lint
+lint:
+	@for f in $(RTL); do \
+	  echo "== verilator --lint-only -Wall $$f"; \
+	  $(VERILATOR) --lint-only -Wall $$f || exit 1; \
+	done
+	@echo "lint: clean"
+
+verible:
+	@if command -v verible-verilog-lint &gt;/dev/null 2&gt;&amp;1; then \
+	  verible-verilog-lint $(RTL) &amp;&amp; echo "verible lint: clean"; \
+	  verible-verilog-format --verify $(RTL) || echo "(format differs: run verible-verilog-format --inplace &lt;file&gt; to apply)"; \
+	else echo "Verible not installed: see the Setup page (optional extras)"; fi
+
+# Verilator 5 can run the same timing-based testbenches (--binary --timing).
+# A second simulator is a cheap way to expose races that one simulator happens to hide.
+SRC_alu8      = rtl/alu8.v
+SRC_counter   = rtl/updown_counter.v
+SRC_shift_reg = rtl/shift_reg.v
+verilator: vl-alu8 vl-counter vl-shift_reg
+vl-%: | $(BUILD)
+	$(VERILATOR) --binary --timing -Wno-fatal -Wno-WIDTH -Wno-lint -Mdir $(BUILD)/vl_$* 	  --top-module tb_$* $(SRC_$*) tb/tb_$*.v &gt;/dev/null
+	cd $(BUILD) &amp;&amp; ./vl_$*/Vtb_$* | tee vl_$*.log &amp;&amp; grep -q '^PASS' vl_$*.log
+
+# ---------------------------------------------------------------- synthesis
+synth: | $(BUILD)
+	@for top in alu8 updown_counter shift_reg; do \
+	  f=rtl/$$top.v; \
+	  $(YOSYS) -q -l $(BUILD)/synth_$$top.log -p "read_verilog $$f; synth -top $$top; tee -o $(BUILD)/stat_$$top.txt stat" &gt;/dev/null || exit 1; \
+	  cells=$$(grep -m1 'Number of cells' $(BUILD)/stat_$$top.txt | awk '{print $$NF}'); \
+	  if grep -q '^Latch inferred' $(BUILD)/synth_$$top.log; then lat="LATCH!"; else lat="no latches"; fi; \
+	  printf "%-16s %6s cells   %s\n" $$top $$cells "$$lat"; \
+	done
+
+latch: | $(BUILD)
+	-$(VERILATOR) --lint-only -Wall rtl/latch_bug.v
+	$(YOSYS) -p "read_verilog rtl/latch_bug.v; proc; opt; stat" 2&gt;&amp;1 | tee $(BUILD)/latch.log | grep -iE "latch|\\\$$dlatch" || true
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all alu counter shift waves-alu waves-counter waves-shift lint verible verilator synth latch clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d03-s1"><label for="s1">Set up and run all three testbenches</label></div>
+          <div class="step-body">
+<pre data-copy>cd /foss/designs
+unzip d03_lab.zip -d d03 &amp;&amp; cd d03
+git init &amp;&amp; printf 'build/\n*.vcd\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D03 lab: starting point"
+make                   <span class="c"># alu + counter + shift, each must print PASS</span></pre>
+            <p>Expected: <code>PASS: alu8, 524288 vectors, 0 errors</code>, <code>PASS: updown_counter, 2051 checks</code>, <code>PASS: shift_reg, 2019 checks</code>. The ALU test is <b>exhaustive</b>: every a × every b × every op. For an 8-bit, 3-bit-opcode block that is only half a million vectors and takes about 2 seconds, so there is no reason to test less.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d03-s2"><label for="s2">Read the waveforms</label></div>
+          <div class="step-body">
+<pre data-copy>make waves-counter     <span class="c"># GTKWave: add clk, rst_n, en, up, load, d, q, tc</span>
+make waves-shift       <span class="c"># add mode, sin_l, q; expand dut → gen_bit[0..7] → q_r</span></pre>
+            <ul>
+              <li>In the counter, find the 15 → 0 wrap and the 0 → 15 wrap. Is <code>tc</code> high on the cycle <i>before</i> or <i>after</i> the wrap? Why is that the useful choice for cascading two counters?</li>
+              <li>Find the asynchronous reset pulse. Does <code>q</code> go to 0 at the reset edge or at the next clock edge?</li>
+              <li>In the shift register, watch 8'hB5 enter bit by bit during the first test. Note the generated names <code>gen_bit[i].q_r</code> in the signal tree.</li>
+            </ul>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d03-s3"><label for="s3">Lint, and run a second simulator</label></div>
+          <div class="step-body">
+<pre data-copy>make lint              <span class="c"># verilator --lint-only -Wall on every RTL file: must print "lint: clean"</span>
+make verible           <span class="c"># optional: Verible lint and format check</span>
+make verilator         <span class="c"># the same three testbenches, compiled by Verilator</span></pre>
+            <p>Verilator compiles the design and testbench to C++ and is usually 10–100× faster than Icarus on large designs. Running both is cheap insurance: they schedule events differently, so a race that one hides the other may expose (step 6).</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d03-s4"><label for="s4">Latch hunt</label></div>
+          <div class="step-body">
+<pre data-copy>make latch             <span class="c"># Verilator: CASEINCOMPLETE + LATCH; Yosys: "Latch inferred for signal ..."</span></pre>
+            <p>Fix <code>rtl/latch_bug.v</code> so that both tools are silent. Use the house rule (defaults first) rather than patching individual branches. Then confirm:</p>
+<pre data-copy>verilator --lint-only -Wall rtl/latch_bug.v &amp;&amp; echo "no warnings"
+yosys -p "read_verilog rtl/latch_bug.v; proc; stat" | grep -c dlatch    <span class="c"># must print 0</span></pre>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d03-s5"><label for="s5">Synthesize, and change a parameter</label></div>
+          <div class="step-body">
+<pre data-copy>make synth
+<span class="c"># alu8              261 cells   no latches</span>
+<span class="c"># updown_counter     29 cells   no latches</span>
+<span class="c"># shift_reg          44 cells   no latches</span>
+yosys -p "read_verilog rtl/alu8.v; chparam -set WIDTH 16 alu8; synth -top alu8; stat" | grep "Number of cells"</pre>
+            <p>The 16-bit ALU is about 517 cells, roughly twice the 8-bit one: the same source, a different parameter. These are generic Yosys cells; D15 maps to real SKY130 standard cells. Open <code>build/stat_shift_reg.txt</code>: it lists 8 <code>$_DFFE_PN0P_</code> cells, one flip-flop per bit. Yosys chose flops with an enable pin (for HOLD) and an active-low asynchronous reset to 0 (the <code>N0</code> in the name).</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d03-s6"><label for="s6">Break it on purpose: a race one simulator hides</label></div>
+          <div class="step-body">
+<pre data-copy><span class="c"># commit your work first, so you can restore the file afterwards</span>
+sed -i 's/q_r &lt;= /q_r = /' rtl/shift_reg.v       <span class="c"># non-blocking → blocking</span>
+make shift             <span class="c"># Icarus: still PASS</span>
+make vl-shift_reg      <span class="c"># Verilator: FAIL t=40000 mode=10 ...</span>
+git checkout rtl/shift_reg.v                     <span class="c"># restore</span></pre>
+            <p>Each bit's flip-flop is its own always block, and each reads its neighbour. With <code>=</code>, whether a bit reads its neighbour's old or new value depends on the order the simulator runs the eight blocks. Icarus happens to pick an order that works; Verilator does not. The synthesized hardware is the same in both cases, and correct. <b>A passing test does not prove the absence of a race.</b> The rule does.</p>
+          </div>
+
+          <div class="callout tip">No Docker? Icarus, Verilator, Yosys and GTKWave are all in Ubuntu/WSL: <code>sudo apt install iverilog verilator yosys gtkwave make</code>. Every step in this lab runs with them.</div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>More operations:</b> widen <code>op</code> to 4 bits and add ROL, ROR, SLT (set if a &lt; b, signed) and SLTU (unsigned). Extend the testbench model, keep the test exhaustive, and keep lint clean.</li>
+            <li><b>Mod-N counter:</b> add a parameter <code>MAX</code> so the counter wraps at <code>MAX</code> instead of 2<sup>WIDTH</sup>−1, in both directions. Use <code>$clog2(MAX+1)</code> to set the width automatically. Update <code>tc</code> and the testbench.</li>
+            <li><b>No generate:</b> rewrite <code>shift_reg</code> as a single always block using concatenation. Run the same testbench in both simulators, and compare the Yosys cell counts with the generate version. Which do you find easier to read?</li>
+            <li><b>Generic testbench:</b> make <code>tb_alu8</code> work for any <code>WIDTH</code> (exhaustive up to 8 bits, random above). Run it at WIDTH = 4 and 16.</li>
+            <li><b>Explain the race:</b> in a few sentences, explain why the blocking shift register in step 6 passes in Icarus and fails in Verilator, referring to the Active region and the order of the generated blocks.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL and testbenches, the fixed <code>latch_bug.v</code>, the <code>make</code>, <code>make lint</code>, <code>make verilator</code> and <code>make synth</code> logs, and a README with a screenshot of the counter wrap in GTKWave and your answers to the questions in steps 2 and 6.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. What is the difference between <code>wire</code> and <code>reg</code>? Does <code>reg</code> always become a register?</summary><p>A <code>wire</code> is driven by an <code>assign</code> or a port; a <code>reg</code> is assigned inside an always/initial block. No: a <code>reg</code> written in <code>always @*</code> with complete assignments synthesizes to plain gates. Only the coding of the block (clock edge, or incomplete assignment) creates storage.</p></details>
+          <details><summary>2. What is the value of <code>8'b1x</code>? And of <code>8'bx1</code>?</summary><p><code>8'b1x</code> = 0000001x: the leftmost digit is 1, so it pads with 0. <code>8'bx1</code> = xxxxxxx1: the leftmost digit is x, so it pads with x.</p></details>
+          <details><summary>3. <code>wire [7:0] y = -4'd3;</code> What is y?</summary><p>−4'd3 is the 4-bit pattern 1101, but it is unsigned, so it zero-extends: y = 8'b0000_1101 = 13. With <code>-4'sd3</code> it sign-extends to 8'b1111_1101 = −3.</p></details>
+          <details><summary>4. In <code>always @(posedge clk) begin b = a; c = b; end</code>, how many flip-flops do you get, and what is c after one edge?</summary><p>Both b and c load a on the same edge (c reads the <i>new</i> b), so the intended two-stage pipeline collapses: two flops both fed from a (or one, after optimisation removes the duplicate). With <code>&lt;=</code>, c gets the old b and you get a real two-stage pipeline.</p></details>
+          <details><summary>5. Why is using <code>&lt;=</code> inside <code>always @*</code> a bad idea, even when the final result is right?</summary><p>Right-hand sides read the old values of temporaries, so the first pass produces a wrong intermediate (a zero-time glitch) and the block must re-run in another delta cycle. It is slower to simulate, and with an incomplete sensitivity list the result stays wrong.</p></details>
+          <details><summary>6. List three ways to accidentally infer a latch.</summary><p><code>if</code> without <code>else</code> in a combinational block; <code>case</code> without full coverage or a <code>default</code>; an output assigned in some branches but not others (also: reading a variable before assigning it in the same block).</p></details>
+          <details><summary>7. Fix <code>rtl/latch_bug.v</code> with the least risk of new bugs.</summary><p>Add <code>y = 8'h00; valid = 1'b0;</code> as the first two lines of the always block (and a <code>default: ;</code> for style). Every path now assigns both outputs, whatever happens in the branches.</p></details>
+          <details><summary>8. What is the difference between <code>parameter</code> and <code>localparam</code>?</summary><p>A <code>parameter</code> can be overridden at instantiation (<code>#(.W(16))</code>); a <code>localparam</code> cannot. Use <code>localparam</code> for values derived from parameters (<code>AW = $clog2(DEPTH)</code>) and for named constants such as opcodes and states.</p></details>
+          <details><summary>9. A FIFO has DEPTH = 24. How many address bits does it need, and what is the hierarchical name of the third instance in <code>for (i = 0; i &lt; 8; i++) begin : gen_cell</code>?</summary><p><code>$clog2(24)</code> = 5 bits (addresses 0–31, 8 unused). The third instance is <code>gen_cell[2]</code>.</p></details>
+          <details><summary>10. For 8-bit numbers, 127 + 1 and 200 + 100: which flags are set?</summary><p>127 + 1 = 128 = 8'h80: N = 1, V = 1 (two positives gave a negative), C = 0. 200 + 100 = 300: y = 44, C = 1 (does not fit in 8 bits unsigned), V = 0 (−56 + 100 = 44 is a valid signed result).</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d02-cmos-basics.html"><small>← Previous</small>D02 · CMOS basics and scripting</a>
+            <a class="panel" href="d04-systemverilog-fsm.html" style="text-align:right"><small>Next →</small>D04 · SystemVerilog for design, FSMs</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D03 · Verilog for RTL · Lab verified with Icarus Verilog 12, Verilator 5 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d03/literals.js"></script>
+  <script src="../assets/sims/d03/nba.js"></script>
+  <script src="../assets/sims/d03/latch.js"></script>
+  <script src="../assets/sims/d03/generate.js"></script>
+  <script src="../assets/sims/d03/alu.js"></script>
+</body>
+</html>

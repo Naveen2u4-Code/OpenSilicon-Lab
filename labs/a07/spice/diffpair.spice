@@ -1,0 +1,30 @@
+* A07 lab: MOS differential pair, large and small signal
+*   ISS = 200 uA, RD = 5 kOhm, mu_n Cox W/L = 2 mA/V^2, VTH = 0.5 V, lambda = 0
+*   hand: Av = gm RD with gm = sqrt(mu_n Cox (W/L) ISS);
+*         one side turns fully off at |Vin1 - Vin2| = sqrt(2 ISS / (mu_n Cox W/L))
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+VDD vdd 0 1.8
+Vcm cm 0 1.0
+Vid in1 cm DC 0 AC 1
+Ein in2 cm in1 cm -1
+R1  vdd o1 5k
+R2  vdd o2 5k
+M1  o1 in1 t 0 N0 W=10u L=1u
+M2  o2 in2 t 0 N0 W=10u L=1u
+Iss t 0 200u
+
+.control
+* the input source sets half the differential voltage: vin1 - vin2 = 2 * vid
+dc vid -0.4 0.4 1m
+let vdiff = 2 * v(in1, cm)
+let vout = v(o1) - v(o2)
+let i1 = (1.8 - v(o1)) / 5k
+* where M2 turns off: i1 reaches ISS
+meas dc voff find vdiff when i1 = 199.999u rise=1
+echo RESULT dp_vid_off $&voff
+ac lin 1 1k 1k
+* small-signal differential gain (vout / (vin1 - vin2))
+let adm = real((v(o1) - v(o2)) / (2 * v(in1, cm)))
+echo RESULT dp_gain $&adm
+.endc
+.end

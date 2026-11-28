@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A09 · Feedback and stability · OpenSilicon Lab</title>
+  <meta name="description" content="The negative-feedback system and loop gain, gain desensitization, bandwidth extension, impedance modification, the four amplifier types and feedback topologies, loading, stability, phase and gain margin, and frequency compensation with pole splitting, with a live simulation and an ngspice lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A09 · Feedback and stability</h1>
+      <p class="lede">Negative feedback is how analog circuits become precise: it trades excess gain for accuracy, bandwidth, the right impedances and linearity. It also brings the risk of oscillation. This module builds the general feedback system, classifies the four ways to sense and return a signal, shows how the feedback network loads the amplifier, and then judges stability from the Bode plot of the loop gain: phase margin, gain margin and frequency compensation. The lab measures closed-loop gain, bandwidth and phase margin in ngspice.</p>
+      <div class="tagline"><span>1 live simulation</span><span>Lab: ngspice, 6 checks</span><span>Prerequisites: A03, A08</span><span>Leads to: A10, A12</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#system">The feedback system</a></li><li><a href="#properties">What feedback does</a></li><li><a href="#topologies">Topologies, loading</a></li><li><a href="#stability">Stability</a></li><li><a href="#compensation">Compensation</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Describe a negative-feedback system with the forward amplifier A<sub>1</sub>, the feedback factor K and the loop gain KA<sub>1</sub>.</li>
+            <li>Quantify what feedback does: gain desensitization, bandwidth extension, impedance modification and linearisation.</li>
+            <li>Identify the four amplifier types and the four feedback topologies, and predict the closed-loop input and output impedances.</li>
+            <li>Include the loading of the feedback network when opening the loop.</li>
+            <li>Judge stability from the Bode plot of the loop gain: phase margin and gain margin.</li>
+            <li>Explain frequency compensation: dominant pole, Miller compensation, pole splitting and the right-half-plane zero.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="system">
+          <h2>1. The negative-feedback system</h2>
+          <div class="theory">
+            <div class="panel"><h4>Four parts</h4>
+              <p>A <b>forward amplifier</b> A<sub>1</sub>; a <b>sense</b> mechanism that measures the output; a <b>feedback network</b> K that scales it; and a <b>comparison</b> (subtraction) at the input. A cruise control is one: the speedometer senses, the controller compares with the set speed, the engine is the forward path.</p>
+<div class="eqblock"><math display="block" class="eq"><mi>E</mi><mo>=</mo><mi>X</mi><mo>−</mo><mi>K</mi><mi>Y</mi><mo>,</mo><mspace width="2em"/><mi>Y</mi><mo>=</mo><msub><mi>A</mi><mn>1</mn></msub><mi>E</mi></math><math display="block" class="eq"><mfrac><mi>Y</mi><mi>X</mi></mfrac><mo>=</mo><mfrac><msub><mi>A</mi><mn>1</mn></msub><mrow><mn>1</mn><mo>+</mo><mi>K</mi><msub><mi>A</mi><mn>1</mn></msub></mrow></mfrac></math><math display="block" class="eq"><mtext>loop&#160;gain&#160;</mtext><mi>T</mi><mo>=</mo><mi>K</mi><msub><mi>A</mi><mn>1</mn></msub></math></div></div>
+            <div class="panel"><h4>Large loop gain</h4>
+<div class="eqblock"><p class='eqnote'>when KA<sub>1</sub> ≫ 1:</p><math display="block" class="eq"><mfrac><mi>Y</mi><mi>X</mi></mfrac><mo>≈</mo><mfrac><mn>1</mn><mi>K</mi></mfrac></math><math display="block" class="eq"><mi>E</mi><mo>=</mo><mfrac><mi>X</mi><mrow><mn>1</mn><mo>+</mo><mi>K</mi><msub><mi>A</mi><mn>1</mn></msub></mrow></mfrac><mo>→</mo><mn>0</mn></math></div>
+              <p>The output becomes 1/K times the input, whatever A<sub>1</sub> is, and the feedback signal KY becomes a faithful copy of X. K is made of resistors or capacitor ratios, which are accurate; A<sub>1</sub> is made of transistors, which are not.</p></div>
+            <div class="panel"><h4>Computing the loop gain</h4>
+              <p>Set the input X to zero, break the loop at a point, inject a test signal V<sub>t</sub>, and follow it around the loop to the point just before the break, V<sub>F</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>T</mi><mo>=</mo><mo>−</mo><mfrac><msub><mi>V</mi><mi>F</mi></msub><msub><mi>V</mi><mi>t</mi></msub></mfrac></math></div>
+              <p>The sign tells you whether the feedback is negative: going around the loop, the signal must be inverted once.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="properties">
+          <h2>2. What feedback does</h2>
+          <div class="theory">
+            <div class="panel"><h4>Gain desensitization</h4>
+<div class="eqblock"><math display="block" class="eq"><mfrac><mrow><mi>d</mi><mi>G</mi></mrow><mi>G</mi></mfrac><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><mi>K</mi><msub><mi>A</mi><mn>1</mn></msub></mrow></mfrac><mo>·</mo><mfrac><mrow><mi>d</mi><msub><mi>A</mi><mn>1</mn></msub></mrow><msub><mi>A</mi><mn>1</mn></msub></mfrac></math></div>
+              <p>A 20 % change in A<sub>1</sub> with a loop gain of 100 changes the closed-loop gain by 0.2 %. Temperature, supply and process variations are divided by (1 + KA<sub>1</sub>). The price: the gain itself is divided by the same factor.</p></div>
+            <div class="panel"><h4>Bandwidth extension</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mn>1</mn></msub><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><msub><mi>A</mi><mn>0</mn></msub><mrow><mn>1</mn><mo>+</mo><mi>s</mi><mo>/</mo><msub><mi>ω</mi><mn>0</mn></msub></mrow></mfrac></math><math display="block" class="eq"><mfrac><mi>Y</mi><mi>X</mi></mfrac><mo>=</mo><mfrac><mrow><msub><mi>A</mi><mn>0</mn></msub><mo>/</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>K</mi><msub><mi>A</mi><mn>0</mn></msub><mo stretchy="false">)</mo></mrow><mrow><mn>1</mn><mo>+</mo><mstyle displaystyle="true"><mfrac><mi>s</mi><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>K</mi><msub><mi>A</mi><mn>0</mn></msub><mo stretchy="false">)</mo><mspace width="0.17em"/><msub><mi>ω</mi><mn>0</mn></msub></mrow></mfrac></mstyle></mrow></mfrac></math></div>
+              <p>The closed-loop pole moves up by (1 + KA<sub>0</sub>) while the gain falls by the same factor: gain × bandwidth is constant. The lab's amplifier (A<sub>0</sub> = 1000, pole at 1 kHz, K = 0.1) gives 9.9 at 100 kHz.</p></div>
+            <div class="panel"><h4>Impedances and linearity</h4>
+              <p>Feedback multiplies or divides the input and output impedances by (1 + KA<sub>1</sub>), depending on how it senses and returns (next section). It also divides nonlinear distortion by the loop gain: a 1 % distortion in A<sub>1</sub> with a loop gain of 100 becomes about 0.01 %. Audio power amplifiers rely on this.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="topologies">
+          <h2>3. Amplifier types and the four topologies</h2>
+          <div class="theory">
+            <div class="panel"><h4>Four amplifier types</h4>
+              <ul>
+                <li><b>Voltage amplifier</b> (V in, V out): ideally R<sub>in</sub> = ∞, R<sub>out</sub> = 0.</li>
+                <li><b>Transimpedance</b> (I in, V out): R<sub>in</sub> = 0, R<sub>out</sub> = 0. Photodiode receivers.</li>
+                <li><b>Transconductance</b> (V in, I out): R<sub>in</sub> = ∞, R<sub>out</sub> = ∞. An OTA.</li>
+                <li><b>Current amplifier</b> (I in, I out): R<sub>in</sub> = 0, R<sub>out</sub> = ∞.</li>
+              </ul></div>
+            <div class="panel"><h4>Sensing and returning</h4>
+              <p>To <b>sense a voltage</b>, connect the feedback network in parallel (shunt) with the output, like a voltmeter. To <b>sense a current</b>, put it in series with the output, like an ammeter. To <b>return a voltage</b>, put it in series with the input; to <b>return a current</b>, in parallel. Each choice moves an impedance towards the ideal for that amplifier type.</p></div>
+            <div class="panel"><h4>The rule</h4>
+              <p>Shunt connections divide the impedance at that port by (1 + KA<sub>1</sub>); series connections multiply it. A voltage amplifier wants a high R<sub>in</sub> (series at input) and a low R<sub>out</sub> (shunt at output): voltage-voltage feedback gives exactly that.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Topology (sense · return)</th><th>Also called</th><th>Amplifier</th><th>Closed-loop R<sub>in</sub></th><th>Closed-loop R<sub>out</sub></th><th>Example</th></tr>
+            <tr><td>Voltage · voltage</td><td>series-shunt</td><td>voltage</td><td>R<sub>in</sub>(1 + KA)</td><td>R<sub>out</sub>/(1 + KA)</td><td>non-inverting op-amp amplifier</td></tr>
+            <tr><td>Voltage · current</td><td>shunt-shunt</td><td>transimpedance</td><td>R<sub>in</sub>/(1 + KA)</td><td>R<sub>out</sub>/(1 + KA)</td><td>CS stage with drain-to-gate resistor; TIA</td></tr>
+            <tr><td>Current · voltage</td><td>series-series</td><td>transconductance</td><td>R<sub>in</sub>(1 + KA)</td><td>R<sub>out</sub>(1 + KA)</td><td>degenerated CS stage (R<sub>S</sub> senses the current)</td></tr>
+            <tr><td>Current · current</td><td>shunt-series</td><td>current</td><td>R<sub>in</sub>/(1 + KA)</td><td>R<sub>out</sub>(1 + KA)</td><td>current regulator with a sense resistor</td></tr>
+          </table></div>
+          <div class="theory">
+            <div class="panel"><h4>Loading</h4>
+              <p>A real feedback network draws current from the output and presents an impedance at the input. When you open the loop to compute A<sub>1</sub>, you must keep that loading: terminate the output side with the network as seen from the output, and the input side with the network as seen from the input (input or output shorted or opened depending on whether that port senses or returns a voltage or a current).</p></div>
+            <div class="panel"><h4>Two-port method</h4>
+              <p>Model the feedback network as a two-port (y-, z-, h- or g-parameters, matching the topology), absorb its loading into A<sub>1</sub>, and keep only its ideal transfer as K. The closed-loop results then follow from the table above. For hand analysis, the simpler alternative is to compute the loop gain directly by breaking the loop at a transistor gate, where there is no loading.</p></div>
+            <div class="panel"><h4>Sign of feedback</h4>
+              <p>Follow a small change around the loop. If it comes back opposing itself, the feedback is negative. A CS stage inverts; a source follower and CG stage do not. An op-amp's inverting input inverts. Count the inversions: an odd number means negative feedback.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="stability">
+          <h2>4. Stability</h2>
+          <div class="theory">
+            <div class="panel"><h4>When feedback turns positive</h4>
+              <p>Each pole in the loop adds phase shift. At some frequency the loop may add 180°, turning negative feedback into positive feedback. If the loop gain is still ≥ 1 there, a signal circulating the loop grows each time around: the system oscillates.</p>
+<div class="eqblock"><p class='eqnote'>Barkhausen:</p><math display="block" class="eq"><mi>K</mi><mi>A</mi><mo stretchy="false">(</mo><mi>j</mi><mi>ω</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mn>1</mn></math><p class='eqnote'>that is,</p><math display="block" class="eq"><mo stretchy="false">|</mo><mi>K</mi><mi>A</mi><mo stretchy="false">|</mo><mo>=</mo><mn>1</mn><mo>,</mo><mspace width="1em"/><mo>∠</mo><mi>K</mi><mi>A</mi><mo>=</mo><mo>−</mo><mn>180</mn><mo>°</mo></math></div></div>
+            <div class="panel"><h4>Margins</h4>
+<div class="eqblock"><p class='eqnote'>gain crossover ω<sub>u</sub>:</p><math display="block" class="eq"><mo stretchy="false">|</mo><mi>K</mi><mi>A</mi><mo stretchy="false">(</mo><mi>j</mi><msub><mi>ω</mi><mi>u</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">|</mo><mo>=</mo><mn>1</mn></math><math display="block" class="eq"><mi>P</mi><mi>M</mi><mo>=</mo><mn>180</mn><mo>°</mo><mo>+</mo><mo>∠</mo><mi>K</mi><mi>A</mi><mo stretchy="false">(</mo><mi>j</mi><msub><mi>ω</mi><mi>u</mi></msub><mo stretchy="false">)</mo></math><p class='eqnote'>phase crossover ω<sub>180</sub>:</p><math display="block" class="eq"><mo>∠</mo><mi>K</mi><mi>A</mi><mo stretchy="false">(</mo><mi>j</mi><msub><mi>ω</mi><mn>180</mn></msub><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mn>180</mn><mo>°</mo></math><math display="block" class="eq"><mi>G</mi><mi>M</mi><mo>=</mo><mo>−</mo><mn>20</mn><mspace width="0.17em"/><mi>log</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mo stretchy="false">|</mo><mi>K</mi><mi>A</mi><mo stretchy="false">(</mo><mi>j</mi><msub><mi>ω</mi><mn>180</mn></msub><mo stretchy="false">)</mo><mo stretchy="false">|</mo></math></div>
+              <p>A stable loop needs ω<sub>u</sub> &lt; ω<sub>180</sub>. PM ≈ 60° gives a fast step with about 10 % overshoot or less; 45° rings noticeably; 30° rings a lot.</p></div>
+            <div class="panel"><h4>Feedback factor matters</h4>
+              <p>A larger K means a larger loop gain and a higher ω<sub>u</sub>, closer to the higher poles. So <b>K = 1 (unity-gain buffer) is the hardest case</b>: an op-amp stable as a buffer is stable at every higher closed-loop gain. The lab's amplifier has PM = 84.9° with K = 0.1 but only 51.9° as a buffer.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: loop gain, phase margin and step response</h3><span class="live">LIVE</span></div>
+            <div data-sim="feedback"></div>
+          </div>
+          <p class="simnote">Start from <i>Lab: PM 84.9°</i>. Raise K to 1: the crossover moves up towards the second pole and the phase margin drops to about 52°. Try <i>Close poles</i> to see ringing and <i>Unstable</i> to see the response grow. Then drag f<sub>p1</sub> down (compensation) until the phase margin is back above 60°.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="compensation">
+          <h2>5. Frequency compensation</h2>
+          <div class="theory">
+            <div class="panel"><h4>Dominant-pole compensation</h4>
+              <p>Move the first pole down until |KA| falls below 1 before the second pole adds much phase. With K = 1, place ω<sub>u</sub> ≈ A<sub>0</sub>ω<sub>p1</sub> below ω<sub>p2</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>P</mi><mi>M</mi><mo>≈</mo><mn>90</mn><mo>°</mo><mo>−</mo><mspace width="0.17em"/><mi>arctan</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mfrac><msub><mi>ω</mi><mi>u</mi></msub><msub><mi>ω</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub></mfrac></math><p class='eqnote'>PM = 60° needs</p><math display="block" class="eq"><msub><mi>ω</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub><mo>≈</mo><mn>1.7</mn><mspace width="0.17em"/><msub><mi>ω</mi><mi>u</mi></msub></math></div>
+              <p>It works, but bandwidth is given up: the whole amplifier becomes as slow as the new dominant pole.</p></div>
+            <div class="panel"><h4>Miller compensation and pole splitting</h4>
+              <p>In a two-stage op-amp, put a capacitor C<sub>c</sub> across the second (inverting) stage. Miller multiplies it at the first stage's output, pushing that pole down; at the same time it lowers the second stage's output impedance at high frequency, pushing the output pole up:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>ω</mi><mrow><mi>p</mi><mn>1</mn></mrow></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mn>1</mn></msub><mspace width="0.17em"/><msub><mi>g</mi><mrow><mi>m</mi><mn>2</mn></mrow></msub><msub><mi>R</mi><mn>2</mn></msub><mspace width="0.17em"/><msub><mi>C</mi><mi>c</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>ω</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>2</mn></mrow></msub><msub><mi>C</mi><mi>L</mi></msub></mfrac></math><math display="block" class="eq"><mi>G</mi><mi>B</mi><mi>W</mi><mo>≈</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><msub><mi>C</mi><mi>c</mi></msub></mfrac></math></div>
+              <p>The poles <b>split</b> apart with one small capacitor. This is the standard two-stage op-amp of A10.</p></div>
+            <div class="panel"><h4>The right-half-plane zero</h4>
+              <p>C<sub>c</sub> also feeds the signal forward from the second stage's input to its output, creating a zero at +g<sub>m2</sub>/C<sub>c</sub> that subtracts phase. Fixes: a resistor R<sub>z</sub> in series with C<sub>c</sub> (zero at 1/(C<sub>c</sub>(1/g<sub>m2</sub> − R<sub>z</sub>)), moved to the left half-plane when R<sub>z</sub> > 1/g<sub>m2</sub>), or a buffer in the C<sub>c</sub> path.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: closed-loop gain, bandwidth and phase margin in ngspice</h2>
+          <p><b>Goal.</b> An amplifier with A<sub>0</sub> = 1000 and poles at 1 kHz and 1 MHz, built from controlled sources and RC sections, is put in a non-inverting loop with K = 0.1. Measure the closed-loop gain and bandwidth, then the loop gain's unity-gain frequency and phase margin for K = 0.1 and K = 1, and check them against the formulas.</p>
+<p><b>Files</b> (<a href="../labs/a09/a09_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a09/spice/feedback.spice" download><code>spice/feedback.spice</code></a>: two-pole amplifier in a K = 0.1 loop; loop gain for K = 0.1 and K = 1</li><li><a href="../labs/a09/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlist and compares with the hand formulas</li><li><a href="../labs/a09/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba09" role="tablist"><button type="button" data-tab="t0" role="tab">feedback.spice</button><button type="button" data-tab="t1" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba09" data-tab="t0"><pre data-copy>* A09 lab: negative feedback and stability
+*   Amplifier A1: A0 = 1000 with poles at 1 kHz and 1 MHz (two VCVS + RC stages, buffered)
+*   Feedback network: resistor divider, K = R2 / (R1 + R2) = 0.1
+* Part 1, closed loop: gain = A0 / (1 + K A0), bandwidth ~ fp1 (1 + K A0) when the 2nd pole is far
+* Part 2, open loop: loop gain K A(f): unity-gain frequency and phase margin
+.param A0=1000 FP1=1k FP2=1meg
+* ---- closed loop (non-inverting amplifier)
+Vin in 0 DC 0 AC 1
+E1  p1 0 in fb {A0}
+Rp1 p1 q1 1k
+Cp1 q1 0 {1/(2*3.14159265*1k*FP1)}
+E2  p2 0 q1 0 1
+Rp2 p2 out 1k
+Cp2 out 0 {1/(2*3.14159265*1k*FP2)}
+R1  out fb 9k
+R2  fb 0 1k
+* ---- open loop: the same amplifier driven directly, then K
+Vol ino 0 DC 0 AC 1
+E1o p1o 0 ino 0 {A0}
+Rq1 p1o q1o 1k
+Cq1 q1o 0 {1/(2*3.14159265*1k*FP1)}
+E2o p2o 0 q1o 0 1
+Rq2 p2o outo 1k
+Cq2 outo 0 {1/(2*3.14159265*1k*FP2)}
+Eko loop 0 outo 0 0.1
+* the same amplifier as a unity-gain buffer (K = 1): the loop gain is ten times larger
+Ek1 loop1 0 outo 0 1
+
+.control
+ac dec 200 1 100meg
+let g = vdb(out)
+meas ac acl find vm(out) at=1
+let g3 = g[0] - 3.0103
+meas ac fcl when g = g3 fall=1
+let lg = vdb(loop)
+let ph = 180/pi*cph(loop)
+meas ac fu when lg = 0 fall=1
+meas ac phu find ph at=fu
+let pm = 180 + phu
+echo RESULT fb_gain $&amp;acl
+echo RESULT fb_bw   $&amp;fcl
+echo RESULT fb_fu   $&amp;fu
+echo RESULT fb_pm   $&amp;pm
+let lg1 = vdb(loop1)
+let ph1 = 180/pi*cph(loop1)
+meas ac fu1 when lg1 = 0 fall=1
+meas ac phu1 find ph1 at=fu1
+let pm1 = 180 + phu1
+echo RESULT buf_fu $&amp;fu1
+echo RESULT buf_pm $&amp;pm1
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba09" data-tab="t1" hidden><pre data-copy>#!/usr/bin/env python3
+"""A09 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['feedback.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    A0, Kf, f1, f2 = 1000.0, 0.1, 1e3, 1e6
+    exp = {}
+    exp["fb_gain"] = (A0 / (1 + Kf * A0), 0.005, "A0 / (1 + K A0)")
+    exp["fb_bw"] = (f1 * (1 + Kf * A0), 0.03, "fp1 (1 + K A0)")
+    for key, k in (("fb", Kf), ("buf", 1.0)):
+        fu = solve(lambda f: k * A0 / math.sqrt((1 + (f / f1) ** 2) * (1 + (f / f2) ** 2)) - 1, f1, f2 * 10)
+        exp[key + "_fu"] = (fu, 0.01, f"|K A| = 1, K = {k}")
+        exp[key + "_pm"] = (180 - math.degrees(math.atan(fu / f1) + math.atan(fu / f2)), 0.01, "180 - atan(fu/fp1) - atan(fu/fp2)")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a09-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a09_lab.zip -d a09 &amp;&amp; cd a09
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+fb_gain              9.8912        9.901    0.10%  A0 / (1 + K A0)
+fb_bw             1.001e+05     1.01e+05    0.89%  fp1 (1 + K A0)
+fb_fu                 99505        99504    0.00%  |K A| = 1, K = 0.1
+fb_pm                84.893       84.893    0.00%  180 - atan(fu/fp1) - atan(fu/fp2)
+buf_fu           7.8615e+05   7.8615e+05    0.00%  |K A| = 1, K = 1.0
+buf_pm                 51.9         51.9    0.00%  180 - atan(fu/fp1) - atan(fu/fp2)
+6 of 6 checks pass</pre>
+            <p>The bandwidth formula f<sub>p1</sub>(1 + KA<sub>0</sub>) ignores the second pole, which costs the last 0.9 %. As a buffer the loop gain is ten times higher, the crossover moves to 786 kHz, close to the 1 MHz pole, and the phase margin falls to 52°.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a09-s2"><label for="s2">See the ringing</label></div>
+          <div class="step-body">
+            <p>Turn the closed loop into a buffer (R1 = 0) and add a transient analysis with a 10 mV input step. Measure the overshoot. Then lower <code>FP1</code> until the phase margin is 60° and measure again: how much bandwidth did the compensation cost?</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Shunt-shunt feedback: a CS stage (from the A05 lab) with a resistor R<sub>F</sub> from drain to gate, driven by a current source. Measure the closed-loop input and output resistances and compare with R/(1 + KA).</li>
+            <li>Add a third pole at 3 MHz to the amplifier and find, by simulation and by hand, the largest K that keeps PM ≥ 45°.</li>
+            <li>Build a two-stage amplifier from controlled sources with Miller compensation C<sub>c</sub>, show pole splitting, then find the RHP zero and cancel it with R<sub>z</sub>.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. A<sub>1</sub> = 5000 and K = 0.01. What is the closed-loop gain, and how far is it from 1/K?</summary><p>5000/51 ≈ 98.0, 2 % below 100.</p></details>
+          <details><summary>2. A<sub>1</sub> drops by 30 % when hot. With a loop gain of 200, how much does the closed-loop gain change?</summary><p>About 30 %/201 ≈ 0.15 %.</p></details>
+          <details><summary>3. An amplifier with A<sub>0</sub> = 10<sup>4</sup> and a pole at 100 Hz is used with K = 0.01. What are the closed-loop gain and bandwidth?</summary><p>Gain ≈ 99 (10<sup>4</sup>/101); bandwidth ≈ 100 Hz × 101 ≈ 10 kHz.</p></details>
+          <details><summary>4. Which topology does a non-inverting op-amp amplifier use, and what happens to its output impedance?</summary><p>Voltage-voltage (series-shunt): the output impedance is divided by 1 + KA, and the input impedance multiplied by it.</p></details>
+          <details><summary>5. Which topology suits a photodiode receiver, and why?</summary><p>Voltage-current (shunt-shunt): a transimpedance amplifier. The low input impedance absorbs the photodiode current; the low output impedance delivers a voltage.</p></details>
+          <details><summary>6. Why must you keep the feedback network's loading when you open the loop?</summary><p>The network draws current from the output and loads the input. Ignoring it overestimates A<sub>1</sub> and so the loop gain, the accuracy and the impedance improvement.</p></details>
+          <details><summary>7. A loop has |KA| = 1 at 10 MHz where ∠KA = −135°. What is the phase margin, and is it adequate?</summary><p>45°: stable but with visible ringing (around 20–25 % overshoot). 60° or more is the usual target.</p></details>
+          <details><summary>8. Why is a unity-gain buffer the hardest case for an op-amp's stability?</summary><p>K = 1 gives the largest loop gain, so the gain crossover is at the highest frequency, closest to the non-dominant poles, and the phase margin is the smallest.</p></details>
+          <details><summary>9. What is pole splitting?</summary><p>A Miller capacitor across the second stage of a two-stage amplifier pushes the first stage's pole down (Miller multiplication) and the output pole up (the capacitor shorts the output stage's gate and drain at high frequency, lowering its output impedance). The poles move apart, improving phase margin with a single capacitor.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a08-frequency-response.html"><small>← Previous</small>A08 · Frequency response and noise</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A10 · Op-amp design (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A09 · Feedback and stability · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a09/feedback.js"></script>
+</body>
+</html>

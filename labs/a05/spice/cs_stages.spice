@@ -1,0 +1,62 @@
+* A05 lab: the single-transistor MOS stages
+* Square-law (level 1) NMOS: mu_n Cox = 200 uA/V^2, VTH = 0.5 V, W/L = 10 um / 1 um.
+*   CS   : common source, RD = 5k, lambda = 0.1 V^-1   -> Av = -gm (RD || ro)
+*   CSD  : CS with degeneration RS = 1k, lambda = 0     -> Av = -RD / (1/gm + RS)
+*   CG   : common gate, RD = 5k, lambda = 0             -> Av = +gm RD
+*   SF   : source follower, RS = 5k, lambda = 0         -> Av = RS / (RS + 1/gm)
+*   CAS  : cascode output resistance, lambda = 0.1      -> Rout = ro1 + ro2 + gm2 ro1 ro2
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+VDD vdd 0 1.8
+
+* ---- CS, Vgs = 0.7 V
+Vg1 g1 0 DC 0.7 AC 1
+RD1 vdd d1 5k
+M1  d1 g1 0 0 NL W=10u L=1u
+
+* ---- CS with degeneration: gate 0.9 V, RS = 1k
+Vg2 g2 0 DC 0.9 AC 1
+RD2 vdd d2 5k
+M2  d2 g2 s2 0 N0 W=10u L=1u
+RS2 s2 0 1k
+
+* ---- CG: gate at 1.2 V, source driven through a DC source (bias current set by Vs)
+Vb3 g3 0 1.2
+RD3 vdd d3 5k
+M3  d3 g3 s3 s3 N0 W=10u L=1u
+Vs3 s3 0 DC 0.5 AC 1
+
+* ---- source follower: gate 1.5 V, RS = 5k (bulk tied to source: no body effect)
+Vg4 g4 0 DC 1.5 AC 1
+M4  vdd g4 s4 s4 N0 W=10u L=1u
+RS4 s4 0 5k
+
+* ---- cascode: M5 (bottom) Vgs 0.7, M6 gate 1.4, output driven by a test source
+Vg5 g5 0 0.7
+Vg6 g6 0 1.4
+M5  x  g5 0 0 NL W=10u L=1u
+M6  o6 g6 x x NL W=10u L=1u
+Vt6 o6 0 DC 1.5 AC 1
+
+.control
+op
+let id1 = -i(vdd)
+echo RESULT cs_vds $&v(d1)
+let i3 = -i(vs3)
+echo RESULT cg_id  $&i3
+echo RESULT sf_vout $&v(s4)
+echo RESULT csd_vs $&v(s2)
+echo RESULT cas_vx $&v(x)
+ac lin 1 1k 1k
+let a1 = real(v(d1))
+let a2 = real(v(d2))
+let a3 = real(v(d3))
+let a4 = real(v(s4))
+let rout = real(-1 / i(vt6))
+echo RESULT cs_av  $&a1
+echo RESULT csd_av $&a2
+echo RESULT cg_av  $&a3
+echo RESULT sf_av  $&a4
+echo RESULT cas_rout $&rout
+.endc
+.end

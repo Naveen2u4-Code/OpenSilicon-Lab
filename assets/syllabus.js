@@ -1,0 +1,173 @@
+/* Single source of truth for the course structure.
+   Every module page added later should be registered here (set `page`). */
+window.SYLLABUS = {
+  tracks: [
+    {
+      id: "digital",
+      code: "D",
+      title: "Digital VLSI Design",
+      blurb: "RTL design, verification and RTL-to-GDS on SKY130, GF180MCU and ASAP7.",
+      phases: [
+        {
+          title: "Foundations",
+          modules: [
+            { n: 1, title: "Digital electronics", page: "digital/d01-digital-electronics.html", topics: ["Number systems", "Boolean algebra", "K-maps", "Combinational and sequential logic", "Flip-flops", "Setup/hold basics", "Timing diagrams"], lab: "Gate-level adders, mux, decoder and comparator in Icarus + GTKWave", sim: "9 simulations: number converter, gates, Boolean prover, K-map solver, adder/MUX/decoder, flip-flops, counters, setup/hold", tools: ["Icarus Verilog", "GTKWave"] },
+            { n: 2, title: "CMOS basics and scripting", page: "digital/d02-cmos-basics.html", topics: ["MOSFET operation", "CMOS inverter", "NAND/NOR", "Propagation delay", "Dynamic and static power", "Linux, Git, Make", "Python, TCL, Perl basics"], lab: "Inverter delay in ngspice; a Python script that runs all regressions and parses logs", sim: "6 simulations: MOSFET cross-section and I-V, inverter VTC, transistor-level gates, delay transient and ring oscillator, power, log parser", tools: ["ngspice", "Python"] },
+            { n: 3, title: "Verilog for RTL", page: "digital/d03-verilog-rtl.html", topics: ["Modules", "always blocks", "Blocking vs non-blocking", "Latches", "Parameters", "generate", "Synthesizable coding style"], lab: "8-bit ALU with flags, up/down counter, shift register", sim: "5 simulations: literal and width explorer, blocking vs non-blocking event stepper, latch-inference explorer, parameter/generate elaborator, 8-bit ALU with flags", tools: ["Icarus Verilog", "Verilator", "Yosys", "Verible"] },
+            { n: 4, title: "SystemVerilog for design, FSMs", page: "digital/d04-systemverilog-fsm.html", topics: ["logic, always_ff, always_comb", "enums, structs", "Interfaces, packages", "Moore/Mealy machines", "State encoding", "Reset strategy"], lab: "Overlapping 1011 sequence detector, vending machine, traffic-light controller", sim: "5 simulations: what SystemVerilog catches, enum/struct explorer, FSM state-diagram animator, state-encoding comparator, reset strategy explorer", tools: ["Verilator", "GTKWave", "Icarus Verilog", "Yosys", "sv2v"] }
+          ]
+        },
+        {
+          title: "Architecture and SoC",
+          modules: [
+            { n: 5, title: "Datapath and arithmetic", page: "digital/d05-datapath-arithmetic.html", topics: ["CLA, Kogge-Stone adders", "Booth/Wallace multipliers", "MAC units", "Pipelining, retiming", "Fixed-point"], lab: "Pipelined 16-bit MAC; area/delay comparison in Yosys", sim: "5 simulations: carry-propagation visualiser (ripple vs CLA vs Kogge-Stone), parallel-prefix network explorer, Booth recoding and Wallace/Dadda tree, pipelining and retiming, fixed-point explorer", tools: ["Yosys", "Verilator", "Icarus Verilog"] },
+            { n: 6, title: "Memories, FIFOs, CDC", page: "digital/d06-memories-fifo-cdc.html", topics: ["SRAM and register files", "Sync and async FIFO", "Metastability", "Gray code", "2-flop synchronizers", "Handshakes"], lab: "Async FIFO with Gray pointers, tested with metastability injection; pulse and req/ack synchronizers", sim: "6 simulations: 6T SRAM cell and array organisation, synchronous FIFO ring, metastability and MTBF, binary vs Gray sampling, two-clock async FIFO, pulse and handshake crossings", tools: ["Icarus Verilog", "Verilator", "GTKWave", "Yosys"] },
+            { n: 7, title: "Computer architecture and RISC-V", page: "digital/d07-riscv-architecture.html", topics: ["RV32I ISA", "Single-cycle vs pipelined", "Hazards, forwarding", "Branch prediction", "Caches", "riscv-gcc, Spike, QEMU, riscv-tests"], lab: "Single-cycle RV32I core running C programs from riscv-gcc; register trace compared with QEMU after every instruction", sim: "5 simulations: RV32I encoder/decoder, single-cycle datapath, 5-stage pipeline with hazards and forwarding, branch predictors, cache simulator", tools: ["riscv-gcc", "QEMU", "Spike", "Icarus Verilog", "Yosys"] },
+            { n: 8, title: "On-chip buses", topics: ["APB, AHB", "AXI4-Lite, AXI4", "Channels, handshakes, bursts, IDs", "Bridges", "Arbitration", "Address decoding"], lab: "AXI4-Lite slave register block, AHB-to-APB bridge", sim: "AXI valid/ready handshake timeline", tools: ["Verilator", "cocotb"] },
+            { n: 9, title: "Peripherals, SoC integration, FPGA", topics: ["UART, SPI, I2C", "GPIO, timers, interrupts", "Memory map, boot ROM", "FPGA flow, constraints", "OpenOCD debug"], lab: "UART + SPI on APB, run on an iCE40 FPGA", sim: "UART / SPI / I2C waveform generator", tools: ["Yosys", "nextpnr", "openFPGALoader", "OpenOCD"] }
+          ]
+        },
+        {
+          title: "Verification",
+          modules: [
+            { n: 10, title: "Verification fundamentals", topics: ["Verification plan", "DUT", "Directed vs random tests", "Layered testbench: generator, driver, monitor, scoreboard", "Reference models"], lab: "Layered testbench for the FIFO", sim: "Testbench transaction-flow animation", tools: ["cocotb", "Icarus Verilog"] },
+            { n: 11, title: "SystemVerilog verification", topics: ["OOP: classes, inheritance, polymorphism", "Mailboxes", "Constrained-random", "Functional and code coverage", "SVA"], lab: "Constrained-random ALU test with covergroups and assertions", sim: "Coverage-closure simulator", tools: ["EDA Playground", "Verilator"] },
+            { n: 12, title: "UVM", topics: ["Components, phases", "Sequences/sequencers", "Factory, config_db", "TLM ports", "Virtual sequences", "Reporting"], lab: "UVM agent for UART (pyuvm, and SV-UVM on EDA Playground)", sim: "UVM phase and component explorer", tools: ["pyuvm", "cocotb"] },
+            { n: 13, title: "UVM RAL and protocol VIP", topics: ["Register model", "Frontdoor/backdoor access", "AXI4-Lite and APB agents", "Scoreboards", "Coverage closure, regression"], lab: "UVM environment with RAL for the AXI4-Lite register block", sim: "Register-model mirror vs DUT view", tools: ["pyuvm", "cocotb"] },
+            { n: 14, title: "Formal and high-speed protocols", topics: ["SymbiYosys proofs", "Cover properties", "Ethernet MAC, CRC", "PCIe TLP/DLLP", "USB, CXL"], lab: "Formal proof of the FIFO; Ethernet frame CRC checker testbench", sim: "Live CRC-32 frame calculator", tools: ["SymbiYosys", "cocotb"] }
+          ]
+        },
+        {
+          title: "Implementation and sign-off",
+          modules: [
+            { n: 15, title: "Synthesis, LEC, GLS", topics: ["Liberty", "SDC constraints", "Technology mapping", "Optimisation", "Equivalence checking", "Gate-level simulation with SDF"], lab: "Synthesize RV32I in Yosys; eqy equivalence; GLS in Icarus", sim: "RTL-to-gates mapping viewer", tools: ["Yosys", "eqy", "Icarus Verilog"] },
+            { n: 16, title: "Static timing analysis", topics: ["Setup/hold, slack", "Clock skew, jitter, uncertainty", "False and multicycle paths", "OCV/derates", "Corners", "CRPR"], lab: "OpenSTA on RV32I; fix a failing path at the ss corner", sim: "Setup/hold slack calculator with timing diagram", tools: ["OpenSTA"] },
+            { n: 17, title: "DFT", topics: ["Stuck-at and transition faults", "Scan insertion", "ATPG", "Fault coverage", "MBIST", "JTAG/boundary scan"], lab: "Scan insertion and ATPG with Fault; report coverage", sim: "Scan-chain shift/capture animation", tools: ["Fault", "OpenROAD"] },
+            { n: 18, title: "Floorplan and power plan", topics: ["Die/core sizing", "Utilisation", "IO and macro placement", "PDN rings and straps", "IR drop"], lab: "OpenROAD floorplan with an SRAM macro; PDNSim IR report", sim: "Interactive IR-drop heat map", tools: ["OpenROAD", "PDNSim", "OpenRAM"] },
+            { n: 19, title: "Placement and CTS", topics: ["Global/detailed placement", "Congestion", "Timing-driven placement", "Clock tree synthesis", "Skew, insertion delay"], lab: "Placement + CTS; compare skew across CTS settings", sim: "H-tree clock distribution and skew", tools: ["OpenROAD"] },
+            { n: 20, title: "Routing and sign-off", topics: ["Global/detailed routing", "DRC, LVS, antenna", "Crosstalk/SI", "SPEF extraction", "Sign-off STA and power"], lab: "Full OpenLane run: DRC/LVS clean, timing at 3 corners", sim: "Maze-router step-through", tools: ["OpenLane 2", "Magic", "KLayout", "Netgen"] },
+            { n: 21, title: "Low-power and advanced nodes", topics: ["Clock gating", "Multi-Vt", "Power gating", "Multi-voltage and UPF concepts", "FinFET effects", "Double patterning"], lab: "Same design on SKY130 vs ASAP7: compare area, timing, power", sim: "Dynamic and leakage power calculator", tools: ["OpenROAD-flow-scripts", "ASAP7"] }
+          ]
+        }
+      ],
+      projects: [
+        ["D1", "FSM suite: sequence detector, vending machine, traffic light, digital lock", "Beginner"],
+        ["D2", "UART, SPI and I2C controllers with APB interface", "Intermediate"],
+        ["D3", "RV32I 5-stage pipelined RISC-V core", "Advanced"],
+        ["D4", "Mini RISC-V SoC", "Industry"],
+        ["D5", "AXI4-Lite UVM environment with RAL", "Industry"],
+        ["D6", "AHB and APB protocol verification", "Advanced"],
+        ["D7", "Ethernet MAC frame verification", "Industry"],
+        ["D8", "Formally verified async FIFO", "Advanced"],
+        ["D9", "RTL-to-GDS of an 8-bit ALU or comparator", "Intermediate"],
+        ["D10", "Full-chip RTL-to-GDS of the D4 SoC", "Industry"],
+        ["D11", "Systolic-array matrix-multiply accelerator", "Industry"],
+        ["D12", "Physical design study: floorplan and CTS sweeps", "Advanced"],
+        ["D13", "Flow automation scripts", "Intermediate"]
+      ]
+    },
+    {
+      id: "fpga",
+      code: "F",
+      title: "FPGA Engineering",
+      blurb: "FPGA architecture, vendor and open tool flows, constraints, timing closure, board bring-up, interfaces, soft processors and prototyping: the skills FPGA job postings ask for.",
+      phases: [
+        {
+          title: "FPGA fundamentals",
+          modules: [
+            { n: 1, title: "FPGA architecture and the FPGA flow", page: "fpga/f01-fpga-architecture-flow.html", topics: ["FPGA vs CPLD vs ASIC", "LUTs, carry chains, flip-flops", "Block RAM, DSP, clocking, I/O banks", "Synthesis, place & route, bitstream", "Vivado, Quartus, Radiant vs Yosys/nextpnr", "Pin and clock constraints (PCF, XDC, SDC)", "Utilisation and timing reports", "Vivado non-project Tcl flow"], lab: "UART 'Hello FPGA' on an iCE40 UP5K: Icarus testbench, Yosys + nextpnr + icepack, utilisation/Fmax reports, resource-mapping study; the same design as a Vivado Tcl + XDC build for an Arty A7", sim: "5 simulations: LUT explorer, LUT-cost estimator, FPGA fabric explorer, tool flow by vendor, critical-path and Fmax builder", tools: ["Yosys", "nextpnr", "icestorm", "Icarus Verilog", "Vivado (Tcl)"] },
+            { n: 2, title: "VHDL for FPGA design", topics: ["Entity, architecture, libraries", "std_logic, numeric_std", "Processes, signals vs variables", "FSMs in VHDL", "Generics, generate", "VHDL testbenches", "Mixed Verilog/VHDL designs"], lab: "UART receiver and FSM in VHDL; GHDL testbench; synthesis with the ghdl-yosys-plugin", sim: "Verilog/SystemVerilog/VHDL side-by-side translator", tools: ["GHDL", "Yosys", "GTKWave"] },
+            { n: 3, title: "Constraints and timing closure", topics: ["create_clock, generated clocks", "Input/output delays", "False and multicycle paths", "CDC constraints, ASYNC_REG", "Reading WNS/TNS reports", "Pipelining, retiming, floorplanning", "Tcl scripting in Vivado"], lab: "Constrain a two-clock design, read the timing report, close timing on a failing path", sim: "IO-delay and slack timing-diagram explorer", tools: ["nextpnr", "OpenSTA", "Vivado (Tcl)"] },
+            { n: 4, title: "Board bring-up and on-chip debug", topics: ["JTAG and configuration modes", "Clock and reset bring-up", "Embedded logic analyzers: ILA, Signal Tap, LiteScope", "Oscilloscope and logic analyzer use", "Debug methodology and test reports"], lab: "Bring up a board step by step; capture internal signals with an embedded logic analyzer", sim: "JTAG TAP state machine and ILA trigger explorer", tools: ["openFPGALoader", "OpenOCD", "LiteScope", "sigrok/PulseView"] }
+          ]
+        },
+        {
+          title: "Interfaces and systems",
+          modules: [
+            { n: 5, title: "Peripheral interfaces and IP integration", topics: ["UART, SPI, I2C, MDIO, GPIO", "AXI4-Lite and AXI-Stream IP", "Register maps and documentation", "IP catalogs and packaging", "Interface validation"], lab: "SPI and I2C masters with an AXI4-Lite register block; validate against sensor models", sim: "UART / SPI / I2C / MDIO waveform generator", tools: ["Verilator", "cocotb", "Yosys"] },
+            { n: 6, title: "Soft processors and embedded systems", topics: ["MicroBlaze, Nios V vs VexRiscv, PicoRV32", "LiteX SoC builder", "Memory map, interrupts, boot", "Vitis and the hardware platform (.xsa)", "Firmware in block RAM"], lab: "LiteX SoC with a VexRiscv core and UART; bare-metal C firmware", sim: "SoC memory-map and bus-transaction explorer", tools: ["LiteX", "riscv-gcc", "Verilator"] },
+            { n: 7, title: "Memory and high-speed interfaces", topics: ["DDR3/DDR4 controllers (MIG, LiteDRAM)", "SerDes: 8b/10b, CDR, eye diagrams", "PCIe basics", "Ethernet MAC/PHY: RGMII, XGMII, XAUI", "Legacy telecom buses: UTOPIA, POS-PHY", "JESD204 for ADCs"], lab: "DDR memory test and Ethernet frame loopback in simulation", sim: "SerDes eye diagram and 8b/10b encoder", tools: ["LiteDRAM", "LiteEth", "Verilator"] },
+            { n: 8, title: "High-speed data acquisition", topics: ["ADC interfaces: LVDS, DDR capture, IDELAY", "Filtering and decimation", "DMA and buffering", "Storage architectures", "Throughput and latency budgets"], lab: "Capture a simulated ADC stream, decimate, buffer in a FIFO and stream it out", sim: "DAQ throughput and buffer-depth calculator", tools: ["Verilator", "cocotb", "Python"] }
+          ]
+        },
+        {
+          title: "Prototyping, verification and practice",
+          modules: [
+            { n: 9, title: "FPGA prototyping and emulation", topics: ["SoC prototyping (HAPS-style)", "Emulation (ZeBu-style)", "Partitioning across FPGAs", "Clock and memory conversion", "HW/SW co-verification", "Regressions and triage"], lab: "Prototype the D-track RISC-V SoC on an FPGA; boot firmware; run a regression", sim: "Multi-FPGA partitioning and pin-multiplexing explorer", tools: ["Verilator", "LiteX", "Yosys"] },
+            { n: 10, title: "Verification for FPGA designs", topics: ["cocotb testbenches", "UVM-style environments", "Hardware-in-the-loop tests", "Regression in CI"], lab: "cocotb regression for the F05 peripherals in CI", sim: "Regression dashboard and failure triage", tools: ["cocotb", "pyuvm", "Verilator"] },
+            { n: 11, title: "Automation, AI tools and engineering reports", topics: ["Tcl and Python build automation", "Log parsing and report generation", "Using AI assistants and checking their output", "Design, register and test documentation"], lab: "Scripted build + report generator; review AI-written RTL against a testbench", sim: "AI-generated RTL bug hunt", tools: ["Python", "Tcl", "Make"] }
+          ]
+        }
+      ],
+      projects: [
+        ["F1", "UART, SPI and I2C peripheral set on an iCE40 board", "Beginner"],
+        ["F2", "AXI4-Lite register IP packaged for Vivado and LiteX", "Intermediate"],
+        ["F3", "LiteX SoC with VexRiscv, firmware and a custom peripheral", "Intermediate"],
+        ["F4", "Data acquisition pipeline: ADC capture, decimation, FIFO, streaming", "Advanced"],
+        ["F5", "Timing-closure study: from failing to 2x Fmax", "Advanced"],
+        ["F6", "FPGA prototype of the D4 RISC-V SoC with a regression suite", "Industry"]
+      ]
+    },
+    {
+      id: "analog",
+      code: "A",
+      title: "Analog VLSI Design",
+      blurb: "Analog and mixed-signal circuit design, layout and sign-off on SKY130, GF180MCU, IHP SG13G2 and ASAP7.",
+      phases: [
+        {
+          title: "Fundamentals",
+          modules: [
+            { n: 1, title: "Circuit analysis", page: "analog/a01-circuit-analysis.html", topics: ["Network theorems, ideal sources", "KCL/KVL", "RC/RL circuits", "Superposition, Thevenin, Norton", "First/second-order responses", "Laplace, poles and zeros", "Bode plots"], lab: "Step and AC response of RC, RL, RLC in ngspice and Xschem; a script checks 46 results against hand analysis", sim: "7 simulations: sources and maximum power, KCL/KVL nodal solver, superposition and Thevenin/Norton, RC/RL transients, RLC step response with poles, s-plane pole-zero explorer, Bode plotter", tools: ["ngspice", "Xschem"] },
+            { n: 2, title: "Semiconductor devices and MOSFETs", page: "analog/a02-semiconductor-devices.html", topics: ["PN junction", "CMOS cross-section", "MOSFET regions, square law", "Channel-length modulation, body effect", "Subthreshold, short-channel effects", "Small-signal model (gm, ro, gmb)", "Diode models and circuits: rectifiers, limiters, doublers", "Bipolar transistor: gm, rπ, Early effect"], lab: "Diode 60 mV/decade, rectifier ripple, MOSFET ID, gm and ro in ngspice; 8 checks against hand analysis", sim: "2 simulations: rectifiers and limiters, MOSFET channel and I-V curves", tools: ["ngspice"] },
+            { n: 3, title: "Op-amps and their specifications", page: "analog/a03-opamps.html", topics: ["Inverting, non-inverting", "Integrator, filters", "PSRR, CMRR, GBW", "Slew rate, input offset", "THD, noise figure", "Precision rectifier, log amplifier", "Input bias currents, finite bandwidth"], lab: "Behavioural op-amp in ngspice: closed-loop gain error, bandwidth, offset and slew rate; 4 checks", sim: "Op-amp explorer: finite gain, finite bandwidth, slew rate", tools: ["ngspice"] },
+            { n: 4, title: "Digital basics for analog designers, scripting", page: "analog/a04-digital-for-analog.html", topics: ["CMOS logic gates", "Inverter as an amplifier, noise margins", "Latches, switches", "Charge injection, non-overlapping clocks", "Python for sweeps and plots", "Linux and Git"], lab: "Inverter VTC, gain and noise margins, switch on-resistance in ngspice (15 checks); Python script generating and running a 10-netlist sweep", sim: "4 simulations: static CMOS gates, inverter VTC with gain and noise margins, MOS/transmission-gate switches, latch regeneration", tools: ["ngspice", "Python", "Git"] }
+          ]
+        },
+        {
+          title: "Core analog circuits",
+          modules: [
+            { n: 5, title: "Single-stage amplifiers and gm/Id", page: "analog/a05-single-stage-amplifiers.html", topics: ["CS with/without degeneration", "CG, CD, cascode", "Mid-band gain, Rin, Rout", "gm/Id, fT, intrinsic gain", "Sizing flow", "Biasing techniques", "Impedances by inspection", "Bipolar counterparts: CE, CB, emitter follower"], lab: "CS, degenerated CS, CG, source follower, cascode and a gm/ID sweep in ngspice; 12 checks", sim: "Gain and impedance calculator for six stages", tools: ["ngspice"] },
+            { n: 6, title: "Current mirrors and biasing", page: "analog/a06-current-mirrors.html", topics: ["Simple, cascode, wide-swing cascode", "Wilson mirror", "Rout with channel-length modulation", "Matching", "Beta-multiplier", "Cascode current sources", "Proper scaling, bipolar mirrors"], lab: "Simple and cascode 1:2 mirrors in ngspice: copy error and output resistance; 5 checks", sim: "IOUT vs VOUT for simple and cascode mirrors", tools: ["ngspice"] },
+            { n: 7, title: "Differential pairs", page: "analog/a07-differential-pairs.html", topics: ["Large- and small-signal analysis", "Differential output derivation", "Active load", "5-transistor OTA", "CMRR, offset"], lab: "MOS pair gain and turn-off point, 5-transistor OTA gain in ngspice; 3 checks", sim: "Differential-pair transfer curve, MOS and bipolar", tools: ["ngspice"] },
+            { n: 8, title: "Frequency response and noise", page: "analog/a08-frequency-response.html", topics: ["Miller effect", "Poles by inspection", "High-frequency MOS/bipolar models, fT", "Dominant pole", "Zero-value time constants", "Thermal and flicker noise", "Input-referred noise", "Noise figure"], lab: "CS stage bandwidth in ngspice vs exact, dominant-pole and Miller estimates", sim: "CS stage Bode plot: exact vs Miller estimate", tools: ["ngspice"] },
+            { n: 9, title: "Feedback and stability", page: "analog/a09-feedback-stability.html", topics: ["Feedback topologies", "Sense and return, loading effects", "Loop gain", "Gain desensitization, bandwidth extension", "Phase and gain margin", "Miller compensation", "Pole splitting", "RHP zero"], lab: "Closed-loop gain, bandwidth and phase margin (K = 0.1 and K = 1) in ngspice; 6 checks", sim: "Loop gain, phase margin and step response", tools: ["ngspice"] },
+            { n: 10, title: "Op-amp design", topics: ["Two-stage Miller op-amp", "GBW and slew rate", "Folded cascode, telescopic", "CMFB", "Output stages"], lab: "Design to spec: two-stage and folded-cascode", sim: "Two-stage op-amp design-to-spec calculator", tools: ["Xschem", "ngspice", "CACE"] },
+            { n: 11, title: "References", topics: ["PTAT and CTAT", "Bandgap reference", "Start-up circuits", "Temperature coefficient", "PSRR", "Curvature"], lab: "Bandgap: -40 to 125 °C sweep and PSRR", sim: "PTAT + CTAT bandgap temperature sweep", tools: ["Xschem", "ngspice"] },
+            { n: 12, title: "Power management", topics: ["LDO architecture", "Output regulation", "Line/load regulation", "PSRR, loop stability", "Dropout", "Buck converter basics"], lab: "LDO load-step and PSRR test bench", sim: "LDO load-step and buck converter waveforms", tools: ["Xschem", "ngspice", "GF180MCU"] }
+          ]
+        },
+        {
+          title: "Data converters and clocking",
+          modules: [
+            { n: 13, title: "Comparators and switched capacitors", topics: ["StrongARM latch", "Offset, kickback", "Sampling switches", "kT/C noise", "Bootstrapped switches", "Sample-and-hold"], lab: "Dynamic comparator; bootstrapped S/H", sim: "Sample-and-hold with kT/C noise", tools: ["ngspice"] },
+            { n: 14, title: "Nyquist data converters", topics: ["R-2R, current-steering, capacitive DACs", "SAR, flash, pipeline ADCs", "INL, DNL", "SNDR, ENOB, SFDR"], lab: "8-bit cap-DAC; SAR logic; FFT-based ENOB in Python", sim: "SAR ADC binary search and FFT/ENOB", tools: ["ngspice", "Python", "OpenLane 2"] },
+            { n: 15, title: "Oversampling converters", topics: ["Quantisation noise", "Noise shaping", "Sigma-delta modulators", "SNDR", "Decimation"], lab: "2nd-order switched-capacitor sigma-delta modulator", sim: "Sigma-delta bitstream and noise-shaped spectrum", tools: ["ngspice", "Python"] },
+            { n: 16, title: "PLLs, high-speed I/O and RF", topics: ["Ring and LC VCOs", "Phase noise", "PFD, charge pump, loop filter", "PLL dynamics", "SerDes: CTLE, CDR, eye diagram, jitter", "PCIe/USB/Ethernet/MIPI PHYs", "AFE, LNA basics"], lab: "Ring VCO tuning curve; charge-pump PLL lock; CTLE frequency response", sim: "PLL lock transient and eye diagram", tools: ["ngspice", "Qucs-S", "IHP SG13G2"] }
+          ]
+        },
+        {
+          title: "Layout and sign-off",
+          modules: [
+            { n: 17, title: "Analog layout I", topics: ["Layout flow", "Schematic vs layout", "CMOS cross-section in layout", "Floorplanning, placement", "Common centroid, interdigitation", "Dummies, guard rings, well proximity"], lab: "Common-centroid diff pair and mirror in Magic", sim: "Gradient mismatch vs matching pattern", tools: ["Magic", "KLayout"] },
+            { n: 18, title: "Analog layout II", topics: ["Routing, shielding", "Electromigration, IR drop", "Antenna, latch-up", "ESD basics", "DRC errors and fixes", "LVS debugging"], lab: "Op-amp layout; DRC and LVS clean", sim: "Wire width vs EM current-density checker", tools: ["Magic", "KLayout", "Netgen"] },
+            { n: 19, title: "Post-layout verification", topics: ["Parasitic extraction", "Post-layout simulation", "PVT corners", "Monte Carlo mismatch", "Automated characterisation", "Mapping to Spectre/HSPICE and Calibre"], lab: "Extracted op-amp vs schematic across 5 corners", sim: "Pre- vs post-layout GBW with parasitics", tools: ["Magic", "ngspice", "CACE"] },
+            { n: 20, title: "Advanced nodes and FinFET", topics: ["FinFET device behaviour", "Quantised width", "Layout-dependent effects", "Self-heating", "Multi-patterning", "Design at 2-12 nm"], lab: "FinFET I-V and gm/Id with ASAP7 BSIM-CMG models", sim: "Planar vs FinFET I-V comparison", tools: ["ngspice", "OpenVAF", "ASAP7"] }
+          ]
+        }
+      ],
+      projects: [
+        ["A1", "Amplifier and mirror characterisation pack", "Basic"],
+        ["A2", "Two-stage Miller op-amp", "Intermediate"],
+        ["A3", "Folded-cascode op-amp to an industry interview spec", "Advanced"],
+        ["A4", "Bandgap voltage reference", "Intermediate"],
+        ["A5", "Low-dropout regulator", "Advanced"],
+        ["A6", "8-bit SAR ADC", "Industry"],
+        ["A7", "2nd-order sigma-delta modulator", "Industry"],
+        ["A8", "Charge-pump PLL with ring VCO", "Industry"],
+        ["A9", "2.4 GHz LNA and LC VCO (IHP SG13G2)", "Industry"],
+        ["A10", "SerDes receiver front end: CTLE", "Industry"],
+        ["A11", "Analog layout portfolio", "Intermediate"]
+      ]
+    }
+  ]
+};

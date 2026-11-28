@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install the Open-Source EDA Tools · OpenSilicon Lab</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="install.html" class="active">Install EDA tools</a>
+        <a href="index.html#track-digital">Digital VLSI</a>
+        <a href="index.html#track-analog">Analog VLSI</a>
+        <a href="edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section style="padding-bottom:1rem">
+      <div class="eyebrow">Step 0 · Setup · Route A</div>
+      <h1>Install the open-source EDA tools</h1>
+      <p class="lede">There are two ways to set up. This page covers the IIC-OSIC-TOOLS container: one image with every tool and PDK used in both tracks. Do the steps in order.</p>
+      <div class="routes">
+        <div class="panel route" style="border-left:4px solid var(--accent)">
+          <div class="eyebrow">Route A · You are here</div>
+          <b>IIC-OSIC-TOOLS container</b>
+          <p>Everything in one Docker image, already configured with the PDKs. Recommended for the labs.</p>
+        </div>
+        <a class="panel route" href="install-native.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Route B</div>
+          <b>Native install, tool by tool →</b>
+          <p>Install Icarus, Verilator, Yosys, ngspice, Xschem, Magic, KLayout, Netgen, OpenROAD, OpenLane and the PDKs one at a time on Ubuntu or WSL. No Docker.</p>
+        </a>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>On this page</b>
+        <ol>
+          <li><a href="#routes">Choose a setup</a></li>
+          <li><a href="#requirements">System requirements</a></li>
+          <li><a href="#host">Prepare your computer</a></li>
+          <li><a href="#iic">IIC-OSIC-TOOLS container</a></li>
+          <li><a href="#pdk">Select a PDK</a></li>
+          <li><a href="#smoke-digital">Smoke test: digital</a></li>
+          <li><a href="#smoke-analog">Smoke test: analog</a></li>
+          <li><a href="#extras">Extra tools</a></li>
+          <li><a href="#native">Native install (Route B)</a></li>
+          <li><a href="#toolmap">Tool map</a></li>
+          <li><a href="#trouble">Troubleshooting</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ============================================================ -->
+        <section id="routes">
+          <h2>1. Choose a setup</h2>
+          <div class="routes">
+            <div class="panel route">
+              <div class="eyebrow">Recommended</div>
+              <b>IIC-OSIC-TOOLS (Docker)</b>
+              <p>A single image with 80+ tools plus SKY130, GF180MCU and IHP SG13G2. The same environment on Windows, Linux and macOS, so lab instructions work for everyone.</p>
+            </div>
+            <div class="panel route">
+              <div class="eyebrow">Lightweight</div>
+              <b><a href="install-native.html">Native install, tool by tool</a></b>
+              <p>Good for low-RAM laptops or when Docker is not allowed. Each tool is installed and checked separately; see the <a href="install-native.html">native install page</a>.</p>
+            </div>
+            <div class="panel route">
+              <div class="eyebrow">Windows, digital only</div>
+              <b>OSS CAD Suite</b>
+              <p>Unzip and run: Icarus, Verilator, Yosys, nextpnr, GTKWave, SymbiYosys. No Docker. Fine for the Foundations modules and FPGA labs.</p>
+            </div>
+          </div>
+          <div class="callout tip">The labs assume the <b>IIC-OSIC-TOOLS</b> route. The other two are fallbacks.</div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="requirements">
+          <h2>2. System requirements</h2>
+          <div class="table-scroll">
+          <table>
+            <tr><th></th><th>Minimum</th><th>Recommended</th></tr>
+            <tr><td>CPU</td><td>64-bit, 4 cores, virtualisation enabled in BIOS/UEFI</td><td>8 cores</td></tr>
+            <tr><td>RAM</td><td>8 GB</td><td>16 GB or more (OpenROAD on a full SoC needs it)</td></tr>
+            <tr><td>Free disk</td><td>40 GB (the image alone is about 20 GB once unpacked)</td><td>80 GB on an SSD</td></tr>
+            <tr><td>OS</td><td>Windows 10 22H2 / 11, Ubuntu 22.04+, macOS 13+</td><td>Windows 11 (WSLg) or Ubuntu 24.04</td></tr>
+            <tr><td>Network</td><td colspan="2">About 6–8 GB download on first pull. Pull once in the lab over the LAN, then reuse.</td></tr>
+          </table>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="host">
+          <h2>3. Prepare your computer</h2>
+          <div class="tabs" data-group="os" role="tablist">
+            <button type="button" data-tab="win" role="tab">Windows 10 / 11</button>
+            <button type="button" data-tab="linux" role="tab">Ubuntu / Linux</button>
+            <button type="button" data-tab="mac" role="tab">macOS</button>
+          </div>
+
+          <!-- Windows -->
+          <div class="tabpanel" data-group="os" data-tab="win">
+            <div class="step"><span class="step-title">Check that virtualisation is on</span></div>
+            <div class="step-body">
+              <p>Open Task Manager → Performance → CPU. <b>Virtualization: Enabled</b> must be shown. If it is disabled, turn on Intel VT-x / AMD-V (SVM) in the BIOS/UEFI setup.</p>
+            </div>
+
+            <div class="step"><span class="step-title">Install WSL2 with Ubuntu</span></div>
+            <div class="step-body">
+              <p>Open <b>PowerShell as Administrator</b>:</p>
+              <div class="shell-label">PowerShell (Admin)</div>
+<pre data-copy><span class="p">PS&gt; </span>wsl --install -d Ubuntu-24.04
+<span class="p">PS&gt; </span>wsl --set-default-version 2</pre>
+              <p>Reboot when asked. Ubuntu then opens and asks you to create a Linux username and password. Check the setup with:</p>
+<pre data-copy><span class="p">PS&gt; </span>wsl -l -v      <span class="c"># Ubuntu-24.04 should show VERSION 2</span></pre>
+            </div>
+
+            <div class="step"><span class="step-title">Install Docker Desktop</span></div>
+            <div class="step-body">
+              <p>Download Docker Desktop for Windows from <a href="https://docs.docker.com/desktop/setup/install/windows-install/" target="_blank" rel="noopener">docs.docker.com</a> and install it with <b>Use WSL 2 instead of Hyper-V</b> selected. Then go to Settings → Resources → WSL integration and enable <b>Ubuntu-24.04</b>.</p>
+              <p>Open the Ubuntu terminal and check:</p>
+              <div class="shell-label">Ubuntu (WSL)</div>
+<pre data-copy><span class="p">$ </span>docker run --rm hello-world</pre>
+              <div class="callout warn"><b>Keep your work inside the Linux filesystem</b> (<code>~/eda/...</code> in Ubuntu), not on <code>C:\</code> or <code>/mnt/c</code>. File access across the Windows boundary is many times slower and makes simulations crawl.</div>
+            </div>
+
+            <div class="step"><span class="step-title">Install Git inside Ubuntu</span></div>
+            <div class="step-body">
+<pre data-copy><span class="p">$ </span>sudo apt update &amp;&amp; sudo apt install -y git make python3-venv
+<span class="p">$ </span>git config --global user.name  "Your Name"
+<span class="p">$ </span>git config --global user.email "you@example.com"</pre>
+            </div>
+          </div>
+
+          <!-- Linux -->
+          <div class="tabpanel" data-group="os" data-tab="linux" hidden>
+            <div class="step"><span class="step-title">Install Docker Engine</span></div>
+            <div class="step-body">
+<pre data-copy><span class="p">$ </span>sudo apt update &amp;&amp; sudo apt install -y ca-certificates curl git make python3-venv
+<span class="p">$ </span>curl -fsSL https://get.docker.com | sudo sh
+<span class="p">$ </span>sudo usermod -aG docker $USER     <span class="c"># run docker without sudo</span></pre>
+              <p>Log out and back in (or reboot) so the group change applies, then run:</p>
+<pre data-copy><span class="p">$ </span>docker run --rm hello-world</pre>
+            </div>
+            <div class="step"><span class="step-title">Allow the container to open windows (X11)</span></div>
+            <div class="step-body">
+              <p>Only needed for the X11 launcher. The VNC/browser launcher works without it.</p>
+<pre data-copy><span class="p">$ </span>sudo apt install -y x11-xserver-utils
+<span class="p">$ </span>xhost +local:</pre>
+            </div>
+          </div>
+
+          <!-- macOS -->
+          <div class="tabpanel" data-group="os" data-tab="mac" hidden>
+            <div class="step"><span class="step-title">Install Docker Desktop for Mac</span></div>
+            <div class="step-body">
+              <p>Download the build for your chip (Apple silicon or Intel) from <a href="https://docs.docker.com/desktop/setup/install/mac-install/" target="_blank" rel="noopener">docs.docker.com</a>. In Settings → Resources, give Docker at least <b>8 GB RAM</b> and <b>60 GB</b> of disk. IIC-OSIC-TOOLS ships native arm64 images, so Apple silicon runs at full speed.</p>
+<pre data-copy><span class="p">$ </span>docker run --rm hello-world</pre>
+            </div>
+            <div class="step"><span class="step-title">Install Git (Xcode command-line tools)</span></div>
+            <div class="step-body">
+<pre data-copy><span class="p">$ </span>xcode-select --install</pre>
+              <p>Optional: install <a href="https://www.xquartz.org/" target="_blank" rel="noopener">XQuartz</a> if you want native X11 windows. Otherwise use the VNC/browser launcher.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="iic">
+          <h2>4. Install the IIC-OSIC-TOOLS container</h2>
+          <p>IIC-OSIC-TOOLS is maintained by the Institute for Integrated Circuits at JKU Linz. It bundles Xschem, ngspice, Xyce, Icarus Verilog, Verilator, GTKWave, Yosys, OpenROAD, OpenSTA, OpenLane 2, Magic, KLayout, Netgen, cocotb, OpenVAF, Qucs-S and the open PDKs.</p>
+
+          <div class="step"><span class="step-title">Clone the launcher scripts</span></div>
+          <div class="step-body">
+            <div class="shell-label">Linux / WSL / macOS terminal</div>
+<pre data-copy><span class="p">$ </span>mkdir -p ~/eda &amp;&amp; cd ~/eda
+<span class="p">$ </span>git clone --depth=1 https://github.com/iic-jku/iic-osic-tools.git
+<span class="p">$ </span>cd iic-osic-tools</pre>
+          </div>
+
+          <div class="step"><span class="step-title">Pull the image (one-time, large download)</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>docker pull hpretl/iic-osic-tools:latest</pre>
+            <div class="callout tip"><b>For a lab of 60 students:</b> pull once on one machine, then <code>docker save hpretl/iic-osic-tools:latest -o iic.tar</code>, copy the tar file over the LAN or a USB disk, and run <code>docker load -i iic.tar</code> on each PC.</div>
+          </div>
+
+          <div class="step"><span class="step-title">Start the container</span></div>
+          <div class="step-body">
+            <div class="tabs" data-group="launch">
+              <button type="button" data-tab="vnc">Browser (VNC), works everywhere</button>
+              <button type="button" data-tab="x11">X11 windows (Linux, Windows 11 WSLg)</button>
+            </div>
+            <div class="tabpanel" data-group="launch" data-tab="vnc">
+<pre data-copy><span class="p">$ </span>./start_vnc.sh</pre>
+              <p>Open <a href="http://localhost" target="_blank" rel="noopener">http://localhost</a> in your browser. The default password is <code>abc123</code>. You get a full Linux desktop with all tools.</p>
+            </div>
+            <div class="tabpanel" data-group="launch" data-tab="x11" hidden>
+<pre data-copy><span class="p">$ </span>./start_x.sh</pre>
+              <p>A terminal from inside the container opens. Tools such as <code>xschem</code> or <code>klayout</code> open as normal windows on your desktop.</p>
+            </div>
+            <p>Your designs live in <code>~/eda/designs</code> on the host, which is mounted at <code>/foss/designs</code> inside the container. <b>Save all your work there</b>: anything else is lost when the container is removed.</p>
+          </div>
+
+          <div class="step"><span class="step-title">Check that the tools respond</span></div>
+          <div class="step-body">
+            <p>In a terminal <b>inside the container</b>:</p>
+<pre data-copy>iverilog -V | head -1
+verilator --version
+yosys -V
+ngspice --version | head -2
+magic --version
+klayout -v
+netgen -batch quit
+openroad -version
+openlane --version
+python3 -c "import cocotb; print('cocotb', cocotb.__version__)"</pre>
+            <p>Each line should print a version number. If any command is "not found", see <a href="#trouble">Troubleshooting</a>.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="pdk">
+          <h2>5. Select a PDK</h2>
+          <p>The container ships several PDKs. The active one is set by the <code>PDK</code> environment variable, which defaults to SKY130. Switch with <code>sak-pdk</code>:</p>
+          <div class="table-scroll">
+          <table>
+            <tr><th>Command</th><th>PDK</th><th>Used in</th></tr>
+            <tr><td><code>sak-pdk sky130A</code></td><td>SkyWater 130 nm (main teaching PDK)</td><td><span class="pill d">Digital</span><span class="pill a">Analog</span> most labs</td></tr>
+            <tr><td><code>sak-pdk gf180mcuD</code></td><td>GlobalFoundries 180 nm, 3.3/5 V devices</td><td><span class="pill a">Analog</span> LDO and power blocks</td></tr>
+            <tr><td><code>sak-pdk ihp-sg13g2</code></td><td>IHP 130 nm SiGe BiCMOS</td><td><span class="pill a">Analog</span> LNA, VCO, high-speed I/O</td></tr>
+            <tr><td>via OpenROAD-flow-scripts</td><td>ASAP7 7 nm FinFET predictive PDK</td><td><span class="pill d">Digital</span> D21, <span class="pill a">Analog</span> A20</td></tr>
+          </table>
+          </div>
+<pre data-copy>sak-pdk sky130A
+echo $PDK_ROOT/$PDK     <span class="c"># e.g. /foss/pdks/sky130A</span></pre>
+          <div class="step"><span class="step-title">PDK path prints and exists</span></div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="smoke-digital">
+          <h2>6. Smoke test: digital flow</h2>
+          <p>This runs a 4-bit counter through simulation, waveform viewing and synthesis, which exercises the tools used in modules D01–D15.</p>
+
+          <div class="step"><span class="step-title">Create the design and testbench</span></div>
+          <div class="step-body">
+<pre data-copy>mkdir -p /foss/designs/smoke/counter &amp;&amp; cd /foss/designs/smoke/counter
+cat &gt; counter.v &lt;&lt;'EOF'
+module counter (
+  input  wire       clk,
+  input  wire       rst_n,
+  input  wire       en,
+  output reg  [3:0] q
+);
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n)  q &lt;= 4'd0;
+    else if (en) q &lt;= q + 4'd1;
+endmodule
+EOF
+cat &gt; tb_counter.v &lt;&lt;'EOF'
+`timescale 1ns/1ps
+module tb_counter;
+  reg clk = 0, rst_n = 0, en = 0;
+  wire [3:0] q;
+  counter dut (.clk(clk), .rst_n(rst_n), .en(en), .q(q));
+  always #5 clk = ~clk;
+  initial begin
+    $dumpfile("counter.vcd"); $dumpvars(0, tb_counter);
+    #12 rst_n = 1; en = 1;
+    #200;
+    if (q !== 4'd4) $display("FAIL: q = %0d", q);
+    else            $display("PASS: q = %0d after 20 cycles (wrapped)", q);
+    $finish;
+  end
+endmodule
+EOF</pre>
+          </div>
+
+          <div class="step"><span class="step-title">Simulate with Icarus and view waves in GTKWave</span></div>
+          <div class="step-body">
+<pre data-copy>iverilog -o counter.vvp counter.v tb_counter.v
+vvp counter.vvp          <span class="c"># expect: PASS</span>
+gtkwave counter.vcd &amp;</pre>
+          </div>
+
+          <div class="step"><span class="step-title">Lint with Verilator</span></div>
+          <div class="step-body">
+<pre data-copy>verilator --lint-only -Wall counter.v     <span class="c"># no output means clean</span></pre>
+          </div>
+
+          <div class="step"><span class="step-title">Synthesise with Yosys</span></div>
+          <div class="step-body">
+<pre data-copy>yosys -p "read_verilog counter.v; synth -top counter; stat"</pre>
+            <p>The <code>stat</code> report lists the cell count. Four flip-flops plus a few gates means the synthesis flow works.</p>
+          </div>
+
+          <div class="step"><span class="step-title">Run OpenLane 2 on SKY130 (RTL to GDS)</span></div>
+          <div class="step-body">
+<pre data-copy>cat &gt; config.json &lt;&lt;'EOF'
+{
+  "DESIGN_NAME": "counter",
+  "VERILOG_FILES": "dir::counter.v",
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 20,
+  "FP_CORE_UTIL": 30
+}
+EOF
+openlane config.json</pre>
+            <p>This takes a few minutes. When it ends with <b>Flow complete</b>, open the layout:</p>
+<pre data-copy>openlane --last-run --flow openinklayout config.json</pre>
+            <div class="callout tip">If the run fails at the start, run <code>openlane --smoke-test</code> first. It runs a built-in design and shows whether the install or your config is at fault.</div>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="smoke-analog">
+          <h2>7. Smoke test: analog flow</h2>
+          <p>A CMOS inverter on SKY130 tests the SPICE models, ngspice, Xschem and Magic used in modules A01–A20.</p>
+
+          <div class="step"><span class="step-title">Simulate the inverter VTC in ngspice</span></div>
+          <div class="step-body">
+<pre data-copy>sak-pdk sky130A
+mkdir -p /foss/designs/smoke/inverter &amp;&amp; cd /foss/designs/smoke/inverter
+cat &gt; inv_vtc.spice &lt;&lt;EOF
+* CMOS inverter DC transfer curve - SKY130
+.lib $PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+
+Vdd vdd 0 1.8
+Vin in  0 0
+XMP out in vdd vdd sky130_fd_pr__pfet_01v8 W=2 L=0.15
+XMN out in 0   0   sky130_fd_pr__nfet_01v8 W=1 L=0.15
+
+.control
+dc Vin 0 1.8 0.005
+meas dc VM when v(out)=v(in)
+plot v(out) v(in)
+.endc
+.end
+EOF
+ngspice inv_vtc.spice</pre>
+            <p>A plot window opens and the console prints <code>vm = ...</code>, close to 0.85–0.9 V. Note the heredoc uses <code>&lt;&lt;EOF</code> without quotes, so <code>$PDK_ROOT</code> is filled in by the shell.</p>
+          </div>
+
+          <div class="step"><span class="step-title">Open Xschem with the SKY130 symbol library</span></div>
+          <div class="step-body">
+<pre data-copy>xschem &amp;</pre>
+            <p>Insert a component (<kbd>Ins</kbd>) and check that <code>sky130_fd_pr</code> appears in the library list. Draw an inverter, press <b>Netlist</b>, then <b>Simulate</b>.</p>
+          </div>
+
+          <div class="step"><span class="step-title">Open Magic and KLayout with the SKY130 technology</span></div>
+          <div class="step-body">
+<pre data-copy>magic &amp;          <span class="c"># the title bar should show technology: sky130A</span>
+klayout -e &amp;</pre>
+            <p>In Magic, type <code>box 0 0 1um 1um</code> and then <code>paint poly</code> in the console. If a poly square appears, layout and DRC work.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="extras">
+          <h2>8. Extra tools for specific modules</h2>
+          <p>Install these when you reach the module that needs them.</p>
+
+          <details>
+            <summary>RISC-V toolchain, Spike, QEMU (D07, D09, projects D3/D4)</summary>
+<pre data-copy><span class="c"># on Ubuntu / WSL (host or container)</span>
+sudo apt install -y gcc-riscv64-unknown-elf picolibc-riscv64-unknown-elf qemu-system-misc device-tree-compiler
+riscv64-unknown-elf-gcc --version
+
+<span class="c"># Spike ISA simulator (build from source)</span>
+git clone https://github.com/riscv-software-src/riscv-isa-sim.git
+cd riscv-isa-sim &amp;&amp; mkdir build &amp;&amp; cd build
+../configure --prefix=$HOME/.local
+make -j$(nproc) &amp;&amp; make install</pre>
+            <p>Compile for RV32I with <code>-march=rv32i -mabi=ilp32</code>.</p>
+          </details>
+
+          <details>
+            <summary>Python verification stack: cocotb, pyuvm (D10–D14)</summary>
+<pre data-copy>python3 -m venv ~/venvs/dv
+source ~/venvs/dv/bin/activate
+pip install --upgrade pip
+pip install cocotb pyuvm pytest numpy scipy matplotlib</pre>
+            <p>cocotb is already in IIC-OSIC-TOOLS. Use a virtual environment only on a native install. For SystemVerilog UVM, use the free <a href="https://www.edaplayground.com" target="_blank" rel="noopener">EDA Playground</a> (it needs a login).</p>
+          </details>
+
+          <details>
+            <summary>FPGA tools: iCE40/ECP5 (D09, project D2)</summary>
+            <p>Download <b>OSS CAD Suite</b> from <a href="https://github.com/YosysHQ/oss-cad-suite-build/releases" target="_blank" rel="noopener">YosysHQ releases</a> and extract it. On Windows, run <code>environment.bat</code>. On Linux/macOS, run <code>source oss-cad-suite/environment</code>.</p>
+<pre data-copy>yosys -p "synth_ice40 -top top -json top.json" top.v
+nextpnr-ice40 --up5k --package sg48 --json top.json --pcf top.pcf --asc top.asc
+icepack top.asc top.bin
+openFPGALoader -b ice40_generic top.bin</pre>
+            <div class="callout warn">USB access to an FPGA board from WSL2 needs <a href="https://learn.microsoft.com/windows/wsl/connect-usb" target="_blank" rel="noopener">usbipd-win</a>. For board programming, the native Windows OSS CAD Suite is simpler.</div>
+          </details>
+
+          <details>
+            <summary>OpenROAD-flow-scripts with ASAP7 (D21, A20)</summary>
+<pre data-copy>git clone --recursive https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts.git
+cd OpenROAD-flow-scripts/flow
+<span class="c"># inside IIC-OSIC-TOOLS, OpenROAD and Yosys are already on PATH</span>
+make DESIGN_CONFIG=./designs/asap7/gcd/config.mk
+make DESIGN_CONFIG=./designs/asap7/gcd/config.mk gui_final</pre>
+            <p>For a native install, follow the build guide in the repository (<code>./setup.sh</code>, then <code>./build_openroad.sh --local</code>). It takes 30–60 minutes.</p>
+          </details>
+
+          <details>
+            <summary>Surfer waveform viewer (modern GTKWave alternative)</summary>
+            <p>Runs in the browser at <a href="https://app.surfer-project.org" target="_blank" rel="noopener">app.surfer-project.org</a>. Drag a <code>.vcd</code> file onto it; nothing to install. Desktop builds are on the project's GitLab page.</p>
+          </details>
+
+          <details>
+            <summary>Verible: SystemVerilog lint and formatter (D03–D04)</summary>
+            <p>Download a release from <a href="https://github.com/chipsalliance/verible/releases" target="_blank" rel="noopener">chipsalliance/verible</a>, then run <code>verible-verilog-lint file.sv</code> and <code>verible-verilog-format --inplace file.sv</code>.</p>
+          </details>
+
+          <details>
+            <summary>sv2v: SystemVerilog to Verilog for Yosys (D04 onwards)</summary>
+            <p>Yosys's built-in reader understands only part of SystemVerilog (no package types in ports, partial interfaces). <a href="https://github.com/zachjs/sv2v" target="_blank" rel="noopener">sv2v</a> converts packages, interfaces, structs and enums to plain Verilog-2005 first. Check with <code>sv2v --version</code>. If it is missing, download <code>sv2v-Linux.zip</code> from the project's releases page, unzip it, and copy <code>sv2v</code> to <code>~/.local/bin</code>. Usage: <code>sv2v pkg.sv top.sv &gt; top.v</code>, then <code>read_verilog top.v</code> in Yosys.</p>
+          </details>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="native">
+          <h2>9. Native install, tool by tool (Route B)</h2>
+          <p>If Docker is not an option, install the tools directly on Ubuntu or WSL. The <a href="install-native.html">native install page</a> walks through each tool separately (apt package or source build, then a check), sets up the SKY130, GF180 and IHP PDKs, connects Xschem, Magic, Netgen and KLayout to them, and ends with a one-command check of everything.</p>
+          <p><a class="btn" href="install-native.html">Open the native install guide →</a></p>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="toolmap">
+          <h2>10. Tool map</h2>
+          <p>What each tool does, where it is used, and the commercial tool it stands in for.</p>
+          <div class="table-scroll">
+          <table>
+            <tr><th>Flow step</th><th>Open-source tool</th><th>Track</th><th>Industry equivalent</th></tr>
+            <tr><td>RTL simulation</td><td>Icarus Verilog, Verilator 5</td><td><span class="pill d">D</span></td><td>Synopsys VCS, Cadence Xcelium, Siemens Questa</td></tr>
+            <tr><td>Waveform debug</td><td>GTKWave, Surfer</td><td><span class="pill d">D</span></td><td>Synopsys Verdi, Cadence SimVision</td></tr>
+            <tr><td>Testbench, UVM</td><td>cocotb + pyuvm; SV-UVM on EDA Playground</td><td><span class="pill d">D</span></td><td>SV-UVM on VCS / Xcelium / Questa</td></tr>
+            <tr><td>Formal</td><td>SymbiYosys</td><td><span class="pill d">D</span></td><td>Cadence JasperGold, Synopsys VC Formal</td></tr>
+            <tr><td>Lint</td><td>Verilator --lint-only, Verible</td><td><span class="pill d">D</span></td><td>Synopsys SpyGlass, Cadence HAL</td></tr>
+            <tr><td>RISC-V software</td><td>riscv-gcc, Spike, QEMU, OpenOCD</td><td><span class="pill d">D</span></td><td>Vendor toolchains, Lauterbach</td></tr>
+            <tr><td>FPGA</td><td>Yosys + nextpnr, openFPGALoader</td><td><span class="pill d">D</span></td><td>AMD Vivado, Intel Quartus</td></tr>
+            <tr><td>Synthesis</td><td>Yosys + ABC</td><td><span class="pill d">D</span></td><td>Cadence Genus, Synopsys Design Compiler</td></tr>
+            <tr><td>Equivalence</td><td>Yosys eqy</td><td><span class="pill d">D</span></td><td>Cadence Conformal, Synopsys Formality</td></tr>
+            <tr><td>DFT</td><td>Fault, OpenROAD scan insertion</td><td><span class="pill d">D</span></td><td>Synopsys TestMAX, Siemens Tessent</td></tr>
+            <tr><td>STA</td><td>OpenSTA</td><td><span class="pill d">D</span></td><td>Synopsys PrimeTime, Cadence Tempus</td></tr>
+            <tr><td>Place and route</td><td>OpenROAD (PDNSim for IR drop)</td><td><span class="pill d">D</span></td><td>Cadence Innovus, Synopsys ICC2</td></tr>
+            <tr><td>RTL-to-GDS flow</td><td>OpenLane 2 / LibreLane, OpenROAD-flow-scripts</td><td><span class="pill d">D</span><span class="pill a">A</span></td><td>In-house flows on Innovus / ICC2</td></tr>
+            <tr><td>Memory macros</td><td>OpenRAM</td><td><span class="pill d">D</span></td><td>Foundry memory compilers</td></tr>
+            <tr><td>Schematic capture</td><td>Xschem</td><td><span class="pill a">A</span></td><td>Cadence Virtuoso Schematic Editor</td></tr>
+            <tr><td>Circuit simulation</td><td>ngspice, Xyce</td><td><span class="pill a">A</span><span class="pill d">D</span></td><td>Cadence Spectre, Synopsys HSPICE / PrimeSim</td></tr>
+            <tr><td>Characterisation</td><td>ngspice control scripts, Python, CACE</td><td><span class="pill a">A</span></td><td>Virtuoso ADE Explorer / Assembler</td></tr>
+            <tr><td>Behavioural models</td><td>Verilog-A via OpenVAF</td><td><span class="pill a">A</span></td><td>Verilog-A/AMS in Spectre</td></tr>
+            <tr><td>Layout</td><td>Magic, KLayout</td><td><span class="pill a">A</span><span class="pill d">D</span></td><td>Virtuoso Layout Suite XL/EXL</td></tr>
+            <tr><td>DRC / LVS</td><td>Magic, KLayout, Netgen</td><td><span class="pill a">A</span><span class="pill d">D</span></td><td>Siemens Calibre, Synopsys IC Validator</td></tr>
+            <tr><td>Parasitic extraction</td><td>Magic ext2spice</td><td><span class="pill a">A</span></td><td>Calibre xACT, Cadence Quantus, Synopsys StarRC</td></tr>
+            <tr><td>RF</td><td>ngspice + IHP SG13G2, Qucs-S</td><td><span class="pill a">A</span></td><td>Spectre RF, Keysight ADS</td></tr>
+            <tr><td>Scripting</td><td>Python, TCL, Make, Git</td><td><span class="pill d">D</span><span class="pill a">A</span></td><td>Same</td></tr>
+          </table>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="trouble">
+          <h2>11. Troubleshooting</h2>
+          <details>
+            <summary><code>permission denied while trying to connect to the Docker daemon socket</code></summary>
+            <p>Your user is not in the <code>docker</code> group yet. Run <code>sudo usermod -aG docker $USER</code>, then log out and back in. On WSL, run <code>wsl --shutdown</code> from PowerShell and reopen Ubuntu.</p>
+          </details>
+          <details>
+            <summary>WSL install fails with <code>0x80370102</code> or "virtual machine could not be started"</summary>
+            <p>Virtualisation is off in the BIOS, or the Windows features are missing. Enable VT-x/AMD-V, then in Admin PowerShell run <code>dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart</code> and reboot.</p>
+          </details>
+          <details>
+            <summary>http://localhost shows nothing after <code>start_vnc.sh</code></summary>
+            <p>Another program (IIS, Skype, another web server) is using port 80. Start with a different port: <code>WEBSERVER_PORT=8080 ./start_vnc.sh</code>, then open <code>http://localhost:8080</code>. Check that the container runs with <code>docker ps</code>.</p>
+          </details>
+          <details>
+            <summary>X11 windows do not open (<code>cannot open display</code>)</summary>
+            <p>On Linux, run <code>xhost +local:</code> first. On Windows 10 (no WSLg), use <code>start_vnc.sh</code>. On Windows 11, update WSL with <code>wsl --update</code>.</p>
+          </details>
+          <details>
+            <summary>Simulations or OpenLane are very slow on Windows</summary>
+            <p>The design files are probably on <code>/mnt/c</code>. Move them into the Linux home directory (<code>~/eda/designs</code>). Also give WSL more memory in <code>%UserProfile%\.wslconfig</code>:</p>
+<pre data-copy>[wsl2]
+memory=12GB
+processors=6</pre>
+          </details>
+          <details>
+            <summary>ngspice: <code>could not find a valid modelname</code></summary>
+            <p>The <code>.lib</code> path is wrong or the corner is missing. Check with <code>ls $PDK_ROOT/sky130A/libs.tech/ngspice/sky130.lib.spice</code>, and make sure the line ends with a corner name (<code>tt</code>, <code>ff</code>, <code>ss</code>, <code>sf</code>, <code>fs</code>).</p>
+          </details>
+          <details>
+            <summary>Work disappeared after restarting the container</summary>
+            <p>Only <code>/foss/designs</code> is saved to your host. Keep every project there, and push it to GitHub. The portfolio is part of the assessment anyway.</p>
+          </details>
+        </section>
+
+        <section>
+          <div class="panel" style="padding:1rem 1.2rem;border-left:4px solid var(--ok)">
+            <b>All green?</b> Go to the <a href="index.html#syllabus-index">syllabus</a> and start with <b>D01 Digital electronics</b> or <b>A01 Circuit analysis</b>.
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">Open-source EDA setup guide · Tool versions change often: when a command differs, the project's own documentation wins.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A08 · Frequency response and noise · OpenSilicon Lab</title>
+  <meta name="description" content="Transfer functions and Bode&#x27;s rules, poles by inspection, Miller&#x27;s theorem, the high-frequency MOS model and fT, frequency response of CS, CG, follower and cascode stages, the dominant-pole approximation, and thermal and flicker noise, with a live simulation and an ngspice lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A08 · Frequency response and noise</h1>
+      <p class="lede">Transistor and wiring capacitances make every amplifier's gain fall at high frequency. This module finds where: one pole per node by inspection, Miller's theorem for capacitors that bridge an inverting gain, and the exact two-pole result for the common-source stage, including its right-half-plane zero. It explains why common-gate and cascode stages are fast, introduces f<sub>T</sub>, and closes with noise, the other limit on what an amplifier can do. The lab compares the estimates with ngspice.</p>
+      <div class="tagline"><span>1 live simulation</span><span>Lab: ngspice, 2 checks</span><span>Prerequisites: A01, A05</span><span>Leads to: A09, A10</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#basics">Poles, zeros, Bode</a></li><li><a href="#inspection">Poles by inspection, Miller</a></li><li><a href="#model">HF model and fT</a></li><li><a href="#cs">Common-source stage</a></li><li><a href="#others">CG, follower, cascode</a></li><li><a href="#noise">Noise</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Find a circuit's transfer function, poles and zeros, and sketch its Bode plot.</li>
+            <li>Estimate poles by inspection, one per node, and know when that estimate fails.</li>
+            <li>Apply Miller's theorem, and explain the Miller effect in a common-source stage.</li>
+            <li>Use the high-frequency MOS model (C<sub>GS</sub>, C<sub>GD</sub>, C<sub>DB</sub>) and the transit frequency f<sub>T</sub>.</li>
+            <li>Analyse the frequency response of CS, CG, source-follower and cascode stages, with the dominant-pole approximation.</li>
+            <li>Describe thermal and flicker noise and refer the noise of a stage to its input.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="basics">
+          <h2>1. Transfer functions, poles and zeros</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why frequency response</h4>
+              <p>Every node in a circuit has capacitance: the transistors' own, the wiring, the load. At high frequency these capacitors shunt signal current away, and the gain falls. The frequency response tells you the bandwidth, how fast the circuit settles, and (A09) whether a feedback loop around it is stable. Wireless and wireline links run at GHz, so this is usually the limiting factor.</p></div>
+            <div class="panel"><h4>The procedure</h4>
+<div class="eqblock"><ol class='eqsteps'><li>Draw the small-signal model with each capacitor as an impedance 1/(sC).</li><li>Solve for H(s) = V<sub>out</sub>/V<sub>in</sub>.</li><li>Set s = jω and plot |H(jω)| and ∠H(jω).</li></ol><math display="block" class="eq"><mi>H</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><msub><mi>A</mi><mn>0</mn></msub><mspace width="0.17em"/><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>s</mi><mo>/</mo><msub><mi>ω</mi><mi>z</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>s</mi><mo>/</mo><msub><mi>ω</mi><mrow><mi>p</mi><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mi>s</mi><mo>/</mo><msub><mi>ω</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub><mo stretchy="false">)</mo></mrow></mfrac></math></div>
+              <p>Poles are where the denominator vanishes, zeros where the numerator does. A01 introduced Bode plots for RC networks; here the same plots describe amplifiers.</p></div>
+            <div class="panel"><h4>Bode's rules</h4>
+              <ul>
+                <li>Each pole lowers the magnitude slope by 20 dB/decade from its frequency on, and adds −45° of phase at its frequency, −90° well beyond.</li>
+                <li>A left-half-plane zero raises the slope by 20 dB/dec and <b>adds</b> +90° of phase.</li>
+                <li>A right-half-plane zero raises the slope like a normal zero but <b>subtracts</b> 90° of phase, like a pole: bad news for stability.</li>
+              </ul></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="inspection">
+          <h2>2. Poles by inspection, and Miller's theorem</h2>
+          <div class="theory">
+            <div class="panel"><h4>One pole per node</h4>
+              <p>If the nodes of a circuit interact weakly, each node contributes a pole set by the resistance R seen from that node to AC ground (with all other sources zeroed) and the capacitance C attached to it:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>ω</mi><mi>p</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mi>node</mi></msub><mspace width="0.17em"/><msub><mi>C</mi><mi>node</mi></msub></mrow></mfrac></math></div>
+              <p>The input pole of a CS stage driven from a source resistance R<sub>S</sub> is about 1/(R<sub>S</sub>C<sub>in</sub>); its output pole is about 1/(R<sub>out</sub>C<sub>out</sub>). Simple, and usually within a factor of two. It fails when a capacitor connects two nodes, which is where Miller comes in.</p></div>
+            <div class="panel"><h4>Miller's theorem</h4>
+              <p>An impedance Z between nodes X and Y, where V<sub>Y</sub> = A<sub>v</sub>V<sub>X</sub>, can be replaced by two impedances to ground:</p>
+<div class="eqblock"><p class='eqnote'>at X:</p><math display="block" class="eq"><msub><mi>Z</mi><mn>1</mn></msub><mo>=</mo><mfrac><mi>Z</mi><mrow><mn>1</mn><mo>−</mo><msub><mi>A</mi><mi>v</mi></msub></mrow></mfrac></math><p class='eqnote'>at Y:</p><math display="block" class="eq"><msub><mi>Z</mi><mn>2</mn></msub><mo>=</mo><mfrac><mi>Z</mi><mrow><mn>1</mn><mo>−</mo><mn>1</mn><mo>/</mo><msub><mi>A</mi><mi>v</mi></msub></mrow></mfrac></math><p class='eqnote'>for a capacitor C:</p><math display="block" class="eq"><msub><mi>C</mi><mn>1</mn></msub><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mi>A</mi><mi>v</mi></msub><mo stretchy="false">)</mo><mspace width="0.17em"/><mi>C</mi></math><math display="block" class="eq"><msub><mi>C</mi><mn>2</mn></msub><mo>=</mo><mo>(</mo><mn>1</mn><mo>−</mo><mfrac><mn>1</mn><msub><mi>A</mi><mi>v</mi></msub></mfrac><mo>)</mo><mi>C</mi></math></div>
+              <p>With an inverting gain A<sub>v</sub> = −10, a capacitor between input and output looks 11 times larger at the input.</p></div>
+            <div class="panel"><h4>Its caveats</h4>
+              <ul>
+                <li>A<sub>v</sub> must be the gain at the frequency of interest. Using the low-frequency gain is an approximation that works for the input pole.</li>
+                <li>The split removes the zero that the bridging capacitor creates, and misplaces the output pole.</li>
+                <li>Use it for estimates and intuition; use the full transfer function (or the simulator) for the answer.</li>
+              </ul></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="model">
+          <h2>3. The high-frequency MOS model and f<sub>T</sub></h2>
+          <div class="theory">
+            <div class="panel"><h4>Capacitances</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>C</mi><mi>GS</mi></msub><mo>≈</mo><mfrac><mn>2</mn><mn>3</mn></mfrac><mi>W</mi><mi>L</mi><msub><mi>C</mi><mi>ox</mi></msub><mo>+</mo><msub><mi>C</mi><mi>ov</mi></msub></math><p class='eqnote'>in saturation</p><math display="block" class="eq"><msub><mi>C</mi><mi>GD</mi></msub><mo>≈</mo><msub><mi>C</mi><mi>ov</mi></msub><mo>=</mo><mi>W</mi><msub><mi>C</mi><mi>overlap</mi></msub></math><p class='eqnote'>C<sub>DB</sub>, C<sub>SB</sub>: voltage-dependent junction capacitances</p></div>
+              <p>C<sub>GS</sub> is the channel charge; C<sub>GD</sub> is mostly the gate-drain overlap, small but multiplied by Miller in a CS stage. C<sub>DB</sub> and C<sub>SB</sub> are the reverse-biased drain and source junctions.</p></div>
+            <div class="panel"><h4>Transit frequency</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mi>T</mi></msub><mo>=</mo><mfrac><msub><mi>g</mi><mi>m</mi></msub><mrow><mn>2</mn><mi>π</mi><mo stretchy="false">(</mo><msub><mi>C</mi><mi>GS</mi></msub><mo>+</mo><msub><mi>C</mi><mi>GD</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></math><math display="block" class="eq"><msub><mi>f</mi><mi>T</mi></msub><mo>≈</mo><mfrac><mrow><mn>3</mn><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>V</mi><mi>ov</mi></msub></mrow><mrow><mn>4</mn><mi>π</mi><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math></div>
+              <p>The frequency where the transistor's current gain (drain current over gate current, output shorted) falls to 1. It measures the intrinsic speed of the device: shorter L and higher V<sub>ov</sub> give higher f<sub>T</sub>. Circuits usually run at f<sub>T</sub>/10 or below.</p></div>
+            <div class="panel"><h4>Bipolar model</h4>
+              <p>The bipolar transistor has C<sub>π</sub> (base-emitter, mostly the diffusion charge in the base, proportional to I<sub>C</sub>) and C<sub>μ</sub> (base-collector junction), the counterparts of C<sub>GS</sub> and C<sub>GD</sub>, plus C<sub>CS</sub> to the substrate. f<sub>T</sub> = g<sub>m</sub>/(2π(C<sub>π</sub> + C<sub>μ</sub>)).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cs">
+          <h2>4. The common-source stage</h2>
+          <div class="theory">
+            <div class="panel"><h4>Miller estimate</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>ω</mi><mi>in</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mi>S</mi></msub><mo>[</mo><msub><mi>C</mi><mi>GS</mi></msub><mo>+</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>D</mi></msub><mo stretchy="false">)</mo><msub><mi>C</mi><mi>GD</mi></msub><mo>]</mo></mrow></mfrac></math><math display="block" class="eq"><msub><mi>ω</mi><mi>out</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mi>D</mi></msub><mo>[</mo><msub><mi>C</mi><mi>DB</mi></msub><mo>+</mo><msub><mi>C</mi><mi>GD</mi></msub><mo>(</mo><mn>1</mn><mo>+</mo><mstyle displaystyle="true"><mfrac><mn>1</mn><mrow><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>D</mi></msub></mrow></mfrac></mstyle><mo>)</mo><mo>]</mo></mrow></mfrac></math></div>
+              <p>The input pole usually dominates: C<sub>GD</sub> is multiplied by the gain. This is the <b>Miller effect</b>, and it is why a high-gain CS stage driven from a high source resistance is slow.</p></div>
+            <div class="panel"><h4>Exact result</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>H</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mo>−</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>D</mi></msub><mspace width="0.17em"/><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>s</mi><msub><mi>C</mi><mi>GD</mi></msub><mo>/</mo><msub><mi>g</mi><mi>m</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mi>a</mi><msup><mi>s</mi><mn>2</mn></msup><mo>+</mo><mi>b</mi><mi>s</mi><mo>+</mo><mn>1</mn></mrow></mfrac></math><p class='eqnote'>with</p><math display="block" class="eq"><mi>a</mi><mo>=</mo><msub><mi>R</mi><mi>S</mi></msub><msub><mi>R</mi><mi>D</mi></msub><mspace width="0.17em"/><mo stretchy="false">(</mo><msub><mi>C</mi><mi>GS</mi></msub><msub><mi>C</mi><mi>GD</mi></msub></math><math display="block" class="eq"><mspace width="2em"/><mo>+</mo><msub><mi>C</mi><mi>GS</mi></msub><msub><mi>C</mi><mi>DB</mi></msub><mo>+</mo><msub><mi>C</mi><mi>GD</mi></msub><msub><mi>C</mi><mi>DB</mi></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><mi>b</mi><mo>=</mo><msub><mi>R</mi><mi>S</mi></msub><mo>[</mo><msub><mi>C</mi><mi>GS</mi></msub><mo>+</mo><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>D</mi></msub><mo stretchy="false">)</mo><msub><mi>C</mi><mi>GD</mi></msub><mo>]</mo></math><math display="block" class="eq"><mspace width="2em"/><mo>+</mo><msub><mi>R</mi><mi>D</mi></msub><mo>(</mo><msub><mi>C</mi><mi>GD</mi></msub><mo>+</mo><msub><mi>C</mi><mi>DB</mi></msub><mo>)</mo></math></div>
+              <p>Two poles and a right-half-plane zero at g<sub>m</sub>/C<sub>GD</sub>: at high frequency the input feeds forward to the output through C<sub>GD</sub>, opposing the inverted signal.</p></div>
+            <div class="panel"><h4>Dominant-pole approximation</h4>
+              <p>If one pole is far below the other, the denominator is approximately (1 + s/ω<sub>p1</sub>)(1 + s/ω<sub>p2</sub>) with ω<sub>p1</sub> ≪ ω<sub>p2</sub>, so:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>ω</mi><mrow><mi>p</mi><mn>1</mn></mrow></msub><mo>≈</mo><mfrac><mn>1</mn><mi>b</mi></mfrac></math><math display="block" class="eq"><msub><mi>ω</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub><mo>≈</mo><mfrac><mi>b</mi><mi>a</mi></mfrac></math><p class='eqnote'>1/b is the sum of all the RC time constants.</p></div>
+              <p>Note that b contains the Miller term R<sub>S</sub>(1 + g<sub>m</sub>R<sub>D</sub>)C<sub>GD</sub> plus R<sub>D</sub>(C<sub>GD</sub> + C<sub>DB</sub>): the exact dominant pole includes the output node too.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: CS stage frequency response, exact vs Miller</h3><span class="live">LIVE</span></div>
+            <div data-sim="csfreq"></div>
+          </div>
+          <p class="simnote">The defaults are the lab's circuit. Raise R<sub>S</sub>: the input pole drops and the Miller estimate gets close to the exact curve. Lower R<sub>S</sub> to 1 kΩ: the output pole takes over and the Miller estimate of it is off. Raise C<sub>GD</sub> and find the right-half-plane zero flattening the curve at high frequency.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="others">
+          <h2>5. CG, source follower and cascode</h2>
+          <div class="theory">
+            <div class="panel"><h4>Common gate</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>ω</mi><mi>in</mi></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><mo stretchy="false">(</mo><msub><mi>R</mi><mi>S</mi></msub><mo>‖</mo><mn>1</mn><mo>/</mo><msub><mi>g</mi><mi>m</mi></msub><mo stretchy="false">)</mo><mspace width="0.17em"/><msub><mi>C</mi><mi>S</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>ω</mi><mi>out</mi></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mi>D</mi></msub><mo stretchy="false">(</mo><msub><mi>C</mi><mi>GD</mi></msub><mo>+</mo><msub><mi>C</mi><mi>DB</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></math></div>
+              <p>No capacitor bridges input and output (the gate is grounded), so there is no Miller multiplication, and the input node sees a low 1/g<sub>m</sub>. The CG stage is fast; that is why it is used at RF and as the top of a cascode.</p></div>
+            <div class="panel"><h4>Source follower</h4>
+              <p>C<sub>GS</sub> connects input and output, but the gain is close to +1, so Miller makes C<sub>GS</sub> look <i>smaller</i>: (1 − A<sub>v</sub>)C<sub>GS</sub>. The output resistance is 1/g<sub>m</sub>, so the output pole is high. But with a large source resistance and a capacitive load the follower can have complex poles and ring, and its output impedance can look inductive.</p></div>
+            <div class="panel"><h4>Cascode</h4>
+              <p>The input transistor's drain sees the low resistance 1/g<sub>m2</sub> of the cascode device, so its gain from gate to drain is only about −g<sub>m1</sub>/g<sub>m2</sub> ≈ −1. C<sub>GD1</sub> is multiplied by about 2, not by the full gain:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>ω</mi><mi>in</mi></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mi>S</mi></msub><mo>[</mo><msub><mi>C</mi><mrow><mi>GS</mi><mn>1</mn></mrow></msub><mo>+</mo><mn>2</mn><msub><mi>C</mi><mrow><mi>GD</mi><mn>1</mn></mrow></msub><mo>]</mo></mrow></mfrac></math><math display="block" class="eq"><msub><mi>ω</mi><mi>X</mi></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>2</mn></mrow></msub><msub><mi>C</mi><mi>X</mi></msub></mfrac></math><math display="block" class="eq"><msub><mi>ω</mi><mi>out</mi></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><msub><mi>R</mi><mi>out</mi></msub><msub><mi>C</mi><mi>L</mi></msub></mrow></mfrac></math></div>
+              <p>High gain and high bandwidth at once: the main reason to use a cascode.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="noise">
+          <h2>6. Noise</h2>
+          <div class="theory">
+            <div class="panel"><h4>Thermal noise</h4>
+<div class="eqblock"><p class='eqnote'>resistor, per Hz:</p><math display="block" class="eq"><mover><msubsup><mi>v</mi><mi>n</mi><mn>2</mn></msubsup><mo accent="true">¯</mo></mover><mo>=</mo><mn>4</mn><mi>k</mi><mi>T</mi><mi>R</mi></math><p class='eqnote'>MOSFET channel, per Hz:</p><math display="block" class="eq"><mover><msubsup><mi>i</mi><mi>n</mi><mn>2</mn></msubsup><mo accent="true">¯</mo></mover><mo>=</mo><mn>4</mn><mi>k</mi><mi>T</mi><mi>γ</mi><mspace width="0.17em"/><msub><mi>g</mi><mi>m</mi></msub></math><math display="block" class="eq"><mi>γ</mi><mo>≈</mo><mfrac><mn>2</mn><mn>3</mn></mfrac></math><p class='eqnote'>(long channel)</p></div>
+              <p>Random motion of carriers in any resistance, white (flat in frequency). In a MOSFET the channel generates it, so it is proportional to g<sub>m</sub>.</p></div>
+            <div class="panel"><h4>Flicker (1/f) noise</h4>
+<div class="eqblock"><math display="block" class="eq"><mover><msubsup><mi>v</mi><mi>n</mi><mn>2</mn></msubsup><mo accent="true">¯</mo></mover><mo>=</mo><mfrac><mi>K</mi><mrow><msub><mi>C</mi><mi>ox</mi></msub><mi>W</mi><mi>L</mi></mrow></mfrac><mo>·</mo><mfrac><mn>1</mn><mi>f</mi></mfrac></math><p class='eqnote'>per Hz. The corner frequency f<sub>c</sub> is where flicker noise equals thermal noise.</p></div>
+              <p>Carriers trapped and released at the oxide interface. Dominant at low frequency; reduced by larger devices (area WL). PMOS devices usually have less flicker noise than NMOS.</p></div>
+            <div class="panel"><h4>Input-referred noise</h4>
+              <p>Divide the total output noise by the gain to get one equivalent noise source at the input, which can be compared with the signal. For a CS stage:</p>
+<div class="eqblock"><math display="block" class="eq"><mover><msubsup><mi>v</mi><mrow><mi>n</mi><mo>,</mo><mi>in</mi></mrow><mn>2</mn></msubsup><mo accent="true">¯</mo></mover><mo>=</mo><mn>4</mn><mi>k</mi><mi>T</mi><mo>(</mo><mfrac><mi>γ</mi><msub><mi>g</mi><mi>m</mi></msub></mfrac><mo>+</mo><mfrac><mn>1</mn><mrow><msubsup><mi>g</mi><mi>m</mi><mn>2</mn></msubsup><msub><mi>R</mi><mi>D</mi></msub></mrow></mfrac><mo>)</mo></math><math display="block" class="eq"><mspace width="2em"/><mo>+</mo><mfrac><mi>K</mi><mrow><msub><mi>C</mi><mi>ox</mi></msub><mi>W</mi><mi>L</mi><mspace width="0.17em"/><mi>f</mi></mrow></mfrac></math></div>
+              <p>A larger g<sub>m</sub> lowers the input noise: low-noise amplifiers spend current on the input transistor. Noise figure NF = 10 log(total output noise / output noise due to the source alone).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: a CS stage's bandwidth in ngspice</h2>
+          <p><b>Goal.</b> Simulate the small-signal model of a CS stage (g<sub>m</sub> = 1 mS, R<sub>D</sub> = 10 kΩ, R<sub>S</sub> = 50 kΩ, C<sub>GS</sub> = 100 fF, C<sub>GD</sub> = 20 fF, C<sub>L</sub> = 50 fF) and compare its −3 dB frequency with the exact transfer function, the dominant-pole estimate and the Miller estimate.</p>
+<p><b>Files</b> (<a href="../labs/a08/a08_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a08/spice/cs_freq.spice" download><code>spice/cs_freq.spice</code></a>: small-signal CS stage with C<sub>GS</sub>, C<sub>GD</sub> and C<sub>L</sub></li><li><a href="../labs/a08/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlist and compares with the exact transfer function</li><li><a href="../labs/a08/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba08" role="tablist"><button type="button" data-tab="t0" role="tab">cs_freq.spice</button><button type="button" data-tab="t1" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba08" data-tab="t0"><pre data-copy>* A08 lab: frequency response of a common-source stage
+*   gm = 1 mS (ID = 100 uA, Vov = 0.2 V, lambda = 0), RD = 10 kOhm, RS (source resistance) = 50 kOhm
+*   CGS = 100 fF, CGD = 20 fF, CL (at the output, incl. CDB) = 50 fF
+*   Miller estimate: w_in = 1 / (RS [CGS + (1 + gm RD) CGD]),  w_out = 1 / (RD (CL + CGD (1 + 1/(gm RD))))
+*   exact: two poles from  a s^2 + b s + 1, with
+*     a = RS RD (CGS CGD + CGS CL + CGD CL),  b = RS [CGS + (1 + gm RD) CGD] + RD (CGD + CL)
+*   and a right-half-plane zero at gm / CGD
+.param RS=50k RD=10k CGS=100f CGD=20f CL=50f
+Vin in 0 AC 1
+Rs  in g {RS}
+Gm  d 0 g 0 1m
+Rd  d 0 {RD}
+Cgs g 0 {CGS}
+Cgd g d {CGD}
+Cl  d 0 {CL}
+.control
+ac dec 400 1k 100g
+let gdb = vdb(d)
+meas ac a0 find vm(d) at=1k
+let g3 = gdb[0] - 3.0103
+meas ac f3db when gdb = g3 fall=1
+echo RESULT gain_dc $&amp;a0
+echo RESULT f3db $&amp;f3db
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba08" data-tab="t1" hidden><pre data-copy>#!/usr/bin/env python3
+"""A08 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['cs_freq.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    gm, RS, RD, CGS, CGD, CL = 1e-3, 50e3, 10e3, 100e-15, 20e-15, 50e-15
+    exp = {}
+    exp["gain_dc"] = (gm * RD, 0.001, "gm RD")
+    a = RS * RD * (CGS * CGD + CGS * CL + CGD * CL)
+    b = RS * (CGS + (1 + gm * RD) * CGD) + RD * (CGD + CL)
+    # |H(jw)|^2 = A^2 (1 + (w CGD/gm)^2) / ((1 - a w^2)^2 + (b w)^2) = A^2 / 2
+    def h2(w):
+        return (1 + (w * CGD / gm) ** 2) / ((1 - a * w * w) ** 2 + (b * w) ** 2) - 0.5
+    w3 = solve(h2, 1e3, 1e12)
+    exp["f3db"] = (w3 / (2 * math.pi), 0.005, "exact: two poles + RHP zero")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a08-s1"><label for="s1">Run the check</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a08_lab.zip -d a08 &amp;&amp; cd a08
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+gain_dc                  10           10    0.00%  gm RD
+f3db             9.6689e+06   9.6689e+06    0.00%  exact: two poles + RHP zero
+2 of 2 checks pass</pre>
+            <p>The exact transfer function matches the simulator. The approximations: the dominant-pole estimate 1/(2πb) gives 9.53 MHz (1.4 % low), and the Miller input pole alone gives 9.95 MHz (2.9 % high). Here the input pole dominates, so both estimates are good.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a08-s2"><label for="s2">When the estimates fail</label></div>
+          <div class="step-body">
+            <p>Set R<sub>S</sub> = 1 kΩ and C<sub>L</sub> = 500 fF. Predict the bandwidth with the Miller estimate and with 1/b, then simulate. Which estimate holds, and why?</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Make the stage a cascode (add a common-gate device with g<sub>m2</sub> = 1 mS and its own C<sub>GS2</sub>) and show the input pole moves up by roughly (1 + g<sub>m</sub>R<sub>D</sub>)/2.</li>
+            <li>Find the right-half-plane zero in the phase plot and compare it with g<sub>m</sub>/C<sub>GD</sub>.</li>
+            <li>Run <code>.noise</code> on a transistor-level CS stage and compare the input-referred noise at 1 MHz with 4kTγ/g<sub>m</sub>.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. A node has 20 kΩ to ground and 0.5 pF. Where is its pole?</summary><p>1/(2π × 20k × 0.5p) ≈ 16 MHz.</p></details>
+          <details><summary>2. A CS stage has gain −20 and C<sub>GD</sub> = 10 fF. What capacitance does C<sub>GD</sub> add at the input?</summary><p>(1 + 20) × 10 fF = 210 fF.</p></details>
+          <details><summary>3. Why does a right-half-plane zero hurt stability while a left-half-plane zero helps?</summary><p>An LHP zero adds phase lead (+90°); an RHP zero raises the gain like a zero but adds phase lag (−90°) like a pole, so it eats phase margin.</p></details>
+          <details><summary>4. A transistor has g<sub>m</sub> = 2 mS, C<sub>GS</sub> = 40 fF, C<sub>GD</sub> = 10 fF. What is f<sub>T</sub>?</summary><p>2m/(2π × 50f) ≈ 6.4 GHz.</p></details>
+          <details><summary>5. Why is the common-gate stage faster than the common-source stage?</summary><p>No capacitor connects its input to its output, so there is no Miller multiplication, and its input resistance 1/g<sub>m</sub> is low, so the input pole is high.</p></details>
+          <details><summary>6. How does a cascode reduce the Miller effect of the input transistor?</summary><p>The input transistor's drain sees 1/g<sub>m2</sub>, so its gate-to-drain gain is about −1 instead of −g<sub>m</sub>R<sub>D</sub>. C<sub>GD1</sub> is multiplied by about 2.</p></details>
+          <details><summary>7. A 10 kΩ resistor at 300 K: what is its thermal noise voltage density?</summary><p>√(4kTR) = √(4 × 1.38×10<sup>−23</sup> × 300 × 10<sup>4</sup>) ≈ 12.9 nV/√Hz.</p></details>
+          <details><summary>8. How do you reduce flicker noise in an input transistor?</summary><p>Increase its area WL (and prefer PMOS). The price is more capacitance, so lower bandwidth.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a07-differential-pairs.html"><small>← Previous</small>A07 · Differential pairs</a>
+            <a class="panel" href="a09-feedback-stability.html" style="text-align:right"><small>Next →</small>A09 · Feedback and stability</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A08 · Frequency response and noise · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a08/csfreq.js"></script>
+</body>
+</html>

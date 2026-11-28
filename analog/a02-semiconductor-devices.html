@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A02 · Semiconductor devices and MOSFETs · OpenSilicon Lab</title>
+  <meta name="description" content="Carriers and doping, drift and diffusion, the PN junction, diode models and circuits (rectifiers, limiters, doublers), MOSFET operation and I-V equations, the small-signal model and the bipolar transistor, with live simulations and an ngspice lab checked against hand analysis.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Fundamentals</div>
+      <h1>A02 · Semiconductor devices and MOSFETs</h1>
+      <p class="lede">Every analog circuit is built from two devices: the PN junction and the MOSFET (and in a few places the bipolar transistor that comes free with CMOS). This module starts from the physics of electrons and holes in silicon and ends with the small-signal model that every later module uses: g<sub>m</sub>, r<sub>o</sub> and the intrinsic gain. On the way you will analyse diode circuits (rectifiers, limiters and voltage doublers) and see why a diode sits near 0.7 V and moves only 60 mV per decade of current. The lab measures diode and transistor parameters in ngspice and checks each one against the equations.</p>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 8 checks</span><span>Prerequisite: A01</span><span>Leads to: A03, A05, A06</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#carriers">Carriers, doping, drift</a></li><li><a href="#pn">The PN junction</a></li><li><a href="#diodes">Diode models and circuits</a></li><li><a href="#mos">The MOSFET</a></li><li><a href="#ss">Small-signal model</a></li><li><a href="#bjt">The bipolar transistor</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Find electron and hole densities in doped silicon, and explain drift and diffusion currents.</li>
+            <li>Explain the PN junction in equilibrium, reverse bias (depletion capacitance) and forward bias (the exponential diode law).</li>
+            <li>Analyse diode circuits with the ideal, constant-voltage and exponential models, and design rectifiers, limiters and doublers.</li>
+            <li>Explain how a MOSFET forms a channel, derive its triode and saturation equations, and include channel-length modulation, body effect and subthreshold conduction.</li>
+            <li>Draw the small-signal model of a MOSFET (g<sub>m</sub>, r<sub>o</sub>, g<sub>mb</sub>) and compute its values from the bias point.</li>
+            <li>State the bipolar transistor's main equations and compare its g<sub>m</sub> with a MOSFET's.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="carriers">
+          <h2>1. Charge carriers, doping, drift and diffusion</h2>
+          <div class="theory">
+            <div class="panel"><h4>Intrinsic silicon</h4>
+              <p>Each silicon atom shares its four valence electrons with four neighbours. At room temperature a few bonds break: each frees an electron and leaves a <b>hole</b>, a missing bond that moves like a positive charge. The density of these pairs depends on the bandgap E<sub>g</sub> = 1.12 eV and the temperature:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>n</mi><mi>i</mi></msub><mo>=</mo><mn>5.2</mn><mo>×</mo><msup><mn>10</mn><mn>15</mn></msup><mspace width="0.17em"/><msup><mi>T</mi><mrow><mn>3</mn><mo>/</mo><mn>2</mn></mrow></msup><mspace width="0.17em"/><msup><mi>e</mi><mrow><mo>−</mo><msub><mi mathvariant="normal">E</mi><mi>g</mi></msub><mo>/</mo><mn>2</mn><mi>kT</mi></mrow></msup></math><math display="block" class="eq"><msub><mi>n</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mn>300</mn><mtext>&#160;K</mtext><mo stretchy="false">)</mo><mo>≈</mo><mn>1.08</mn><mo>×</mo><msup><mn>10</mn><mn>10</mn></msup><msup><mtext>&#160;cm</mtext><mrow><mo>−</mo><mn>3</mn></mrow></msup></math></div>
+              <p>That is one free electron per 5×10<sup>12</sup> atoms: pure silicon is nearly an insulator.</p></div>
+            <div class="panel"><h4>Doping</h4>
+              <p>Replacing a few silicon atoms with phosphorus (5 valence electrons, a <b>donor</b>) adds free electrons: n-type. Boron (3 electrons, an <b>acceptor</b>) adds holes: p-type. In both cases the product of the two densities stays fixed:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>n</mi><mspace width="0.17em"/><mi>p</mi><mo>=</mo><msubsup><mi>n</mi><mi>i</mi><mn>2</mn></msubsup></math><p class='eqnote'>n-type:</p><math display="block" class="eq"><mi>n</mi><mo>≈</mo><msub><mi>N</mi><mi>D</mi></msub><mo>,</mo><mspace width="1em"/><mi>p</mi><mo>=</mo><mfrac><msubsup><mi>n</mi><mi>i</mi><mn>2</mn></msubsup><msub><mi>N</mi><mi>D</mi></msub></mfrac></math><p class='eqnote'>p-type:</p><math display="block" class="eq"><mi>p</mi><mo>≈</mo><msub><mi>N</mi><mi>A</mi></msub><mo>,</mo><mspace width="1em"/><mi>n</mi><mo>=</mo><mfrac><msubsup><mi>n</mi><mi>i</mi><mn>2</mn></msubsup><msub><mi>N</mi><mi>A</mi></msub></mfrac></math></div>
+              <p>With N<sub>D</sub> = 10<sup>16</sup> cm<sup>−3</sup>: n = 10<sup>16</sup>, p ≈ 1.2×10<sup>4</sup>. Electrons are the <b>majority</b> carriers.</p></div>
+            <div class="panel"><h4>Two ways carriers move</h4>
+              <p><b>Drift</b>: an electric field accelerates carriers until collisions limit their velocity to v = μE. <b>Diffusion</b>: carriers spread from high to low concentration, with no field needed.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>J</mi><mi>drift</mi></msub><mo>=</mo><mi>q</mi><mo stretchy="false">(</mo><msub><mi>μ</mi><mi>n</mi></msub><mi>n</mi><mo>+</mo><msub><mi>μ</mi><mi>p</mi></msub><mi>p</mi><mo stretchy="false">)</mo><mspace width="0.17em"/><mi>E</mi></math><math display="block" class="eq"><msub><mi>J</mi><mi>diff</mi></msub><mo>=</mo><mi>q</mi><mo>(</mo><msub><mi>D</mi><mi>n</mi></msub><mfrac><mrow><mi>d</mi><mi>n</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac><mo>−</mo><msub><mi>D</mi><mi>p</mi></msub><mfrac><mrow><mi>d</mi><mi>p</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac><mo>)</mo></math><math display="block" class="eq"><mfrac><mi>D</mi><mi>μ</mi></mfrac><mo>=</mo><mfrac><mrow><mi>k</mi><mi>T</mi></mrow><mi>q</mi></mfrac><mo>=</mo><msub><mi>V</mi><mi>T</mi></msub><mo>≈</mo><mn>26</mn><mtext>&#160;mV</mtext></math><math display="block" class="eq"><msub><mi>μ</mi><mi>n</mi></msub><mo>≈</mo><mn>1350</mn><msup><mtext>&#160;cm</mtext><mn>2</mn></msup><mo>/</mo><mtext>V·s</mtext></math><math display="block" class="eq"><msub><mi>μ</mi><mi>p</mi></msub><mo>≈</mo><mn>480</mn><msup><mtext>&#160;cm</mtext><mn>2</mn></msup><mo>/</mo><mtext>V·s</mtext></math></div>
+              <p>The Einstein relation ties diffusion to mobility. Electrons are about three times more mobile than holes, which is why PMOS devices are drawn wider.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pn">
+          <h2>2. The PN junction</h2>
+          <div class="theory">
+            <div class="panel"><h4>Equilibrium</h4>
+              <p>Where p and n regions meet, electrons diffuse into the p side and holes into the n side, leaving fixed ionised atoms behind: a <b>depletion region</b> with no free carriers and an electric field. The field pushes carriers back by drift until drift and diffusion cancel. The resulting built-in potential is:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mn>0</mn></msub><mo>=</mo><msub><mi>V</mi><mi>T</mi></msub><mspace width="0.17em"/><mi>ln</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mfrac><mrow><msub><mi>N</mi><mi>A</mi></msub><msub><mi>N</mi><mi>D</mi></msub></mrow><msubsup><mi>n</mi><mi>i</mi><mn>2</mn></msubsup></mfrac></math><math display="block" class="eq"><msub><mi>N</mi><mi>A</mi></msub><mo>=</mo><msub><mi>N</mi><mi>D</mi></msub><mo>=</mo><msup><mn>10</mn><mn>16</mn></msup><mspace width="0.28em"/><mo>⇒</mo><mspace width="0.28em"/><msub><mi>V</mi><mn>0</mn></msub><mo>≈</mo><mn>0.72</mn><mtext>&#160;V</mtext></math></div></div>
+            <div class="panel"><h4>Reverse bias</h4>
+              <p>A reverse voltage V<sub>R</sub> widens the depletion region. Almost no current flows (only a tiny leakage). The two sides act as the plates of a capacitor whose spacing grows with V<sub>R</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>C</mi><mi>j</mi></msub><mo>=</mo><mfrac><msub><mi>C</mi><mrow><mi>j</mi><mn>0</mn></mrow></msub><msqrt><mrow><mn>1</mn><mo>+</mo><msub><mi>V</mi><mi>R</mi></msub><mo>/</mo><msub><mi>V</mi><mn>0</mn></msub></mrow></msqrt></mfrac></math><math display="block" class="eq"><msub><mi>C</mi><mrow><mi>j</mi><mn>0</mn></mrow></msub><mo>=</mo><msqrt><mrow><mfrac><mrow><mi>q</mi><mspace width="0.17em"/><msub><mi>ε</mi><mi>si</mi></msub></mrow><mrow><mn>2</mn><msub><mi>V</mi><mn>0</mn></msub></mrow></mfrac><mspace width="0.17em"/><mfrac><mrow><msub><mi>N</mi><mi>A</mi></msub><msub><mi>N</mi><mi>D</mi></msub></mrow><mrow><msub><mi>N</mi><mi>A</mi></msub><mo>+</mo><msub><mi>N</mi><mi>D</mi></msub></mrow></mfrac></mrow></msqrt></math></div>
+              <p>This voltage-dependent capacitor is the <b>varactor</b> that tunes LC oscillators (A16). Every drain and source junction in a chip has one, which is why C<sub>DB</sub> and C<sub>SB</sub> depend on voltage.</p></div>
+            <div class="panel"><h4>Forward bias</h4>
+              <p>A forward voltage lowers the barrier, and the diffusion current grows exponentially:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>I</mi><mi>D</mi></msub><mo>=</mo><msub><mi>I</mi><mi>S</mi></msub><mo>(</mo><msup><mi>e</mi><mrow><msub><mi mathvariant="normal">V</mi><mi>D</mi></msub><mo>/</mo><msub><mi mathvariant="normal">V</mi><mi>T</mi></msub></mrow></msup><mo>−</mo><mn>1</mn><mo>)</mo></math><math display="block" class="eq"><msub><mi>I</mi><mi>S</mi></msub><mo>=</mo><mi>A</mi><mspace width="0.17em"/><mi>q</mi><mspace width="0.17em"/><msubsup><mi>n</mi><mi>i</mi><mn>2</mn></msubsup><mo>(</mo><mfrac><msub><mi>D</mi><mi>n</mi></msub><mrow><msub><mi>N</mi><mi>A</mi></msub><msub><mi>L</mi><mi>n</mi></msub></mrow></mfrac><mo>+</mo><mfrac><msub><mi>D</mi><mi>p</mi></msub><mrow><msub><mi>N</mi><mi>D</mi></msub><msub><mi>L</mi><mi>p</mi></msub></mrow></mfrac><mo>)</mo></math><math display="block" class="eq"><msub><mi>V</mi><mi>D</mi></msub><mo>=</mo><msub><mi>V</mi><mi>T</mi></msub><mspace width="0.17em"/><mi>ln</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mfrac><msub><mi>I</mi><mi>D</mi></msub><msub><mi>I</mi><mi>S</mi></msub></mfrac></math></div>
+              <p>A tenfold change of current changes V<sub>D</sub> by only V<sub>T</sub> ln 10 ≈ 60 mV: so a conducting silicon diode sits near 0.6–0.8 V almost regardless of current. The lab measures 59.6 mV per decade.</p></div>
+          </div>
+          <div class="callout tip"><b>Reverse breakdown.</b> Beyond a few volts to tens of volts of reverse bias the field is high enough for Zener tunnelling or avalanche multiplication, and current rises sharply. A Zener diode uses this as a voltage reference; in an IC the same effect limits the voltage any junction can take.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="diodes">
+          <h2>3. Diode models and diode circuits</h2>
+          <div class="theory">
+            <div class="panel"><h4>Three models</h4>
+              <ul>
+                <li><b>Ideal</b>: a switch, a short circuit for forward current and an open circuit otherwise.</li>
+                <li><b>Constant voltage</b>: when on, a battery V<sub>D,on</sub> ≈ 0.7–0.8 V. The usual model for hand analysis.</li>
+                <li><b>Exponential</b>: the full I<sub>S</sub>e<sup>V/V<sub>T</sub></sup>, solved by iteration. Needed for small signals and accurate voltages.</li>
+              </ul>
+              <p><b>Method</b>: guess which diodes are on, solve the linear circuit, then check that every "on" diode carries forward current and every "off" diode has less than V<sub>D,on</sub> across it. If a check fails, change that guess.</p></div>
+            <div class="panel"><h4>Rectifiers</h4>
+              <p>A rectifier turns AC into DC (every phone charger has one). A <b>half-wave</b> rectifier passes only positive half-cycles; a capacitor across the load holds the peak between them. A <b>full-wave bridge</b> uses four diodes to pass both half-cycles.</p>
+<div class="eqblock"><p class='eqnote'>half-wave:</p><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>out</mi><mo>,</mo><mi>peak</mi></mrow></msub><mo>≈</mo><msub><mi>V</mi><mi>p</mi></msub><mo>−</mo><msub><mi>V</mi><mrow><mi mathvariant="normal">D</mi><mo>,</mo><mi>on</mi></mrow></msub></math><p class='eqnote'>full-wave bridge:</p><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>out</mi><mo>,</mo><mi>peak</mi></mrow></msub><mo>≈</mo><msub><mi>V</mi><mi>p</mi></msub><mo>−</mo><mn>2</mn><msub><mi>V</mi><mrow><mi mathvariant="normal">D</mi><mo>,</mo><mi>on</mi></mrow></msub></math><p class='eqnote'>ripple:</p><math display="block" class="eq"><msub><mi>V</mi><mi>R</mi></msub><mo>≈</mo><mfrac><msub><mi>V</mi><mrow><mi>out</mi><mo>,</mo><mi>peak</mi></mrow></msub><mrow><msub><mi>R</mi><mi>L</mi></msub><mspace width="0.17em"/><mi>C</mi><mspace width="0.17em"/><msub><mi>f</mi><mi>ripple</mi></msub></mrow></mfrac></math><p class='eqnote'>f<sub>ripple</sub> = f (half-wave), 2f (full-wave)</p></div>
+              <p>Diodes in a half-wave rectifier with a capacitor must withstand a reverse voltage of about 2V<sub>p</sub>.</p></div>
+            <div class="panel"><h4>Limiters and doublers</h4>
+              <p>A <b>limiter</b> (clipper) passes signals unchanged up to a level and clips beyond it: a diode in series with a battery V<sub>B</sub> across the output clips at V<sub>B</sub> + V<sub>D,on</sub>. Two of them, opposite ways, clip both polarities. Limiters protect sensitive inputs.</p>
+              <p>A <b>voltage doubler</b> first <i>clamps</i> the signal (a series capacitor and a diode shift it so its minimum sits at 0), then a peak detector holds the new maximum: about 2V<sub>p</sub> from a single winding.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: rectifiers and limiters</h3><span class="live">LIVE</span></div>
+            <div data-sim="rectifier"></div>
+          </div>
+          <p class="simnote">With the defaults (5 V, 1 kHz, 1 kΩ, 100 µF) the half-wave ripple is about 40 mV. Switch to the bridge: the ripple halves and the peak loses a second diode drop. Lower C to 10 µF and compare the measured ripple with the formula. On <i>Limiter</i>, move V<sub>B1</sub> and V<sub>B2</sub> and watch the clipping levels follow.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="mos">
+          <h2>4. The MOSFET</h2>
+          <div class="theory">
+            <div class="panel"><h4>Structure and the channel</h4>
+              <p>An NMOS transistor is a p-type substrate with two n<sup>+</sup> regions (source and drain) and a gate separated from the silicon by a thin oxide. A positive gate voltage repels holes and attracts electrons under the oxide. Above the <b>threshold voltage</b> V<sub>TH</sub> these electrons form a conducting <b>channel</b> between source and drain. The gate and channel form a capacitor, so the channel charge per unit length is:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>Q</mi><mo>=</mo><mi>W</mi><msub><mi>C</mi><mi>ox</mi></msub><mo>(</mo><msub><mi>V</mi><mi>GS</mi></msub><mo>−</mo><msub><mi>V</mi><mi>TH</mi></msub><mo>−</mo><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>)</mo></math></div></div>
+            <div class="panel"><h4>Current: triode and saturation</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>ov</mi></msub><mo>=</mo><msub><mi>V</mi><mi>GS</mi></msub><mo>−</mo><msub><mi>V</mi><mi>TH</mi></msub></math><p class='eqnote'>triode, V<sub>DS</sub> &lt; V<sub>ov</sub>:</p><math display="block" class="eq"><msub><mi>I</mi><mi>D</mi></msub><mo>=</mo><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mfrac><mi>W</mi><mi>L</mi></mfrac><mo>[</mo><msub><mi>V</mi><mi>ov</mi></msub><msub><mi>V</mi><mi>DS</mi></msub><mo>−</mo><mfrac><msubsup><mi>V</mi><mi>DS</mi><mn>2</mn></msubsup><mn>2</mn></mfrac><mo>]</mo></math><p class='eqnote'>saturation, V<sub>DS</sub> ≥ V<sub>ov</sub>:</p><math display="block" class="eq"><msub><mi>I</mi><mi>D</mi></msub><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mfrac><mi>W</mi><mi>L</mi></mfrac><msubsup><mi>V</mi><mi>ov</mi><mn>2</mn></msubsup><mo>(</mo><mn>1</mn><mo>+</mo><mi>λ</mi><msub><mi>V</mi><mi>DS</mi></msub><mo>)</mo></math></div>
+              <p>For small V<sub>DS</sub> the device is a resistor 1/[μ<sub>n</sub>C<sub>ox</sub>(W/L)V<sub>ov</sub>], a voltage-controlled switch. When V<sub>DS</sub> reaches V<sub>ov</sub> the channel <b>pinches off</b> at the drain, and the current stops growing: a current source controlled by V<sub>GS</sub>. Amplifiers operate here.</p></div>
+            <div class="panel"><h4>Second-order effects</h4>
+              <ul>
+                <li><b>Channel-length modulation</b>: the pinch-off point moves towards the source as V<sub>DS</sub> rises, shortening the effective channel. Modelled by (1 + λV<sub>DS</sub>), with λ ∝ 1/L.</li>
+                <li><b>Body effect</b>: a source above the substrate raises V<sub>TH</sub> = V<sub>TH0</sub> + γ(√(2Φ<sub>F</sub> + V<sub>SB</sub>) − √(2Φ<sub>F</sub>)).</li>
+                <li><b>Subthreshold</b>: below V<sub>TH</sub> the current does not stop but falls exponentially, about a decade per 70–100 mV.</li>
+                <li><b>Short channels</b>: velocity saturation makes I<sub>D</sub> closer to linear in V<sub>ov</sub>; the square law is a first-order model.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the MOSFET channel and its I-V curves</h3><span class="live">LIVE</span></div>
+            <div data-sim="mosfet"></div>
+          </div>
+          <p class="simnote">Raise V<sub>GS</sub> past V<sub>TH</sub> and watch the channel form; raise V<sub>DS</sub> and watch it pinch off at the drain as the device moves from triode into saturation. The same model is used in D02; here, focus on the flat part of the curves, where the transistor is a current source.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ss">
+          <h2>5. The small-signal model</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why linearise</h4>
+              <p>An amplifier processes small signals riding on a DC bias. For small changes around the bias point, the transistor behaves linearly, and each nonlinear equation becomes a resistor or a controlled source. Recipe: (1) find the bias point with the large-signal equations, (2) compute the small-signal parameters, (3) replace each transistor by its model and set DC sources to zero.</p></div>
+            <div class="panel"><h4>The parameters</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>g</mi><mi>m</mi></msub><mo>=</mo><mfrac><mrow><mo>∂</mo><msub><mi>I</mi><mi>D</mi></msub></mrow><mrow><mo>∂</mo><msub><mi>V</mi><mi>GS</mi></msub></mrow></mfrac><mo>=</mo><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mfrac><mi>W</mi><mi>L</mi></mfrac><msub><mi>V</mi><mi>ov</mi></msub></math><math display="block" class="eq"><msub><mi>g</mi><mi>m</mi></msub><mo>=</mo><msqrt><mrow><mn>2</mn><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mfrac><mi>W</mi><mi>L</mi></mfrac><msub><mi>I</mi><mi>D</mi></msub></mrow></msqrt><mo>=</mo><mfrac><mrow><mn>2</mn><msub><mi>I</mi><mi>D</mi></msub></mrow><msub><mi>V</mi><mi>ov</mi></msub></mfrac></math><math display="block" class="eq"><msub><mi>r</mi><mi>o</mi></msub><mo>=</mo><mo>(</mo><mfrac><mrow><mo>∂</mo><msub><mi>I</mi><mi>D</mi></msub></mrow><mrow><mo>∂</mo><msub><mi>V</mi><mi>DS</mi></msub></mrow></mfrac><msup><mo>)</mo><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo>≈</mo><mfrac><mn>1</mn><mrow><mi>λ</mi><msub><mi>I</mi><mi>D</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>g</mi><mi>mb</mi></msub><mo>=</mo><mi>η</mi><mspace width="0.17em"/><msub><mi>g</mi><mi>m</mi></msub><mo>,</mo><mspace width="1em"/><mi>η</mi><mo>≈</mo><mn>0.1</mn><mtext>–</mtext><mn>0.3</mn></math></div>
+              <p>The three forms of g<sub>m</sub> are equal; pick the one whose variables are fixed in your problem. For a given current, a small overdrive gives the most g<sub>m</sub>.</p></div>
+            <div class="panel"><h4>The model and PMOS</h4>
+              <p>Gate: open circuit (at low frequency). Drain to source: a current source g<sub>m</sub>v<sub>gs</sub> in parallel with r<sub>o</sub>, plus g<sub>mb</sub>v<sub>bs</sub> when the source is not at the substrate potential. The <b>intrinsic gain</b> g<sub>m</sub>r<sub>o</sub> = 2/(λV<sub>ov</sub>) is the most voltage gain one transistor can give.</p>
+              <p>A <b>PMOS</b> device obeys the same equations with V<sub>SG</sub>, V<sub>SD</sub>, |V<sub>TH</sub>| and μ<sub>p</sub>. Its small-signal model is identical: only the bias currents flow the other way.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bjt">
+          <h2>6. The bipolar transistor, in brief</h2>
+          <div class="theory">
+            <div class="panel"><h4>Operation</h4>
+              <p>An npn transistor is two junctions back to back. With the base-emitter junction forward biased and the base-collector junction reverse biased (the <b>active</b> region), electrons injected from the emitter diffuse across a thin base and are swept into the collector. A small base current controls a large collector current.</p></div>
+            <div class="panel"><h4>Equations</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>I</mi><mi>C</mi></msub><mo>=</mo><msub><mi>I</mi><mi>S</mi></msub><mspace width="0.17em"/><msup><mi>e</mi><mrow><msub><mi mathvariant="normal">V</mi><mi>BE</mi></msub><mo>/</mo><msub><mi mathvariant="normal">V</mi><mi>T</mi></msub></mrow></msup></math><math display="block" class="eq"><msub><mi>I</mi><mi>B</mi></msub><mo>=</mo><mfrac><msub><mi>I</mi><mi>C</mi></msub><mi>β</mi></mfrac><mo>,</mo><mspace width="1em"/><mi>β</mi><mo>≈</mo><mn>50</mn><mtext>–</mtext><mn>200</mn></math><math display="block" class="eq"><msub><mi>g</mi><mi>m</mi></msub><mo>=</mo><mfrac><msub><mi>I</mi><mi>C</mi></msub><msub><mi>V</mi><mi>T</mi></msub></mfrac><mo>,</mo><mspace width="2em"/><msub><mi>r</mi><mi>π</mi></msub><mo>=</mo><mfrac><mi>β</mi><msub><mi>g</mi><mi>m</mi></msub></mfrac></math><math display="block" class="eq"><msub><mi>r</mi><mi>o</mi></msub><mo>=</mo><mfrac><msub><mi>V</mi><mi>A</mi></msub><msub><mi>I</mi><mi>C</mi></msub></mfrac></math><p class='eqnote'>r<sub>o</sub> comes from the Early effect.</p></div></div>
+            <div class="panel"><h4>Bipolar vs MOS</h4>
+              <p>For the same current, g<sub>m</sub>(BJT) / g<sub>m</sub>(MOS) = V<sub>ov</sub>/(2V<sub>T</sub>): with V<sub>ov</sub> = 0.2 V a bipolar transistor has about 4× more transconductance. But it draws base current (finite input resistance r<sub>π</sub>), and CMOS processes offer it only as a parasitic device. Bandgap references (A11) use exactly that parasitic pnp.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: diodes and MOSFET parameters in ngspice</h2>
+          <p><b>Goal.</b> Measure the diode's 60 mV per decade, rectifier ripple, and the MOSFET's saturation and triode currents, g<sub>m</sub> and r<sub>o</sub>, and check each against the hand formula with <code>make check</code>. The MOSFET uses the square-law (level 1) model with μ<sub>n</sub>C<sub>ox</sub> = 200 µA/V², V<sub>TH</sub> = 0.5 V and λ = 0.1 V<sup>−1</sup>, so the equations of section 4 should match exactly.</p>
+<p><b>Files</b> (<a href="../labs/a02/a02_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a02/spice/rectifier.spice" download><code>spice/rectifier.spice</code></a>: half-wave and bridge rectifiers with a smoothing capacitor</li><li><a href="../labs/a02/spice/mos_iv.spice" download><code>spice/mos_iv.spice</code></a>: MOSFET currents, g<sub>m</sub>, r<sub>o</sub>; diode voltage per decade</li><li><a href="../labs/a02/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a02/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba02" role="tablist"><button type="button" data-tab="t0" role="tab">rectifier.spice</button><button type="button" data-tab="t1" role="tab">mos_iv.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba02" data-tab="t0"><pre data-copy>* A02 lab: half-wave and full-wave (bridge) rectifiers with a smoothing capacitor
+*   vin = 5 V peak, 1 kHz; RL = 1 kOhm, C = 100 uF
+*   hand: ripple Vr ~ Vout_peak / (RL C f_ripple); f_ripple = f (half-wave), 2 f (full-wave)
+.param VP=5 F=1k RL=1k C=100u
+.model D1N D(IS=1e-14 N=1)
+* ---- half-wave
+Vh  inh 0 SIN(0 {VP} {F})
+Dh  inh outh D1N
+Ch  outh 0 {C}
+Rh  outh 0 {RL}
+* ---- full-wave bridge (floating source between a and b)
+Vf  a b SIN(0 {VP} {F})
+Rgb b 0 1g
+D1  a outf D1N
+D2  b outf D1N
+D3  0 a D1N
+D4  0 b D1N
+Cf  outf 0 {C}
+Rf  outf 0 {RL}
+
+.control
+tran 1u 30m
+* ripple measured over the last 5 ms, after the capacitor has charged up
+meas tran hmax max v(outh) from=25m to=30m
+meas tran hmin min v(outh) from=25m to=30m
+meas tran fmax max v(outf) from=25m to=30m
+meas tran fmin min v(outf) from=25m to=30m
+let hr = hmax - hmin
+let fr = fmax - fmin
+echo RESULT hw_peak  $&amp;hmax
+echo RESULT hw_ripple $&amp;hr
+echo RESULT fw_peak  $&amp;fmax
+echo RESULT fw_ripple $&amp;fr
+if $?batchmode = 0
+  plot v(inh) v(outh) v(outf) xlimit 20m 30m
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba02" data-tab="t1" hidden><pre data-copy>* A02 lab: MOSFET I-V characteristics and small-signal parameters (square-law model)
+*   mu_n Cox = 200 uA/V^2, VTH = 0.5 V, lambda = 0.1 V^-1, W/L = 10 um / 1 um  -&gt;  K = mu_n Cox W/L = 2 mA/V^2
+*   hand: ID = (K/2) Vov^2 (1 + lambda VDS) in saturation, K [Vov VDS - VDS^2/2] in triode
+*         gm = K Vov (1 + lambda VDS),  ro = 1 / (lambda (K/2) Vov^2)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model D1N D(IS=1e-14 N=1)
+Vgs g 0 0.7
+Vds d 0 1.0
+M1  d g 0 0 NL W=10u L=1u
+* diode: the forward voltage at 1 mA and 10 mA (60 mV per decade at room temperature)
+Id1 0 a1 1m
+D1  a1 0 D1N
+Id2 0 a2 10m
+D2  a2 0 D1N
+
+.control
+op
+let i_sat = -i(vds)
+echo RESULT id_sat $&amp;i_sat
+let vd1 = v(a1)
+let vd2 = v(a2)
+let dv = vd2 - vd1
+echo RESULT vd_1ma $&amp;vd1
+echo RESULT vd_decade $&amp;dv
+* triode point
+alter vds dc = 0.1
+op
+let i_tri = -i(vds)
+echo RESULT id_triode $&amp;i_tri
+* gm by a small step in VGS, ro by a small step in VDS (both at VGS = 0.7, VDS = 1.0)
+* (each "op" makes a new plot and the old vectors vanish, so keep the numbers in variables)
+alter vds dc = 1.0
+alter vgs dc = 0.701
+op
+set ia = $&amp;i(vds)
+alter vgs dc = 0.699
+op
+set ib = $&amp;i(vds)
+let gm = ($ib - $ia) / 0.002
+echo RESULT gm $&amp;gm
+alter vgs dc = 0.7
+alter vds dc = 1.01
+op
+set ic = $&amp;i(vds)
+alter vds dc = 0.99
+op
+set idd = $&amp;i(vds)
+let ro = 0.02 / ($idd - $ic)
+echo RESULT ro $&amp;ro
+* the curves, for plotting: ID vs VDS for VGS = 0.6 .. 1.0
+dc vds 0 1.8 10m vgs 0.6 1.0 0.1
+if $?batchmode = 0
+  plot -i(vds) xlabel 'VDS (V)' ylabel 'ID (A)' title 'ID vs VDS'
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba02" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""A02 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['rectifier.spice', 'mos_iv.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    exp = {}
+    K = KP * 10                                   # W/L = 10
+    vov, vds = 0.2, 1.0
+    exp["id_sat"] = (0.5 * K * vov ** 2 * (1 + LAM * vds), 0.002, "(K/2) Vov^2 (1 + lambda VDS)")
+    exp["id_triode"] = (K * (vov * 0.1 - 0.1 ** 2 / 2) * (1 + LAM * 0.1), 0.002, "K [Vov VDS - VDS^2/2] (1 + lambda VDS)")
+    exp["gm"] = (K * vov * (1 + LAM * vds), 0.002, "K Vov (1 + lambda VDS) = 2 ID / Vov")
+    exp["ro"] = (1 / (LAM * 0.5 * K * vov ** 2), 0.002, "1 / (lambda (K/2) Vov^2)")
+    exp["vd_decade"] = (0.025852 * math.log(10), 0.002, "VT ln 10 (T = 300 K)")
+    exp["vd_1ma"] = (0.025852 * math.log(1e-3 / 1e-14), 0.002, "VT ln(ID / IS)")
+    # ripple ~ Vpeak / (RL C f_ripple): an upper bound (the diodes conduct for part of the period)
+    if "hw_peak" in sim:
+        exp["hw_ripple"] = (sim["hw_peak"] / (1e3 * 100e-6 * 1e3), 0.10, "Vp/(RL C f), Vp measured")
+    if "fw_peak" in sim:
+        exp["fw_ripple"] = (sim["fw_peak"] / (1e3 * 100e-6 * 2e3), 0.20, "Vp/(2 RL C f), Vp measured")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a02-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a02_lab.zip -d a02 &amp;&amp; cd a02
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+id_sat              4.4e-05      4.4e-05    0.00%  (K/2) Vov^2 (1 + lambda VDS)
+id_triode          3.03e-05     3.03e-05    0.00%  K [Vov VDS - VDS^2/2] (1 + lambda VDS)
+gm                  0.00044      0.00044    0.00%  K Vov (1 + lambda VDS) = 2 ID / Vov
+ro                  2.5e+05      2.5e+05    0.00%  1 / (lambda (K/2) Vov^2)
+vd_decade          0.059556     0.059526    0.05%  VT ln 10 (T = 300 K)
+vd_1ma              0.65512      0.65479    0.05%  VT ln(ID / IS)
+hw_ripple          0.039205     0.042328    7.38%  Vp/(RL C f), Vp measured
+fw_ripple           0.01449     0.017511   17.25%  Vp/(2 RL C f), Vp measured
+8 of 8 checks pass</pre>
+            <p>The MOSFET numbers agree exactly because ngspice's level-1 model uses the same equations. The ripple formula is high by 7 % (half-wave) and 17 % (bridge): it assumes the capacitor discharges for the whole period, but the diodes conduct for part of it.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a02-s2"><label for="s2">Look at the waveforms and curves</label></div>
+          <div class="step-body">
+<pre data-copy>make rectifier         <span class="c"># vin, half-wave and bridge outputs</span>
+make mos_iv            <span class="c"># ID vs VDS for VGS = 0.6 ... 1.0 V</span></pre>
+            <p>In the bridge output, the minimum comes 73 µs before each peak: the diodes conduct for about 15 % of every 500 µs half-period. Correct the ripple formula for that and compare again. On the I-V plot, mark V<sub>DS</sub> = V<sub>ov</sub> on each curve and check it is where the curve flattens.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Add a voltage doubler (two diodes, two capacitors) driven by 5 V at 1 kHz and loaded by 10 kΩ; compare its output with 2(V<sub>p</sub> − V<sub>D,on</sub>).</li>
+            <li>Add a PMOS with the same W/L and KP = 80 µA/V²: measure its g<sub>m</sub> at the same current as the NMOS and explain the ratio.</li>
+            <li>Sweep V<sub>GS</sub> from 0 to 1.2 V and plot √I<sub>D</sub> against V<sub>GS</sub>: find V<sub>TH</sub> from the intercept and μ<sub>n</sub>C<sub>ox</sub>W/L from the slope.</li>
+            <li>If the SKY130 PDK is installed (the IIC-OSIC-TOOLS container), repeat the I-V and g<sub>m</sub> measurements on <code>sky130_fd_pr__nfet_01v8</code> and compare with the square law.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. Silicon is doped with N<sub>A</sub> = 10<sup>17</sup> cm<sup>−3</sup>. What are p and n?</summary><p>p ≈ 10<sup>17</sup> cm<sup>−3</sup>; n = n<sub>i</sub>²/p ≈ (1.08×10<sup>10</sup>)²/10<sup>17</sup> ≈ 1.2×10<sup>3</sup> cm<sup>−3</sup>.</p></details>
+          <details><summary>2. Why does a reverse-biased junction behave as a capacitor, and why does the capacitance fall with V<sub>R</sub>?</summary><p>The depletion region holds opposite fixed charges on its two sides with no carriers between: a parallel-plate capacitor. A larger V<sub>R</sub> widens it, increasing the plate spacing, so C<sub>j</sub> falls as 1/√(1 + V<sub>R</sub>/V<sub>0</sub>).</p></details>
+          <details><summary>3. A diode carries 1 mA at 0.75 V. What voltage does it need for 100 mA?</summary><p>Two decades more: 2 × 60 mV = 120 mV more, about 0.87 V.</p></details>
+          <details><summary>4. A half-wave rectifier with a 10 V peak, 50 Hz, R<sub>L</sub> = 100 Ω must have less than 0.5 V ripple. What C is needed?</summary><p>C ≈ V<sub>p</sub>/(R<sub>L</sub>f V<sub>R</sub>) = 9.3/(100 × 50 × 0.5) ≈ 3.7 mF (with V<sub>D,on</sub> = 0.7 V). A full-wave rectifier would need half.</p></details>
+          <details><summary>5. An NMOS has μ<sub>n</sub>C<sub>ox</sub>W/L = 2 mA/V², V<sub>TH</sub> = 0.5 V, V<sub>GS</sub> = 0.8 V. Is it in saturation at V<sub>DS</sub> = 0.2 V? What is I<sub>D</sub> (λ = 0)?</summary><p>V<sub>ov</sub> = 0.3 V > V<sub>DS</sub>: triode. I<sub>D</sub> = 2m × (0.3 × 0.2 − 0.02) = 80 µA.</p></details>
+          <details><summary>6. At a fixed drain current, what happens to g<sub>m</sub> if you double W/L?</summary><p>g<sub>m</sub> = √(2μ<sub>n</sub>C<sub>ox</sub>(W/L)I<sub>D</sub>) grows by √2, and the overdrive falls by √2 (g<sub>m</sub> = 2I<sub>D</sub>/V<sub>ov</sub> agrees).</p></details>
+          <details><summary>7. Why does a longer channel give a higher intrinsic gain?</summary><p>λ is roughly proportional to 1/L, so r<sub>o</sub> = 1/(λI<sub>D</sub>) grows with L and g<sub>m</sub>r<sub>o</sub> = 2/(λV<sub>ov</sub>) grows too. Analog designers use longer-than-minimum channels for this reason.</p></details>
+          <details><summary>8. A bipolar transistor and a MOSFET both carry 100 µA; the MOSFET has V<sub>ov</sub> = 0.2 V. Compare their g<sub>m</sub>.</summary><p>BJT: I<sub>C</sub>/V<sub>T</sub> = 3.85 mS. MOS: 2I<sub>D</sub>/V<sub>ov</sub> = 1 mS. The bipolar device has about 3.8× more.</p></details>
+          <details><summary>9. What is body effect, and when does it matter?</summary><p>When the source is above the substrate (V<sub>SB</sub> > 0), V<sub>TH</sub> rises. It matters for transistors whose source is not grounded: source followers and cascode devices, where it reduces the gain through g<sub>mb</sub>.</p></details>
+          <details><summary>10. Why does a MOSFET still conduct below V<sub>TH</sub>?</summary><p>The channel does not vanish abruptly: a small density of electrons remains, and current flows by diffusion with an exponential dependence on V<sub>GS</sub>. This subthreshold current is the main leakage in digital circuits and is used on purpose in very low-power analog circuits.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a01-circuit-analysis.html"><small>← Previous</small>A01 · Circuit analysis</a>
+            <a class="panel" href="a03-opamps.html" style="text-align:right"><small>Next →</small>A03 · Op-amps and their specifications</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A02 · Semiconductor devices and MOSFETs · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/lib/mos.js"></script>
+  <script src="../assets/sims/d02/mosfet.js"></script>
+  <script src="../assets/sims/a02/rectifier.js"></script>
+</body>
+</html>

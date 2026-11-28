@@ -1,0 +1,38 @@
+* A01 lab: series RL, step and AC response
+*   R = 100 Ohm, L = 1 mH  ->  tau = L/R = 10 us,  I_final = 1 V / 100 Ohm = 10 mA
+*   v(out) is across R, so it is R times the inductor current: a low-pass with
+*   f_3dB = R/(2 pi L) = 15.92 kHz. The voltage across L, v(in)-v(out), is the high-pass.
+
+.param R=100 L=1m
+V1 in 0 DC 0 AC 1 PULSE(0 1 0 1n 1n 200u 400u)
+L1 in out {L} IC=0
+R1 out 0 {R}
+
+.control
+tran 50n 100u uic
+let iL = v(out)/100
+let vL = v(in)-v(out)
+meas tran t63    when v(out)=0.6321 rise=1
+meas tran i5tau  find iL at=50u
+meas tran vl0    find vL at=0.1u
+meas tran vltau  find vL at=10u
+echo RESULT rl_tau    $&t63
+echo RESULT rl_i5tau  $&i5tau
+echo RESULT rl_vL_0   $&vl0
+echo RESULT rl_vL_tau $&vltau
+if $?batchmode = 0
+  plot v(in) v(out) vL title 'RL step: v(R) rises, v(L) decays'
+end
+
+ac dec 50 10 10meg
+let lp_db = vdb(out)
+let hp_db = db(v(in)-v(out))
+meas ac f3db  when lp_db=-3.0103 fall=1
+meas ac f3dbh when hp_db=-3.0103 rise=1
+echo RESULT rl_f3db    $&f3db
+echo RESULT rl_f3db_hp $&f3dbh
+if $?batchmode = 0
+  plot lp_db hp_db xlog title 'RL: low-pass across R, high-pass across L'
+end
+.endc
+.end

@@ -1,0 +1,33 @@
+* A04 lab: MOS switches. On-resistance of an NMOS switch, a PMOS switch and a
+* transmission gate (both in parallel) as the signal voltage VS moves from 0 to VDD.
+*   gates: NMOS at VDD = 1.8 V, PMOS at 0 V; W/L = 10 (NMOS), 25 (PMOS) -> k = 2 mA/V^2 each
+*   hand (deep triode): Ron,n = 1 / (kn (VDD - VS - VTn)),  Ron,p = 1 / (kp (VS - |VTp|))
+* A 1 uA test current flows through each switch; Ron = voltage drop / 1 uA.
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model P0 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+VDD vdd 0 1.8
+VS  s 0 0.2
+* NMOS alone
+Mn1 s  vdd dn 0 N0 W=10u L=1u
+In1 dn 0 1u
+* PMOS alone
+Mp2 s  0 dp vdd P0 W=25u L=1u
+Ip2 dp 0 1u
+* transmission gate
+Mn3 s  vdd dt 0 N0 W=10u L=1u
+Mp3 s  0 dt vdd P0 W=25u L=1u
+It3 dt 0 1u
+
+.control
+foreach vs 0.2 0.9 1.1 1.6
+  alter vs dc = $vs
+  op
+  let rn = (v(s) - v(dn)) / 1u
+  let rp = (v(s) - v(dp)) / 1u
+  let rt = (v(s) - v(dt)) / 1u
+  echo RESULT ron_n_$vs $&rn
+  echo RESULT ron_p_$vs $&rp
+  echo RESULT ron_tg_$vs $&rt
+end
+.endc
+.end

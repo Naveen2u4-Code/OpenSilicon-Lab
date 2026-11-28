@@ -1,0 +1,25 @@
+* A08 lab: frequency response of a common-source stage
+*   gm = 1 mS (ID = 100 uA, Vov = 0.2 V, lambda = 0), RD = 10 kOhm, RS (source resistance) = 50 kOhm
+*   CGS = 100 fF, CGD = 20 fF, CL (at the output, incl. CDB) = 50 fF
+*   Miller estimate: w_in = 1 / (RS [CGS + (1 + gm RD) CGD]),  w_out = 1 / (RD (CL + CGD (1 + 1/(gm RD))))
+*   exact: two poles from  a s^2 + b s + 1, with
+*     a = RS RD (CGS CGD + CGS CL + CGD CL),  b = RS [CGS + (1 + gm RD) CGD] + RD (CGD + CL)
+*   and a right-half-plane zero at gm / CGD
+.param RS=50k RD=10k CGS=100f CGD=20f CL=50f
+Vin in 0 AC 1
+Rs  in g {RS}
+Gm  d 0 g 0 1m
+Rd  d 0 {RD}
+Cgs g 0 {CGS}
+Cgd g d {CGD}
+Cl  d 0 {CL}
+.control
+ac dec 400 1k 100g
+let gdb = vdb(d)
+meas ac a0 find vm(d) at=1k
+let g3 = gdb[0] - 3.0103
+meas ac f3db when gdb = g3 fall=1
+echo RESULT gain_dc $&a0
+echo RESULT f3db $&f3db
+.endc
+.end

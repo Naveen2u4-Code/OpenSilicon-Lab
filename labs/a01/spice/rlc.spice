@@ -1,0 +1,78 @@
+* A01 lab: series RLC, second-order step and AC response
+*   L = 1 mH, C = 10 nF  ->  wn = 1/sqrt(LC) = 316.2 krad/s,  f0 = 50.33 kHz
+*   zeta = (R/2) sqrt(C/L)
+*   The loop below runs four values of R:
+*     R = 63.25 Ohm  zeta = 0.1   (very underdamped)
+*     R = 200   Ohm  zeta = 0.316
+*     R = 632.5 Ohm  zeta = 1.0   (critically damped)
+*     R = 2000  Ohm  zeta = 3.16  (overdamped)
+*   v(out) across C is a low-pass; the voltage across R is a band-pass with Q = 1/(2 zeta).
+
+.param L=1m C=10n
+V1 in 0 DC 0 AC 1 PULSE(0 1 0 1n 1n 1m 2m)
+R1 in a 200
+L1 a out {L} IC=0
+C1 out 0 {C} IC=0
+
+.control
+let rvals = vector(4)
+let rvals[0] = 63.25
+let rvals[1] = 200
+let rvals[2] = 632.5
+let rvals[3] = 2000
+let k = 0
+while k < 4
+  let rr = rvals[k]
+  alter R1 = rr
+  echo RESULT rlc_R{$&k} $&rr
+  * ---- step response ----
+  tran 20n 300u uic
+  meas tran vpk max v(out)
+  let os = 100*(vpk-1)
+  echo RESULT rlc_os{$&k} $&os
+  if os > 2
+    * peak time: first point where the slope crosses zero
+    let dv = deriv(v(out))
+    meas tran tpk when dv=0 fall=1
+    echo RESULT rlc_tpk{$&k} $&tpk
+    * 2 % settling time: last time v(out) leaves the 0.98 .. 1.02 band
+    meas tran tshi when v(out)=1.02 cross=last
+    meas tran tslo when v(out)=0.98 cross=last
+    let tsv = vector(2)
+    let tsv[0] = tshi
+    let tsv[1] = tslo
+    let ts = vecmax(tsv)
+  else
+    meas tran ts when v(out)=0.98 rise=1
+  end
+  echo RESULT rlc_ts{$&k} $&ts
+  * ---- AC: peak of the low-pass across C ----
+  ac dec 200 1k 10meg
+  let mag = vm(out)
+  meas ac mpk max mag
+  let mpk_db = 20*log10(mpk)
+  echo RESULT rlc_mpkdb{$&k} $&mpk_db
+  let k = k + 1
+end
+
+* band-pass view with zeta = 0.1 (Q = 5): voltage across R
+alter R1 = 63.25
+ac dec 400 1k 10meg
+let vr = mag(v(in)-v(a))
+let phr = cph(v(in)-v(a))
+meas ac f0  when phr=0 cross=1
+meas ac vrmax max vr
+let half = vrmax/sqrt(2)
+meas ac flo when vr=half rise=1
+meas ac fhi when vr=half fall=1
+let bw = fhi - flo
+let q = f0/bw
+echo RESULT rlc_bp_f0 $&f0
+echo RESULT rlc_bp_bw $&bw
+echo RESULT rlc_bp_q  $&q
+wrdata rlc_ac.txt vdb(out) db(v(in)-v(a))
+if $?batchmode = 0
+  plot vdb(out) db(v(in)-v(a)) xlog title 'zeta = 0.1: low-pass across C, band-pass across R'
+end
+.endc
+.end

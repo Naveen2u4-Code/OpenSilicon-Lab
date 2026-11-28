@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D05 · Datapath and arithmetic · OpenSilicon Lab</title>
+  <meta name="description" content="Ripple, carry-lookahead and Kogge-Stone adders, Booth and Wallace multipliers, MAC units, pipelining, retiming and fixed-point arithmetic, with live simulations and a Yosys area/delay lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Architecture and SoC</div>
+      <h1>D05 · Datapath and arithmetic</h1>
+      <p class="lede">D04 built the control side of a chip: state machines. This module builds the datapath, the part that computes. Adders and multipliers set the clock speed of almost every processor, DSP block and neural-network accelerator, and each comes in several architectures that trade area for delay. You will see why a ripple-carry adder is slow and how carry lookahead and parallel-prefix networks fix it, how Booth recoding and Wallace trees build a fast multiplier, how a multiply-accumulate (MAC) unit is pipelined and why its feedback loop limits the clock, and how real numbers are stored in fixed-point formats. The lab builds every block, checks each one against a reference model, and measures area and delay in Yosys.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Verilator + Icarus + Yosys</span><span>Prerequisites: D01, D03, D04</span><span>Leads to: D07, D15, D16</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#adders">Adders: ripple and lookahead</a></li>
+          <li><a href="#prefix">Parallel-prefix adders</a></li>
+          <li><a href="#mult">Booth and Wallace multipliers</a></li>
+          <li><a href="#mac">MAC units</a></li>
+          <li><a href="#pipe">Pipelining and retiming</a></li>
+          <li><a href="#fixed">Fixed-point arithmetic</a></li>
+          <li><a href="#lab">Lab: pipelined MAC</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Define generate and propagate, derive carry-lookahead equations, and explain why a ripple-carry adder's delay grows linearly with width while a lookahead adder's grows logarithmically.</li>
+            <li>Describe carry computation as a prefix problem, and compare the Sklansky, Brent-Kung and Kogge-Stone networks in depth, area, fanout and wiring.</li>
+            <li>Recode a multiplier operand into radix-4 Booth digits, build the partial products, and reduce them with a Wallace or Dadda tree of carry-save adders.</li>
+            <li>Design a MAC unit: size the accumulator with guard bits, place pipeline registers, and explain why the accumulator's feedback loop cannot be pipelined like the rest.</li>
+            <li>Pipeline and retime a datapath, and predict the effect on clock period, latency, throughput and flip-flop count.</li>
+            <li>Choose a Qm.n fixed-point format, apply rounding and saturation correctly, and predict the quantisation noise (about 6 dB per bit).</li>
+            <li>Measure area (cells) and delay (logic depth) of competing architectures in Yosys, and check a retimed netlist against the RTL in simulation.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="adders">
+          <h2>1. Adders: ripple carry and carry lookahead</h2>
+          <div class="theory">
+            <div class="panel"><h4>Generate and propagate</h4>
+              <p>For each bit, define</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>g</mi><mi>i</mi></msub><mo>=</mo><msub><mi>a</mi><mi>i</mi></msub><mspace width="0.17em"/><msub><mi>b</mi><mi>i</mi></msub></math><p class='eqnote'>this bit makes a carry</p><math display="block" class="eq"><msub><mi>p</mi><mi>i</mi></msub><mo>=</mo><msub><mi>a</mi><mi>i</mi></msub><mo>⊕</mo><msub><mi>b</mi><mi>i</mi></msub></math><p class='eqnote'>this bit passes one on</p><math display="block" class="eq"><msub><mi>c</mi><mrow><mi>i</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>g</mi><mi>i</mi></msub><mo>+</mo><msub><mi>p</mi><mi>i</mi></msub><mspace width="0.17em"/><msub><mi>c</mi><mi>i</mi></msub></math><math display="block" class="eq"><msub><mi>s</mi><mi>i</mi></msub><mo>=</mo><msub><mi>p</mi><mi>i</mi></msub><mo>⊕</mo><msub><mi>c</mi><mi>i</mi></msub></math><p class='eqnote'>+ is OR, a product is AND, ⊕ is XOR</p></div>
+              <p>The sum bit is one XOR. All of the difficulty is in the carries: c[i+1] depends on every lower bit.</p></div>
+            <div class="panel"><h4>Ripple carry</h4>
+              <p>Compute each carry from the one below: one AND-OR (2 gate delays) per bit. A W-bit adder needs about 2W gate delays: 33 for 16 bits, 129 for 64 bits in the lab's Yosys measurement. It is the smallest adder, and good enough up to about 8 bits or wherever timing does not matter.</p></div>
+            <div class="panel"><h4>Carry lookahead</h4>
+              <p>Expand the recurrence so each carry comes straight from the g/p bits:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>c</mi><mn>2</mn></msub><mo>=</mo><msub><mi>g</mi><mn>1</mn></msub><mo>+</mo><msub><mi>p</mi><mn>1</mn></msub><msub><mi>g</mi><mn>0</mn></msub><mo>+</mo><msub><mi>p</mi><mn>1</mn></msub><msub><mi>p</mi><mn>0</mn></msub><msub><mi>c</mi><mn>0</mn></msub></math><math display="block" class="eq"><msub><mi>c</mi><mn>3</mn></msub><mo>=</mo><msub><mi>g</mi><mn>2</mn></msub><mo>+</mo><msub><mi>p</mi><mn>2</mn></msub><msub><mi>g</mi><mn>1</mn></msub><mo>+</mo><msub><mi>p</mi><mn>2</mn></msub><msub><mi>p</mi><mn>1</mn></msub><msub><mi>g</mi><mn>0</mn></msub></math><math display="block" class="eq"><mspace width="2em"/><mo>+</mo><msub><mi>p</mi><mn>2</mn></msub><msub><mi>p</mi><mn>1</mn></msub><msub><mi>p</mi><mn>0</mn></msub><msub><mi>c</mi><mn>0</mn></msub></math></div>
+              <p>The terms grow quickly, so real CLAs use blocks of 4 bits. Each block produces a group generate G and propagate P, and a second level of lookahead does the same thing over the blocks. Delay grows with log W.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: carry-propagation visualiser (ripple vs CLA vs Kogge-Stone)</h3><span class="live">LIVE</span></div>
+            <div data-sim="carry"></div>
+          </div>
+          <p class="simnote">The three adders are gate netlists with the same structure as <code>rtl/rca.sv</code>, <code>rtl/cla.sv</code> and <code>rtl/ks.sv</code>, simulated with one unit of delay per 2-input gate (a 4-input gate counts as two levels). Press <i>Play</i> on <i>all ones + 1</i>: in the ripple adder the carry crawls from bit 0 to the top, and every sum bit is wrong until it arrives. Now pick <i>random</i>: most carry chains are short, so the ripple adder usually finishes early. A synchronous design cannot use that, because the clock must allow for the worst case. Watch for glitches too (red bits that flip back): every one of them costs dynamic power (D02).</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="prefix">
+          <h2>2. Parallel-prefix adders</h2>
+          <div class="theory">
+            <div class="panel"><h4>Carries are a prefix problem</h4>
+              <p>Combine (g, p) pairs with the operator</p>
+<div class="eqblock"><math display="block" class="eq"><mo stretchy="false">(</mo><mi>G</mi><mo>,</mo><mi>P</mi><msub><mo stretchy="false">)</mo><mi>hi</mi></msub><mo>∘</mo><mo stretchy="false">(</mo><mi>G</mi><mo>,</mo><mi>P</mi><msub><mo stretchy="false">)</mo><mi>lo</mi></msub></math><math display="block" class="eq"><mspace width="1em"/><mo>=</mo><mo>(</mo><msub><mi>G</mi><mi>hi</mi></msub><mo>+</mo><msub><mi>P</mi><mi>hi</mi></msub><msub><mi>G</mi><mi>lo</mi></msub><mo>,</mo><mspace width="0.28em"/><msub><mi>P</mi><mi>hi</mi></msub><msub><mi>P</mi><mi>lo</mi></msub><mo>)</mo></math></div>
+              <p>It is associative, so the carry into bit i (the "sum" of all pairs below it) can be computed by any tree, just as Σ x<sub>k</sub> can be added in any order. Each ∘ is a <i>black cell</i>: one AND-OR and one AND.</p></div>
+            <div class="panel"><h4>Four classic networks</h4>
+              <ul>
+                <li><b>Serial</b>: W − 1 levels. This is the ripple adder.</li>
+                <li><b>Sklansky</b>: log₂W levels, few cells, but fanout up to W/2.</li>
+                <li><b>Brent-Kung</b>: 2 log₂W − 1 levels, about 2W cells, fanout 2: small and easy to route.</li>
+                <li><b>Kogge-Stone</b>: log₂W levels, fanout 2, but W log₂W − W + 1 cells and long wires. The fastest.</li>
+              </ul></div>
+            <div class="panel"><h4>What synthesis uses</h4>
+              <p>When you write <code>a + b</code>, the tool picks an architecture to meet timing: a ripple adder off the critical path, a prefix adder on it. Yosys maps <code>+</code> through its own lookahead template (the lab's <code>plus</code> row). Commercial tools (DesignWare in Design Compiler, Genus) choose from a library of adder architectures and resize them for the timing constraint.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: parallel-prefix network explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="prefix"></div>
+          </div>
+          <p class="simnote">Each dot is a black cell; each column is one bit, MSB on the left. Click a bit number to see the cells that compute its carry. Compare the table at 32 bits: Kogge-Stone has the fewest levels with fanout 2, and pays for it with the most cells and wires that span 16 bits. Brent-Kung is the reverse.</p>
+          <h4>Measured in the lab (<code>make compare</code>, Yosys 0.33, generic gates)</h4>
+          <div class="table-scroll"><table>
+            <tr><th>Adder</th><th>16-bit cells</th><th>16-bit depth</th><th>32-bit cells</th><th>32-bit depth</th><th>64-bit cells</th><th>64-bit depth</th></tr>
+            <tr><td>ripple (<code>rca.sv</code>)</td><td>80</td><td>33</td><td>160</td><td>65</td><td>320</td><td>129</td></tr>
+            <tr><td>2-level CLA (<code>cla.sv</code>)</td><td>171</td><td>12</td><td>388</td><td>16</td><td>981</td><td>24</td></tr>
+            <tr><td>Kogge-Stone (<code>ks.sv</code>)</td><td>189</td><td>11</td><td>459</td><td>13</td><td>1111</td><td>15</td></tr>
+            <tr><td><code>a + b</code> (Yosys's choice)</td><td>113</td><td>16</td><td>238</td><td>20</td><td>491</td><td>24</td></tr>
+          </table></div>
+          <p>Depth is the longest path in gates. Ripple doubles with every doubling of width (2W + 1). Kogge-Stone grows by 2 per doubling (one more prefix level). A two-level CLA is flat at 16 bits, but at 64 bits its 16-block lookahead becomes a very wide AND-OR, and a third level would be needed. Kogge-Stone costs about 3.5× the area of ripple for an 8× shorter path at 64 bits.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="mult">
+          <h2>3. Multipliers: Booth recoding and Wallace trees</h2>
+          <p>A W × W multiplier adds W shifted copies of a (one per bit of b, an AND array) into a 2W-bit product. Speed comes from two independent ideas: make fewer partial products (Booth), and add them without carry propagation (carry-save trees).</p>
+          <div class="theory">
+            <div class="panel"><h4>Radix-4 Booth recoding</h4>
+              <p>Scan b in overlapping 3-bit windows {b[2j+1], b[2j], b[2j−1]} and turn each into one digit in {−2, −1, 0, +1, +2}:</p>
+<pre class="mini">000 111 →  0    001 010 → +1
+011     → +2    100     → −2
+101 110 → −1</pre>
+              <p>W/2 partial products instead of W, each just a shift and maybe an inversion of a. It works for signed (two's complement) b with no correction step. Negative digits use ~a, and the +1 they need is collected in one extra row.</p></div>
+            <div class="panel"><h4>Carry-save adders (3:2 compressors)</h4>
+              <p>A row of full adders takes three numbers and returns two, a sum word and a carry word, with <b>no carry propagation</b>: every bit is independent, so the delay is one full adder whatever the width.</p>
+<div class="eqblock"><math display="block" class="eq"><mi>s</mi><mo>=</mo><mi>x</mi><mo>⊕</mo><mi>y</mi><mo>⊕</mo><mi>z</mi></math><math display="block" class="eq"><mi>c</mi><mo>=</mo><mn>2</mn><mspace width="0.17em"/><mi>maj</mi><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>,</mo><mi>z</mi><mo stretchy="false">)</mo></math><p class='eqnote'>bitwise; as numbers:</p><math display="block" class="eq"><mi>x</mi><mo>+</mo><mi>y</mi><mo>+</mo><mi>z</mi><mo>=</mo><mi>s</mi><mo>+</mo><mi>c</mi></math></div></div>
+            <div class="panel"><h4>Wallace and Dadda trees</h4>
+              <p>Reduce the partial products three rows at a time until two remain, then add those with one fast carry-propagate adder (CPA). The number of levels grows as log<sub>1.5</sub>(rows): 9 rows → 4 levels. <b>Wallace</b> reduces as early as possible; <b>Dadda</b> reduces only as much as needed at each level, which saves adders. The final CPA is often the slowest part, so it is a prefix adder.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: Booth recoding and partial-product reduction</h3><span class="live">LIVE</span></div>
+            <div data-sim="mult"></div>
+          </div>
+          <p class="simnote">On <i>Booth recoding</i>, try 127 × 127 and −128 × −128: the digits and the hardware rows are exactly what <code>rtl/booth_wallace.sv</code> builds. On <i>Partial-product tree</i>, step through a 16 × 16 AND array and then the Booth version: Booth starts with about half the rows and needs fewer stages and adders. Switch Wallace to Dadda and compare the adder counts.</p>
+          <h4>Measured in the lab: 16 × 16 signed multipliers</h4>
+          <div class="table-scroll"><table>
+            <tr><th>Design</th><th>cells</th><th>depth</th><th>What it shows</th></tr>
+            <tr><td><code>a * b</code> (<code>mul_star.sv</code>)</td><td>1768</td><td>34</td><td>Yosys builds the multiplier itself</td></tr>
+            <tr><td>Booth + Wallace, final <code>+</code></td><td>1861</td><td>34</td><td>recoding and tree alone do not beat it in generic gates</td></tr>
+            <tr><td>Booth + Wallace + Kogge-Stone CPA</td><td>2055</td><td>31</td><td>the final adder dominates: a faster CPA shortens the whole multiplier</td></tr>
+          </table></div>
+          <div class="callout tip"><b>An honest result.</b> On a generic gate library, Yosys's own multiplier is already about as good as the textbook one, and the hand-built version is slightly larger. Our partial products are fully sign-extended, which the "sign-extension prevention" trick avoids, and Booth's selection muxes cost area. In silicon the balance shifts: Booth halves the tree, compressor cells (4:2, 3:2) are hand-optimised, and the CPA is sized for timing. The lesson for RTL is to write <code>*</code> unless you have measured a reason not to. When you do build one, measure it the same way.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="mac">
+          <h2>4. Multiply-accumulate (MAC) units</h2>
+          <p>A MAC computes acc ← acc + a·b. It is the inner loop of every FIR filter, matrix multiply, convolution and neural-network layer: a DSP slice in an FPGA, or one cell of a TPU's systolic array.</p>
+          <div class="theory">
+            <div class="panel"><h4>Width</h4>
+              <ul>
+                <li>The product of two W-bit numbers needs 2W bits.</li>
+                <li>Summing N products needs log₂N more: <b>guard bits</b>. The lab's MAC has 16-bit inputs, a 32-bit product and a 40-bit accumulator: 8 guard bits, so at least 256 worst-case products fit before the accumulator can overflow.</li>
+                <li>Round and saturate <b>once</b>, at the output, not after every add.</li>
+              </ul></div>
+            <div class="panel"><h4>Structure of the lab's <code>mac.sv</code></h4>
+<pre class="mini">S1: a1 &lt;= a; b1 &lt;= b          (input regs)
+S2: p2 &lt;= a1 * b1             (multiplier)
+S3: acc &lt;= clr ? p2 : acc+p2  (accumulate)
+y = sat(round(acc &gt;&gt;&gt; 15))     (Q1.15 out)</pre>
+              <p><code>valid</code> and <code>clr</code> travel with the data through the pipeline, so control stays aligned with the sample it belongs to. Data registers have no reset (valid makes stale data harmless, D04); control registers do.</p></div>
+            <div class="panel"><h4>The loop is the limit</h4>
+              <p>acc(n+1) depends on acc(n): the accumulate adder and the acc register form a feedback loop. You can pipeline everything in front of it, but a register <i>inside</i> the loop would make two interleaved sums instead of one. The clock can never be faster than one add through the loop. The fixes change the algorithm: keep acc in carry-save form (no carry propagation in the loop), or use several accumulators and add them at the end.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pipe">
+          <h2>5. Pipelining and retiming</h2>
+          <div class="theory">
+            <div class="panel"><h4>Pipelining</h4>
+              <p>Cut a long combinational path with registers. The clock period becomes the slowest stage plus the register overhead (clock-to-Q + setup):</p>
+<div class="eqblock"><math display="block" class="eq"><mi>T</mi><mo>=</mo><mspace width="0.17em"/><mi>max</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><mtext>stage&#160;delay</mtext><mo stretchy="false">)</mo><mo>+</mo><msub><mi>t</mi><mi>cq</mi></msub><mo>+</mo><msub><mi>t</mi><mi>su</mi></msub></math><math display="block" class="eq"><mtext>throughput</mtext><mo>=</mo><mfrac><mrow><mn>1</mn><mtext>&#160;result</mtext></mrow><mi>T</mi></mfrac></math><math display="block" class="eq"><mtext>latency</mtext><mo>=</mo><msub><mi>N</mi><mi>stages</mi></msub><mo>×</mo><mi>T</mi></math></div>
+              <p>Throughput goes up and latency (in time) goes up slightly. You pay in flip-flops (one per bit at each cut) and in clock power.</p></div>
+            <div class="panel"><h4>Retiming</h4>
+              <p>Move existing registers across logic without changing the function seen at the outputs (Leiserson and Saxe). A register at the output of a gate can move to all of its inputs, and the reverse. Retiming balances the stages, so the same number of register stages gives a shorter clock. It may change the number of flip-flops, because the signal is wider at some points than at others. It cannot move a register out of a feedback loop.</p></div>
+            <div class="panel"><h4>In practice</h4>
+              <ul>
+                <li>Write the registers where the RTL is clearest (often at the end), then let synthesis retime: Design Compiler <code>optimize_registers</code>, Genus <code>retime</code>, Vivado <code>-retiming</code>, Yosys <code>abc -dff</code>.</li>
+                <li>Retimed flops get new names, so equivalence checking and debug need care. The lab checks the retimed netlist by simulation.</li>
+                <li>Registers with resets or enables are harder to move. Data-path flops without reset retime best.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: pipelining and retiming the MAC datapath</h3><span class="live">LIVE</span></div>
+            <div data-sim="pipeline"></div>
+          </div>
+          <p class="simnote">Start with <i>No pipeline</i>: one long stage through the multiplier and the accumulator. <i>Lab's mac.sv</i> puts one register after the multiplier: the period drops by a third, as in the Yosys measurement below. Now try <i>Retime</i> with 1, 2, 3 and 4 registers. Past a point the period stops improving. That is the accumulator loop, and no register in front of it can help. <i>Mid-tree</i> shows the cost side: the same period for many more flip-flops, because the Wallace tree is 288 bits wide there.</p>
+          <h4>Measured in the lab</h4>
+          <div class="table-scroll"><table>
+            <tr><th>Design</th><th>cells</th><th>flip-flops</th><th>depth</th></tr>
+            <tr><td><code>mac</code> PIPE = 0 (one stage)</td><td>2618</td><td>41</td><td>47</td></tr>
+            <tr><td><code>mac</code> PIPE = 1 (three stages)</td><td>2615</td><td>109</td><td>31</td></tr>
+            <tr><td><code>retime_demo</code> as written (3 registers at the output)</td><td>2172</td><td>96</td><td>34</td></tr>
+            <tr><td><code>retime_demo</code> after <code>abc -dff</code></td><td>2166</td><td>190</td><td>19</td></tr>
+          </table></div>
+          <p>Pipelining the MAC shortens the longest path by a third for 68 more flip-flops; the remaining 31 levels are the multiplier stage. In <code>retime_demo</code>, all the logic sits in front of the first of three output registers. ABC moved those registers back into the multiplier and adder, which cut the longest path from 34 to 19 gate levels. The flip-flop count doubled (96 → 190), because the signals inside the multiplier are wider than its 32-bit output. The lab simulates the retimed netlist against the RTL to show the function did not change.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fixed">
+          <h2>6. Fixed-point arithmetic</h2>
+          <div class="theory">
+            <div class="panel"><h4>Qm.n</h4>
+              <p>A signed W-bit integer, read with an implied binary point: m integer bits (including the sign) and n fraction bits, W = m + n. Value = integer × 2<sup>−n</sup>.</p>
+              <ul>
+                <li>Q1.15 (16 bits): range [−1, 1 − 2<sup>−15</sup>], step 2<sup>−15</sup> ≈ 3.05 × 10<sup>−5</sup>. The audio and DSP standard.</li>
+                <li>Addition: align the points, then add. The result needs one more integer bit.</li>
+                <li>Multiplication: Qa.b × Qc.d = Q(a+c).(b+d). Integer bits add, and so do fraction bits.</li>
+                <li>The hardware is ordinary integer arithmetic. Only your interpretation of the bits changes, exactly like the signed/unsigned flags in D03.</li>
+              </ul></div>
+            <div class="panel"><h4>Rounding</h4>
+              <ul>
+                <li><b>Truncation</b> (drop the bits): free, but it always rounds down, a −½ LSB average bias that an accumulator keeps adding up.</li>
+                <li><b>Round half up</b>: add ½ LSB, then truncate. One adder, unbiased except at exact halves. Used in the lab.</li>
+                <li><b>Round half to even</b> (convergent): no bias at all. IEEE 754's default, and common in DSP.</li>
+              </ul></div>
+            <div class="panel"><h4>Overflow</h4>
+              <ul>
+                <li><b>Wrap</b>: what a plain adder does. A value just above the maximum becomes the most negative one. A huge error, and an audible click in audio.</li>
+                <li><b>Saturate</b>: clamp to the maximum or minimum. Costs a comparator and a mux.</li>
+                <li>(−1) × (−1) = +1 is the only Q1.15 product that overflows Q1.15.</li>
+                <li>Quantisation noise: each bit adds about 6.02 dB of SQNR (SQNR ≈ 6.02B + 1.76 dB for a full-scale sine).</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: fixed-point explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="fixed"></div>
+          </div>
+          <p class="simnote">On <i>Format</i>, store 0.1 in Q1.7 and then Q1.15: it is never exact in binary. Store 1.0 in Q1.15 with <i>wrap</i>, then with <i>saturate</i>. On <i>Q1.15 multiply</i>, try (−1) × (−1). On <i>Quantisation noise</i>, change n on the Format tab and watch the SQNR follow 6 dB per bit. With truncation, the error sits below the signal on average.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: adders, a Booth/Wallace multiplier and a pipelined 16-bit MAC</h2>
+          <p><b>Goal.</b> Build and verify three adders, a radix-4 Booth multiplier with a Wallace tree and a Kogge-Stone final adder, and a pipelined Q1.15 MAC with rounding and saturation. Every block is checked against a reference model: the 8-bit versions exhaustively, the wide ones with corner cases and random vectors. Then measure area and delay in Yosys, and retime a pipeline and prove the netlist still matches.</p>
+          <p><b>Files</b> (<a href="../labs/d05/d05_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d05/rtl/rca.sv" download><code>rtl/rca.sv</code></a>, <a href="../labs/d05/rtl/cla.sv" download><code>rtl/cla.sv</code></a>, <a href="../labs/d05/rtl/ks.sv" download><code>rtl/ks.sv</code></a>, <a href="../labs/d05/rtl/plus.sv" download><code>rtl/plus.sv</code></a>: ripple, two-level CLA, Kogge-Stone, and <code>+</code>, all parameterised by W</li>
+            <li><a href="../labs/d05/rtl/booth_wallace.sv" download><code>rtl/booth_wallace.sv</code></a>: radix-4 Booth + Wallace tree + Kogge-Stone CPA; <a href="../labs/d05/rtl/mul_star.sv" download><code>rtl/mul_star.sv</code></a>: <code>a * b</code> for comparison</li>
+            <li><a href="../labs/d05/rtl/mac.sv" download><code>rtl/mac.sv</code></a>: Q1.15 MAC, 40-bit accumulator, parameters <code>PIPE</code> and <code>BOOTH</code></li>
+            <li><a href="../labs/d05/rtl/retime_demo.sv" download><code>rtl/retime_demo.sv</code></a>: multiply-add with all its registers at the output, for step 5</li>
+            <li><a href="../labs/d05/tb/tb_adders.sv" download><code>tb/tb_adders.sv</code></a>, <a href="../labs/d05/tb/tb_mul.sv" download><code>tb/tb_mul.sv</code></a>, <a href="../labs/d05/tb/tb_mac.sv" download><code>tb/tb_mac.sv</code></a>, <a href="../labs/d05/tb/tb_retime.sv" download><code>tb/tb_retime.sv</code></a>: self-checking testbenches</li>
+            <li><a href="../labs/d05/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make icarus</code>, <code>make lint</code>, <code>make compare</code>, <code>make retime</code>, <code>make waves-mac</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile5" role="tablist">
+            <button type="button" data-tab="rca" role="tab">rca.sv</button>
+            <button type="button" data-tab="cla" role="tab">cla.sv</button>
+            <button type="button" data-tab="ks" role="tab">ks.sv</button>
+            <button type="button" data-tab="bw" role="tab">booth_wallace.sv</button>
+            <button type="button" data-tab="mac" role="tab">mac.sv</button>
+            <button type="button" data-tab="rt" role="tab">retime_demo.sv</button>
+            <button type="button" data-tab="tbm" role="tab">tb_mac.sv</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile5" data-tab="rca"><pre data-copy>// D05 lab: ripple-carry adder.
+//
+// W full adders in a chain. Each carry waits for the one below it, so the
+// worst-case delay grows linearly with W: about 2 gate delays per bit
+// (the carry path is AND-OR: c[i+1] = g[i] | p[i] &amp; c[i]).
+// Smallest possible adder; fine up to about 8 bits, too slow for 32.
+`timescale 1ns/1ps
+`default_nettype none
+
+module rca #(
+  parameter int W = 16
+) (
+  input  logic [W-1:0] a,
+  input  logic [W-1:0] b,
+  input  logic         cin,
+  output logic [W-1:0] s,
+  output logic         cout
+);
+  logic [W:0] c;
+  assign c[0] = cin;
+
+  for (genvar i = 0; i &lt; W; i++) begin : gen_fa
+    logic g, p;
+    assign g        = a[i] &amp; b[i];        // generate: this bit makes a carry
+    assign p        = a[i] ^ b[i];        // propagate: this bit passes a carry on
+    assign s[i]     = p ^ c[i];
+    assign c[i + 1] = g | (p &amp; c[i]);
+  end
+
+  assign cout = c[W];
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="cla" hidden><pre data-copy>// D05 lab: two-level carry-lookahead adder (blocks of 4 bits).
+//
+// Level 1: inside each 4-bit block, every carry is computed directly from the
+//          block's g/p bits and the block carry-in, as a sum of products:
+//            c1 = g0 | p0 c0
+//            c2 = g1 | p1 g0 | p1 p0 c0          ... (no rippling inside the block)
+//          The block also produces a group generate G and group propagate P.
+// Level 2: a lookahead unit computes every block carry-in from the G/P of the
+//          blocks below it, with the same sum-of-products formula.
+//
+// Delay ~ (g/p) + (block G/P) + (lookahead) + (block carries) + (sum XOR):
+// roughly constant for W = 16, about 4x faster than ripple, for ~1.5-2x the area.
+// W must be a multiple of 4.
+`timescale 1ns/1ps
+`default_nettype none
+
+module cla #(
+  parameter int W = 16
+) (
+  input  logic [W-1:0] a,
+  input  logic [W-1:0] b,
+  input  logic         cin,
+  output logic [W-1:0] s,
+  output logic         cout
+);
+  localparam int NB = W / 4;               // number of 4-bit blocks
+
+  logic [W-1:0]  g, p, c;                  // bit generate, propagate, carry-in
+  logic [NB-1:0] bg, bp;                   // block (group) generate, propagate
+  logic [NB:0]   bc;                       // block carry-in; bc[NB] is cout
+
+  assign g = a &amp; b;
+  assign p = a ^ b;
+
+  // ---- level 1: group generate/propagate of each block -----------------------
+  always_comb begin
+    for (int j = 0; j &lt; NB; j++) begin
+      bp[j] = &amp;p[4*j +: 4];
+      bg[j] = g[4*j+3]
+            | (p[4*j+3] &amp; g[4*j+2])
+            | (p[4*j+3] &amp; p[4*j+2] &amp; g[4*j+1])
+            | (p[4*j+3] &amp; p[4*j+2] &amp; p[4*j+1] &amp; g[4*j]);
+    end
+  end
+
+  // ---- level 2: lookahead over the blocks -------------------------------------
+  //   bc[j+1] = bg[j] | bp[j] bg[j-1] | bp[j] bp[j-1] bg[j-2] | ... | bp[j..0] cin
+  always_comb begin
+    logic acc, pp;
+    bc[0] = cin;
+    for (int j = 0; j &lt; NB; j++) begin
+      acc = bg[j];
+      pp  = bp[j];
+      for (int k = 1; k &lt; NB; k++) begin    // blocks j-1 down to 0
+        if (k &lt;= j) begin
+          acc = acc | (pp &amp; bg[j-k]);
+          pp  = pp &amp; bp[j-k];
+        end
+      end
+      bc[j + 1] = acc | (pp &amp; cin);
+    end
+  end
+
+  // ---- level 1 again: carries inside each block from its block carry-in -------
+  always_comb begin
+    for (int j = 0; j &lt; NB; j++) begin
+      c[4*j]   = bc[j];
+      c[4*j+1] = g[4*j]   | (p[4*j]   &amp; bc[j]);
+      c[4*j+2] = g[4*j+1] | (p[4*j+1] &amp; g[4*j])   | (p[4*j+1] &amp; p[4*j] &amp; bc[j]);
+      c[4*j+3] = g[4*j+2] | (p[4*j+2] &amp; g[4*j+1]) | (p[4*j+2] &amp; p[4*j+1] &amp; g[4*j])
+                          | (p[4*j+2] &amp; p[4*j+1] &amp; p[4*j] &amp; bc[j]);
+    end
+  end
+
+  assign s    = p ^ c;
+  assign cout = bc[NB];
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="ks" hidden><pre data-copy>// D05 lab: Kogge-Stone parallel-prefix adder.
+//
+// Carry computation is a prefix problem: the carry into bit i is the "sum" of
+// all (g, p) pairs below it under the associative operator
+//     (g_hi, p_hi) o (g_lo, p_lo) = (g_hi | p_hi &amp; g_lo,  p_hi &amp; p_lo)
+// Kogge-Stone evaluates it in log2(W) levels. At level l every bit i combines
+// with bit i - 2^l, so after log2(W) levels each bit holds the group generate of
+// all bits from 0 to i. Fastest prefix network (minimum depth, fanout 2), but it
+// has the most operators (W log2 W - W + 1) and long wires at the top levels.
+//
+// cin is folded into bit 0's generate, so G[i] at the last level is the carry out of bit i.
+// W must be a power of 2.
+`timescale 1ns/1ps
+`default_nettype none
+
+module ks #(
+  parameter int W = 16
+) (
+  input  logic [W-1:0] a,
+  input  logic [W-1:0] b,
+  input  logic         cin,
+  output logic [W-1:0] s,
+  output logic         cout
+);
+  localparam int L = $clog2(W);            // number of prefix levels
+
+  logic [W-1:0] p;                         // bit propagate, kept for the sum
+  logic [W-1:0] G [0:L];                   // group generate after each level
+  logic [W-1:0] P [0:L];                   // group propagate after each level
+
+  assign p    = a ^ b;
+  assign G[0] = (a &amp; b) | {{(W-1){1'b0}}, p[0] &amp; cin};   // bit 0 also generates from cin
+  assign P[0] = p;
+
+  for (genvar l = 0; l &lt; L; l++) begin : gen_level
+    localparam int D = 1 &lt;&lt; l;             // span: 1, 2, 4, 8 ...
+    for (genvar i = 0; i &lt; W; i++) begin : gen_bit
+      if (i &gt;= D) begin : gen_op           // a black cell: the prefix operator
+        assign G[l+1][i] = G[l][i] | (P[l][i] &amp; G[l][i-D]);
+        assign P[l+1][i] = P[l][i] &amp; P[l][i-D];
+      end else begin : gen_pass            // nothing below to combine with: pass through
+        assign G[l+1][i] = G[l][i];
+        assign P[l+1][i] = P[l][i];
+      end
+    end
+  end
+
+  // carry into bit i = group generate of bits [i-1:0] (and cin)
+  assign s    = p ^ {G[L][W-2:0], cin};
+  assign cout = G[L][W-1];
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="bw" hidden><pre data-copy>// D05 lab: signed multiplier, radix-4 Booth recoding + Wallace tree.
+//
+// 1. Booth radix-4: look at b three bits at a time (overlapping by one bit),
+//    {b[2j+1], b[2j], b[2j-1]}, and turn each group into one digit in
+//    {-2, -1, 0, +1, +2}. A W-bit multiplier needs only W/2 partial products
+//    instead of W, and every one is 0, +-a or +-2a: a shift and an inversion, no adds.
+//       000 111 -&gt; 0     001 010 -&gt; +a     011 -&gt; +2a
+//       100     -&gt; -2a   101 110 -&gt; -a
+//    A negative digit is formed as ~(mag) and the "+1" of two's complement is
+//    collected in one extra row (neg bits), so no partial product needs an adder.
+// 2. Wallace tree: rows are reduced three at a time with carry-save adders
+//    (3:2 compressors: sum = x^y^z, carry = majority &lt;&lt; 1) until two rows are
+//    left. No carry ripples anywhere in the tree, so each level costs one full adder.
+//    For W = 16: 8 + 1 rows -&gt; 6 -&gt; 4 -&gt; 3 -&gt; 2, i.e. 4 levels.
+// 3. One carry-propagate adder adds the last two rows. It is the slowest part of
+//    the multiplier, so it is a Kogge-Stone (ks.sv) by default.
+//
+// Partial products are fully sign-extended to 2W bits for clarity; real designs use
+// the "sign-extension prevention" trick to save the upper columns.
+// W must be even.
+`timescale 1ns/1ps
+`default_nettype none
+
+module booth_wallace #(
+  parameter int W    = 16,
+  parameter bit FAST = 1'b1     // final carry-propagate adder: 1 = Kogge-Stone, 0 = '+'
+) (
+  input  logic signed [W-1:0]   a,
+  input  logic signed [W-1:0]   b,
+  output logic signed [2*W-1:0] y
+);
+  localparam int NPP = W / 2;              // Booth partial products
+  localparam int R0  = NPP + 1;            // + one row of negation bits
+  localparam int PW  = 2 * W;              // product width
+
+  // Constant functions, evaluated at elaboration:
+  // rows at level l (each 3:2 level turns every 3 rows into 2; leftovers pass through)
+  function automatic int rows_at(input int l);
+    int r;
+    r = R0;
+    for (int k = 0; k &lt; l; k++) r = (r / 3) * 2 + (r % 3);
+    rows_at = r;                           // (Yosys 0.33 has no 'return' in functions)
+  endfunction
+  // number of levels until two rows remain
+  function automatic int levels(input int r0);
+    int r, n;
+    r = r0;
+    n = 0;
+    for (int k = 0; k &lt; 32; k++) if (r &gt; 2) begin r = (r / 3) * 2 + (r % 3); n = n + 1; end
+    levels = n;
+  endfunction
+  localparam int NL = levels(R0);
+
+  // ---------------------------------------------------------------- Booth rows
+  // row[level][index]; unused entries are 0. split_var: let Verilator treat each
+  // element as its own signal (otherwise it sees the whole array as one loop).
+  logic [PW-1:0] row [0:NL][0:R0-1] /* verilator split_var */;
+  logic [W:0]    bx;                       // b with the implicit b[-1] = 0 appended
+  logic [PW-1:0] ae, a2e;                  // a and 2a, sign-extended to 2W bits
+  logic [NPP-1:0] neg;
+
+  assign bx  = {b, 1'b0};
+  assign ae  = PW'(a);                     // signed -&gt; sign-extends
+  assign a2e = PW'(a) &lt;&lt; 1;
+
+  for (genvar j = 0; j &lt; NPP; j++) begin : gen_pp
+    logic [2:0]    t;
+    logic [PW-1:0] mag;
+    assign t = bx[2*j +: 3];               // {b[2j+1], b[2j], b[2j-1]}
+    always_comb begin
+      unique case (t)
+        3'b001, 3'b010: begin mag = ae;  neg[j] = 1'b0; end   // +a
+        3'b011:         begin mag = a2e; neg[j] = 1'b0; end   // +2a
+        3'b100:         begin mag = a2e; neg[j] = 1'b1; end   // -2a
+        3'b101, 3'b110: begin mag = ae;  neg[j] = 1'b1; end   // -a
+        default:        begin mag = '0;  neg[j] = 1'b0; end   // 0 (000, 111)
+      endcase
+    end
+    // ~mag + 1 = -mag; the +1 goes into the neg row below
+    assign row[0][j] = (neg[j] ? ~mag : mag) &lt;&lt; (2 * j);
+  end
+
+  // the +1 of every negative partial product, at that product's weight 2^(2j)
+  logic [PW-1:0] negrow;
+  always_comb begin
+    negrow = '0;
+    for (int j = 0; j &lt; NPP; j++) negrow[2*j] = neg[j];
+  end
+  assign row[0][NPP] = negrow;
+
+  // ---------------------------------------------------------------- Wallace tree
+  for (genvar l = 0; l &lt; NL; l++) begin : gen_lvl
+    localparam int RIN  = rows_at(l);
+    localparam int NCSA = RIN / 3;
+    localparam int ROUT = rows_at(l + 1);
+    for (genvar k = 0; k &lt; NCSA; k++) begin : gen_csa
+      logic [PW-1:0] x, yy, z;
+      assign x  = row[l][3*k];
+      assign yy = row[l][3*k+1];
+      assign z  = row[l][3*k+2];
+      assign row[l+1][2*k]   = x ^ yy ^ z;                              // sum bits
+      assign row[l+1][2*k+1] = ((x &amp; yy) | (x &amp; z) | (yy &amp; z)) &lt;&lt; 1;    // carry bits
+    end
+    for (genvar k = 3 * NCSA; k &lt; RIN; k++) begin : gen_pass             // 0-2 leftover rows
+      assign row[l+1][2*NCSA + (k - 3*NCSA)] = row[l][k];
+    end
+    for (genvar k = ROUT; k &lt; R0; k++) begin : gen_zero                  // tidy unused slots
+      assign row[l+1][k] = '0;
+    end
+  end
+
+  // ---------------------------------------------------------------- final adder
+  // FAST = 1: Kogge-Stone (ks.sv, needs 2W to be a power of 2); FAST = 0: '+'.
+  // The sum is taken mod 2^(2W): that is the signed product.
+  logic [PW-1:0] sum;
+  if (FAST) begin : gen_ks
+    logic unused_cout;
+    ks #(.W(PW)) u_cpa (.a(row[NL][0]), .b(row[NL][1]), .cin(1'b0), .s(sum), .cout(unused_cout));
+  end else begin : gen_plus
+    assign sum = row[NL][0] + row[NL][1];
+  end
+  assign y = signed'(sum);
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="mac" hidden><pre data-copy>// D05 lab: 16-bit fixed-point multiply-accumulate (MAC) unit.
+//
+// Data format: a, b are Q1.15 (signed, 1 sign bit, 15 fraction bits, range [-1, 1)).
+//   product  a*b   is Q2.30  (32 bits)
+//   acc            is Q(ACC_W-30).30: ACC_W = 40 gives 8 guard bits, so at least
+//                  2^8 = 256 full-scale products can be summed without overflow
+//   y              is acc rounded (half up) and saturated back to Q1.15
+//
+// PIPE = 1 (default), three register stages, one result per clock:
+//   S1  register a, b, valid, clr          (inputs arrive from a long route / memory)
+//   S2  multiply, register the product     (the multiplier is the slow part)
+//   S3  accumulate: acc &lt;= clr ? p : acc + p
+//   latency: in_valid at cycle n -&gt; acc_valid at cycle n+3
+// PIPE = 0: the same arithmetic in one stage: acc &lt;= acc + a*b, latency 1.
+//   Same function, a much longer critical path (multiplier + adder in one cycle).
+//
+// BOOTH = 1 uses booth_wallace.sv; BOOTH = 0 uses '*' and lets the synthesis
+// tool build the multiplier.
+`timescale 1ns/1ps
+`default_nettype none
+
+module mac #(
+  parameter int ACC_W = 40,
+  parameter bit PIPE  = 1'b1,
+  parameter bit BOOTH = 1'b1
+) (
+  input  logic                    clk,
+  input  logic                    rst_n,
+  input  logic                    in_valid,
+  input  logic                    clr,        // with in_valid: start a new sum with this product
+  input  logic signed [15:0]      a,          // Q1.15
+  input  logic signed [15:0]      b,          // Q1.15
+  output logic                    acc_valid,
+  output logic signed [ACC_W-1:0] acc,        // Q(ACC_W-30).30
+  output logic signed [15:0]      y           // Q1.15, rounded and saturated
+);
+  // ---------------------------------------------------------------- stage 1
+  logic               v1, c1;
+  logic signed [15:0] a1, b1;
+
+  // ---------------------------------------------------------------- stage 2
+  logic               v2, c2;
+  logic signed [31:0] p_c, p2;               // Q2.30 product (comb, registered)
+
+  if (PIPE) begin : gen_pipe
+    // control (valid, clr) is reset; data registers are not (valid qualifies them)
+    always_ff @(posedge clk or negedge rst_n)
+      if (!rst_n) begin v1 &lt;= 1'b0; c1 &lt;= 1'b0; v2 &lt;= 1'b0; c2 &lt;= 1'b0; end
+      else        begin v1 &lt;= in_valid; c1 &lt;= clr; v2 &lt;= v1; c2 &lt;= c1; end
+    always_ff @(posedge clk) begin
+      a1 &lt;= a;
+      b1 &lt;= b;
+      p2 &lt;= p_c;
+    end
+  end else begin : gen_comb
+    assign {v1, c1, a1, b1} = {in_valid, clr, a, b};
+    assign {v2, c2, p2}     = {v1, c1, p_c};
+  end
+
+  if (BOOTH) begin : gen_booth
+    booth_wallace #(.W(16)) u_mul (.a(a1), .b(b1), .y(p_c));
+  end else begin : gen_star
+    assign p_c = a1 * b1;
+  end
+
+  // ---------------------------------------------------------------- stage 3
+  logic signed [ACC_W-1:0] p_ext;
+  assign p_ext = ACC_W'(p2);                 // sign-extend Q2.30 to the accumulator
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      acc       &lt;= '0;
+      acc_valid &lt;= 1'b0;
+    end else begin
+      acc_valid &lt;= v2;
+      if (v2) acc &lt;= c2 ? p_ext : acc + p_ext;
+    end
+
+  // ---------------------------------------------------------------- output format
+  // Q(ACC_W-30).30 -&gt; Q1.15: add half an LSB (2^14), drop 15 fraction bits, saturate.
+  localparam int RW = ACC_W - 15;
+  /* verilator lint_off UNUSEDSIGNAL */     // acc_r[14:0] are the dropped fraction bits
+  logic signed [ACC_W:0] acc_r;              // one extra bit: the rounding add cannot overflow
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic signed [RW:0]    q;
+  assign acc_r = (ACC_W+1)'(acc) + (ACC_W+1)'(1 &lt;&lt;&lt; 14);
+  assign q     = acc_r[ACC_W:15];            // arithmetic shift right by 15
+  assign y = (q &gt;  (RW+1)'(32767)) ? 16'sh7FFF :     // saturate high: +0.99997
+             (q &lt; -(RW+1)'(32768)) ? 16'sh8000 :     // saturate low:  -1.0
+                                     q[15:0];
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="rt" hidden><pre data-copy>// D05 lab: a retiming experiment.
+// A 16x16 multiply followed by an add, with all three pipeline registers placed
+// at the OUTPUT. The function is a 3-cycle-latency y = a*b + c, but the whole
+// multiplier and adder sit in one register-to-register path (from the input
+// pins to the first output flop). A retiming tool may move the flops backwards
+// into the logic, balancing the stages, without changing what the circuit computes.
+`timescale 1ns/1ps
+`default_nettype none
+
+module retime_demo (
+  input  logic               clk,
+  input  logic signed [15:0] a,
+  input  logic signed [15:0] b,
+  input  logic signed [31:0] c,
+  output logic signed [31:0] y
+);
+  logic signed [31:0] r1, r2;
+  always_ff @(posedge clk) begin
+    r1 &lt;= a * b + c;     // all the logic is in front of the first register
+    r2 &lt;= r1;
+    y  &lt;= r2;
+  end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="tbm" hidden><pre data-copy>// D05 lab: self-checking testbench for the MAC.
+// Two DUTs run on the same input stream:
+//   u_pipe  PIPE = 1, BOOTH = 1   latency 3
+//   u_flat  PIPE = 0, BOOTH = 0   latency 1 ('*')
+// The model keeps the expected accumulator in a plain longint and checks acc and
+// the rounded/saturated Q1.15 output of each DUT at its own latency.
+// Phases: a known dot product, saturation in both directions, then 20,000 random
+// cycles with random valid and clr.
+`timescale 1ns/1ps
+
+module tb_mac;
+  localparam int ACC_W = 40;
+  logic clk = 0, rst_n = 0, in_valid = 0, clr = 0;
+  logic signed [15:0] a = 0, b = 0;
+  always #5 clk = ~clk;
+
+  logic                    v_p, v_f;
+  logic signed [ACC_W-1:0] acc_p, acc_f;
+  logic signed [15:0]      y_p, y_f;
+
+  mac #(.ACC_W(ACC_W), .PIPE(1), .BOOTH(1)) u_pipe  (.clk, .rst_n, .in_valid, .clr, .a, .b,
+                                                       .acc_valid(v_p), .acc(acc_p), .y(y_p));
+  mac #(.ACC_W(ACC_W), .PIPE(0), .BOOTH(0)) u_flat  (.clk, .rst_n, .in_valid, .clr, .a, .b,
+                                                       .acc_valid(v_f), .acc(acc_f), .y(y_f));
+
+  // ---------------- model ----------------
+  longint m_acc = 0;                       // exact sum (fits easily in 64 bits)
+  // expected (valid, acc) history: index 0 = after this edge
+  logic   hv [0:3];
+  longint ha [0:3];
+
+  function automatic logic signed [15:0] to_q15(longint s);
+    longint r = (s + (64'sd1 &lt;&lt;&lt; 14)) &gt;&gt;&gt; 15;      // round half up, Q.30 -&gt; Q.15
+    if (r &gt; 32767)  return 16'sh7FFF;
+    if (r &lt; -32768) return 16'sh8000;
+    return 16'(r);
+  endfunction
+  function automatic longint wrap(longint s);      // the hardware accumulator is ACC_W bits
+    return longint'(ACC_W'(s)) &lt;&lt;&lt; (64 - ACC_W) &gt;&gt;&gt; (64 - ACC_W);
+  endfunction
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      m_acc = 0;
+      for (int i = 0; i &lt; 4; i++) begin hv[i] = 0; ha[i] = 0; end
+    end else begin
+      for (int i = 3; i &gt; 0; i--) begin hv[i] = hv[i-1]; ha[i] = ha[i-1]; end
+      if (in_valid) m_acc = wrap((clr ? 0 : m_acc) + longint'(a) * longint'(b));
+      hv[0] = in_valid;
+      ha[0] = m_acc;
+    end
+
+  // ---------------- checker ----------------
+  int errors = 0, checks = 0, sat_hi = 0, sat_lo = 0;
+  task automatic cmp(string nm, logic v, logic signed [ACC_W-1:0] acc, logic signed [15:0] y, int lat);
+    // acc_valid follows in_valid by 'lat' clocks; acc holds the last valid sum
+    longint e = ha[lat-1];
+    if (v !== hv[lat-1]) begin
+      errors++; if (errors &lt;= 10) $display("FAIL t=%0t %s: acc_valid=%b expected %b", $time, nm, v, hv[lat-1]);
+    end else if (v) begin
+      checks++;
+      if (longint'(acc) !== e || y !== to_q15(e)) begin
+        errors++;
+        if (errors &lt;= 10) $display("FAIL t=%0t %s: acc=%0d y=%0d expected acc=%0d y=%0d", $time, nm, acc, y, e, to_q15(e));
+      end
+    end
+  endtask
+  always @(negedge clk) if (rst_n) begin
+    cmp("pipe", v_p, acc_p, y_p, 3);
+    cmp("flat", v_f, acc_f, y_f, 1);
+    if (v_p &amp;&amp; y_p == 16'sh7FFF &amp;&amp; longint'(acc_p) &gt; 64'sd1073725440) sat_hi++;
+    if (v_p &amp;&amp; y_p == 16'sh8000 &amp;&amp; longint'(acc_p) &lt; -64'sd1073758208) sat_lo++;
+  end
+
+  // ---------------- stimulus ----------------
+  task automatic send(logic v, logic c, int x, int z);
+    in_valid = v; clr = c; a = 16'(x); b = 16'(z);
+    @(posedge clk) #1;
+  endtask
+  function automatic real q15(int x); return real'(x) / 32768.0; endfunction
+
+  initial begin
+    $dumpfile("mac.vcd");
+    $dumpvars(0, tb_mac);
+    repeat (2) @(posedge clk);
+    #1 rst_n = 1;
+
+    // dot product of x = [0.5, -0.25, 0.75, 0.125] and h = [0.5, 0.5, -0.5, 1.0]
+    //   = 0.25 - 0.125 - 0.375 + 0.125 = -0.125  -&gt;  Q1.15 = -4096
+    send(1, 1, 16384, 16384);
+    send(1, 0, -8192, 16384);
+    send(1, 0, 24576, -16384);
+    send(1, 0, 4096, 32767);              // 1.0 is not representable: 32767 = 0.99997
+    send(0, 0, 0, 0); send(0, 0, 0, 0); send(0, 0, 0, 0);
+    $display("dot product: y = %0d (%f), expected about -0.125", y_p, q15(y_p));
+
+    // saturation: four products of (-1)(-1) = +1 each, then four of (-1)(+0.99997)
+    send(1, 1, -32768, -32768); repeat (3) send(1, 0, -32768, -32768);
+    send(0, 0, 0, 0); send(0, 0, 0, 0); send(0, 0, 0, 0);
+    $display("4 x (-1)(-1): acc = %0d (= %f), y saturates to %0d", acc_p, real'(acc_p) / 2.0**30, y_p);
+    send(1, 1, -32768, 32767); repeat (3) send(1, 0, -32768, 32767);
+    send(0, 0, 0, 0); send(0, 0, 0, 0); send(0, 0, 0, 0);
+    $display("4 x (-1)(0.99997): acc = %f, y saturates to %0d", real'(acc_p) / 2.0**30, y_p);
+
+    // random
+    repeat (20000) send($urandom_range(0, 3) != 0, $urandom_range(0, 15) == 0, $urandom, $urandom);
+    repeat (4) send(0, 0, 0, 0);
+
+    if (errors == 0) $display("PASS: mac, %0d checks (pipelined Booth and single-cycle '*'), %0d/%0d saturations, 0 errors", checks, sat_hi, sat_lo);
+    else             $display("FAIL: mac, %0d errors in %0d checks", errors, checks);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile5" data-tab="mk" hidden><pre data-copy># D05 lab: datapath and arithmetic.
+#   make              run the three self-checking testbenches with Verilator
+#   make adders | mul | mac          run one of them
+#   make waves-mac    open the MAC waveform in GTKWave
+#   make icarus       the same testbenches in Icarus (fewer random vectors: Icarus is slower)
+#   make lint         Verilator -Wall lint of every RTL module
+#   make compare      Yosys area (cells) and delay (logic depth) of the adders, multipliers and MACs
+#   make retime       Yosys retiming of retime_demo.sv, then simulate the retimed netlist against the RTL
+#   make clean
+#
+# "depth" is the longest path in gates between flip-flops or ports after Yosys maps
+# to its generic gate library (ltp -noff): a technology-independent stand-in for delay.
+# D15 repeats the comparison with real SKY130 cells and static timing analysis.
+VERILATOR ?= verilator
+IVERILOG  ?= iverilog -g2012
+YOSYS     ?= yosys
+BUILD     := build
+
+SRC_adders := rtl/rca.sv rtl/cla.sv rtl/ks.sv
+SRC_mul    := rtl/ks.sv rtl/booth_wallace.sv
+SRC_mac    := rtl/ks.sv rtl/booth_wallace.sv rtl/mac.sv
+N_ICARUS_adders := +N=20000
+N_ICARUS_mul    := +N=5000
+
+all: adders mul mac
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+# ---------------------------------------------------------------- simulation
+adders mul mac: %: | $(BUILD)
+	$(VERILATOR) --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Wno-ZERODLY \
+	  -Mdir $(BUILD)/vl_$* --top-module tb_$* $(SRC_$*) tb/tb_$*.sv &gt;/dev/null
+	cd $(BUILD) &amp;&amp; ./vl_$*/Vtb_$* | grep -v '^- ' | tee $*.log &amp;&amp; grep -q '^PASS' $*.log
+
+waves-mac: mac
+	gtkwave $(BUILD)/mac.vcd &amp;
+
+icarus: | $(BUILD)
+	@for t in adders mul mac; do \
+	  case $$t in adders) src="$(SRC_adders)"; n="$(N_ICARUS_adders)";; mul) src="$(SRC_mul)"; n="$(N_ICARUS_mul)";; mac) src="$(SRC_mac)"; n="";; esac; \
+	  $(IVERILOG) -o $(BUILD)/iv_$$t.vvp $$src tb/tb_$$t.sv 2&gt;&amp;1 | grep -v -e 'unique0 qualities' -e 'constant selects' ; \
+	  (cd $(BUILD) &amp;&amp; vvp -n iv_$$t.vvp $$n | tee iv_$$t.log | grep -E '^(PASS|FAIL)'; grep -q '^PASS' iv_$$t.log) || exit 1; \
+	done
+
+# ---------------------------------------------------------------- lint
+lint:
+	@for top in rca cla ks plus booth_wallace mul_star mac retime_demo; do \
+	  case $$top in booth_wallace) src="rtl/ks.sv rtl/$$top.sv";; mac) src="$(SRC_mac)";; *) src="rtl/$$top.sv";; esac; \
+	  echo "== verilator --lint-only -Wall $$top"; \
+	  $(VERILATOR) --lint-only -Wall --top-module $$top $$src || exit 1; \
+	done
+	@echo "lint: clean"
+
+# ---------------------------------------------------------------- area / delay
+# measure &lt;label&gt; &lt;yosys commands&gt;: print cells, flip-flops and logic depth
+define measure
+$(YOSYS) -q -p "$(2); tee -q -o $(BUILD)/st.txt stat; tee -q -o $(BUILD)/ltp.txt ltp -noff" &gt;$(BUILD)/yosys.log 2&gt;&amp;1 || { echo "$(1): Yosys failed, see $(BUILD)/yosys.log"; exit 1; }; \
+printf "%-28s %7s %6s %6s\n" "$(1)" \
+  $$(grep -m1 'Number of cells' $(BUILD)/st.txt | awk '{print $$NF}') \
+  $$(grep -E 'DFF' $(BUILD)/st.txt | awk '{s+=$$NF} END {print s+0}') \
+  $$(grep -oE 'length=[0-9]+' $(BUILD)/ltp.txt | grep -oE '[0-9]+')
+endef
+
+compare: | $(BUILD)
+	@printf "%-28s %7s %6s %6s\n" design cells flops depth
+	@echo "---- adders"
+	@for w in 16 32 64; do for m in rca cla ks plus; do \
+	  $(call measure,$$m W=$$w,read_verilog -sv rtl/$$m.sv; chparam -set W $$w $$m; synth -flatten -top $$m); \
+	done; done
+	@echo "---- 16x16 signed multipliers"
+	@$(call measure,mul_star ('*'),read_verilog -sv rtl/mul_star.sv; synth -flatten -top mul_star)
+	@$(call measure,booth_wallace FAST=0 ('+'),read_verilog -sv rtl/ks.sv rtl/booth_wallace.sv; chparam -set FAST 0 booth_wallace; synth -flatten -top booth_wallace)
+	@$(call measure,booth_wallace FAST=1 (KS),read_verilog -sv rtl/ks.sv rtl/booth_wallace.sv; synth -flatten -top booth_wallace)
+	@echo "---- MAC"
+	@for p in 0 1; do for b in 0 1; do \
+	  $(call measure,mac PIPE=$$p BOOTH=$$b,read_verilog -sv $(SRC_mac); chparam -set PIPE $$p -set BOOTH $$b mac; synth -flatten -top mac); \
+	done; done
+
+# ---------------------------------------------------------------- retiming
+# abc -dff passes the flip-flops to ABC, which may move them through the logic.
+retime: | $(BUILD)
+	@printf "%-28s %7s %6s %6s\n" design cells flops depth
+	@$(call measure,retime_demo (as written),read_verilog -sv rtl/retime_demo.sv; synth -top retime_demo)
+	@$(call measure,retime_demo (abc -dff),read_verilog -sv rtl/retime_demo.sv; synth -top retime_demo; abc -dff -D 1; opt_clean)
+	@$(YOSYS) -q -p "read_verilog -sv rtl/retime_demo.sv; synth -top retime_demo; abc -dff -D 1; opt_clean; \
+	  rename retime_demo retime_demo_rt; write_verilog -noattr $(BUILD)/retime_demo_rt.v" &gt;/dev/null
+	@$(IVERILOG) -o $(BUILD)/retime.vvp rtl/retime_demo.sv $(BUILD)/retime_demo_rt.v tb/tb_retime.sv
+	@cd $(BUILD) &amp;&amp; vvp -n retime.vvp | tee retime.log | grep -E '^(PASS|FAIL)' &amp;&amp; grep -q '^PASS' retime.log
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all adders mul mac waves-mac icarus lint compare retime clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d05-s1"><label for="s1">Set up and run the three testbenches</label></div>
+          <div class="step-body">
+<pre data-copy>cd /foss/designs
+unzip d05_lab.zip -d d05 &amp;&amp; cd d05
+git init &amp;&amp; printf 'build/\n*.vcd\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D05 lab: starting point"
+make                   <span class="c"># adders + mul + mac, each must print PASS</span></pre>
+<pre class="mini">PASS: adders, 1593237 checks (rca, cla, ks at 8, 16, 32 bits), 0 errors
+Booth radix-4 digits of b = 16'h7B3D (31549), most significant first:
+   +2  0 -1 -1 +1  0 -1 +1   (each digit d_j weighs 4^j)
+PASS: booth_wallace, 565543 checks (8-bit exhaustive, 16-bit random), 0 errors
+dot product: y = -4096 (-0.125000), expected about -0.125
+4 x (-1)(-1): acc = 4294967296 (= 4.000000), y saturates to 32767
+PASS: mac, ... 0 errors</pre>
+            <p>Check the Booth digits by hand: 2·4<sup>7</sup> − 4<sup>5</sup> − 4<sup>4</sup> + 4<sup>3</sup> − 4 + 1 = 31549. In the MAC, four products of (−1)(−1) give exactly 4.0 in the accumulator, which only fits because of the guard bits. The Q1.15 output saturates.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d05-s2"><label for="s2">Read the MAC waveform</label></div>
+          <div class="step-body">
+<pre data-copy>make waves-mac         <span class="c"># add clk, in_valid, clr, a, b, u_pipe.v1, u_pipe.v2, u_pipe.p2, acc_p, v_p, y_p, acc_f, v_f</span></pre>
+            <ul>
+              <li>Set <code>a</code>, <code>b</code>, <code>p2</code>, <code>acc_p</code> and <code>y_p</code> to <i>Signed Decimal</i>. Follow the first sample of the dot product from <code>a</code> to <code>acc_p</code>: how many clock edges does it take? Compare with <code>acc_f</code> from the single-cycle MAC.</li>
+              <li>Find a cycle where <code>in_valid</code> is 0. What does <code>acc_p</code> do? Why is it safe that <code>p2</code> holds garbage then?</li>
+              <li>Find a <code>clr</code> pulse and check that the new sum starts from that sample's product, not from zero plus it one cycle later.</li>
+            </ul>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d05-s3"><label for="s3">Lint, and a second simulator</label></div>
+          <div class="step-body">
+<pre data-copy>make lint              <span class="c"># all eight RTL modules: "lint: clean"</span>
+make icarus            <span class="c"># Icarus, with fewer random vectors (it is much slower on these bit-level netlists)</span></pre>
+            <p><code>booth_wallace.sv</code> uses constant functions to work out the shape of the tree at elaboration time (how many rows at each level, how many levels). Read <code>rows_at</code> and <code>levels</code>. For W = 16 there are 9 rows and 4 levels. For W = 32?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d05-s4"><label for="s4">Measure area and delay</label></div>
+          <div class="step-body">
+<pre data-copy>make compare</pre>
+            <p>You should get the tables in sections 2, 3 and 5. Plot depth against W for the four adders (W = 16, 32, 64): which ones grow linearly, and which logarithmically? Then compute <i>cells × depth</i> (a crude area-delay product) for each. Which adder wins at 16 bits, and which at 64?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d05-s5"><label for="s5">Retime, and prove the function did not change</label></div>
+          <div class="step-body">
+<pre data-copy>make retime</pre>
+<pre class="mini">design                         cells  flops  depth
+retime_demo (as written)        2172     96     34
+retime_demo (abc -dff)          2166    190     19
+PASS: retime, 19995 checks, retimed netlist matches the RTL</pre>
+            <p>Open <code>build/retime_demo_rt.v</code>: the registers now have generated names (<code>_0123_</code>) and sit inside the logic. Why did the flip-flop count go up? What would a formal equivalence checker (D17) need to know to compare this netlist with the RTL, given that the registers no longer correspond one to one?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d05-s6"><label for="s6">Break it on purpose: overflow without guard bits</label></div>
+          <div class="step-body">
+<pre data-copy>sed -i 's/localparam int ACC_W = 40;/localparam int ACC_W = 32;/' tb/tb_mac.sv
+make mac               <span class="c"># still PASS: the model wraps exactly like the hardware</span>
+git checkout tb/tb_mac.sv</pre>
+            <p>With a 32-bit accumulator, four products of (−1)(−1) sum to 4.0 = 2<sup>32</sup> in Q.30, which wraps to 0, and the output reads 0 instead of saturating. The testbench still passes, because its model also wraps at ACC_W bits: it checks that the hardware does what the model does, not that the design is right for the application. Look at the <code>4 x (-1)(-1)</code> line it prints. Add a check to the testbench that fails when the true sum (in a 64-bit <code>longint</code>) differs from the wrapped one, and explain what the check should report.</p>
+          </div>
+
+          <div class="callout tip">No Docker? Verilator, Icarus, Yosys and GTKWave are all in Ubuntu/WSL: <code>sudo apt install verilator iverilog yosys gtkwave make</code>.</div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Brent-Kung adder:</b> write <code>bk.sv</code> (W a power of 2), add it to <code>tb_adders.sv</code> and to <code>make compare</code>, and place it on your cells-vs-depth plot. Does the measurement match the explorer's prediction (more levels, fewer cells than Kogge-Stone)?</li>
+            <li><b>Sign-extension prevention:</b> rewrite the partial products in <code>booth_wallace.sv</code> so each row is only W + 3 bits wide, using the standard trick (invert the sign bit, add a constant row). Re-measure cells and depth. Keep the testbench passing.</li>
+            <li><b>Dadda tree:</b> add a parameter that switches the reduction from Wallace to Dadda. Compare the number of full adders with the simulation's count, and the Yosys cell count.</li>
+            <li><b>Carry-save accumulator:</b> keep <code>acc</code> as two words (sum and carry) so the loop contains only a 3:2 compressor, and resolve it with one adder at the output. How much shorter is the loop path in <code>ltp</code>? What new problem does detecting overflow (saturation) now have?</li>
+            <li><b>FIR filter:</b> use the MAC to compute an 8-tap FIR filter on a stream of Q1.15 samples (one output per 8 clocks), with the coefficients of a low-pass filter you design in Python. Compare the output with NumPy's <code>convolve</code>, and measure the error in LSBs.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL and testbenches, the <code>make</code>, <code>make lint</code>, <code>make compare</code> and <code>make retime</code> logs, a cells-vs-depth plot for the adders, a GTKWave screenshot of the MAC pipeline, and a README with your answers to the questions in steps 2 to 6.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. Write the carry c3 of a carry-lookahead adder in terms of g, p and c0.</summary><p>c3 = g2 | p2 g1 | p2 p1 g0 | p2 p1 p0 c0. Each term is "some lower bit generates a carry and every bit above it up to bit 2 propagates it", plus the input carry propagated through all three.</p></details>
+          <details><summary>2. A 32-bit ripple adder has a worst-case delay of about 65 gate delays. Roughly how many levels does a 32-bit Kogge-Stone prefix network need, and why?</summary><p>log₂32 = 5 prefix levels, each an AND-OR (2 gates), plus g/p generation and the sum XOR: about 13 gate levels, the lab's measured figure. Each level doubles the span of bits a node covers: 1, 2, 4, 8, 16, 32.</p></details>
+          <details><summary>3. Why is the carry operator (G,P)hi ∘ (G,P)lo associative, and why does that matter?</summary><p>Combining three groups gives the same (G, P) however you bracket them, because both express "the combined group generates a carry, or propagates one through all its bits". Associativity means the carries can be computed by any tree shape, which is what lets Sklansky, Brent-Kung and Kogge-Stone trade depth, area and fanout.</p></details>
+          <details><summary>4. Recode b = 8'b0110_1101 (109) into radix-4 Booth digits.</summary><p>Append b[−1] = 0: 0110_1101_0. Windows from the LSB: 010 → +1, 110 → −1, 101 → −1, 011 → +2. Check: 2·64 − 16 − 4 + 1 = 109.</p></details>
+          <details><summary>5. What does a 3:2 compressor (carry-save adder) take in and give out, and why is it fast?</summary><p>Three numbers in, two out (sum and carry words) with the same total. Each bit position is an independent full adder, with no carry passed sideways, so its delay is one full adder regardless of width.</p></details>
+          <details><summary>6. A Wallace tree starts with 9 rows. How many levels of 3:2 compressors are needed, and how many rows after each?</summary><p>9 → 6 → 4 → 3 → 2: four levels. Then one carry-propagate adder.</p></details>
+          <details><summary>7. A MAC sums up to 1000 products of two Q1.15 numbers. How wide must the accumulator be to never overflow?</summary><p>Each product is at most 1.0 in magnitude (Q2.30, 32 bits). 1000 products need ⌈log₂1000⌉ = 10 guard bits: 42 bits. The lab's 40 bits (8 guard bits) guarantees 256.</p></details>
+          <details><summary>8. Why can you not pipeline the accumulate adder of a MAC by putting a register in the middle of it?</summary><p>It is inside a feedback loop: acc(n+1) = acc(n) + p(n). A register inside the loop delays acc by one more cycle, so the hardware computes two interleaved sums (even and odd samples) instead of one. Loops must be shortened algorithmically (carry-save accumulation, multiple accumulators), not pipelined.</p></details>
+          <details><summary>9. A path of 40 gate delays is split into 4 stages of 10 with 3 gate delays of register overhead. What happens to the clock period, the latency and the throughput?</summary><p>Period: 43 → 13 gate delays (3.3× higher clock). Latency: 43 → 4 × 13 = 52 gate delays (longer). Throughput: one result per 13 gate delays instead of per 43. With balanced stages, the overhead is what stops the speed-up from being 4×.</p></details>
+          <details><summary>10. What does retiming change, and what does it keep the same?</summary><p>It moves registers across combinational logic, which changes where the stage boundaries are, the clock period, and usually the number of flip-flops. It keeps the function at the outputs identical, including the latency in cycles of every input-to-output path, and it cannot add or remove registers in a loop.</p></details>
+          <details><summary>11. What is 0.3 in Q1.7 using round half up, and what is the error?</summary><p>0.3 × 128 = 38.4 → 38. 38/128 = 0.296875, an error of −0.003125 (0.4 LSB).</p></details>
+          <details><summary>12. Why is truncation dangerous in an accumulator even though each error is less than 1 LSB?</summary><p>The error is always in the same direction (towards −∞), with an average of −½ LSB. Summed over N operations it grows like N/2 LSB, a DC drift, while rounded errors average out and grow only like √N.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d04-systemverilog-fsm.html"><small>← Previous</small>D04 · SystemVerilog for design, FSMs</a>
+            <a class="panel" href="d06-memories-fifo-cdc.html" style="text-align:right"><small>Next →</small>D06 · Memories, FIFOs, CDC</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D05 · Datapath and arithmetic · Lab verified with Verilator 5.050, Icarus Verilog 12 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d05/carry.js"></script>
+  <script src="../assets/sims/d05/prefix.js"></script>
+  <script src="../assets/sims/d05/mult.js"></script>
+  <script src="../assets/sims/d05/pipeline.js"></script>
+  <script src="../assets/sims/d05/fixed.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+* A02 lab: half-wave and full-wave (bridge) rectifiers with a smoothing capacitor
+*   vin = 5 V peak, 1 kHz; RL = 1 kOhm, C = 100 uF
+*   hand: ripple Vr ~ Vout_peak / (RL C f_ripple); f_ripple = f (half-wave), 2 f (full-wave)
+.param VP=5 F=1k RL=1k C=100u
+.model D1N D(IS=1e-14 N=1)
+* ---- half-wave
+Vh  inh 0 SIN(0 {VP} {F})
+Dh  inh outh D1N
+Ch  outh 0 {C}
+Rh  outh 0 {RL}
+* ---- full-wave bridge (floating source between a and b)
+Vf  a b SIN(0 {VP} {F})
+Rgb b 0 1g
+D1  a outf D1N
+D2  b outf D1N
+D3  0 a D1N
+D4  0 b D1N
+Cf  outf 0 {C}
+Rf  outf 0 {RL}
+
+.control
+tran 1u 30m
+* ripple measured over the last 5 ms, after the capacitor has charged up
+meas tran hmax max v(outh) from=25m to=30m
+meas tran hmin min v(outh) from=25m to=30m
+meas tran fmax max v(outf) from=25m to=30m
+meas tran fmin min v(outf) from=25m to=30m
+let hr = hmax - hmin
+let fr = fmax - fmin
+echo RESULT hw_peak  $&hmax
+echo RESULT hw_ripple $&hr
+echo RESULT fw_peak  $&fmax
+echo RESULT fw_ripple $&fr
+if $?batchmode = 0
+  plot v(inh) v(outh) v(outf) xlimit 20m 30m
+end
+.endc
+.end

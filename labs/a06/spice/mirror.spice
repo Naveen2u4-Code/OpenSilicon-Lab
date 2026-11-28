@@ -1,0 +1,40 @@
+* A06 lab: simple and cascode current mirrors (square-law NMOS, lambda = 0.1 V^-1)
+*   IREF = 50 uA into M1 (W/L = 10/1), M2 = 2x M1  ->  ideal IOUT = 100 uA
+*   simple mirror:  IOUT = 2 IREF (1 + lambda VOUT)/(1 + lambda VGS1);  Rout = ro2
+*   cascode mirror: Rout = ro2 + ro4 + gm4 ro2 ro4
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+* ---- simple mirror
+Ir1 vdd a 50u
+M1  a a 0 0 NL W=10u L=1u
+M2  o a 0 0 NL W=20u L=1u
+Vo  o 0 DC 1.0 AC 1
+* ---- cascode mirror: M3/M5 diode stack makes the cascode gate voltage
+Ir2 vdd c 50u
+M3  b b 0 0 NL W=10u L=1u
+M5  c c b b NL W=10u L=1u
+M4  x b 0 0 NL W=20u L=1u
+M6  oc c x x NL W=20u L=1u
+Voc oc 0 DC 1.5 AC 1
+
+.control
+op
+let iout = -i(vo)
+echo RESULT vgs1 $&v(a)
+echo RESULT iout_1v $&iout
+echo RESULT casc_vx $&v(x)
+echo RESULT casc_vc $&v(c)
+let ioc = -i(voc)
+echo RESULT casc_iout $&ioc
+ac lin 1 1k 1k
+let rs = real(-1 / i(vo))
+let rc = real(-1 / i(voc))
+echo RESULT rout_simple $&rs
+echo RESULT rout_cascode $&rc
+* IOUT vs VOUT for both mirrors (plot): compliance of the cascode is VGS + Vov
+dc vo 0 1.8 10m
+if $?batchmode = 0
+  plot -i(vo) title 'simple mirror IOUT vs VOUT'
+end
+.endc
+.end

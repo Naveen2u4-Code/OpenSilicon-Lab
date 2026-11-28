@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D04 · SystemVerilog for design, FSMs · OpenSilicon Lab</title>
+  <meta name="description" content="SystemVerilog for synthesizable design: logic, always_ff, always_comb, enums, structs, interfaces and packages; Moore and Mealy state machines, state encoding and reset strategy, with live simulations and a Verilator lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
+      <h1>D04 · SystemVerilog for design, FSMs</h1>
+      <p class="lede">D03 gave you the Verilog subset that becomes hardware, and the mistakes that are easy to make with it. SystemVerilog keeps the same hardware and adds ways to tell the tools what you meant, so they can catch those mistakes: <code>logic</code>, <code>always_ff</code> and <code>always_comb</code>, enums, structs, packages and interfaces. You then use them on the most common control block in any chip, the finite state machine. You will build Moore and Mealy machines, choose a state encoding and a reset strategy, and check three FSMs (a 1011 sequence detector, a vending machine and a traffic-light controller) with self-checking testbenches in Verilator.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Verilator + Icarus + Yosys</span><span>Prerequisites: D01, D03</span><span>Leads to: D05, D06, D08, D11</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#logic">logic, always_ff, always_comb</a></li>
+          <li><a href="#types">enums and structs</a></li>
+          <li><a href="#pkgif">Packages and interfaces</a></li>
+          <li><a href="#fsm">Moore and Mealy machines</a></li>
+          <li><a href="#encoding">State encoding</a></li>
+          <li><a href="#reset">Reset strategy</a></li>
+          <li><a href="#lab">Lab: three FSMs</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Write synthesizable RTL with <code>logic</code>, <code>always_ff</code>, <code>always_comb</code> and <code>unique case</code>, and say which mistakes each construct lets the tools catch.</li>
+            <li>Declare and use <code>typedef enum</code> with an explicit base type, packed <code>struct</code>s, and the enum methods <code>.name()</code>, <code>.next()</code> and casts.</li>
+            <li>Put shared types in a <code>package</code>, import it correctly, and bundle a group of signals into an <code>interface</code> with <code>modport</code>s.</li>
+            <li>Draw the state diagram for a Moore or a Mealy machine from a word specification, including overlapping and non-overlapping sequence detection, and code it with the three-block template.</li>
+            <li>Compare binary, Gray and one-hot state encodings in flip-flops, logic, power and robustness, and make Yosys re-encode an FSM.</li>
+            <li>Choose between synchronous and asynchronous reset, explain recovery/removal, and use an asynchronous-assert, synchronous-release reset synchronizer.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="logic">
+          <h2>1. logic, always_ff and always_comb</h2>
+          <p>SystemVerilog (IEEE 1800) is a superset of Verilog. Every Verilog file from D03 is still legal. For design, a small set of additions matters, and all of them work the same way: they say what you <b>intend</b>, so a tool can check that the code matches.</p>
+          <div class="theory">
+            <div class="panel"><h4>logic replaces wire and reg</h4>
+              <ul>
+                <li><code>logic</code> is a 4-state variable that can be assigned from <code>assign</code>, <code>always_*</code> or an instance output. No more choosing between <code>wire</code> and <code>reg</code>.</li>
+                <li>The one rule: a <code>logic</code> may have <b>only one driver</b>. Two <code>assign</code>s, or an <code>assign</code> plus an always block, is a compile error, which is usually what you want.</li>
+                <li>Keep <code>wire</code> only for nets with several drivers (tri-state buses, bidirectional pads).</li>
+                <li><code>bit</code> and <code>int</code> are 2-state (no x). They are fine in testbenches; in RTL they would hide an uninitialised register from you.</li>
+              </ul></div>
+            <div class="panel"><h4>always_ff, always_comb, always_latch</h4>
+              <ul>
+                <li><code>always_ff @(posedge clk or negedge rst_n)</code>: you promise flip-flops. One event control, no blocking timing controls inside.</li>
+                <li><code>always_comb</code>: you promise pure logic. The sensitivity list is inferred (better than <code>@*</code>: it also sees signals read inside called functions), the block runs once at time 0, and no other process may write its outputs.</li>
+                <li><code>always_latch</code>: you really want a latch (rare: clock gating cells, some low-power designs).</li>
+                <li>If the code does not match the promise, tools warn or stop. Yosys refuses to synthesize an <code>always_comb</code> that infers a latch.</li>
+              </ul></div>
+            <div class="panel"><h4>unique and priority case</h4>
+              <ul>
+                <li><code>unique case</code>: exactly one item matches, and the items can be evaluated in parallel. The simulator reports a violation if none or two match.</li>
+                <li><code>priority case</code> / <code>priority if</code>: the first match wins, and some item must match.</li>
+                <li>They replace the old <code>// synopsys parallel_case full_case</code> comments, which changed synthesis without changing simulation: a classic source of mismatches.</li>
+                <li>Keep a <code>default:</code> anyway. It costs nothing and defines what happens in an unused state.</li>
+              </ul></div>
+          </div>
+<pre class="mini">// D03 style                               // D04 style
+reg [1:0] state, state_d;                  typedef enum logic [1:0] {IDLE, RUN, DONE} state_t;
+always @(posedge clk or negedge rst_n)     state_t state, state_d;
+  if (!rst_n) state &lt;= 2'd0;               always_ff @(posedge clk or negedge rst_n)
+  else        state &lt;= state_d;              if (!rst_n) state &lt;= IDLE;
+always @* begin                              else        state &lt;= state_d;
+  state_d = state;                         always_comb begin
+  case (state) ... endcase                   state_d = state;
+end                                          unique case (state) ... endcase
+                                           end</pre>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: what SystemVerilog catches</h3><span class="live">LIVE</span></div>
+            <div data-sim="svcheck"></div>
+          </div>
+          <p class="simnote">This is the lab's <code>rtl/fsm_mistakes.sv</code> beside a Verilog-2001 copy. Step through the four mistakes. In Verilog, mistake 1 passes every tool and mistakes 2 and 3 produce at most one warning or one line in a long log. In SystemVerilog, three of the four stop the flow. Mistake 4 is caught only by a style warning in both, so keep <code>-Wall</code> on. Mistake 2 shows that Verilator alone is not enough: always run lint <i>and</i> synthesis.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="types">
+          <h2>2. User-defined types: typedef, enum, struct</h2>
+          <div class="theory">
+            <div class="panel"><h4>typedef enum</h4>
+<pre class="mini">typedef enum logic [2:0] {
+  S0, S1, S10, S101, S1011
+} state_t;   // codes 0..4
+state_t state;</pre>
+              <ul>
+                <li><b>Always give a base type.</b> Without one an enum is a 32-bit <code>int</code>: 2-state, and 32 flip-flops if synthesis does not trim it.</li>
+                <li>Labels count up from 0 unless you set them: <code>{HG = 4'b0001, HY = 4'b0010, …}</code> sets one-hot by hand.</li>
+                <li>An enum variable only accepts its own labels. Assigning a number needs a cast: <code>state_t'(3'd2)</code>.</li>
+                <li>Debug for free: <code>state.name()</code> prints <code>"S101"</code>, and many waveform viewers show the label instead of the number.</li>
+              </ul></div>
+            <div class="panel"><h4>struct packed</h4>
+<pre class="mini">typedef struct packed {
+  light_t hw;       // bits [3:2]
+  light_t farm;     // bits [1:0]
+} lights_t;
+lights_t lights;
+lights.hw = GREEN;  // by field
+lights    = '0;     // or as a vector</pre>
+              <p>A <b>packed</b> struct is a bit vector with named fields; the first field is the most significant. It goes through ports, compares with <code>==</code>, and synthesizes to exactly its bits. An <b>unpacked</b> struct (no <code>packed</code>) is a record of separate variables: good in testbenches, not as a port.</p></div>
+            <div class="panel"><h4>Arrays, and where each type belongs</h4>
+              <ul>
+                <li>Packed dimensions come before the name and are contiguous bits: <code>logic [3:0][7:0] w;</code> is 32 bits, four bytes.</li>
+                <li>Unpacked dimensions come after the name and are separate elements: <code>logic [7:0] mem [0:255];</code> is a memory (D06).</li>
+                <li><code>union packed</code> gives two views of the same bits (an instruction word decoded several ways, D07).</li>
+                <li>Shared types go in a package (section 3), so every module sees the same definition.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: enum and packed-struct explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="types"></div>
+          </div>
+          <p class="simnote">Click the bits. On <i>enum state_t (1011)</i>, press <i>force an illegal code</i>: 3 flip-flops hold 8 codes, but only 5 have names. <code>.name()</code> returns an empty string, and only the <code>default:</code> branch decides what the hardware does next. On <i>struct lights_t</i>, the field view and the raw 4-bit value are the same storage.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pkgif">
+          <h2>3. Packages and interfaces</h2>
+          <div class="theory">
+            <div class="panel"><h4>package: one definition, many users</h4>
+<pre class="mini">package fsm_pkg;
+  typedef enum logic [1:0]
+    {COIN_NONE, COIN_5, COIN_10} coin_t;
+  typedef enum logic [1:0]
+    {RED, YELLOW, GREEN} light_t;
+endpackage</pre>
+              <ul>
+                <li>A package holds declarations only: typedefs, parameters, functions, tasks. No signals, no always blocks, no instances.</li>
+                <li>Compile it <b>first</b>. List it first on every command line and in every file list.</li>
+                <li>Refer to one name with <code>fsm_pkg::coin_t</code>, or import it.</li>
+              </ul></div>
+            <div class="panel"><h4>Importing: where it goes matters</h4>
+<pre class="mini">module vending
+  import fsm_pkg::*;     // header import
+(
+  input  coin_t coin,    // usable in ports
+  ...</pre>
+              <ul>
+                <li><b>Header import</b> (above): visible in the ports and the body of this module only. The recommended form.</li>
+                <li><b>Body import</b> (<code>import fsm_pkg::*;</code> after the port list): too late for port types.</li>
+                <li><b>File-scope import</b> (before <code>module</code>): leaks into every file compiled afterwards. Verilator warns <code>IMPORTSTAR</code>. Avoid it.</li>
+              </ul></div>
+            <div class="panel"><h4>interface: a bundle of wires</h4>
+<pre class="mini">interface vend_if (input logic clk);
+  coin_t coin;
+  logic  vend, change;
+  modport dut (input clk, coin,
+               output vend, change);
+  modport tb  (input clk, vend, change,
+               output coin);
+endinterface</pre>
+              <p>One port of type <code>vend_if.dut</code> replaces four separate ports. Add a signal later and only the interface file changes. Modports give each side its own directions. Interfaces can also hold tasks (the lab's <code>bus.insert(COIN_10)</code>) and assertions (D11), and they are the basis of every UVM agent (D12).</p></div>
+          </div>
+          <div class="panel ifpic" role="img" aria-label="Without an interface, five separate wires connect the testbench and the vending machine; with an interface, one vend_if bundle with two modports connects them.">
+            <svg viewBox="0 0 760 250">
+              <text x="10" y="20">Without an interface</text>
+              <text x="10" y="38" class="dim">every signal is a port, in every module on the path</text>
+              <rect x="10" y="56" width="120" height="92" rx="8" class="blk"/><text x="70" y="107" text-anchor="middle">testbench</text>
+              <rect x="230" y="56" width="120" height="92" rx="8" class="blk"/><text x="290" y="107" text-anchor="middle">vending</text>
+              <g class="w"><line x1="130" y1="68" x2="230" y2="68"/><line x1="130" y1="85" x2="230" y2="85"/><line x1="130" y1="102" x2="230" y2="102"/><line x1="130" y1="119" x2="230" y2="119"/><line x1="130" y1="136" x2="230" y2="136"/></g>
+              <text x="180" y="172" text-anchor="middle" class="dim">clk, rst_n, coin, vend, change</text>
+              <text x="410" y="20">With an interface</text>
+              <text x="410" y="38" class="dim">one bundle, a modport for each side</text>
+              <rect x="410" y="56" width="110" height="92" rx="8" class="blk"/><text x="465" y="107" text-anchor="middle">testbench</text>
+              <rect x="640" y="56" width="110" height="92" rx="8" class="blk"/><text x="695" y="107" text-anchor="middle">vending</text>
+              <rect x="520" y="84" width="120" height="36" rx="6" class="bus"/><text x="580" y="107" text-anchor="middle">vend_if</text>
+              <text x="526" y="140" class="dim">.tb</text><text x="604" y="140" class="dim">.dut</text>
+              <text x="410" y="172" class="dim">dut: input coin; output vend, change</text>
+              <text x="410" y="190" class="dim">tb:  output coin; input vend, change</text>
+              <text x="10" y="232" class="dim">Adding a signal (say, cancel) edits one interface file, not every port list on the path.</text>
+            </svg>
+          </div>
+          <div class="callout warn"><b>Open-source tool support is uneven here, and it is worth knowing where.</b> Verilator 5 handles packages, interfaces and modports fully. Icarus 12 handles packages and enums but not modport ports. Yosys 0.33's built-in reader cannot parse a package type in a port list. The standard open-source answer is <a href="https://github.com/zachjs/sv2v" target="_blank" rel="noopener">sv2v</a>, which converts SystemVerilog to plain Verilog-2005 before Yosys. The lab's <code>make synth</code> uses it. Commercial flows (Design Compiler, Genus) accept all of this directly.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fsm">
+          <h2>4. Finite state machines: Moore and Mealy</h2>
+          <p>An FSM is a state register plus two blocks of combinational logic: one computes the next state, one computes the outputs. Every controller you will write (bus handshakes, UART framing, cache control, the RISC-V control unit) is one of these.</p>
+          <div class="theory">
+            <div class="panel"><h4>Moore</h4>
+              <p>Outputs depend <b>only on the state</b>. They change just after the clock edge and are steady for the whole cycle: glitch-free, and easy to time when they leave the block. The cost: a reaction appears one clock after the input that caused it, and you often need an extra state just to drive the output (S1011 in the detector).</p></div>
+            <div class="panel"><h4>Mealy</h4>
+              <p>Outputs depend on the <b>state and the current inputs</b>. The reaction comes in the same cycle, and fewer states are needed. The cost: there is a combinational path from input to output, so the output can glitch while the input settles, and two Mealy machines connected in a loop can form a combinational loop. If the output leaves the block, <b>register it</b>; that gives you Moore timing again.</p></div>
+            <div class="panel"><h4>The three-block template</h4>
+              <ol>
+                <li><code>always_ff</code>: the state register, with reset. Nothing else.</li>
+                <li><code>always_comb</code>: <code>state_d = state;</code> first, then <code>unique case (state)</code> computing <code>state_d</code>.</li>
+                <li>Outputs: <code>assign</code> or <code>always_comb</code> from <code>state</code> (Moore), or from <code>state</code> and inputs (Mealy). Defaults first.</li>
+              </ol>
+              <p>Every FSM in this course uses it. Two-block (next state and outputs together) is also common; one big clocked block hides the next-state logic and makes Mealy outputs impossible, so avoid it.</p></div>
+          </div>
+          <h4>From a word specification to a diagram: the 1011 detector</h4>
+          <p>Name each state after <b>how much of the pattern has been seen</b>. On a wrong bit, do not go back to the start: go to the longest suffix of what you have seen that is still a prefix of 1011. After 101, a 0 gives 1010, whose longest useful suffix is 10, so the next state is S10, not S0. <b>Overlapping</b> detection reuses the end of a match: after 1011, the last 1 is the start of a new match, so 1011011 detects twice. <b>Non-overlapping</b> detection starts again from nothing after each match.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: FSM state-diagram animator</h3><span class="live">LIVE</span></div>
+            <div data-sim="fsm"></div>
+          </div>
+          <p class="simnote">Press <i>Play stream</i> on both detectors and compare the last two waveform rows. Mealy <code>det</code> is high <i>during</i> the cycle in which the final 1 is on <code>din</code>; Moore <code>det</code> is high in the <i>next</i> cycle, for a full cycle. Untick <i>Overlapping</i> and the second match in 1011011 disappears. Keys 0 and 1 send one bit and clock the machine. On the traffic light, press <i>Run</i> and toggle <i>car waiting</i>: the FSM is the control, and the timer is a small datapath it clears on every state change.</p>
+          <div class="callout tip"><b>Draw first, code second.</b> For every state, check that each input value has exactly one outgoing arrow (the machine is <i>complete</i> and <i>deterministic</i>), that the reset state is marked, and that every state can be reached and can be left. Then the code is a mechanical translation, one <code>case</code> item per circle.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="encoding">
+          <h2>5. State encoding</h2>
+          <p>An enum lets you write the FSM with names and choose the bit patterns separately. The choice changes the number of flip-flops, the amount of next-state logic, the speed, the power, and what happens after a bit flip.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Encoding</th><th>Flip-flops for N states</th><th>Strengths</th><th>Weaknesses</th><th>Typical use</th></tr>
+            <tr><td>Binary</td><td>⌈log₂N⌉</td><td>fewest flops</td><td>wide decode for every state test; several bits flip per transition</td><td>ASIC FSMs with many states</td></tr>
+            <tr><td>Gray</td><td>⌈log₂N⌉</td><td>one bit flips per step along a sequence: low power, safe to sample from another clock</td><td>helps only for sequential machines (counters, cycles)</td><td>counters, FIFO pointers (D06)</td></tr>
+            <tr><td>One-hot</td><td>N</td><td>"in state S" is one flop; small, fast next-state logic; a single upset is detectable</td><td>more flops; 2<sup>N</sup> − N illegal codes</td><td>FPGAs, fast ASIC controllers</td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: state-encoding comparator</h3><span class="live">LIVE</span></div>
+            <div data-sim="encoding"></div>
+          </div>
+          <p class="simnote">The cell counts for the 1011 detector and the vending machine come from the lab's <code>make encoding</code>: Yosys extracts the FSM and re-encodes it. One-hot needs 2 more flip-flops but a third to almost half fewer cells, because each next-state bit becomes a small OR of the arrows into that state. Switch to <i>Traffic light</i>: it walks a fixed cycle, so Gray flips exactly one flop per transition.</p>
+          <div class="callout tip">Let the tool choose unless you have a reason. Write the enum with no values; Yosys (<code>fsm</code> pass), Design Compiler and Vivado extract the FSM and pick an encoding. To force one, set the <code>fsm_encoding</code> attribute (Yosys/Vivado) or give the enum explicit values. Explicit values also fix the codes you will see in waveforms and on a debug bus.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="reset">
+          <h2>6. Reset strategy</h2>
+          <div class="theory">
+            <div class="panel"><h4>Synchronous reset</h4>
+              <ul>
+                <li>Reset is one more input to the logic in front of D, sampled at the clock edge.</li>
+                <li>Plain flip-flops (no reset pin), fully timed by STA, filters short glitches on the reset line.</li>
+                <li>Needs a running clock, and the reset pulse must last at least one clock. Adds a gate to the data path.</li>
+              </ul></div>
+            <div class="panel"><h4>Asynchronous reset</h4>
+              <ul>
+                <li>Uses the flip-flop's clear/preset pin: resets immediately, with no clock (power-up, clock not yet stable).</li>
+                <li>No logic in the data path.</li>
+                <li>A glitch on the reset net resets the chip. <b>Release</b> is the danger: if rst_n rises inside the flop's <b>recovery/removal window</b> around a clock edge (setup/hold for resets), some flops leave reset on this edge, some on the next, and some go metastable.</li>
+              </ul></div>
+            <div class="panel"><h4>Async assert, sync release</h4>
+<pre class="mini">always_ff @(posedge clk or negedge rst_n_in)
+  if (!rst_n_in) {rst_n_out, meta} &lt;= 2'b00;
+  else           {rst_n_out, meta} &lt;= {meta, 1'b1};</pre>
+              <p>The lab's <code>rtl/reset_sync.sv</code>. Reset reaches every flop immediately, and is released 2 clocks later, aligned to <code>clk</code>. One per clock domain. This is the standard ASIC scheme, and it is what you should use unless a design rule says otherwise.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: reset strategy explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="reset"></div>
+          </div>
+          <p class="simnote">Start on <i>Asynchronous</i> and slide the release to −1, 0 or +1 ns: flops A and B leave reset on different edges and disagree from then on. <i>Synchronous</i> fails in the same way, because the raw reset is an unsynchronised input to it. Then tick <i>Clock stopped during reset</i>: the synchronous reset never happens. Only <i>Async assert, sync release</i> survives all three cases.</p>
+          <h4>Which registers need a reset?</h4>
+          <ul>
+            <li><b>Control</b> (FSM state, valid bits, counters that start things): always. Reset the FSM to its <b>safe state</b>: highway green, IDLE, no request outstanding.</li>
+            <li><b>Datapath</b> (pipeline data, memories, shift registers whose output is qualified by a valid bit): usually not. Skipping the reset saves area and routing on the reset net. The valid bit makes the garbage harmless.</li>
+            <li>Never use an FPGA-style <code>initial</code> value as a reset in an ASIC: real silicon powers up at random values.</li>
+            <li>Match polarity and style across the design: active-low <code>rst_n</code>, asynchronous, through a synchronizer is this course's rule (and that of most ASIC teams). The Verilator lint rule <code>SYNCASYNCNET</code> flags a net used as both.</li>
+          </ul>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: sequence detector, vending machine, traffic light</h2>
+          <p><b>Goal.</b> Simulate, lint and synthesize three FSMs written in synthesizable SystemVerilog: a 1011 detector in Moore and Mealy form (overlapping and not), a vending machine that gives change, and a traffic-light controller with a timer and a reset synchronizer. Each has a self-checking testbench: the detectors are compared against a shift-register model, the vending machine is checked by counting money, and the traffic light is checked against its safety and timing rules. Then you will see what SystemVerilog catches, and compare state encodings in Yosys.</p>
+          <p><b>Files</b> (<a href="../labs/d04/d04_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d04/rtl/fsm_pkg.sv" download><code>rtl/fsm_pkg.sv</code></a>: package with <code>coin_t</code>, <code>light_t</code> and the <code>lights_t</code> struct</li>
+            <li><a href="../labs/d04/rtl/seq1011_moore.sv" download><code>rtl/seq1011_moore.sv</code></a>, <a href="../labs/d04/rtl/seq1011_mealy.sv" download><code>rtl/seq1011_mealy.sv</code></a>: the two detectors, with <code>OVERLAP</code> (and <code>REG_OUT</code> for Mealy)</li>
+            <li><a href="../labs/d04/rtl/vending.sv" download><code>rtl/vending.sv</code></a>: Rs 15 vending machine, Rs 5 and Rs 10 coins, change</li>
+            <li><a href="../labs/d04/rtl/traffic.sv" download><code>rtl/traffic.sv</code></a>: highway/farm-road controller, parameterised timing</li>
+            <li><a href="../labs/d04/rtl/reset_sync.sv" download><code>rtl/reset_sync.sv</code></a>: asynchronous-assert, synchronous-release reset synchronizer</li>
+            <li><a href="../labs/d04/rtl/vend_if.sv" download><code>rtl/vend_if.sv</code></a>: interface with modports and a task, used by the vending testbench</li>
+            <li><a href="../labs/d04/rtl/fsm_mistakes.sv" download><code>rtl/fsm_mistakes.sv</code></a>: four switchable mistakes, for step 4</li>
+            <li><a href="../labs/d04/tb/tb_seq1011.sv" download><code>tb/tb_seq1011.sv</code></a>, <a href="../labs/d04/tb/tb_vending.sv" download><code>tb/tb_vending.sv</code></a>, <a href="../labs/d04/tb/tb_traffic.sv" download><code>tb/tb_traffic.sv</code></a>: self-checking testbenches</li>
+            <li><a href="../labs/d04/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make icarus</code>, <code>make lint</code>, <code>make bugs</code>, <code>make synth</code>, <code>make encoding</code>, <code>make waves-…</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile4" role="tablist">
+            <button type="button" data-tab="pkg" role="tab">fsm_pkg.sv</button>
+            <button type="button" data-tab="moore" role="tab">seq1011_moore.sv</button>
+            <button type="button" data-tab="mealy" role="tab">seq1011_mealy.sv</button>
+            <button type="button" data-tab="vend" role="tab">vending.sv</button>
+            <button type="button" data-tab="tl" role="tab">traffic.sv</button>
+            <button type="button" data-tab="rs" role="tab">reset_sync.sv</button>
+            <button type="button" data-tab="if" role="tab">vend_if.sv</button>
+            <button type="button" data-tab="tbv" role="tab">tb_vending.sv</button>
+            <button type="button" data-tab="bug" role="tab">fsm_mistakes.sv</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile4" data-tab="pkg"><pre data-copy>// D04 lab: shared types for the three FSMs.
+//
+// A package holds declarations that several modules (and the testbenches) need:
+// typedefs, enums, structs, parameters and functions. Compile it FIRST, then
+// import what you need inside each module:  import fsm_pkg::*;
+//
+// Only declarations go in a package: no always blocks, no signals, no instances.
+`timescale 1ns/1ps
+`default_nettype none
+
+package fsm_pkg;
+
+  // ------------------------------------------------------------ vending machine
+  // A coin input is one of three things per clock, so an enum says exactly that.
+  // Without an explicit base type an enum is a 32-bit int; give it one.
+  typedef enum logic [1:0] {
+    COIN_NONE = 2'b00,
+    COIN_5    = 2'b01,    // a Rs 5 coin
+    COIN_10   = 2'b10     // a Rs 10 coin
+  } coin_t;               // 2'b11 is unused (illegal): the FSM treats it as no coin
+
+  // ------------------------------------------------------------ traffic lights
+  typedef enum logic [1:0] {
+    RED    = 2'b00,
+    YELLOW = 2'b01,
+    GREEN  = 2'b10
+  } light_t;
+
+  // A packed struct is a bit vector with named fields: hw is bits [3:2], farm is [1:0].
+  // It can be assigned, compared and passed through a port as one 4-bit value.
+  typedef struct packed {
+    light_t hw;           // highway
+    light_t farm;         // farm road
+  } lights_t;
+
+  // Packages may also hold functions and tasks. Keep them 'automatic'. (Yosys 0.33
+  // cannot parse a function with a typedef argument inside a package, so this lab
+  // keeps its helper functions in the testbenches.)
+endpackage
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="moore" hidden><pre data-copy>// D04 lab: "1011" sequence detector, Moore machine.
+//
+//   din   serial input, one bit per clock
+//   det   1 for one clock AFTER the clock edge that received the final 1 of 1011
+//
+// OVERLAP = 1 : 1011011 gives two detections (the last 1 of the first match is
+//               reused as the first 1 of the next one)
+// OVERLAP = 0 : after a detection, matching starts again from scratch
+//
+// Moore: the output depends ONLY on the state, so det comes straight from a
+// flip-flop-decoded state and never glitches, but it is one clock later than Mealy.
+// Moore needs one more state than Mealy: the "seen 1011" state, S1011.
+`timescale 1ns/1ps
+`default_nettype none
+
+module seq1011_moore #(
+  parameter bit OVERLAP = 1'b1
+) (
+  input  logic clk,
+  input  logic rst_n,     // asynchronous assert, active low
+  input  logic din,
+  output logic det
+);
+  // the state names say how much of 1011 has been seen
+  typedef enum logic [2:0] {
+    S0    = 3'd0,         // nothing useful
+    S1    = 3'd1,         // ...1
+    S10   = 3'd2,         // ...10
+    S101  = 3'd3,         // ...101
+    S1011 = 3'd4          // ...1011  -&gt; det = 1
+  } state_t;
+
+  state_t state, state_d;
+
+  // ---- 1. state register: the only flip-flops -----------------------------
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) state &lt;= S0;
+    else        state &lt;= state_d;
+
+  // ---- 2. next-state logic: combinational ---------------------------------
+  always_comb begin
+    state_d = state;                       // default: stay (no latch possible)
+    unique case (state)
+      S0:    if (din) state_d = S1;    else state_d = S0;
+      S1:    if (din) state_d = S1;    else state_d = S10;  // 11: the last 1 is still useful
+      S10:   if (din) state_d = S101;  else state_d = S0;
+      S101:  if (din) state_d = S1011; else state_d = S10;  // 1010: the last 10 is useful
+      S1011: begin
+               if (din)          state_d = S1;   // a new 1 starts a new match either way
+               else if (OVERLAP) state_d = S10;  // reuse the final 1 of 1011: we have "10"
+               else              state_d = S0;   // no overlap: start from scratch
+             end
+      default: state_d = S0;               // unreachable codes recover to S0
+    endcase
+  end
+
+  // ---- 3. output logic: a function of the state only (Moore) ---------------
+  assign det = (state == S1011);
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="mealy" hidden><pre data-copy>// D04 lab: "1011" sequence detector, Mealy machine.
+//
+//   din   serial input, one bit per clock
+//   det   1 DURING the clock cycle in which the final 1 of 1011 is present on din
+//
+// Mealy: the output depends on the state AND the current input. That saves a state
+// (4 instead of 5) and reacts one clock earlier than Moore, but det is now
+// combinational from din: it can glitch while din settles, and it adds din's
+// input delay to whatever path det drives. Register it if the receiver is
+// in another block (see the REG_OUT parameter).
+`timescale 1ns/1ps
+`default_nettype none
+
+module seq1011_mealy #(
+  parameter bit OVERLAP = 1'b1,
+  parameter bit REG_OUT = 1'b0     // 1: register det (then it matches Moore timing)
+) (
+  input  logic clk,
+  input  logic rst_n,
+  input  logic din,
+  output logic det
+);
+  typedef enum logic [1:0] {
+    S0   = 2'd0,
+    S1   = 2'd1,
+    S10  = 2'd2,
+    S101 = 2'd3
+  } state_t;
+
+  state_t state, state_d;
+  logic   det_c;                     // combinational Mealy output
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) state &lt;= S0;
+    else        state &lt;= state_d;
+
+  // next state AND output in one combinational block, defaults first
+  always_comb begin
+    state_d = state;
+    det_c   = 1'b0;
+    unique case (state)
+      S0:   if (din) state_d = S1;   else state_d = S0;
+      S1:   if (din) state_d = S1;   else state_d = S10;
+      S10:  if (din) state_d = S101; else state_d = S0;
+      S101: if (din) begin
+              det_c = 1'b1;                      // 1011 complete, right now
+              if (OVERLAP) state_d = S1;         // reuse the final 1
+              else         state_d = S0;
+            end else begin
+              state_d = S10;
+            end
+      default: state_d = S0;
+    endcase
+  end
+
+  // optional output register: removes glitches, costs one clock of latency
+  generate
+    if (REG_OUT) begin : gen_reg
+      always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) det &lt;= 1'b0;
+        else        det &lt;= det_c;
+    end else begin : gen_comb
+      assign det = det_c;
+    end
+  endgenerate
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="vend" hidden><pre data-copy>// D04 lab: vending machine, Moore FSM.
+//
+// An item costs Rs 15. The machine accepts Rs 5 and Rs 10 coins, at most one per
+// clock (coin is COIN_NONE on the other clocks). When the credit reaches 15 it
+// vends; if it reaches 20 it vends and returns a Rs 5 coin as change.
+//
+//   state      credit  vend  change
+//   IDLE        0       0     0
+//   HAVE5       5       0     0
+//   HAVE10     10       0     0
+//   VEND       15       1     0     (one clock)
+//   VEND_CHG   20       1     1     (one clock)
+//
+// A coin that arrives during the VEND/VEND_CHG cycle starts the next purchase,
+// so no coin is ever lost. Moore outputs: vend and change depend on the state only.
+`timescale 1ns/1ps
+`default_nettype none
+
+module vending
+  import fsm_pkg::*;                // header import: package names usable in ports and body
+(
+  input  logic           clk,
+  input  logic           rst_n,
+  input  coin_t          coin,      // an enum type from the package
+  output logic           vend,
+  output logic           change
+);
+  typedef enum logic [2:0] {
+    IDLE     = 3'd0,
+    HAVE5    = 3'd1,
+    HAVE10   = 3'd2,
+    VEND     = 3'd3,
+    VEND_CHG = 3'd4
+  } state_t;
+
+  state_t state, state_d;
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) state &lt;= IDLE;
+    else        state &lt;= state_d;
+
+  always_comb begin
+    state_d = state;
+    unique case (state)
+      IDLE, VEND, VEND_CHG:            // credit is 0 again after a vend
+        case (coin)
+          COIN_5:  state_d = HAVE5;
+          COIN_10: state_d = HAVE10;
+          default: state_d = IDLE;     // COIN_NONE and the illegal 2'b11
+        endcase
+      HAVE5:
+        case (coin)
+          COIN_5:  state_d = HAVE10;
+          COIN_10: state_d = VEND;     // 5 + 10 = 15
+          default: state_d = HAVE5;
+        endcase
+      HAVE10:
+        case (coin)
+          COIN_5:  state_d = VEND;     // 10 + 5 = 15
+          COIN_10: state_d = VEND_CHG; // 10 + 10 = 20: vend and give 5 back
+          default: state_d = HAVE10;
+        endcase
+      default: state_d = IDLE;
+    endcase
+  end
+
+  // Moore outputs, decoded from the state register
+  assign vend   = (state == VEND) || (state == VEND_CHG);
+  assign change = (state == VEND_CHG);
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="tl" hidden><pre data-copy>// D04 lab: traffic-light controller for a highway / farm-road junction.
+//
+// The highway stays green until a car waits on the farm road AND the highway has
+// had at least T_HW_MIN clocks of green. The farm road then gets green until it is
+// empty or T_FARM_MAX clocks have passed, whichever comes first. Every green ends
+// with T_YELLOW clocks of yellow.
+//
+//   state  highway  farm   leaves when
+//   HG     GREEN    RED    car &amp;&amp; timer &gt;= T_HW_MIN-1        -&gt; HY
+//   HY     YELLOW   RED    timer == T_YELLOW-1                -&gt; FG
+//   FG     RED      GREEN  !car || timer &gt;= T_FARM_MAX-1      -&gt; FY
+//   FY     RED      YELLOW timer == T_YELLOW-1                -&gt; HG
+//
+// The FSM is the control; the timer is a small datapath that the FSM clears on
+// every state change. Outputs are Moore: lights depend on the state only, and the
+// state is reset to HG (highway green), the safe state for this junction.
+//
+// The encoding is chosen with ENC: 0 = binary (2 flops), 1 = one-hot (4 flops).
+`timescale 1ns/1ps
+`default_nettype none
+
+module traffic
+  import fsm_pkg::*;               // header import: the types are usable in the ports
+#(
+  parameter int unsigned T_HW_MIN   = 8,
+  parameter int unsigned T_FARM_MAX = 6,
+  parameter int unsigned T_YELLOW   = 3,
+  parameter int unsigned TW         = 4   // timer width: must hold max(T_*) - 1
+) (
+  input  logic    clk,
+  input  logic    rst_n,
+  input  logic    car,              // a car is waiting on the farm road (synchronised)
+  output lights_t lights            // packed struct: {hw, farm}
+);
+  typedef enum logic [1:0] {HG, HY, FG, FY} state_t;   // encoded 0, 1, 2, 3
+
+  state_t        state, state_d;
+  logic [TW-1:0] timer;
+
+  // ---- state register and timer --------------------------------------------
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      state &lt;= HG;
+      timer &lt;= '0;                  // '0 fills any width with zeros
+    end else begin
+      state &lt;= state_d;
+      timer &lt;= (state_d != state) ? '0 : timer + 1'b1;
+    end
+  end
+
+  // ---- next state ----------------------------------------------------------
+  always_comb begin
+    state_d = state;
+    unique case (state)
+      HG: if (car &amp;&amp; timer &gt;= TW'(T_HW_MIN - 1))     state_d = HY;
+      HY: if (timer == TW'(T_YELLOW - 1))            state_d = FG;
+      FG: if (!car || timer &gt;= TW'(T_FARM_MAX - 1))  state_d = FY;
+      FY: if (timer == TW'(T_YELLOW - 1))            state_d = HG;
+      default:                                       state_d = HG;
+    endcase
+  end
+
+  // ---- Moore outputs: a struct, assigned field by field ----------------------
+  always_comb begin
+    lights.hw   = RED;              // defaults: all red is the safe output
+    lights.farm = RED;
+    unique case (state)
+      HG: lights.hw   = GREEN;
+      HY: lights.hw   = YELLOW;
+      FG: lights.farm = GREEN;
+      FY: lights.farm = YELLOW;
+      default: ;
+    endcase
+  end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="rs" hidden><pre data-copy>// D04 lab: reset synchronizer: asynchronous assert, synchronous de-assert.
+//
+// rst_n_in can go low at any time: rst_n_out goes low immediately (through the
+// flops' asynchronous clear), so the design resets even with no clock running.
+// When rst_n_in goes high, a 1 has to ripple through two flops, so rst_n_out
+// rises 2 clocks later, cleanly aligned to clk. Every flop in the design then
+// leaves reset on the same edge, and none sees reset release inside its
+// recovery/removal window (the reset version of setup/hold).
+//
+// Use one of these per clock domain, at the top of the design.
+`timescale 1ns/1ps
+`default_nettype none
+
+module reset_sync (
+  input  logic clk,
+  input  logic rst_n_in,     // raw asynchronous reset (pin, power-on, watchdog ...)
+  output logic rst_n_out     // to every async-reset flop in this clock domain
+);
+  logic meta;                // first stage: may go metastable on release
+
+  always_ff @(posedge clk or negedge rst_n_in)
+    if (!rst_n_in) {rst_n_out, meta} &lt;= 2'b00;
+    else           {rst_n_out, meta} &lt;= {meta, 1'b1};
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="if" hidden><pre data-copy>// D04 lab: an interface bundling the vending machine's signals.
+//
+// An interface is a named bundle of signals (and optionally tasks, assertions and
+// clocking blocks). One port of type vend_if replaces the four separate ports,
+// and adding a signal later changes one file instead of every module in the path.
+//
+// A modport gives each side its own view: the DUT drives vend/change and reads
+// coin; the testbench (or a coin-acceptor block) does the opposite.
+//
+// Interfaces are fully supported by Verilator. Icarus 12 does not support modport
+// ports and Yosys 0.33 has only partial interface support, so in this lab the RTL
+// keeps plain ports and the interface is used by the Verilator testbench.
+`timescale 1ns/1ps
+`default_nettype none
+
+interface vend_if (input logic clk);
+  import fsm_pkg::*;
+
+  coin_t coin;
+  logic  vend;
+  logic  change;
+
+  modport dut (input  clk, coin, output vend, change);
+  modport tb  (input  clk, vend, change, output coin);
+
+  // a task inside the interface: the testbench calls bus.insert(COIN_10)
+  task automatic insert(input coin_t c);
+    coin = c;
+    @(posedge clk);
+    #1 coin = COIN_NONE;
+  endtask
+endinterface
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="tbv" hidden><pre data-copy>// D04 lab: self-checking testbench for the vending machine.
+// The DUT's signals are bundled in a vend_if interface; the testbench drives coins
+// through the interface's task. A reference model counts money in rupees, and at
+// the end the books must balance:  money in = 15 x items + 5 x change + credit left.
+// Needs interface support: run it with Verilator (make vending).
+`timescale 1ns/1ps
+
+module tb_vending;
+  import fsm_pkg::*;
+
+  logic clk = 0, rst_n = 0;
+  always #5 clk = ~clk;
+
+  vend_if bus (clk);                     // one interface instance
+
+  vending dut (.clk, .rst_n, .coin(bus.coin), .vend(bus.vend), .change(bus.change));
+
+  // ---------------- reference model ----------------
+  int credit = 0;                        // rupees inserted towards the current item
+  logic exp_vend = 0, exp_change = 0;
+
+  function automatic int value(coin_t c);
+    case (c)
+      COIN_5:  return 5;
+      COIN_10: return 10;
+      default: return 0;                 // COIN_NONE and the illegal code
+    endcase
+  endfunction
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      credit = 0; exp_vend = 0; exp_change = 0;
+    end else begin
+      int total;
+      total = credit + value(bus.coin);
+      exp_vend   = (total &gt;= 15);
+      exp_change = (total == 20);
+      credit     = (total &gt;= 15) ? 0 : total;
+    end
+
+  // ---------------- checker and bookkeeping ----------------
+  int errors = 0, checks = 0, money_in = 0, items = 0, changes = 0;
+  always @(negedge clk) if (rst_n) begin
+    checks++;
+    if (bus.vend !== exp_vend || bus.change !== exp_change) begin
+      errors++;
+      if (errors &lt;= 10) $display("FAIL t=%0t coin=%s : vend=%b change=%b, expected %b %b",
+                                 $time, bus.coin.name(), bus.vend, bus.change, exp_vend, exp_change);
+    end
+    items   += int'(bus.vend);
+    changes += int'(bus.change);
+  end
+  always @(posedge clk) if (rst_n) money_in += value(bus.coin);
+
+  // ---------------- stimulus ----------------
+  task automatic buy(input string label, input coin_t c[$]);
+    $write("%-22s", label);
+    foreach (c[i]) begin
+      // .name() prints the enum label, or "" for a value that has no label
+      $write(" %s", c[i].name() == "" ? "2'b11" : c[i].name());
+      bus.insert(c[i]);
+    end
+    @(negedge clk);
+    $display("  -&gt; vend=%b change=%b", bus.vend, bus.change);
+  endtask
+
+  initial begin
+    $dumpfile("vending.vcd");
+    $dumpvars(0, tb_vending);
+    bus.coin = COIN_NONE;
+    repeat (2) @(posedge clk);
+    #1 rst_n = 1;
+
+    buy("5 + 10",          '{COIN_5, COIN_10});
+    buy("10 + 5",          '{COIN_10, COIN_5});
+    buy("5 + 5 + 5",       '{COIN_5, COIN_5, COIN_5});
+    buy("10 + 10 (change)", '{COIN_10, COIN_10});
+    buy("illegal code",    '{coin_t'(2'b11), COIN_10, COIN_5});   // 2'b11 must be ignored
+
+    // random: 3000 cycles, a coin on about half of them, back to back allowed
+    repeat (3000) begin
+      case ($urandom_range(0, 3))
+        0:       bus.coin = COIN_5;
+        1:       bus.coin = COIN_10;
+        default: bus.coin = COIN_NONE;
+      endcase
+      @(posedge clk) #1;
+    end
+    bus.coin = COIN_NONE;
+    @(posedge clk) #1;
+
+    if (money_in != 15 * items + 5 * changes + credit) begin
+      errors++;
+      $display("FAIL: books do not balance: in=%0d items=%0d change=%0d credit=%0d", money_in, items, changes, credit);
+    end
+    if (errors == 0) $display("PASS: vending, %0d checks, %0d items, Rs %0d in, 0 errors", checks, items, money_in);
+    else             $display("FAIL: vending, %0d errors in %0d checks", errors, checks);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="bug" hidden><pre data-copy>// D04 lab: four classic FSM mistakes that SystemVerilog lets the tools catch.
+// Without any define this is a correct 3-state FSM. Define one of BUG1..BUG4 to
+// switch a mistake on, and see what Verilator says (make bugs):
+//
+//   BUG1  assign a plain number to an enum variable       (enum type checking)
+//   BUG2  forget the default in always_comb               (latch in always_comb)
+//   BUG3  drive one variable from two always_comb blocks  (single-driver rule)
+//   BUG4  blocking '=' in always_ff                       (wrong assignment type)
+//
+// In plain Verilog (always @*, reg, localparam states) all four compile silently.
+`timescale 1ns/1ps
+`default_nettype none
+
+module fsm_mistakes (
+  input  logic clk,
+  input  logic rst_n,
+  input  logic go,
+  input  logic stop,
+  output logic busy
+);
+  typedef enum logic [1:0] {IDLE, RUN, DONE} state_t;
+  state_t state, state_d;
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) state &lt;= IDLE;
+`ifdef BUG4
+    else        state =  state_d;          // BUG4: '=' in a clocked block
+`else
+    else        state &lt;= state_d;
+`endif
+
+  always_comb begin
+`ifndef BUG2
+    state_d = state;                       // BUG2 removes this default
+`endif
+    unique case (state)
+      IDLE: if (go)   state_d = RUN;
+      RUN:  if (stop) state_d = DONE;
+`ifdef BUG1
+      DONE:           state_d = 2'd0;      // BUG1: a number, not IDLE
+`else
+      DONE:           state_d = IDLE;
+`endif
+      default:        state_d = IDLE;
+    endcase
+  end
+
+`ifdef BUG3
+  always_comb if (stop) state_d = IDLE;    // BUG3: a second driver of state_d
+`endif
+
+  assign busy = (state == RUN);
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile4" data-tab="mk" hidden><pre data-copy># D04 lab: SystemVerilog for design, FSMs.
+#   make              run all three self-checking testbenches with Verilator
+#   make seq1011 | vending | traffic       run one of them
+#   make waves-seq1011 | waves-vending | waves-traffic   open the VCD in GTKWave
+#   make icarus       run seq1011 and traffic in Icarus too (second simulator)
+#   make lint         Verilator -Wall lint of every RTL module (must be clean)
+#   make synth        Yosys: cells, flip-flops and a latch check for each FSM
+#   make encoding     Yosys: the same FSMs re-encoded as binary and one-hot
+#   make bugs         Verilator / Yosys on the four deliberate mistakes in fsm_mistakes.sv
+#   make clean
+#
+# Yosys 0.33's own SystemVerilog reader does not understand package types in ports,
+# so files that import fsm_pkg are first converted to Verilog-2005 with sv2v
+# (included in IIC-OSIC-TOOLS; https://github.com/zachjs/sv2v). Without sv2v,
+# the targets fall back to "read_verilog -sv", which handles the files that do not
+# use the package (seq1011_moore, seq1011_mealy, reset_sync, fsm_mistakes).
+VERILATOR ?= verilator
+IVERILOG  ?= iverilog -g2012
+YOSYS     ?= yosys
+SV2V      ?= sv2v
+BUILD     := build
+PKG       := rtl/fsm_pkg.sv
+
+SRC_seq1011 := rtl/seq1011_moore.sv rtl/seq1011_mealy.sv
+SRC_vending := rtl/vend_if.sv rtl/vending.sv
+SRC_traffic := rtl/reset_sync.sv rtl/traffic.sv
+
+TOPS := seq1011_moore seq1011_mealy vending traffic reset_sync
+
+all: seq1011 vending traffic
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+# ---------------------------------------------------------------- simulation
+# Verilator 5 compiles design + testbench to C++ (--binary), runs delays and
+# @(event) controls (--timing) and writes the VCD (--trace).
+# The package is always compiled first.
+seq1011 vending traffic: %: | $(BUILD)
+	$(VERILATOR) --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Wno-ZERODLY \
+	  -Mdir $(BUILD)/vl_$* --top-module tb_$* $(PKG) $(SRC_$*) tb/tb_$*.sv &gt;/dev/null
+	cd $(BUILD) &amp;&amp; ./vl_$*/Vtb_$* | grep -v '^- ' | tee $*.log &amp;&amp; grep -q '^PASS' $*.log
+
+waves-%: %
+	gtkwave $(BUILD)/$*.vcd &amp;
+
+# Icarus 12 runs these two (it has no modport ports, so tb_vending needs Verilator).
+# It prints "sorry: Case unique/unique0 qualities are ignored": harmless.
+icarus: | $(BUILD)
+	@for t in seq1011 traffic; do \
+	  case $$t in seq1011) src="$(SRC_seq1011)";; traffic) src="$(SRC_traffic)";; esac; \
+	  $(IVERILOG) -o $(BUILD)/iv_$$t.vvp $(PKG) $$src tb/tb_$$t.sv 2&gt;&amp;1 | grep -v 'unique0 qualities' ; \
+	  (cd $(BUILD) &amp;&amp; vvp -n iv_$$t.vvp | tee iv_$$t.log | grep -E '^(PASS|FAIL)'; grep -q '^PASS' iv_$$t.log) || exit 1; \
+	done
+
+# ---------------------------------------------------------------- lint
+lint:
+	@for top in $(TOPS); do \
+	  case $$top in seq1011_*|reset_sync) src="rtl/$$top.sv";; *) src="$(PKG) rtl/$$top.sv";; esac; \
+	  echo "== verilator --lint-only -Wall $$src"; \
+	  $(VERILATOR) --lint-only -Wall --top-module $$top $$src || exit 1; \
+	done
+	@echo "lint: clean"
+
+# ---------------------------------------------------------------- synthesis
+# read_sv &lt;top&gt;: emit the Yosys read command for one top module
+HAVE_SV2V := $(shell command -v $(SV2V) &gt;/dev/null 2&gt;&amp;1 &amp;&amp; echo yes)
+ifeq ($(HAVE_SV2V),yes)
+define to_v
+$(SV2V) $(PKG) rtl/$(1).sv &gt; $(BUILD)/$(1).v &amp;&amp; echo "read_verilog $(BUILD)/$(1).v"
+endef
+else
+define to_v
+echo "read_verilog -sv rtl/$(1).sv"
+endef
+endif
+
+synth: | $(BUILD)
+	@[ "$(HAVE_SV2V)" = yes ] || echo "(sv2v not found: vending and traffic will fail to parse; see the comment at the top)"
+	@printf "%-15s %6s %6s   %s\n" module cells flops latches
+	@for top in $(TOPS); do \
+	  rd=$$($(call to_v,$$top)) || exit 1; \
+	  $(YOSYS) -q -l $(BUILD)/synth_$$top.log -p "$$rd; synth -top $$top; tee -o $(BUILD)/stat_$$top.txt stat" &gt;/dev/null 2&gt;&amp;1 \
+	    || { echo "$$top: Yosys failed, see $(BUILD)/synth_$$top.log"; continue; }; \
+	  cells=$$(grep -m1 'Number of cells' $(BUILD)/stat_$$top.txt | awk '{print $$NF}'); \
+	  flops=$$(grep -E '\$$_(S?DFF|ADFF)' $(BUILD)/stat_$$top.txt | awk '{s+=$$NF} END {print s+0}'); \
+	  if grep -q '^Latch inferred' $(BUILD)/synth_$$top.log; then lat="LATCH!"; else lat="none"; fi; \
+	  printf "%-15s %6s %6s   %s\n" $$top $$cells $$flops "$$lat"; \
+	done
+
+# Yosys finds the state register, then re-encodes it. setattr forces the encoding.
+encoding: | $(BUILD)
+	@printf "%-15s %-8s %6s %6s\n" module encoding cells flops
+	@for top in seq1011_moore vending; do \
+	  rd=$$($(call to_v,$$top)) || exit 1; \
+	  for enc in binary one-hot; do \
+	    $(YOSYS) -q -l $(BUILD)/enc_$${top}_$$enc.log -p "$$rd; proc; setattr -set fsm_encoding \"$$enc\" w:state; synth -top $$top; tee -o $(BUILD)/enc_$${top}_$$enc.txt stat" &gt;/dev/null 2&gt;&amp;1 \
+	      || { echo "$$top: Yosys failed, see $(BUILD)/enc_$${top}_$$enc.log"; break; }; \
+	    cells=$$(grep -m1 'Number of cells' $(BUILD)/enc_$${top}_$$enc.txt | awk '{print $$NF}'); \
+	    flops=$$(grep -E '\$$_(S?DFF|ADFF)' $(BUILD)/enc_$${top}_$$enc.txt | awk '{s+=$$NF} END {print s+0}'); \
+	    printf "%-15s %-8s %6s %6s\n" $$top $$enc $$cells $$flops; \
+	  done; \
+	done
+	@echo "State tables: grep -A8 'Recoding FSM' $(BUILD)/enc_*_one-hot.log"
+
+# ---------------------------------------------------------------- deliberate mistakes
+bugs:
+	@for b in BUG1 BUG2 BUG3 BUG4; do \
+	  echo "=================== $$b"; \
+	  $(VERILATOR) --lint-only -Wall -D$$b rtl/fsm_mistakes.sv 2&gt;&amp;1 | grep -E '^%(Error|Warning)-' || echo "(verilator: no message)"; \
+	done
+	@echo "=================== BUG2 in Yosys"
+	@$(YOSYS) -p "read_verilog -sv -DBUG2 rtl/fsm_mistakes.sv; proc" 2&gt;&amp;1 | grep -E '^ERROR' || true
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all seq1011 vending traffic icarus lint synth encoding bugs clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d04-s1"><label for="s1">Set up and run all three testbenches in Verilator</label></div>
+          <div class="step-body">
+<pre data-copy>cd /foss/designs
+unzip d04_lab.zip -d d04 &amp;&amp; cd d04
+git init &amp;&amp; printf 'build/\n*.vcd\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D04 lab: starting point"
+make                   <span class="c"># seq1011 + vending + traffic, each must print PASS</span></pre>
+            <p>Each testbench prints a short directed trace, then runs thousands of random cycles. The detector trace is deterministic:</p>
+<pre class="mini">din        1011011010110000
+mealy ov   ...^..^....^....   (det during the final 1)
+moore ov   ....^..^....^...   (one clock later)
+mealy no   ...^.......^....   (non-overlapping)
+PASS: seq1011, 5022 checks, ... 0 errors</pre>
+            <p>Check the trace by hand against the state diagram before you trust it. Why does non-overlapping detection miss the match ending at bit 7, but find the one ending at bit 12?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d04-s2"><label for="s2">Read the waveforms</label></div>
+          <div class="step-body">
+<pre data-copy>make waves-seq1011     <span class="c"># add clk, din, mealy_ov.state, det_mealy_ov, det_moore_ov, det_mealyr_ov</span>
+make waves-traffic     <span class="c"># add rst_n_raw, rst_n, car, dut.state, dut.timer, lights</span></pre>
+            <ul>
+              <li>Line up <code>det_mealy_ov</code>, <code>det_moore_ov</code> and <code>det_mealyr_ov</code> (registered Mealy). Which two are identical, and why?</li>
+              <li>The state shows as a number. Map it to the enum by hand (S0 = 0 … S1011 = 4), or use GTKWave's <i>Data Format → Translate Filter File</i> with a two-column file of values and names.</li>
+              <li>In the traffic waveform, find the first rising edge of <code>rst_n_raw</code> (between clock edges, at 23 ns) and the rising edge of <code>rst_n</code>. How many clock edges apart are they? Expand <code>lights</code>: the packed struct appears as one 4-bit bus.</li>
+            </ul>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d04-s3"><label for="s3">Lint, and a second simulator</label></div>
+          <div class="step-body">
+<pre data-copy>make lint              <span class="c"># verilator --lint-only -Wall on every RTL module: "lint: clean"</span>
+make icarus            <span class="c"># seq1011 and traffic in Icarus 12 (no modports, so not vending)</span></pre>
+            <p>Icarus prints <code>sorry: Case unique/unique0 qualities are ignored</code>: it accepts <code>unique case</code> but does not check it. Verilator does, and reports a <code>unique case</code> violation at run time if you add <code>--assert</code>. Open-source SystemVerilog support differs between tools, so a second simulator is also a second opinion on the language.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d04-s4"><label for="s4">What SystemVerilog catches</label></div>
+          <div class="step-body">
+<pre data-copy>make bugs              <span class="c"># fsm_mistakes.sv with BUG1 ... BUG4, through Verilator and Yosys</span></pre>
+            <p>Compare the output with the simulation in section 1. Then write each mistake in plain Verilog (<code>reg</code>, <code>localparam</code>, <code>always @*</code>) and run the same commands with <code>read_verilog</code> instead of <code>read_verilog -sv</code>. Record which tool catches what in a table: rows BUG1 to BUG4, columns Verilator/Yosys × Verilog/SystemVerilog.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d04-s5"><label for="s5">Synthesize, and compare encodings</label></div>
+          <div class="step-body">
+<pre data-copy>make synth             <span class="c"># cells, flip-flops and latches per module (uses sv2v)</span>
+make encoding          <span class="c"># the same FSMs forced to binary and to one-hot</span></pre>
+<pre class="mini">module          encoding  cells  flops
+seq1011_moore   binary       28      3
+seq1011_moore   one-hot      16      5
+vending         binary      ~36      3
+vending         one-hot     ~24      5</pre>
+            <p>Open <code>build/enc_seq1011_moore_one-hot.log</code> and find <code>Recoding FSM</code>: Yosys prints the old and new code of every state. It also warns <i>FSM seems to be self-resetting</i>: the <code>default:</code> branch sends unused codes to S0, the reset state. That is intended here. Look at <code>synth</code>'s flip-flop types: <code>$_DFF_PN0_</code> is a D flip-flop with an active-low (N) asynchronous reset to 0. In the one-hot version, one flop is <code>$_DFF_PN1_</code>, reset to 1. Which state does it belong to?</p>
+            <div class="callout tip">If <code>sv2v</code> is not installed, <code>make synth</code> still synthesizes the modules that do not use the package and tells you that <code>vending</code> and <code>traffic</code> need it. sv2v is a single binary: download <code>sv2v-Linux.zip</code> from its GitHub releases page and put <code>sv2v</code> on your PATH.</div>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d04-s6"><label for="s6">Break it on purpose: a Mealy output with a combinational path</label></div>
+          <div class="step-body">
+<pre data-copy>yosys -p "read_verilog -sv rtl/seq1011_mealy.sv; synth -top seq1011_mealy; show -format svg -prefix build/mealy"
+yosys -p "read_verilog -sv rtl/seq1011_moore.sv; synth -top seq1011_moore; show -format svg -prefix build/moore"</pre>
+            <p>Open the two SVG schematics. In the Mealy netlist, trace a path from the <code>din</code> port to the <code>det</code> port that passes through no flip-flop; in the Moore netlist there is none. That path is where the glitches and the extra timing come from. Then synthesize with <code>chparam -set REG_OUT 1 seq1011_mealy</code> before <code>synth</code>, and check that the path is gone.</p>
+          </div>
+
+          <div class="callout tip">No Docker? Verilator, Icarus, Yosys and GTKWave are all in Ubuntu/WSL: <code>sudo apt install verilator iverilog yosys gtkwave make</code>. Ubuntu 24.04 ships Verilator 5, which <code>--binary --timing</code> needs; on older releases build Verilator from source (see Setup).</div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Another pattern:</b> draw the Moore and Mealy diagrams for an overlapping <b>1101</b> detector, implement both, and adapt <code>tb_seq1011.sv</code> (the model only needs a new constant). How many states does each need?</li>
+            <li><b>Cancel button:</b> add a <code>cancel</code> input to the vending machine that returns the credit inserted so far (<code>refund</code> output, as a <code>coin_t</code>: one Rs 10 or one Rs 5 per cycle). Update the diagram, the RTL and the bookkeeping check in the testbench.</li>
+            <li><b>Pedestrians:</b> add a walk request button and a walk light to the traffic controller. Walkers may cross only while both roads are red, for <code>T_WALK</code> clocks. Add the safety rule to the testbench.</li>
+            <li><b>Use the interface in the RTL:</b> give <code>vending</code> a single <code>vend_if.dut</code> port instead of <code>coin</code>/<code>vend</code>/<code>change</code>. Simulate in Verilator, and synthesize through sv2v. What does sv2v do with the interface?</li>
+            <li><b>One-hot by hand:</b> rewrite the traffic FSM with explicit one-hot enum values and a <code>unique case (1'b1)</code> on the state bits. Compare Yosys cells with the binary version, and with the version where Yosys chooses.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL and testbenches, hand-drawn (or Graphviz) state diagrams for every FSM, the <code>make</code>, <code>make lint</code>, <code>make bugs</code>, <code>make synth</code> and <code>make encoding</code> logs, the tool/mistake table from step 4, and a README with a GTKWave screenshot of Moore vs Mealy <code>det</code> and your answers to the questions in steps 1, 2, 5 and 6.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. Why can a <code>logic</code> replace both <code>wire</code> and <code>reg</code>? When do you still need <code>wire</code>?</summary><p><code>logic</code> is a variable that can be driven by a continuous assignment, an always block or a port, as long as there is exactly one driver. You still need <code>wire</code> (a net) for signals with several drivers that are resolved: tri-state buses and bidirectional pads.</p></details>
+          <details><summary>2. Name three things <code>always_comb</code> does that <code>always @*</code> does not.</summary><p>It runs once at time zero (so outputs are not x until an input changes); its sensitivity includes signals read inside functions it calls; and it forbids other processes from writing its outputs. It also tells synthesis you intend no latch, so Yosys stops with an error if one is inferred.</p></details>
+          <details><summary>3. <code>typedef enum {A, B, C} t;</code> What is wrong with this for RTL?</summary><p>No base type, so it is a 2-state 32-bit <code>int</code>. x values are lost in simulation (an unreset register looks like A), and the variable is 32 bits wide unless synthesis trims it. Write <code>typedef enum logic [1:0] {A, B, C} t;</code>.</p></details>
+          <details><summary>4. <code>typedef struct packed { logic [3:0] op; logic [7:0] imm; } ins_t;</code> Which bits hold <code>op</code>? If <code>ins_t x = 12'hA05;</code>, what are <code>x.op</code> and <code>x.imm</code>?</summary><p>The first field is the most significant: <code>op</code> is bits [11:8], <code>imm</code> is bits [7:0]. 12'hA05 gives op = 4'hA and imm = 8'h05.</p></details>
+          <details><summary>5. Where should <code>import fsm_pkg::*;</code> go if a port has type <code>coin_t</code>, and why not at the top of the file?</summary><p>In the module header, between the module name and the parameter/port list: <code>module vending import fsm_pkg::*; (input coin_t coin, …)</code>. At file scope the import goes into the compilation-unit scope and leaks into every file compiled after it, so a different file order can change name resolution.</p></details>
+          <details><summary>6. For an overlapping 1011 detector, why is S101 followed by 0 sent to S10 and not to S0?</summary><p>After 101 and a 0, the last bits are 1010. The longest suffix of 1010 that is also a prefix of 1011 is 10, so two bits of a new match are already in hand. Going to S0 would miss inputs such as 1010110 (it contains 1011 starting at the third bit).</p></details>
+          <details><summary>7. Give one advantage and one risk of a Mealy machine compared with a Moore machine.</summary><p>Advantage: it responds in the same cycle and usually needs fewer states. Risk: the output is combinational from the inputs, so it can glitch, adds the input delay to the output path, and can create a combinational loop when two Mealy machines talk to each other. Registering the output removes the risk and gives Moore timing.</p></details>
+          <details><summary>8. An FSM has 12 states. How many flip-flops for binary and for one-hot encoding, and how many unused codes in each?</summary><p>Binary: ⌈log₂12⌉ = 4 flops, 16 − 12 = 4 unused codes. One-hot: 12 flops, 2¹² − 12 = 4084 unused codes.</p></details>
+          <details><summary>9. Why do one-hot FSMs often need fewer logic cells than binary ones?</summary><p>Testing "in state S" is a single flip-flop instead of a full decode of all state bits, and each next-state bit is just the OR of the conditions on the arrows entering that state. The next-state logic for each flop is therefore small and shallow, which also makes it fast.</p></details>
+          <details><summary>10. What is the recovery/removal window, and which reset style can violate it?</summary><p>It is the setup/hold requirement for the de-assertion of an asynchronous reset relative to the clock edge. If reset is released inside it, the flop may stay in reset or leave it, or go metastable. An unsynchronised asynchronous reset can violate it. An unsynchronised reset fed into a synchronous-reset flop violates ordinary setup/hold in the same way. The cure for both is an asynchronous-assert, synchronous-release synchronizer.</p></details>
+          <details><summary>11. Your synchronous-reset design does not reset in the lab, but resets fine in simulation. What is a likely cause?</summary><p>The clock was not running during reset (gated off, or a PLL not yet locked), or the reset pulse was shorter than one clock period. A synchronous reset is only seen at a clock edge. An asynchronous assert does not depend on the clock.</p></details>
+          <details><summary>12. Why does every FSM in this module end its <code>case</code> with <code>default: state_d = S0;</code> even though <code>unique case</code> lists every enum label?</summary><p>The register has more codes than the enum has labels (5 labels in 3 bits leaves 3 unused codes). An upset, a glitch or a missing reset can put the hardware in one of them. The <code>default</code> branch defines a way out (to the reset or safe state) instead of leaving the behaviour to the synthesis tool.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d03-verilog-rtl.html"><small>← Previous</small>D03 · Verilog for RTL</a>
+            <a class="panel" href="d05-datapath-arithmetic.html" style="text-align:right"><small>Next →</small>D05 · Datapath and arithmetic</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D04 · SystemVerilog for design, FSMs · Lab verified with Verilator 5.050, Icarus Verilog 12 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d04/svcheck.js"></script>
+  <script src="../assets/sims/d04/types.js"></script>
+  <script src="../assets/sims/d04/fsm.js"></script>
+  <script src="../assets/sims/d04/encoding.js"></script>
+  <script src="../assets/sims/d04/reset.js"></script>
+</body>
+</html>

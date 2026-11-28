@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D06 · Memories, FIFOs, CDC · OpenSilicon Lab</title>
+  <meta name="description" content="SRAM and register files, synchronous and asynchronous FIFOs, metastability, Gray code, two-flop synchronizers and handshakes, with live simulations and an async FIFO lab verified with metastability injection.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Architecture and SoC</div>
+      <h1>D06 · Memories, FIFOs, CDC</h1>
+      <p class="lede">D05 built the datapath. This module covers where data waits and how it moves between clocks. Every chip stores data in register files and SRAM, buffers it in FIFOs, and almost every SoC has several clocks: CPU, bus, DDR, USB, audio. A signal that crosses from one clock to another can be sampled while it changes, and the flip-flop that catches it can hang between 0 and 1. That is metastability. Nothing in RTL simulation shows it, and it causes some of the hardest bugs in silicon. You will see how an SRAM cell is read and written, why a FIFO pointer needs one extra bit, how synchronizers make metastability rare enough to ignore, why FIFO pointers cross in Gray code, and how handshakes move events and data safely. The lab builds a dual-clock FIFO and tests it with injected metastability, which exposes a bug that plain simulation passes.</p>
+      <div class="tagline">
+        <span>6 live simulations</span><span>Lab: Icarus + Verilator + GTKWave + Yosys</span><span>Prerequisites: D03, D04, D05</span><span>Leads to: D07, D08, D17</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#sram">SRAM and register files</a></li>
+          <li><a href="#fifo">Synchronous FIFO</a></li>
+          <li><a href="#meta">Metastability, 2-flop synchronizers</a></li>
+          <li><a href="#gray">Gray code</a></li>
+          <li><a href="#afifo">Asynchronous FIFO</a></li>
+          <li><a href="#hs">Pulses and handshakes</a></li>
+          <li><a href="#lab">Lab: async FIFO</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Explain how a 6T SRAM cell is read and written, why its transistors are sized as they are, and how an array is organised into rows, columns and a column multiplexer.</li>
+            <li>Choose between a flip-flop register file, an inferred memory and an SRAM macro, and describe their read timing (combinational vs registered) and read-during-write behaviour.</li>
+            <li>Design a synchronous FIFO with N+1-bit pointers, and derive full, empty and count.</li>
+            <li>Explain metastability, compute a synchronizer's MTBF, and state the rules for a correct two-flop synchronizer.</li>
+            <li>Convert between binary and Gray code, and explain why only single-bit-change values may cross clock domains through synchronizers.</li>
+            <li>Design an asynchronous FIFO with Gray pointers, and explain why its full and empty flags are pessimistic but safe.</li>
+            <li>Move events and data between clocks with a toggle pulse synchronizer and a four-phase req/ack handshake, and know when each one fails.</li>
+            <li>Find a clock-domain-crossing bug that plain RTL simulation misses, by injecting metastability in simulation.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sram">
+          <h2>1. SRAM and register files</h2>
+          <div class="theory">
+            <div class="panel"><h4>The 6T SRAM cell</h4>
+              <p>Two cross-coupled inverters hold a bit (M1–M4). Two access transistors (M5, M6) connect it to a pair of bitlines, BL and BLB, when the wordline WL is high.</p>
+              <ul>
+                <li><b>Read:</b> precharge both bitlines high, raise WL. The side storing 0 pulls its bitline down slowly. A sense amplifier fires once the difference is about 100 mV.</li>
+                <li><b>Write:</b> drivers force BL and BLB to the new value. The access transistor overpowers the cell's pull-up, and the inverters flip.</li>
+                <li>Read stability needs pull-down &gt; access, and writability needs access &gt; pull-up.</li>
+              </ul></div>
+            <div class="panel"><h4>Arrays</h4>
+              <p>A W-word memory is folded into a near-square array: rows = words / M, columns = bits × M, where M is the column mux. The high address bits drive a row decoder (one wordline), and the low bits pick one of M columns per output bit. Large memories are split into banks to keep wordlines and bitlines short. SRAM is about 6 transistors per bit, against about 20 or more for a flip-flop plus its read multiplexer. That is why every large on-chip memory is SRAM.</p></div>
+            <div class="panel"><h4>Three kinds of memory in RTL</h4>
+              <ul>
+                <li><b>Register file</b> (<code>regfile.sv</code>): flip-flops, several ports, <i>combinational</i> read. Small and fast: CPU registers (D07).</li>
+                <li><b>SRAM macro</b> (<code>sram_sp.sv</code> is its model): one or two ports, <i>registered</i> read (data the cycle after the address), no reset, made by a memory compiler (OpenRAM) or the foundry.</li>
+                <li><b>Read during write</b>: old data (read-first), new data (write-first, bypass) or undefined. Read the datasheet, and model it exactly.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: 6T cell and array organisation</h3><span class="live">LIVE</span></div>
+            <div data-sim="memory"></div>
+          </div>
+          <p class="simnote">On <i>6T SRAM cell</i>, step through a read: only one bitline moves, and only a little, before the sense amplifier decides. Then a write: the wordline lets the strong bitline driver flip the cell. On <i>Array organisation</i>, make a 4096 × 32 memory with a 1:1 mux (a very tall array), then raise the mux until it is near square, and watch the address split into row and column bits.</p>
+          <h4>Measured in the lab (<code>make compare</code>, Yosys 0.33, generic cells)</h4>
+          <div class="table-scroll"><table>
+            <tr><th>Design</th><th>cells</th><th>flip-flops</th><th>Note</th></tr>
+            <tr><td>register file 8 × 32, 2R1W</td><td>798</td><td>256</td><td rowspan="4">cells double with depth: flops plus two 2<sup>AW</sup>:1 read muxes per bit</td></tr>
+            <tr><td>register file 16 × 32</td><td>1583</td><td>512</td></tr>
+            <tr><td>register file 32 × 32 (RISC-V)</td><td>3167</td><td>1024</td></tr>
+            <tr><td>register file 64 × 32</td><td>6313</td><td>2048</td></tr>
+            <tr><td><code>sram_sp</code> 64 × 32 from flops</td><td>4251</td><td>2080</td><td rowspan="2">2048 / 8192 storage flops + 32 output register flops</td></tr>
+            <tr><td><code>sram_sp</code> 256 × 32 from flops</td><td>16945</td><td>8224</td></tr>
+          </table></div>
+          <p>A 1 KiB memory built from flip-flops already costs about 17,000 cells. The same memory as an SRAM macro is a compact array of 6T cells with shared periphery. Synthesis never makes SRAM from RTL: a large <code>logic [31:0] mem [256]</code> is either replaced by a macro you instantiate, or it becomes flip-flops.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fifo">
+          <h2>2. Synchronous FIFO</h2>
+          <div class="theory">
+            <div class="panel"><h4>A circular buffer</h4>
+              <p>A FIFO decouples a producer from a consumer: each runs at its own pace, and the buffer absorbs bursts. It is an array of 2<sup>AW</sup> entries, a write pointer and a read pointer. A push writes at <code>wptr</code> and increments it. A pop reads at <code>rptr</code> and increments it. Both pointers wrap around, and neither ever moves backwards.</p></div>
+            <div class="panel"><h4>The extra pointer bit</h4>
+              <p>With AW-bit pointers, empty (nothing stored) and full (all 2<sup>AW</sup> stored) both look like <code>wptr == rptr</code>. Give each pointer one more bit, which flips every lap:</p>
+<pre class="mini">empty = wptr == rptr
+full  = (wptr ^ rptr)
+         == {1'b1, {AW{1'b0}}}
+count = wptr - rptr</pre>
+              <p>The alternatives are a separate count register, or never filling the last slot.</p></div>
+            <div class="panel"><h4>Interface choices</h4>
+              <ul>
+                <li><b>Fall-through</b> (lab): <code>rdata</code> shows the head entry whenever not empty, and pop consumes it. <b>Registered read</b>: data appears the cycle after pop. The second is easier to time and matches an SRAM.</li>
+                <li>Push while full and pop while empty are ignored here. A robust design flags them as errors.</li>
+                <li>Depth: enough to cover the longest burst minus what the reader drains in that time, plus the reader's response latency.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: synchronous FIFO ring buffer</h3><span class="live">LIVE</span></div>
+            <div data-sim="fifo"></div>
+          </div>
+          <p class="simnote">Push eight times (key <kbd>P</kbd>): the write pointer comes round to the read pointer's index with the opposite lap bit (underlined), and <i>full</i> goes high. Pop them all (<kbd>O</kbd>) for <i>empty</i>. Then switch to 3-bit pointers and push eight times: a full FIFO now reports empty, and the next push overwrites data.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="meta">
+          <h2>3. Metastability and two-flop synchronizers</h2>
+          <div class="theory">
+            <div class="panel"><h4>What goes wrong</h4>
+              <p>A flip-flop needs its input stable for t<sub>su</sub> before and t<sub>h</sub> after the clock edge. A signal from another clock domain changes at times unrelated to this clock, so sooner or later it changes inside that window. The flop's internal latch then starts near its balance point, like a ball on top of a hill. It falls to 0 or 1 eventually, but the time it takes is unbounded:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>P</mi><mo stretchy="false">(</mo><mtext>unresolved&#160;after&#160;</mtext><mi>t</mi><mo stretchy="false">)</mo><mo>≈</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup></math><math display="block" class="eq"><mi>τ</mi><mo>≈</mo><mtext>tens&#160;of&#160;ps</mtext></math></div></div>
+            <div class="panel"><h4>MTBF</h4>
+              <p>A synchronizer gives the first flop time to resolve before anything uses its output:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>M</mi><mi>T</mi><mi>B</mi><mi>F</mi><mo>=</mo><mfrac><msup><mi>e</mi><mrow><msub><mi>t</mi><mi>r</mi></msub><mo>/</mo><mi>τ</mi></mrow></msup><mrow><msub><mi>T</mi><mi>w</mi></msub><mspace width="0.17em"/><msub><mi>f</mi><mi>clk</mi></msub><mspace width="0.17em"/><msub><mi>f</mi><mi>data</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>t</mi><mi>r</mi></msub><mo>=</mo><mo stretchy="false">(</mo><mi>N</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mspace width="0.17em"/><mi>T</mi><mo>−</mo><msub><mi>t</mi><mi>su</mi></msub><mo>−</mo><msub><mi>t</mi><mi>cq</mi></msub></math></div>
+              <p>The exponential is everything. A whole extra clock period in t<sub>r</sub> multiplies MTBF by e<sup>T/τ</sup>, often 10<sup>20</sup> or more. Failures go from every few seconds to never. Faster clocks shrink t<sub>r</sub>, which is why GHz designs use three flops.</p></div>
+            <div class="panel"><h4>Rules for a synchronizer</h4>
+              <ul>
+                <li>Two (or three) flops in the destination clock, with no logic between them.</li>
+                <li>The input comes straight from a <b>flop</b> in the source domain. Combinational logic can glitch, and the glitch can be caught.</li>
+                <li>Synchronize <b>one bit</b>, or a value where only one bit changes at a time. Never a binary bus.</li>
+                <li>The output arrives 2 or 3 edges later, and which one is random. Design must not care.</li>
+                <li>Mark the synchronizer flops for the tools: no retiming, placed close together (D16, D17).</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: metastability and synchronizer MTBF</h3><span class="live">LIVE</span></div>
+            <div data-sim="meta"></div>
+          </div>
+          <p class="simnote">Drag the data change towards 0 ps: inside the orange window the clock-to-Q delay grows without limit (like ln(1/|Δt|)), and the output hovers near V<sub>DD</sub>/2 before falling to one side. Then raise the clock to 2 GHz: the red line (the second flop's sampling time) comes down to meet the curve. In the MTBF part, start with 2 flops at 500 MHz, then try 1 GHz and 2 GHz, then add a third flop. The values are illustrative, of the order of a 130 nm process.</p>
+          <div class="callout warn"><b>RTL simulation never shows metastability.</b> Every simulated flop samples a clean 0 or 1, so a missing synchronizer passes every test. Two things catch these bugs: CDC structural checks (D17, commercially Spyglass CDC or Questa CDC), and simulation with injected randomness, as in the lab's <code>META_INJECT</code>.</div>
+          <div class="callout tip"><b>On an FPGA</b> the same synchronizer needs two more things, both asked for in FPGA job postings. Mark its flops <code>(* ASYNC_REG = "TRUE" *)</code> so Vivado places them close together, does not optimise them away, and treats them as a synchronizer. And tell timing analysis about the crossing (<code>set_clock_groups -asynchronous</code>, or <code>set_max_delay -datapath_only</code> for Gray-coded buses), or it will try to time a path that has no fixed phase. See <a href="../fpga/f01-fpga-architecture-flow.html#cons">F01 · constraints</a> and the <a href="../skills.html">job-skills map</a>.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gray">
+          <h2>4. Gray code</h2>
+          <div class="theory">
+            <div class="panel"><h4>One bit per step</h4>
+              <p>In a Gray code, consecutive values differ in exactly one bit, including the wrap from the maximum back to 0 (for a 2<sup>n</sup>-length counter).</p>
+<pre class="mini">bin : 0000 0001 0010 0011 0100 ... 0111 1000
+gray: 0000 0001 0011 0010 0110 ... 0100 1100</pre></div>
+            <div class="panel"><h4>Converting</h4>
+<pre class="mini">gray   = bin ^ (bin &gt;&gt; 1);           // n−1 XORs, flat
+bin[n-1] = gray[n-1];
+bin[i]   = bin[i+1] ^ gray[i];       // a chain of XORs</pre>
+              <p>An incrementing Gray counter is usually built as a binary counter plus <code>bin2gray</code> into a register, exactly as in <code>async_fifo.sv</code>. The Gray value must be <b>registered</b> before it crosses: the XOR logic itself can glitch.</p></div>
+            <div class="panel"><h4>Why it matters for CDC</h4>
+              <p>When a binary counter goes 0111 → 1000, all four bits change. A synchronizer that samples during the change can catch any mix: 1111, 0000, 1010… values the counter never held. A Gray counter changes one bit, so the sample is either the old value or the new one. Both are real and differ by 1. That is the only uncertainty a FIFO pointer can tolerate.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: binary vs Gray, sampled mid-change</h3><span class="live">LIVE</span></div>
+            <div data-sim="gray"></div>
+          </div>
+          <p class="simnote">Pick 7 → 8: a binary receiver can see any of 16 values, a Gray one only 7 or 8. Try 15 → 0 too: Gray wraps with one bit as well. Then <i>Sample 10,000 increments</i> to count the impossible values each code produces when every changing bit is caught at random.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="afifo">
+          <h2>5. Asynchronous (dual-clock) FIFO</h2>
+          <div class="theory">
+            <div class="panel"><h4>Structure</h4>
+              <ul>
+                <li>The memory is written in <code>wclk</code> and read in <code>rclk</code>. A dual-port RAM needs no synchronizer, because data is only read from entries the reader already knows are written: the pointers qualify the data.</li>
+                <li>Each side keeps its pointer in binary (to address memory) and in Gray (a register, to cross).</li>
+                <li>The Gray write pointer is synchronized into <code>rclk</code> to compute <b>empty</b>, and the Gray read pointer into <code>wclk</code> to compute <b>full</b>.</li>
+              </ul></div>
+            <div class="panel"><h4>Pessimistic flags</h4>
+              <p>A synchronized pointer is 2–3 cycles old, and pointers only move forward. So the read side sees fewer words than are really there, and the write side sees less free space. Empty stays set a little after data arrives, and full stays set a little after space frees up. Both errors are safe: no overflow and no underflow, only a little lost throughput. The flags are registered and computed from the <i>next</i> pointer values.</p></div>
+            <div class="panel"><h4>Depth and reset</h4>
+              <ul>
+                <li>The depth must be a power of 2 for the Gray wrap to stay one bit (or use a special Gray sequence).</li>
+                <li>For continuous traffic, size for the clock ratio and burst length, plus about 4–6 entries for the synchronizer round trip.</li>
+                <li>Each side has its own reset, synchronized to its own clock (<code>reset_sync.sv</code>, D04). Both sides must be in reset together at start-up.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: asynchronous FIFO with two clocks</h3><span class="live">LIVE</span></div>
+            <div data-sim="afifo"></div>
+          </div>
+          <p class="simnote">This model matches <code>rtl/async_fifo.sv</code> cycle for cycle, with 8 entries. Follow a <code>wptr</code> change down to <code>rq2_wptr</code>: it arrives 2–3 <code>rclk</code> edges later, and <code>rlevel</code> is never more than <i>stored</i>. Press <i>Run 50 µs</i> with Gray pointers: 0 errors, although hundreds of synchronizer bits were caught "wrong". Switch to <i>Binary pointers</i> with metastability off: still 0 errors, because ideal simulation hides the bug. Turn metastability on: the levels go wrong.</p>
+          <div class="callout tip"><b>A subtle result from the lab.</b> With binary pointers, <code>wfull</code> and <code>rempty</code> alone never failed in our runs. A mis-sampled pointer lasts one cycle, and while a pointer is changing there is always at least one real word or free slot, so the one push or pop it allows is legal. The damage shows up wherever the synchronized pointer is used as a <i>number</i>: the fill levels (<code>wlevel</code>, <code>rlevel</code>) that drive almost-full and almost-empty thresholds. "It passed my test" is not proof of CDC correctness. Gray pointers are correct by construction.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="hs">
+          <h2>6. Pulses and handshakes</h2>
+          <div class="theory">
+            <div class="panel"><h4>Levels, pulses and events</h4>
+              <ul>
+                <li>A slow <b>level</b> (an enable, a mode bit) crosses through a plain two-flop synchronizer.</li>
+                <li>A one-cycle <b>pulse</b> from a fast clock can fall between two edges of a slow clock and vanish.</li>
+                <li><b>Toggle synchronizer</b> (<code>pulse_sync.sv</code>): each source pulse flips a flop, the level crosses, and an XOR of two destination flops turns each change back into a pulse. Pulses must be more than one destination period apart.</li>
+              </ul></div>
+            <div class="panel"><h4>Four-phase req/ack</h4>
+<pre class="mini">src: hold = data; req = 1
+dst: req seen: capture,
+     ack = 1
+src: ack seen: req = 0
+dst: req = 0 seen: ack = 0
+src: ack = 0 seen: ready</pre>
+              <p>Only req and ack are synchronized. The data is held stable while req crosses, so the destination samples it long after it settled. This works at any clock ratio, but costs 2 round trips per word. A two-phase (toggle) version halves that.</p></div>
+            <div class="panel"><h4>Choosing a crossing</h4>
+              <div class="table-scroll"><table class="tt">
+                <tr><th>What crosses</th><th>Use</th></tr>
+                <tr><td>1-bit level</td><td>2-flop sync</td></tr>
+                <tr><td>event / pulse</td><td>toggle sync</td></tr>
+                <tr><td>occasional word</td><td>req/ack</td></tr>
+                <tr><td>stream of words</td><td>async FIFO</td></tr>
+                <tr><td>counter</td><td>Gray + sync</td></tr>
+                <tr><td>reset</td><td>reset sync (D04)</td></tr>
+              </table></div></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: crossing a clock domain four ways</h3><span class="live">LIVE</span></div>
+            <div data-sim="cdc"></div>
+          </div>
+          <p class="simnote">Start with <i>Pulse → 2 flops</i> at 3 ns → 10 ns: most pulses never reach the destination. Switch to <i>Toggle pulse synchronizer</i>: all of them arrive. Now lower the event spacing to 3 source cycles (9 ns, less than one destination period) and watch pulses cancel. Finally <i>4-phase req/ack</i>: count the destination cycles per word, then swap the clocks.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: an asynchronous FIFO with Gray pointers</h2>
+          <p><b>Goal.</b> Build and verify a register file, an SRAM model, a synchronous FIFO, a dual-clock FIFO, a toggle pulse synchronizer and a req/ack handshake. The CDC testbenches run with <b>metastability injection</b>: the first flop of every synchronizer randomly catches changing bits old or new, as silicon can. Then break the async FIFO with binary pointers, and see that plain simulation cannot tell, but injection can.</p>
+          <p><b>Files</b> (<a href="../labs/d06/d06_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d06/rtl/sync_2ff.sv" download><code>rtl/sync_2ff.sv</code></a>: N-flop synchronizer, with optional <code>META_INJECT</code> for simulation</li>
+            <li><a href="../labs/d06/rtl/async_fifo.sv" download><code>rtl/async_fifo.sv</code></a>: dual-clock FIFO, Gray pointers (parameter <code>GRAY</code>), fill levels on both sides</li>
+            <li><a href="../labs/d06/rtl/sync_fifo.sv" download><code>rtl/sync_fifo.sv</code></a>: single-clock FIFO with AW+1-bit pointers</li>
+            <li><a href="../labs/d06/rtl/regfile.sv" download><code>rtl/regfile.sv</code></a>: 2R1W register file, x0 = 0, optional bypass; <a href="../labs/d06/rtl/sram_sp.sv" download><code>rtl/sram_sp.sv</code></a>: single-port SRAM model</li>
+            <li><a href="../labs/d06/rtl/pulse_sync.sv" download><code>rtl/pulse_sync.sv</code></a>: toggle pulse synchronizer; <a href="../labs/d06/rtl/hs_sync.sv" download><code>rtl/hs_sync.sv</code></a>: four-phase req/ack with data</li>
+            <li><a href="../labs/d06/tb/tb_sync_fifo.sv" download><code>tb/tb_sync_fifo.sv</code></a>, <a href="../labs/d06/tb/tb_mem.sv" download><code>tb/tb_mem.sv</code></a>, <a href="../labs/d06/tb/tb_async_fifo.sv" download><code>tb/tb_async_fifo.sv</code></a>, <a href="../labs/d06/tb/tb_cdc.sv" download><code>tb/tb_cdc.sv</code></a>: self-checking testbenches with reference models</li>
+            <li><a href="../labs/d06/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make async</code>, <code>make break</code>, <code>make icarus</code>, <code>make lint</code>, <code>make compare</code>, <code>make waves-async</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile6" role="tablist">
+            <button type="button" data-tab="s2" role="tab">sync_2ff.sv</button>
+            <button type="button" data-tab="af" role="tab">async_fifo.sv</button>
+            <button type="button" data-tab="sf" role="tab">sync_fifo.sv</button>
+            <button type="button" data-tab="rf" role="tab">regfile.sv</button>
+            <button type="button" data-tab="sr" role="tab">sram_sp.sv</button>
+            <button type="button" data-tab="ps" role="tab">pulse_sync.sv</button>
+            <button type="button" data-tab="hs" role="tab">hs_sync.sv</button>
+            <button type="button" data-tab="tba" role="tab">tb_async_fifo.sv</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile6" data-tab="s2"><pre data-copy>// D06 lab: multi-flop synchronizer for signals that cross into the clk domain.
+//
+// The first flop may go metastable when d changes close to the clock edge. It then has
+// one whole clock period to settle before the second flop samples it. The output is
+// safe to use, but it is the input delayed by STAGES (or STAGES + 1) clock edges:
+// which one depends on where in the period d changed, and cannot be predicted.
+//
+// Rules:
+//   * d must come straight from a flop in the source domain (no logic in front: a
+//     combinational glitch can be captured as a real pulse).
+//   * Synchronize single bits, or multi-bit values where only ONE bit changes at a
+//     time (Gray-coded counters). Several bits changing together may be captured
+//     partly old and partly new: a value that never existed.
+//   * No logic between the stages. Keep the flops next to each other in layout.
+//
+// META_INJECT (simulation only): RTL simulation never goes metastable: every flop
+// samples a clean 0 or 1. Compile with +define+META_INJECT to model what silicon does.
+// Each bit remembers when it last changed; at a clock edge, a bit that changed less
+// than META_WINDOW ns earlier is inside the flop's timing window and resolves randomly
+// to its old or its new value. (Real windows are tens of picoseconds. The default of
+// 1 ns makes the rare event common enough to see in a short simulation.)
+`timescale 1ns/1ps
+`default_nettype none
+
+module sync_2ff #(
+  parameter int W      = 1,
+  parameter int STAGES = 2          // 2 is the usual choice; 3 for very fast clocks
+) (
+  input  logic         clk,
+  input  logic         rst_n,       // reset of the destination domain
+  input  logic [W-1:0] d,           // from a flop in the source domain
+  output logic [W-1:0] q
+);
+  logic [W-1:0] s [STAGES];         // s[0] is the flop that may go metastable
+
+`ifdef META_INJECT
+`ifndef META_WINDOW
+`define META_WINDOW 1.0
+`endif
+  real          t_chg [W];
+  logic [W-1:0] d_seen = '0;
+  int           n_meta = 0;         // how many bits were resolved the "wrong" way
+
+  initial for (int i = 0; i &lt; W; i++) t_chg[i] = -1.0e9;
+  always @(d)
+    for (int i = 0; i &lt; W; i++)
+      if (d[i] !== d_seen[i]) begin t_chg[i] = $realtime; d_seen[i] = d[i]; end
+
+  // what the first flop captures at this edge
+  function automatic logic [W-1:0] capture(input logic [W-1:0] v);
+    for (int i = 0; i &lt; W; i++)
+      if ($realtime - t_chg[i] &lt; `META_WINDOW &amp;&amp; $urandom % 2 == 1) begin
+        v[i] = ~v[i];               // resolved to the value before the change
+        n_meta++;
+      end
+    capture = v;
+  endfunction
+`else
+  function automatic logic [W-1:0] capture(input logic [W-1:0] v);
+    capture = v;
+  endfunction
+`endif
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      for (int i = 0; i &lt; STAGES; i++) s[i] &lt;= '0;
+    end else begin
+      s[0] &lt;= capture(d);
+      for (int i = 1; i &lt; STAGES; i++) s[i] &lt;= s[i-1];
+    end
+
+  assign q = s[STAGES-1];
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="af" hidden><pre data-copy>// D06 lab: asynchronous (dual-clock) FIFO with Gray-coded pointers.
+//
+//   write domain (wclk)                         read domain (rclk)
+//   wbin --bin2gray--&gt; wptr ---- sync_2ff ----&gt; rq2_wptr --gray2bin--&gt; compare: rempty
+//   compare: wfull &lt;--gray2bin-- wq2_rptr &lt;---- sync_2ff ---- rptr &lt;--bin2gray-- rbin
+//
+// * Each pointer has AW+1 bits for a 2^AW-entry memory. The extra MSB tells "full"
+//   (same index, different lap) from "empty" (same index, same lap).
+// * Only the Gray-coded pointers cross between the clocks. A Gray counter changes
+//   ONE bit per increment, so a synchronizer that samples it mid-change sees either
+//   the old or the new value, never a mix. A binary counter (GRAY = 0, for the
+//   "break it" step) changes up to AW+1 bits at once and can be seen as any value.
+// * The synchronized pointer is 2-3 cycles old. So the write side sees the FIFO
+//   fuller than it is, and the read side sees it emptier than it is. Both errors are
+//   on the safe side: wfull and rempty can be late to clear, never late to set.
+// * wlevel / rlevel: the fill level each side can see, for "almost full" and
+//   "almost empty" thresholds. They use the synchronized pointer as a NUMBER, which is
+//   where a mis-sampled binary pointer does damage: a one-cycle wrong value of wfull
+//   or rempty only ever lets through one legal push or pop, but a wrong level is wrong.
+// * wfull and rempty are registered, computed from the NEXT pointer value, so they
+//   are valid in the same cycle the pointer moves.
+// * Read data is first-word-fall-through: rdata shows the head entry whenever
+//   rempty is 0, and rinc pops it.
+//
+// Cummings ("Simulation and Synthesis Techniques for Asynchronous FIFO Design",
+// SNUG 2002) compares the Gray pointers directly to save the gray2bin logic. This
+// version converts back to binary first, which is easier to read.
+`timescale 1ns/1ps
+`default_nettype none
+
+module async_fifo #(
+  parameter int DW   = 8,           // data width
+  parameter int AW   = 4,           // address width: depth = 2^AW
+  parameter bit GRAY = 1'b1         // 0 = send binary pointers across (wrong, for step 5)
+) (
+  // write side
+  input  logic          wclk,
+  input  logic          wrst_n,
+  input  logic          winc,       // push wdata (ignored while wfull)
+  input  logic [DW-1:0] wdata,
+  output logic          wfull,
+  output logic [AW:0]   wlevel,     // fill level as the write side sees it (never too low)
+  // read side
+  input  logic          rclk,
+  input  logic          rrst_n,
+  input  logic          rinc,       // pop the head entry (ignored while rempty)
+  output logic [DW-1:0] rdata,
+  output logic          rempty,
+  output logic [AW:0]   rlevel      // fill level as the read side sees it (never too high)
+);
+  localparam int DEPTH = 1 &lt;&lt; AW;
+
+  function automatic logic [AW:0] bin2gray(input logic [AW:0] b);
+    bin2gray = b ^ (b &gt;&gt; 1);
+  endfunction
+  function automatic logic [AW:0] gray2bin(input logic [AW:0] g);
+    logic [AW:0] b;
+    b[AW] = g[AW];
+    for (int i = AW - 1; i &gt;= 0; i--) b[i] = b[i+1] ^ g[i];
+    gray2bin = b;
+  endfunction
+
+  logic [DW-1:0] mem [DEPTH];
+  logic [AW:0]   rptr;               // read pointer (Gray): declared here, the write side syncs it
+
+  // ================================================================ write domain
+  logic [AW:0] wbin, wbin_next, wptr, wq2_rptr, wq2_rbin;
+  logic        wfull_next;
+
+  assign wbin_next  = wbin + (AW+1)'(winc &amp;&amp; !wfull);
+  assign wq2_rbin   = GRAY ? gray2bin(wq2_rptr) : wq2_rptr;
+  // full: same index, opposite lap (MSB differs, the rest equal)
+  assign wfull_next = (wbin_next ^ wq2_rbin) == {1'b1, {AW{1'b0}}};
+
+  assign wlevel = wbin - wq2_rbin;
+
+  always_ff @(posedge wclk or negedge wrst_n)
+    if (!wrst_n) begin
+      wbin  &lt;= '0;
+      wptr  &lt;= '0;
+      wfull &lt;= 1'b0;
+    end else begin
+      wbin  &lt;= wbin_next;
+      wptr  &lt;= GRAY ? bin2gray(wbin_next) : wbin_next;   // the only thing that crosses
+      wfull &lt;= wfull_next;
+    end
+
+  always_ff @(posedge wclk)
+    if (winc &amp;&amp; !wfull) mem[wbin[AW-1:0]] &lt;= wdata;
+
+  sync_2ff #(.W(AW+1)) u_sync_r2w (.clk(wclk), .rst_n(wrst_n), .d(rptr), .q(wq2_rptr));
+
+  // ================================================================ read domain
+  logic [AW:0] rbin, rbin_next, rq2_wptr, rq2_wbin;
+  logic        rempty_next;
+
+  assign rbin_next   = rbin + (AW+1)'(rinc &amp;&amp; !rempty);
+  assign rq2_wbin    = GRAY ? gray2bin(rq2_wptr) : rq2_wptr;
+  assign rempty_next = rbin_next == rq2_wbin;           // same index, same lap
+
+  assign rlevel = rq2_wbin - rbin;
+
+  always_ff @(posedge rclk or negedge rrst_n)
+    if (!rrst_n) begin
+      rbin   &lt;= '0;
+      rptr   &lt;= '0;
+      rempty &lt;= 1'b1;
+    end else begin
+      rbin   &lt;= rbin_next;
+      rptr   &lt;= GRAY ? bin2gray(rbin_next) : rbin_next;
+      rempty &lt;= rempty_next;
+    end
+
+  assign rdata = mem[rbin[AW-1:0]];                     // first-word fall-through
+
+  sync_2ff #(.W(AW+1)) u_sync_w2r (.clk(rclk), .rst_n(rrst_n), .d(wptr), .q(rq2_wptr));
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="sf" hidden><pre data-copy>// D06 lab: synchronous FIFO (one clock for both sides).
+//
+// A circular buffer of 2^AW entries with a write pointer and a read pointer.
+// Each pointer has one extra bit (AW+1 bits): the low AW bits are the memory index,
+// and the MSB flips every time the pointer wraps (the "lap").
+//   empty: wptr == rptr                    (same index, same lap)
+//   full : index equal, lap bits differ    (the writer is exactly one lap ahead)
+//   count: wptr - rptr                     (0 .. 2^AW, needs AW+1 bits)
+// Without the extra bit, full and empty would both look like wptr == rptr, and a
+// FIFO could hold only 2^AW - 1 entries.
+//
+// Push and pop in the same cycle are both accepted, even when full or empty is
+// about to change. Push while full and pop while empty are ignored (and flagged by
+// the testbench, which never relies on them).
+`timescale 1ns/1ps
+`default_nettype none
+
+module sync_fifo #(
+  parameter int DW = 8,
+  parameter int AW = 3              // depth = 2^AW = 8
+) (
+  input  logic          clk,
+  input  logic          rst_n,
+  input  logic          push,
+  input  logic [DW-1:0] wdata,
+  input  logic          pop,
+  output logic [DW-1:0] rdata,      // head entry, valid while !empty (fall-through)
+  output logic          full,
+  output logic          empty,
+  output logic [AW:0]   count
+);
+  logic [DW-1:0] mem [1 &lt;&lt; AW];
+  logic [AW:0]   wptr, rptr;
+  logic          do_push, do_pop;
+
+  assign do_push = push &amp;&amp; !full;
+  assign do_pop  = pop  &amp;&amp; !empty;
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      wptr &lt;= '0;
+      rptr &lt;= '0;
+    end else begin
+      if (do_push) wptr &lt;= wptr + 1'b1;
+      if (do_pop)  rptr &lt;= rptr + 1'b1;
+    end
+
+  always_ff @(posedge clk)                              // memory: no reset
+    if (do_push) mem[wptr[AW-1:0]] &lt;= wdata;
+
+  assign rdata = mem[rptr[AW-1:0]];
+  assign count = wptr - rptr;
+  assign empty = wptr == rptr;
+  assign full  = (wptr ^ rptr) == {1'b1, {AW{1'b0}}};
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="rf" hidden><pre data-copy>// D06 lab: register file with two read ports and one write port (2R1W),
+// the shape of a RISC-V integer register file (D07: 32 x 32 bits, x0 = 0).
+//
+// Built from flip-flops: every bit is a flop, and each read port is a 2^AW-to-1
+// multiplexer per bit. Reads are combinational (the value appears in the same cycle
+// as the address); writes happen at the clock edge.
+//
+// BYPASS = 1: if a port reads the register being written in the same cycle, it gets
+// the new data (write-through). Without it the read returns the old value until the
+// next cycle. A pipelined CPU needs one or the other behaviour to be known exactly.
+// ZERO_R0 = 1: register 0 always reads 0 and ignores writes (RISC-V x0).
+//
+// Yosys turns this into DEPTH x DW flip-flops plus the read multiplexers: see
+// "make compare" for why large memories are SRAM macros instead.
+`timescale 1ns/1ps
+`default_nettype none
+
+module regfile #(
+  parameter int DW      = 32,
+  parameter int AW      = 5,        // 32 registers
+  parameter bit ZERO_R0 = 1'b1,
+  parameter bit BYPASS  = 1'b0
+) (
+  input  logic          clk,
+  input  logic          we,
+  input  logic [AW-1:0] waddr,
+  input  logic [DW-1:0] wdata,
+  input  logic [AW-1:0] raddr1,
+  output logic [DW-1:0] rdata1,
+  input  logic [AW-1:0] raddr2,
+  output logic [DW-1:0] rdata2
+);
+  logic [DW-1:0] r [1 &lt;&lt; AW];
+
+  always_ff @(posedge clk)
+    if (we &amp;&amp; !(ZERO_R0 &amp;&amp; waddr == '0)) r[waddr] &lt;= wdata;
+
+  // Every signal the function reads is an argument. A continuous assignment that calls
+  // a function is re-evaluated only when an argument changes, so a function that read
+  // we/waddr/wdata directly would miss the bypass case in some simulators (Icarus).
+  function automatic logic [DW-1:0] rd(input logic [AW-1:0] a, input logic [DW-1:0] v,
+                                       input logic w, input logic [AW-1:0] wa,
+                                       input logic [DW-1:0] wd);
+    if (ZERO_R0 &amp;&amp; a == '0)               rd = '0;
+    else if (BYPASS &amp;&amp; w &amp;&amp; a == wa)      rd = wd;
+    else                                  rd = v;
+  endfunction
+
+  assign rdata1 = rd(raddr1, r[raddr1], we, waddr, wdata);
+  assign rdata2 = rd(raddr2, r[raddr2], we, waddr, wdata);
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="sr" hidden><pre data-copy>// D06 lab: behavioural model of a single-port synchronous SRAM.
+//
+// This is how RTL describes a memory that will be an SRAM macro in silicon (made by
+// a memory compiler such as OpenRAM, or bought from the foundry): one address port,
+// a write enable, and a REGISTERED read. The data for the address presented at clock
+// edge n appears after edge n, not in the same cycle as a flop-based register file.
+// Read-during-write returns the OLD contents (read-first), as most SRAM macros do.
+//
+// The array has no reset: real SRAM powers up with random contents. The testbench
+// fills it before reading. In synthesis, the macro replaces this model; with no
+// macro, Yosys builds it from flip-flops (see "make compare").
+`timescale 1ns/1ps
+`default_nettype none
+
+module sram_sp #(
+  parameter int DW = 32,
+  parameter int AW = 8              // 256 words
+) (
+  input  logic          clk,
+  input  logic          cs,         // chip select: no access (and less power) when 0
+  input  logic          we,
+  input  logic [AW-1:0] addr,
+  input  logic [DW-1:0] wdata,
+  output logic [DW-1:0] rdata
+);
+  logic [DW-1:0] mem [1 &lt;&lt; AW];
+
+  always_ff @(posedge clk)
+    if (cs) begin
+      if (we) mem[addr] &lt;= wdata;
+      rdata &lt;= mem[addr];           // old value on a write cycle (read-first)
+    end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="ps" hidden><pre data-copy>// D06 lab: pulse synchronizer (toggle method).
+//
+// A one-cycle pulse in a fast source domain can fall completely between two edges of
+// a slow destination clock and never be seen. So the pulse is turned into a LEVEL
+// change first: every src_pulse flips a toggle flop. The level is synchronized with
+// sync_2ff, and an edge detector in the destination turns each change back into a
+// one-cycle pulse.
+//
+//   src_pulse  _|‾|_________________|‾|______
+//   tgl        ___|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾|______     (source domain)
+//   q (synced) _______|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾|__     (2-3 destination edges later)
+//   dst_pulse  _______|‾|_________________|‾|    (one destination cycle)
+//
+// Limit: the toggle level must stay put for at least one destination clock period,
+// or two toggles can land between the same two destination edges, cancel, and both
+// pulses vanish. So source pulses must be more than one destination period apart
+// (measured in tb_cdc: 12 ns spacing into a 10 ns clock never loses one; 9 ns does).
+// Leave margin for the one-cycle uncertainty of the synchronizer: two periods is a
+// safe rule. When pulses can come faster, use a handshake (hs_sync.sv) or an
+// asynchronous FIFO.
+`timescale 1ns/1ps
+`default_nettype none
+
+module pulse_sync (
+  input  logic src_clk,
+  input  logic src_rst_n,
+  input  logic src_pulse,
+  input  logic dst_clk,
+  input  logic dst_rst_n,
+  output logic dst_pulse
+);
+  logic tgl, q, q_d;
+
+  always_ff @(posedge src_clk or negedge src_rst_n)
+    if (!src_rst_n)     tgl &lt;= 1'b0;
+    else if (src_pulse) tgl &lt;= ~tgl;
+
+  sync_2ff #(.W(1)) u_sync (.clk(dst_clk), .rst_n(dst_rst_n), .d(tgl), .q(q));
+
+  always_ff @(posedge dst_clk or negedge dst_rst_n)
+    if (!dst_rst_n) q_d &lt;= 1'b0;
+    else            q_d &lt;= q;
+
+  assign dst_pulse = q ^ q_d;
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="hs" hidden><pre data-copy>// D06 lab: four-phase req/ack handshake that carries a data word across clocks.
+//
+// The data bus is NOT synchronized. It is held stable by the source while a single
+// control bit (req) crosses, and the destination only samples it after it has seen
+// req through its synchronizer. By then the data has been stable for at least two
+// destination clocks, so every bit is captured cleanly. This "qualified data" idea
+// also explains why an async FIFO's memory needs no synchronizers.
+//
+//  source (src_clk)                         destination (dst_clk)
+//  1. s_valid &amp;&amp; s_ready: latch data,
+//     req = 1                      ---req---&gt;  2. sees req = 1: capture data,
+//                                               pulse d_valid, ack = 1
+//  3. sees ack = 1: req = 0        &lt;---ack---
+//                                  ---req---&gt;  4. sees req = 0: ack = 0
+//  5. sees ack = 0: ready again (s_ready = 1)
+//
+// Each word costs two round trips through two synchronizers: about 2 x (2..3)
+// cycles of each clock. Safe at any clock ratio, but slow. For streaming data, use
+// an async FIFO instead.
+`timescale 1ns/1ps
+`default_nettype none
+
+module hs_sync #(
+  parameter int DW = 16
+) (
+  // source domain
+  input  logic          src_clk,
+  input  logic          src_rst_n,
+  input  logic          s_valid,
+  input  logic [DW-1:0] s_data,
+  output logic          s_ready,    // can take a new word this cycle
+  // destination domain
+  input  logic          dst_clk,
+  input  logic          dst_rst_n,
+  output logic          d_valid,    // one-cycle pulse: d_data is new
+  output logic [DW-1:0] d_data
+);
+  // ---------------------------------------------------------------- source
+  logic          req, ack_s;
+  logic [DW-1:0] hold;              // stays stable while req is high (and until ack drops)
+
+  assign s_ready = !req &amp;&amp; !ack_s;
+
+  always_ff @(posedge src_clk or negedge src_rst_n)
+    if (!src_rst_n) req &lt;= 1'b0;
+    else if (s_valid &amp;&amp; s_ready) req &lt;= 1'b1;
+    else if (ack_s)              req &lt;= 1'b0;
+
+  always_ff @(posedge src_clk)
+    if (s_valid &amp;&amp; s_ready) hold &lt;= s_data;
+
+  // ---------------------------------------------------------------- destination
+  logic req_d, ack;
+
+  sync_2ff #(.W(1)) u_req (.clk(dst_clk), .rst_n(dst_rst_n), .d(req), .q(req_d));
+
+  always_ff @(posedge dst_clk or negedge dst_rst_n)
+    if (!dst_rst_n) begin
+      ack     &lt;= 1'b0;
+      d_valid &lt;= 1'b0;
+    end else begin
+      d_valid &lt;= req_d &amp;&amp; !ack;     // first cycle req is seen
+      ack     &lt;= req_d;
+    end
+
+  always_ff @(posedge dst_clk)
+    if (req_d &amp;&amp; !ack) d_data &lt;= hold;   // hold has been stable for 2+ dst cycles
+
+  sync_2ff #(.W(1)) u_ack (.clk(src_clk), .rst_n(src_rst_n), .d(ack), .q(ack_s));
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="tba" hidden><pre data-copy>// D06 lab: self-checking testbench for async_fifo (16 entries x 8 bits).
+//
+// Two unrelated clocks: +WPER=&lt;ns&gt; and +RPER=&lt;ns&gt; (defaults 10 and 13; any real
+// values). The writer pushes random bytes and the reader pops them, both with
+// random gaps that change in phases so the FIFO fills and drains repeatedly.
+//
+// Scoreboard: every accepted write is stored in a model array; every accepted read
+// must return the oldest stored byte. The checker also catches
+//   overflow : a write accepted while 16 words are already stored (wfull was late)
+//   underflow: a read accepted while nothing is stored (rempty was late)
+//   levels   : wlevel below the true fill, or rlevel above it (the synchronized
+//              pointers lag, so the write side may only overestimate the fill and
+//              the read side may only underestimate it)
+// and counts the "pessimistic" cycles: wfull = 1 although there was room, or
+// rempty = 1 although data was there. Those are the synchronizer delay at work, and
+// are allowed.
+//
+// Compile with +define+META_INJECT to make the synchronizers resolve changing bits
+// randomly (see sync_2ff.sv). With GRAY = 1 the FIFO must still pass. With GRAY = 0
+// (+define+BINARY_PTR) it should fail.
+`timescale 1ns/1ps
+
+module tb_async_fifo;
+  localparam int DW = 8, AW = 4, DEPTH = 1 &lt;&lt; AW;
+`ifdef BINARY_PTR
+  localparam bit GRAY = 1'b0;
+`else
+  localparam bit GRAY = 1'b1;
+`endif
+  real wper = 10.0, rper = 13.0;
+  int  n = 20000;                          // words to transfer
+
+  logic wclk = 0, rclk = 0, wrst_n = 0, rrst_n = 0;
+  logic winc = 0, rinc = 0, wfull, rempty;
+  logic [DW-1:0] wdata = 0, rdata;
+  logic [AW:0]   wlevel, rlevel;
+
+  async_fifo #(.DW(DW), .AW(AW), .GRAY(GRAY)) dut (.*);
+
+  initial begin
+    void'($value$plusargs("WPER=%f", wper));
+    void'($value$plusargs("RPER=%f", rper));
+    void'($value$plusargs("N=%d", n));
+    $dumpfile("async_fifo.vcd");
+    $dumpvars(0, tb_async_fifo);
+  end
+  always #(wper / 2) wclk = ~wclk;
+  always #(rper / 2) rclk = ~rclk;
+
+  // ---------------- scoreboard ----------------
+  logic [DW-1:0] sb [0:1023];
+  int wcnt = 0, rcnt = 0;                  // words written / read so far
+  int errors = 0, max_occ = 0, lvl_err = 0;
+  int wcyc = 0, rcyc = 0, full_cyc = 0, empty_cyc = 0, full_pess = 0, empty_pess = 0;
+
+  always @(posedge wclk) if (wrst_n) begin
+    wcyc++;
+    if (wlevel &lt; wcnt - rcnt || wlevel &gt; DEPTH) begin
+      errors++; lvl_err++;
+      if (errors &lt;= 10) $display("FAIL t=%.1f ns wlevel = %0d, but %0d words are stored", $realtime, wlevel, wcnt - rcnt);
+    end
+    if (wfull) begin full_cyc++; if (wcnt - rcnt &lt; DEPTH) full_pess++; end
+    if (winc &amp;&amp; !wfull) begin
+      if (wcnt - rcnt &gt;= DEPTH) begin
+        errors++;
+        if (errors &lt;= 10) $display("FAIL t=%.1f ns overflow: write accepted with %0d words stored", $realtime, wcnt - rcnt);
+      end
+      sb[wcnt % 1024] = wdata;
+      wcnt++;
+      if (wcnt - rcnt &gt; max_occ) max_occ = wcnt - rcnt;
+    end
+  end
+
+  always @(posedge rclk) if (rrst_n) begin
+    rcyc++;
+    if (rlevel &gt; wcnt - rcnt) begin
+      errors++; lvl_err++;
+      if (errors &lt;= 10) $display("FAIL t=%.1f ns rlevel = %0d, but only %0d words are stored", $realtime, rlevel, wcnt - rcnt);
+    end
+    if (rempty) begin empty_cyc++; if (wcnt &gt; rcnt) empty_pess++; end
+    if (rinc &amp;&amp; !rempty) begin
+      if (rcnt &gt;= wcnt) begin
+        errors++;
+        if (errors &lt;= 10) $display("FAIL t=%.1f ns underflow: read accepted with nothing stored", $time);
+      end else if (rdata !== sb[rcnt % 1024]) begin
+        errors++;
+        if (errors &lt;= 10) $display("FAIL t=%.1f ns word %0d: read %h expected %h", $realtime, rcnt, rdata, sb[rcnt % 1024]);
+      end
+      rcnt++;
+    end
+  end
+
+  // ---------------- traffic ----------------
+  // phase (changes every 400 words written): writer fast / reader slow, then the reverse
+  function automatic int wrate(int w); return ((w / 400) % 2) ? 40 : 95; endfunction
+  function automatic int rrate(int w); return ((w / 400) % 2) ? 95 : 40; endfunction
+
+  always @(negedge wclk) begin
+    winc  &lt;= wrst_n &amp;&amp; wcnt &lt; n &amp;&amp; ($urandom % 100) &lt; wrate(wcnt);
+    wdata &lt;= DW'($urandom);
+  end
+  always @(negedge rclk)
+    rinc  &lt;= rrst_n &amp;&amp; ($urandom % 100) &lt; rrate(wcnt);
+
+  initial begin
+    #(3 * wper + 3 * rper);
+    wrst_n = 1;
+    rrst_n = 1;
+    wait (rcnt == n || errors &gt; 200);
+    repeat (5) @(posedge rclk);
+    if (rempty !== 1'b1 &amp;&amp; errors == 0) begin errors++; $display("FAIL: rempty not set after the last word"); end
+    $display("wclk %.2f ns, rclk %.2f ns, %0s pointers%0s: %0d words, max %0d stored",
+             wper, rper, GRAY ? "Gray" : "binary",
+`ifdef META_INJECT
+             ", metastability injected",
+`else
+             "",
+`endif
+             rcnt, max_occ);
+`ifdef META_INJECT
+    $display("  synchronizer bits resolved to the old value: %0d (write-&gt;read), %0d (read-&gt;write)",
+             dut.u_sync_w2r.n_meta, dut.u_sync_r2w.n_meta);
+`endif
+    $display("  wfull  %0d of %0d write cycles (%0d with room left: sync delay)", full_cyc, wcyc, full_pess);
+    $display("  rempty %0d of %0d read cycles (%0d with data waiting: sync delay)", empty_cyc, rcyc, empty_pess);
+    if (errors == 0) $display("PASS: async_fifo, %0d words in order, 0 errors", rcnt);
+    else             $display("FAIL: async_fifo, %0d errors (%0d of them wrong fill levels)", errors, lvl_err);
+    $finish;
+  end
+
+  initial begin                            // watchdog
+    #(50.0 * n * (wper + rper));
+    $display("FAIL: timeout, %0d of %0d words read", rcnt, n);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile6" data-tab="mk" hidden><pre data-copy># D06 lab: memories, FIFOs and clock-domain crossing.
+#
+#   make              all four testbenches in Verilator (each must print PASS)
+#   make async        the async FIFO at five clock ratios, with metastability injection
+#   make break        the async FIFO with BINARY pointers: without injection, then with it
+#   make cdc ARGS=+GAP=3   pass plusargs to a testbench (async_fifo: +WPER= +RPER=)
+#   make icarus       the same testbenches in Icarus Verilog
+#   make lint         Verilator -Wall lint of every RTL module
+#   make compare      Yosys size of register files, SRAM models and FIFOs
+#   make waves-async  open the async FIFO waveform in GTKWave (also waves-cdc, waves-sync)
+#   make clean
+VERILATOR ?= verilator
+IVERILOG  ?= iverilog -g2012
+YOSYS     ?= yosys
+BUILD     := build
+
+SRC_sync_fifo  := rtl/sync_fifo.sv
+SRC_mem        := rtl/regfile.sv rtl/sram_sp.sv
+SRC_async_fifo := rtl/sync_2ff.sv rtl/async_fifo.sv
+SRC_cdc        := rtl/sync_2ff.sv rtl/pulse_sync.sv rtl/hs_sync.sv
+
+# write-clock / read-clock periods in ns for "make async": equal-ish, both ways round,
+# and far apart in both directions
+RATIOS := 10:13 13:10 10:10.3 3.1:17 17:3.1
+
+VL := $(VERILATOR) --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Wno-ZERODLY
+
+all: sync_fifo mem async_fifo cdc
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+# ---------------------------------------------------------------- simulation
+# $(call vrun,&lt;name&gt;,&lt;top&gt;,&lt;sources&gt;,&lt;defines&gt;,&lt;plusargs&gt;)
+define vrun
+$(VL) $(4) -Mdir $(BUILD)/vl_$(1) --top-module $(2) $(3) tb/$(2).sv &gt;/dev/null &amp;&amp; \
+cd $(BUILD) &amp;&amp; ./vl_$(1)/V$(2) $(5) | grep -v '^- ' | tee $(1).log &amp;&amp; grep -q '^PASS' $(1).log
+endef
+
+sync_fifo mem: %: | $(BUILD)
+	@$(call vrun,$*,tb_$*,$(SRC_$*),,)
+
+# the CDC testbenches always run with metastability injection (see rtl/sync_2ff.sv)
+async_fifo cdc: %: | $(BUILD)
+	@$(call vrun,$*,tb_$*,$(SRC_$*),+define+META_INJECT,$(ARGS))
+
+async: | $(BUILD)
+	@$(VL) +define+META_INJECT -Mdir $(BUILD)/vl_async --top-module tb_async_fifo $(SRC_async_fifo) tb/tb_async_fifo.sv &gt;/dev/null
+	@for r in $(RATIOS); do \
+	  w=$${r%%:*}; rr=$${r##*:}; \
+	  (cd $(BUILD) &amp;&amp; ./vl_async/Vtb_async_fifo +WPER=$$w +RPER=$$rr | grep -v '^- ' | tee async_$$w-$$rr.log; grep -q '^PASS' async_$$w-$$rr.log) || exit 1; \
+	done
+
+break: | $(BUILD)
+	@echo "== binary pointers, plain RTL simulation (every flop samples cleanly)"
+	@$(VL) +define+BINARY_PTR -Mdir $(BUILD)/vl_bin --top-module tb_async_fifo $(SRC_async_fifo) tb/tb_async_fifo.sv &gt;/dev/null
+	@cd $(BUILD) &amp;&amp; ./vl_bin/Vtb_async_fifo | grep -v '^- ' | tail -4
+	@echo "== binary pointers, metastability injected"
+	@$(VL) +define+BINARY_PTR +define+META_INJECT -Mdir $(BUILD)/vl_binm --top-module tb_async_fifo $(SRC_async_fifo) tb/tb_async_fifo.sv &gt;/dev/null
+	@cd $(BUILD) &amp;&amp; ./vl_binm/Vtb_async_fifo | grep -v '^- ' &gt; break.log; 	  grep -m4 '^FAIL t' break.log; echo "  ..."; grep -E '^(wclk|  |FAIL:)' break.log
+
+waves-sync: sync_fifo
+	gtkwave $(BUILD)/sync_fifo.vcd &amp;
+waves-async: async_fifo
+	gtkwave $(BUILD)/async_fifo.vcd &amp;
+waves-cdc: cdc
+	gtkwave $(BUILD)/cdc.vcd &amp;
+
+icarus: | $(BUILD)
+	@for t in sync_fifo mem async_fifo cdc; do \
+	  case $$t in sync_fifo) src="$(SRC_sync_fifo)"; d="";; mem) src="$(SRC_mem)"; d="";; \
+	              async_fifo) src="$(SRC_async_fifo)"; d="-DMETA_INJECT";; cdc) src="$(SRC_cdc)"; d="-DMETA_INJECT";; esac; \
+	  $(IVERILOG) $$d -o $(BUILD)/iv_$$t.vvp $$src tb/tb_$$t.sv || exit 1; \
+	  (cd $(BUILD) &amp;&amp; vvp -n iv_$$t.vvp +N=5000 | tee iv_$$t.log | grep -E '^(PASS|FAIL)'; grep -q '^PASS' iv_$$t.log) || exit 1; \
+	done
+
+# ---------------------------------------------------------------- lint
+lint:
+	@for top in sync_2ff sync_fifo async_fifo regfile sram_sp pulse_sync hs_sync; do \
+	  case $$top in async_fifo|pulse_sync|hs_sync) src="rtl/sync_2ff.sv rtl/$$top.sv";; *) src="rtl/$$top.sv";; esac; \
+	  echo "== verilator --lint-only -Wall $$top"; \
+	  $(VERILATOR) --lint-only -Wall --top-module $$top $$src || exit 1; \
+	done
+	@echo "lint: clean"
+
+# ---------------------------------------------------------------- size
+# measure &lt;label&gt; &lt;yosys commands&gt;: print cells and flip-flops after synthesis
+define measure
+$(YOSYS) -q -p "$(2); tee -q -o $(BUILD)/st.txt stat" &gt;$(BUILD)/yosys.log 2&gt;&amp;1 || { echo "$(1): Yosys failed, see $(BUILD)/yosys.log"; exit 1; }; \
+printf "%-34s %7s %7s\n" "$(1)" \
+  $$(grep -m1 'Number of cells' $(BUILD)/st.txt | awk '{print $$NF}') \
+  $$(grep -E 'DFF' $(BUILD)/st.txt | awk '{s+=$$NF} END {print s+0}')
+endef
+
+compare: | $(BUILD)
+	@printf "%-34s %7s %7s\n" design cells flops
+	@echo "---- register files, 32 bits wide, 2 read ports"
+	@for a in 3 4 5 6; do \
+	  $(call measure,regfile $$((1&lt;&lt;a)) x 32,read_verilog -sv rtl/regfile.sv; chparam -set AW $$a regfile; synth -flatten -top regfile); \
+	done
+	@echo "---- single-port SRAM model built from flip-flops (no macro)"
+	@for a in 6 8; do \
+	  $(call measure,sram_sp $$((1&lt;&lt;a)) x 32,read_verilog -sv rtl/sram_sp.sv; chparam -set AW $$a sram_sp; synth -flatten -top sram_sp); \
+	done
+	@echo "---- FIFOs, 8 bits wide"
+	@$(call measure,sync_fifo 8 deep,read_verilog -sv rtl/sync_fifo.sv; synth -flatten -top sync_fifo)
+	@$(call measure,async_fifo 16 deep,read_verilog -sv rtl/sync_2ff.sv rtl/async_fifo.sv; synth -flatten -top async_fifo)
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all sync_fifo mem async_fifo cdc async break icarus lint compare waves-sync waves-async waves-cdc clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d06-s1"><label for="s1">Set up and run the four testbenches</label></div>
+          <div class="step-body">
+<pre data-copy>cd /foss/designs
+unzip d06_lab.zip -d d06 &amp;&amp; cd d06
+git init &amp;&amp; printf 'build/\n*.vcd\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D06 lab: starting point"
+make                   <span class="c"># sync_fifo, mem, async_fifo, cdc: each must print PASS</span></pre>
+<pre class="mini">20000 cycles: 4600 full, 4509 empty; 3567 pushes refused (full), 3460 pops refused (empty)
+PASS: sync_fifo, 75491 checks, 0 errors
+regfile: 20000 cycles, 3216 read-while-write hazards (bypass returns new data, plain returns old)
+PASS: regfile + sram_sp, 98043 checks, 0 errors
+wclk 10.00 ns, rclk 13.00 ns, Gray pointers, metastability injected: 20000 words, max 16 stored
+  synchronizer bits resolved to the old value: 848 (write->read), 1004 (read->write)
+  wfull  20768 of 56163 write cycles (14663 with room left: sync delay)
+  rempty 8334 of 43202 read cycles (7190 with data waiting: sync delay)
+PASS: async_fifo, 20000 words in order, 0 errors
+pulse_sync (3 ns -> 10 ns, spacing >= 12 src cycles): 500 pulses in, 500 out
+hs_sync  3 ns -> 10 ns: 300 words, 6.0 destination cycles per word
+hs_sync 10 ns ->  3 ns: 300 words, 20.0 destination cycles per word
+PASS: cdc, pulses and 600 handshake words, 0 errors</pre>
+            <p>Read the async FIFO lines. About 1,850 synchronizer bits were caught "wrong", and every word still arrived in order. Of the cycles where <code>wfull</code> was set, 14,663 had room left: that is the synchronizer delay making the flag pessimistic. Why is the req/ack handshake exactly 6 destination cycles per word one way, and 20 the other way (which is also 6 × 10 ns in 3 ns cycles)?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d06-s2"><label for="s2">Read the async FIFO waveform</label></div>
+          <div class="step-body">
+<pre data-copy>make waves-async       <span class="c"># add wclk, winc, wfull, dut.wbin, dut.wptr, rclk, dut.rq2_wptr, rempty, rinc, rdata, wlevel, rlevel</span></pre>
+            <ul>
+              <li>Set <code>dut.wptr</code> and <code>dut.rq2_wptr</code> to <i>Binary</i>. Check that <code>wptr</code> changes one bit at a time. Find a change and count the <code>rclk</code> edges until <code>rq2_wptr</code> shows it.</li>
+              <li>Find a moment when <code>rempty</code> is 1 although <code>wlevel</code> says data is stored. Explain why that is safe.</li>
+              <li>Find <code>wfull</code> going high. How many words had the reader already taken that the writer could not see yet?</li>
+            </ul>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d06-s3"><label for="s3">Five clock ratios, a second simulator, lint</label></div>
+          <div class="step-body">
+<pre data-copy>make async             <span class="c"># 10:13, 13:10, 10:10.3, 3.1:17 and 17:3.1 ns, all with injection</span>
+make icarus            <span class="c"># all four testbenches in Icarus (fewer vectors)</span>
+make lint              <span class="c"># all seven RTL modules: "lint: clean"</span></pre>
+            <p>At 3.1 ns : 17 ns, <code>wfull</code> is set in about 82% of write cycles. At 17 : 3.1, the FIFO never holds more than 4 words. Explain both from the clock ratio.</p>
+            <div class="callout tip">Icarus found a real portability bug while this lab was written. <code>regfile.sv</code>'s read function first read <code>we</code>, <code>waddr</code> and <code>wdata</code> directly instead of taking them as arguments. A continuous assignment that calls a function is re-evaluated only when the function's arguments change, so Icarus missed the bypass and Verilator did not. The fix is in the file: pass every input as an argument.</div>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d06-s4"><label for="s4">Break it: binary pointers</label></div>
+          <div class="step-body">
+<pre data-copy>make break</pre>
+<pre class="mini">== binary pointers, plain RTL simulation (every flop samples cleanly)
+wclk 10.00 ns, rclk 13.00 ns, binary pointers: 20000 words, max 16 stored
+PASS: async_fifo, 20000 words in order, 0 errors
+== binary pointers, metastability injected
+FAIL t=625.0 ns wlevel = 1, but 14 words are stored
+FAIL t=755.0 ns wlevel = 22, but 14 words are stored
+FAIL t=1145.0 ns wlevel = 10, but 15 words are stored
+FAIL t=1275.0 ns wlevel = 12, but 13 words are stored
+  ...
+FAIL: async_fifo, 201 errors (201 of them wrong fill levels)</pre>
+            <p>The same broken design passes a plain simulation and fails with injection. <code>wlevel = 22</code> in a 16-entry FIFO is a pointer value that never existed. Find one failure in the trace and write down the binary read pointer before and after the change, and the value that was synchronized. Then answer: why did <code>wfull</code> and <code>rempty</code> themselves not cause an overflow or underflow? (Hint: section 5.)</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d06-s5"><label for="s5">Lose pulses on purpose</label></div>
+          <div class="step-body">
+<pre data-copy>make cdc ARGS=+GAP=4   <span class="c"># pulses at least 12 ns apart into a 10 ns clock</span>
+make cdc ARGS=+GAP=3   <span class="c"># at least 9 ns apart</span></pre>
+<pre class="mini">pulse_sync (3 ns -> 10 ns, spacing >= 4 src cycles): 500 pulses in, 500 out
+pulse_sync (3 ns -> 10 ns, spacing >= 3 src cycles): 500 pulses in, 482 out
+FAIL: 18 pulses lost</pre>
+            <p>Draw the toggle signal and the destination clock for two pulses 9 ns apart, and show how both pulses disappear. What should the source do if it can produce pulses that fast?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d06-s6"><label for="s6">Size the memories</label></div>
+          <div class="step-body">
+<pre data-copy>make compare</pre>
+            <p>You should get the table in section 1, plus <code>sync_fifo 8 deep</code>: 184 cells, 72 flops, and <code>async_fifo 16 deep</code>: 444 cells, 168 flops. Account for the async FIFO's 168 flops: memory, two binary and two Gray pointers, two 2-stage synchronizers, two flags. Yosys removed two. Which ones are duplicates? (Compare the MSB of a binary pointer with the MSB of its Gray code.)</p>
+          </div>
+
+          <div class="callout tip">No Docker? Verilator, Icarus, Yosys and GTKWave are all in Ubuntu/WSL: <code>sudo apt install verilator iverilog yosys gtkwave make</code>. See the <a href="../install-native.html">native install guide</a>.</div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Cummings-style flags:</b> compute <code>wfull</code> and <code>rempty</code> directly from the Gray pointers (no <code>gray2bin</code>): full when the top two Gray bits differ and the rest are equal. Keep every testbench passing and compare cell counts with <code>make compare</code>.</li>
+            <li><b>Almost-full:</b> add a registered <code>walmost_full</code> output (fill level ≥ DEPTH − 4) and a check in the testbench that it is never late (it must be set whenever 12 or more words are stored). Run it with injection.</li>
+            <li><b>Registered-read async FIFO:</b> change the read port to a registered read, as an SRAM macro would have, and adjust <code>rempty</code> and the testbench so data and its valid flag stay aligned.</li>
+            <li><b>Two-phase handshake:</b> write <code>hs2_sync.sv</code>, where each transfer toggles req once and ack once (no return to zero). Measure the cycles per word against <code>hs_sync.sv</code> at both clock ratios.</li>
+            <li><b>MTBF report:</b> for a 3-flop synchronizer at 1 GHz with τ = 20 ps, T<sub>w</sub> = 25 ps, t<sub>su</sub> + t<sub>cq</sub> = 150 ps and data changing at 100 MHz, compute the MTBF by hand and with the simulation. How many synchronizers can a chip contain and keep the system MTBF above 1,000 years?</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL and testbenches, the logs of <code>make</code>, <code>make async</code>, <code>make break</code>, <code>make icarus</code> and <code>make compare</code>, a GTKWave screenshot of a Gray pointer crossing the synchronizer, and a README with your answers to the questions in steps 1 to 6.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. In a 6T SRAM read, why does the bitline only swing about 100 mV before the sense amplifier fires?</summary><p>The bitline is a long wire shared by hundreds of cells, so it has a large capacitance, and the cell's small transistors discharge it slowly. Waiting for a full swing would take many times longer. A sense amplifier resolves a small difference quickly, and also limits how hard the cell is disturbed.</p></details>
+          <details><summary>2. A 4096 × 32 SRAM uses a column mux of 8. How many rows and columns does the array have, and how many address bits go to the row decoder?</summary><p>Rows = 4096 / 8 = 512 (9 row address bits). Columns = 32 × 8 = 256. The low 3 address bits pick one of 8 columns for each of the 32 output bits.</p></details>
+          <details><summary>3. What is the difference in read timing between <code>regfile.sv</code> and <code>sram_sp.sv</code>, and why does it matter for a CPU?</summary><p>The register file reads combinationally: data appears in the same cycle as the address. The SRAM registers its output: data appears after the next clock edge. A CPU pipeline must put the SRAM's address one stage earlier (or accept a stall), which is why instruction and data memories shape pipeline design (D07).</p></details>
+          <details><summary>4. Why does a FIFO with 2<sup>AW</sup> entries need AW+1-bit pointers?</summary><p>With AW-bit pointers, both full and empty give wptr == rptr. The extra MSB counts laps: equal MSBs mean empty, different MSBs with equal lower bits mean full. (Or: 2<sup>AW</sup>+1 possible fill levels, 0 to 2<sup>AW</sup>, need AW+1 bits.)</p></details>
+          <details><summary>5. What does MTBF depend on most strongly, and how does adding a synchronizer stage change it?</summary><p>The settling time t<sub>r</sub>, through e<sup>t<sub>r</sub>/τ</sup>. One more stage adds a clock period T to t<sub>r</sub>, multiplying MTBF by e<sup>T/τ</sup>: at 500 MHz and τ = 25 ps, that is e<sup>80</sup> ≈ 10<sup>35</sup>.</p></details>
+          <details><summary>6. Why must the input to a synchronizer come straight from a flip-flop?</summary><p>Combinational logic can glitch while its inputs settle. The destination clock can sample a glitch and turn it into a real pulse or a wrong level. A flop output changes once per source clock, cleanly.</p></details>
+          <details><summary>7. Convert binary 1011 to Gray, and Gray 1101 to binary.</summary><p>1011 ^ 0101 = 1110. Gray 1101: b3 = 1, b2 = 1 ^ 1 = 0, b1 = 0 ^ 0 = 0, b0 = 0 ^ 1 = 1, so binary 1001 (9).</p></details>
+          <details><summary>8. Why may a Gray-coded pointer cross through a two-flop synchronizer per bit, but a binary pointer may not?</summary><p>Each increment of a Gray pointer changes one bit, so a sample taken during the change is either the old or the new value, both real. A binary increment can change many bits, and each may be caught old or new independently, giving a value the pointer never held.</p></details>
+          <details><summary>9. In an async FIFO, why is it safe that the read side sees an old write pointer?</summary><p>Pointers only move forward. An old write pointer means the read side sees fewer words than are really stored, so it may report empty too long, but never reads a word that has not been written. Likewise the write side sees an old read pointer, so it may report full too long, but never overwrites unread data.</p></details>
+          <details><summary>10. Why does the async FIFO's data memory not need synchronizers?</summary><p>The reader only reads entries whose write it has already seen through the synchronized write pointer, 2–3 rclk cycles after the write completed. By then the entry has been stable for a long time. The pointer qualifies the data, just as req does in a handshake.</p></details>
+          <details><summary>11. A 1-cycle pulse in a 400 MHz domain must be seen in a 50 MHz domain. What goes wrong with a plain 2-flop synchronizer, and what is the fix?</summary><p>The pulse lasts 2.5 ns, and the 50 MHz clock samples only every 20 ns, so it usually misses it. Convert the pulse to a toggle in the source domain, synchronize the level, and detect its edges in the destination. Pulses must then be more than 20 ns apart.</p></details>
+          <details><summary>12. Name two ways to find CDC bugs that RTL simulation misses.</summary><p>Structural CDC analysis, which finds every signal crossing between clock domains and checks each has an approved synchronizer (D17; Spyglass CDC, Questa CDC). And simulation with metastability injection, which randomises what synchronizers capture, as <code>META_INJECT</code> does in this lab. Gate-level simulation with timing is a third, but slow and incomplete.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d05-datapath-arithmetic.html"><small>← Previous</small>D05 · Datapath and arithmetic</a>
+            <a class="panel" href="d07-riscv-architecture.html" style="text-align:right"><small>Next →</small>D07 · Computer architecture and RISC-V</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D06 · Memories, FIFOs, CDC · Lab verified with Verilator 5.050, Icarus Verilog 12 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d06/memory.js"></script>
+  <script src="../assets/sims/d06/fifo.js"></script>
+  <script src="../assets/sims/d06/meta.js"></script>
+  <script src="../assets/sims/d06/gray.js"></script>
+  <script src="../assets/sims/d06/afifo.js"></script>
+  <script src="../assets/sims/d06/cdc.js"></script>
+</body>
+</html>

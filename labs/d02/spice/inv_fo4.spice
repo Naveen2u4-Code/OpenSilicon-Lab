@@ -1,0 +1,47 @@
+* D02 lab: FO4 inverter delay on SKY130 (tt corner, 1.8 V, 27 C)
+* Run inside IIC-OSIC-TOOLS:   ngspice spice/inv_fo4.spice
+* (the container's .spiceinit already sets ngbehavior=hsa for the SKY130 models)
+
+.lib /foss/pdks/sky130A/libs.tech/ngspice/sky130.lib.spice tt
+.temp 27
+.param vdd=1.8 wn=1 wp=2
+
+* static CMOS inverter, sizes in micrometres
+.subckt inv in out vdd vss wn=1 wp=2
+XMP out in vdd vdd sky130_fd_pr__pfet_01v8 W={wp} L=0.15
+XMN out in vss vss sky130_fd_pr__nfet_01v8 W={wn} L=0.15
+.ends
+
+Vdd vdd 0 {vdd}
+Vin in  0 PULSE(0 {vdd} 100p 30p 30p 1n 2n)
+
+* the first inverter gives the device under test a realistic input slope
+Xshape in a  vdd 0 inv wn={wn} wp={wp}
+Xdut   a  y  vdd 0 inv wn={wn} wp={wp}
+* fan-out of 4: four copies of the DUT form the load
+Xl1    y  l1 vdd 0 inv wn={wn} wp={wp}
+Xl2    y  l2 vdd 0 inv wn={wn} wp={wp}
+Xl3    y  l3 vdd 0 inv wn={wn} wp={wp}
+Xl4    y  l4 vdd 0 inv wn={wn} wp={wp}
+
+.tran 1p 2.2n
+
+.control
+run
+* 50% crossings: input a falls -> output y rises (tplh); a rises -> y falls (tphl)
+meas tran tplh trig v(a) val=0.9 fall=1 targ v(y) val=0.9 rise=1
+meas tran tphl trig v(a) val=0.9 rise=1 targ v(y) val=0.9 fall=1
+* 10%-90% output transition times
+meas tran trise trig v(y) val=0.18 rise=1 targ v(y) val=1.62 rise=1
+meas tran tfall trig v(y) val=1.62 fall=1 targ v(y) val=0.18 fall=1
+* average supply current over one period -> average power
+meas tran iavg avg i(Vdd) from=0 to=2n
+let tp = (tphl + tplh) / 2
+let pavg_uw = -iavg * 1.8 * 1e6
+echo
+echo "----- FO4 inverter, SKY130 tt, 1.8 V -----"
+print tp pavg_uw
+plot v(in) v(a) v(y)
+plot -i(Vdd)
+.endc
+.end

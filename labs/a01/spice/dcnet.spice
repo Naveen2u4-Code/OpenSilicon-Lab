@@ -1,0 +1,80 @@
+* A01 lab: one DC network, five ways to look at it
+*   V1 = 10 V --R1 2k-- node a --R3 1k-- node out --RL-- gnd
+*   R2 = 3k from a to gnd, I1 = 1 mA injected into a
+* Hand results (see the module page):
+*   Vth = 10*3/(2+3) + 1m*(2k||3k) = 6 + 1.2 = 7.2 V
+*   Rth = R3 + R1||R2 = 1k + 1.2k = 2.2 kOhm,  In = Vth/Rth = 3.273 mA
+*   With RL = Rth = 2.2k: Vout = 3.6 V and P(RL) = 5.89 mW, the maximum.
+
+V1 in 0 DC 10
+R1 in a 2k
+R2 a 0 3k
+* ngspice current sources push current from n+ through the source to n-:
+* "I1 0 a" drives 1 mA out of ground and into node a.
+I1 0 a DC 1m
+R3 a out 1k
+RL out 0 2.2k
+
+.control
+* ---- 1. operating point and KCL at node a ----
+op
+let iR1 = (v(in)-v(a))/2k
+let iR2 = v(a)/3k
+let iR3 = (v(a)-v(out))/1k
+* currents into node a minus currents out of it must be zero
+let kcl_a = iR1 + 1m - iR2 - iR3
+* KVL around the loop in -> a -> gnd -> in: V1 - vR1 - vR2 = 0
+let kvl = 10 - (v(in)-v(a)) - v(a)
+echo RESULT dc_va    $&v(a)
+echo RESULT dc_vout  $&v(out)
+echo RESULT dc_kcl_a $&kcl_a
+echo RESULT dc_kvl   $&kvl
+
+* ---- 2. superposition: one source at a time ----
+* (each analysis makes a new plot, so results are kept in shell variables with 'set')
+alter I1 dc = 0
+op
+set vo_v1 = $&v(out)
+alter I1 dc = 1m
+alter V1 dc = 0
+op
+set vo_i1 = $&v(out)
+alter V1 dc = 10
+let vo_sum = $vo_v1 + $vo_i1
+echo RESULT sp_vout_V1only $vo_v1
+echo RESULT sp_vout_I1only $vo_i1
+echo RESULT sp_vout_sum    $&vo_sum
+
+* ---- 3. Thevenin and Norton seen by RL ----
+* open circuit (RL -> 1 TOhm) gives Vth
+alter RL = 1e12
+op
+set vth = $&v(out)
+* .tf zeroes the sources and reports the small-signal resistance at 'out'
+tf v(out) V1
+let rth_tf = output_impedance_at_V(out)
+echo RESULT th_rth_tf $&rth_tf
+* short circuit (RL -> 1 uOhm) gives the Norton current
+alter RL = 1e-6
+op
+let isc = v(out)/1e-6
+let rth = $vth / isc
+echo RESULT th_vth    $vth
+echo RESULT th_isc    $&isc
+echo RESULT th_rth    $&rth
+
+* ---- 4. maximum power transfer: sweep RL from 100 Ohm to 20 kOhm ----
+alter RL = 2.2k
+dc RL 100 20k 10
+* the RL current is the R3 current
+let pl = v(out)*(v(a)-v(out))/1k
+let dp = deriv(pl)
+meas dc pmax  max pl
+meas dc rlopt when dp=0
+echo RESULT mp_pmax  $&pmax
+echo RESULT mp_rlopt $&rlopt
+if $?batchmode = 0
+  plot pl*1000 xlabel 'RL (Ohm)' ylabel 'P(RL) mW' title 'Maximum power transfer'
+end
+.endc
+.end

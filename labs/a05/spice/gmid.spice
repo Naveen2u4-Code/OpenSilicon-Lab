@@ -1,0 +1,29 @@
+* A05 lab: gm/ID and intrinsic gain versus overdrive (square-law NMOS, VDS = 0.9 V)
+*   hand: gm/ID = 2 / Vov,  intrinsic gain gm ro = 2 (1 + lambda VDS) / (lambda Vov)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+Vgs g 0 0.6
+Vds d 0 0.9
+M1  d g 0 0 NL W=10u L=1u
+.control
+* gm by a 1 mV step in VGS, gds by a 10 mV step in VDS; values kept in variables because
+* every "op" starts a new plot
+foreach vg 0.6 0.7 0.9
+  alter vgs dc = $vg
+  alter vds dc = 0.9
+  op
+  set i0 = $&i(vds)
+  let vg1 = $vg + 0.001
+  alter vgs dc = $&vg1
+  op
+  set i1 = $&i(vds)
+  alter vgs dc = $vg
+  alter vds dc = 0.91
+  op
+  set i2 = $&i(vds)
+  let gmid = ($i1 - $i0) / 0.001 / $i0
+  let av0 = (($i1 - $i0) / 0.001) / (($i2 - $i0) / 0.01)
+  echo RESULT gmid_$vg $&gmid
+  echo RESULT av0_$vg $&av0
+end
+.endc
+.end

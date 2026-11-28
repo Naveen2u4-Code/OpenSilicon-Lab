@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D07 · Computer architecture and RISC-V · OpenSilicon Lab</title>
+  <meta name="description" content="The RV32I instruction set, the single-cycle datapath, the 5-stage pipeline with hazards and forwarding, branch prediction and caches, with live simulations and a single-cycle RV32I core lab checked instruction by instruction against QEMU.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Architecture and SoC</div>
+      <h1>D07 · Computer architecture and RISC-V</h1>
+      <p class="lede">D03 to D06 built the parts: ALUs, register files, FSMs, memories. This module puts them together into a processor. RISC-V is an open instruction set: anyone may implement it without a licence, which is why it is used in research, in startups and in many commercial chips. You will learn how its 37 base instructions are encoded, build the datapath that runs them in one clock cycle, then see why every real core is pipelined and what that costs: data hazards, forwarding, stalls, branch penalties and branch prediction. Caches close the gap between a fast core and slow memory. The lab is a working RV32I core that runs C programs compiled with riscv-gcc, checked instruction by instruction against QEMU.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: riscv-gcc + Icarus + QEMU + Yosys</span><span>Prerequisites: D03, D04, D06</span><span>Leads to: D08, D09, D15</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#isa">The RV32I instruction set</a></li>
+          <li><a href="#single">Single-cycle datapath</a></li>
+          <li><a href="#pipe">Pipelining</a></li>
+          <li><a href="#hazards">Hazards and forwarding</a></li>
+          <li><a href="#bp">Branch prediction</a></li>
+          <li><a href="#cache">Caches</a></li>
+          <li><a href="#tools">riscv-gcc, QEMU, Spike</a></li>
+          <li><a href="#lab">Lab: an RV32I core</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Read and write RV32I assembly, and encode and decode any RV32I instruction in its six formats.</li>
+            <li>Explain the register conventions and calling convention that compiled C code relies on.</li>
+            <li>Draw the single-cycle datapath, list the control signals for each instruction class, and find its critical path.</li>
+            <li>Explain how pipelining raises throughput, and use the performance equation to compare designs.</li>
+            <li>Find data and control hazards in a code sequence and resolve them with forwarding, stalls and flushes.</li>
+            <li>Compare static and dynamic branch predictors, and compute the effect of mispredictions on CPI.</li>
+            <li>Split an address into tag, index and offset, simulate direct-mapped and set-associative caches, and compute AMAT.</li>
+            <li>Compile C for RV32I, run it on QEMU, and verify an RTL core against it with a trace comparison.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="isa">
+          <h2>1. The RV32I instruction set</h2>
+          <div class="theory">
+            <div class="panel"><h4>An ISA is a contract</h4>
+              <p>The instruction set architecture is everything software can see: the registers, the instructions and what they do, how memory is addressed. Hardware below it can be single-cycle, pipelined or out-of-order; software above it does not change. RISC-V defines a small base (RV32I: 32-bit integers, 37 instructions in practice) plus optional extensions: M (multiply, divide), A (atomics), F/D (floating point), C (16-bit compressed instructions). RV32IMC is a typical microcontroller.</p></div>
+            <div class="panel"><h4>Registers</h4>
+              <p>32 registers of 32 bits, x0 to x31. <b>x0 is always zero</b>: writes to it are ignored, which gives many instructions for free (mv is addi rd, rs, 0; nop is addi x0, x0, 0). The calling convention gives the others names and roles:</p>
+              <ul>
+                <li><b>ra</b> (x1) return address, <b>sp</b> (x2) stack pointer, <b>gp</b>, <b>tp</b></li>
+                <li><b>a0–a7</b> arguments and return values</li>
+                <li><b>t0–t6</b> temporaries (caller-saved)</li>
+                <li><b>s0–s11</b> saved registers (callee-saved)</li>
+              </ul></div>
+            <div class="panel"><h4>A load-store machine</h4>
+              <p>Arithmetic works only on registers; memory is reached only by loads and stores. Memory is byte-addressed and little-endian. Every instruction is 32 bits long, and the source and destination register fields always sit in the same bit positions, so the decoder can read the register file before it knows what the instruction is.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Group</th><th>Instructions</th><th>Format</th><th>Meaning</th></tr>
+            <tr><td>Register ALU</td><td>add sub sll slt sltu xor srl sra or and</td><td>R</td><td>rd ← rs1 op rs2</td></tr>
+            <tr><td>Immediate ALU</td><td>addi slti sltiu xori ori andi slli srli srai</td><td>I</td><td>rd ← rs1 op imm (12-bit signed)</td></tr>
+            <tr><td>Loads</td><td>lb lh lw lbu lhu</td><td>I</td><td>rd ← mem[rs1 + imm], sign- or zero-extended</td></tr>
+            <tr><td>Stores</td><td>sb sh sw</td><td>S</td><td>mem[rs1 + imm] ← rs2</td></tr>
+            <tr><td>Branches</td><td>beq bne blt bge bltu bgeu</td><td>B</td><td>if (rs1 cond rs2) pc ← pc + imm</td></tr>
+            <tr><td>Jumps</td><td>jal, jalr</td><td>J, I</td><td>rd ← pc + 4; pc ← pc + imm, or (rs1 + imm) &amp; ~1</td></tr>
+            <tr><td>Upper immediate</td><td>lui, auipc</td><td>U</td><td>rd ← imm « 12, or pc + (imm « 12)</td></tr>
+            <tr><td>System</td><td>ecall, ebreak, fence</td><td>I</td><td>call the environment, debugger, order memory</td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: RV32I encoder and decoder</h3><span class="live">LIVE</span></div>
+            <div data-sim="rvenc"></div>
+          </div>
+          <p class="simnote">Compare <i>sw ra, 12(sp)</i> with <i>lw a1, 8(sp)</i>: the immediate moves, but rs1 stays in bits 19–15. Try <i>beq</i> and <i>jal</i>: their immediates look scrambled, and bit 31 is always the sign. Paste a hex word such as <i>0x00b50533</i> to decode it. Every encoding in this simulation was checked against the GNU assembler.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="single">
+          <h2>2. The single-cycle datapath</h2>
+          <div class="theory">
+            <div class="panel"><h4>Five steps in one cycle</h4>
+              <ol>
+                <li><b>Fetch</b> the instruction at the pc.</li>
+                <li><b>Decode</b> it and read rs1 and rs2.</li>
+                <li><b>Execute</b>: the ALU computes a result or an address; a comparator decides a branch.</li>
+                <li><b>Memory</b>: a load or store accesses data memory.</li>
+                <li><b>Write back</b> to rd, and update the pc.</li>
+              </ol>
+              <p>In a single-cycle core all five happen combinationally between two clock edges: only the pc and the register file are clocked.</p></div>
+            <div class="panel"><h4>Control</h4>
+              <p>The opcode and funct fields drive a handful of control signals: whether to write a register, which immediate format to build, whether the ALU's second operand is a register or the immediate, whether to read or write memory, what to write back (ALU result, loaded data, pc + 4, the immediate, pc + imm), and where the next pc comes from. The lab's core computes all of them in one <code>case (opcode)</code>.</p></div>
+            <div class="panel"><h4>The performance equation</h4>
+              <div class="eqblock"><math display="block" class="eq"><mtext>time</mtext><mo>=</mo><mi>I</mi><mi>C</mi><mo>×</mo><mi>C</mi><mi>P</mi><mi>I</mi><mo>×</mo><msub><mi>T</mi><mi>clk</mi></msub></math></div>
+              <p class="eqnote">IC: instructions executed; CPI: clock cycles per instruction; T<sub>clk</sub>: clock period.</p>
+              <p>A single-cycle core has CPI = 1, but T<sub>clk</sub> must fit the slowest instruction, a load, so every other instruction wastes part of the cycle.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: single-cycle datapath and control</h3><span class="live">LIVE</span></div>
+            <div data-sim="datapath"></div>
+          </div>
+          <p class="simnote">Step through the classes. A load uses every block, instruction memory, registers, ALU, data memory and the write-back mux, so it has the longest path: 720 ps in this example. An R-type instruction finishes in 520 ps but still has to wait for the clock edge. That idle time is what pipelining recovers.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pipe">
+          <h2>3. Pipelining</h2>
+          <div class="theory">
+            <div class="panel"><h4>An assembly line</h4>
+              <p>Insert registers between the five steps. Each instruction now takes five shorter cycles, but a new instruction starts every cycle, so five are in flight at once. Latency per instruction does not improve (it gets slightly worse, because of the register overhead); <b>throughput</b> improves almost five times.</p></div>
+            <div class="panel"><h4>The numbers</h4>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>T</mi><mi>clk</mi></msub><mo>=</mo><mspace width="0.17em"/><mi>max</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><msub><mi>t</mi><mi>stage</mi></msub><mo stretchy="false">)</mo><mo>+</mo><msub><mi>t</mi><mi>cq</mi></msub><mo>+</mo><msub><mi>t</mi><mi>su</mi></msub></math><math display="block" class="eq"><mtext>speed-up</mtext><mo>≈</mo><mfrac><msub><mi>t</mi><mi>single</mi></msub><msub><mi>T</mi><mi>clk</mi></msub></mfrac><mo>·</mo><mfrac><mn>1</mn><mrow><mi>C</mi><mi>P</mi><mi>I</mi></mrow></mfrac></math></div>
+              <p>With stages of about 200 ps and 40 ps of register overhead, T<sub>clk</sub> ≈ 240 ps against 720 ps: about 3× faster, as long as CPI stays close to 1. Unbalanced stages waste time: the slowest stage sets the clock (D05).</p></div>
+            <div class="panel"><h4>Pipeline registers</h4>
+              <p>Between stages sit the IF/ID, ID/EX, EX/MEM and MEM/WB registers. Each carries the instruction's data and its remaining control signals down the pipe, so the instruction in WB still knows its own rd although four newer instructions have been decoded since.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="hazards">
+          <h2>4. Hazards, forwarding and stalls</h2>
+          <div class="theory">
+            <div class="panel"><h4>Data hazards</h4>
+              <p><code>add x1, x2, x3</code> followed by <code>sub x4, x1, x5</code>: sub reads x1 in ID while add is still in EX. Without help, sub must wait until add writes back: two stall cycles (the register file writes in the first half of the cycle and reads in the second, so ID can overlap WB). This read-after-write dependence is the common case: compilers put results to use immediately.</p></div>
+            <div class="panel"><h4>Forwarding</h4>
+              <p>The result exists at the end of add's EX stage, a cycle before sub needs it. <b>Forwarding</b> (bypassing) muxes route it from the EX/MEM or MEM/WB register straight to the ALU input. A forwarding unit compares the consumer's rs1/rs2 with the rd of the two instructions ahead:</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mtext>fwd</mtext><mi>A</mi></msub><mo>=</mo><mo stretchy="false">(</mo><mtext>EX/MEM.rd</mtext><mo>≠</mo><mn>0</mn><mo stretchy="false">)</mo></math><math display="block" class="eq"><mspace width="2em"/><mo>∧</mo><mspace width="0.28em"/><mo stretchy="false">(</mo><mtext>EX/MEM.rd</mtext><mo>=</mo><mtext>ID/EX.rs1</mtext><mo stretchy="false">)</mo></math></div>
+              <p class="eqnote">and the same for MEM/WB and for rs2; the newer one wins.</p></div>
+            <div class="panel"><h4>Load-use and control hazards</h4>
+              <p>A load's data appears only at the end of MEM, so an instruction that uses it immediately must stall one cycle even with forwarding: the <b>load-use hazard</b>. The hazard unit freezes the pc and IF/ID and inserts a bubble. Compilers hide it by moving an independent instruction into the slot.</p>
+              <p><b>Control hazards</b>: the pipeline fetches the next instruction before it knows whether a branch is taken. Resolved in EX, a taken branch flushes the two wrong-path instructions: a 2-cycle penalty.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: 5-stage pipeline with hazards and forwarding</h3><span class="live">LIVE</span></div>
+            <div data-sim="pipeline"></div>
+          </div>
+          <p class="simnote">On <i>Data hazards</i>, turn forwarding off: the 5 instructions take 12 cycles instead of 9 (CPI 1.6). Turn it on: no stalls at all. On <i>Load-use hazard</i>, even with forwarding one stall remains, after the first load; switch to <i>rescheduled by the compiler</i>: the same work, reordered, has none. On <i>Loop</i>, each taken branch flushes two instructions (red rows). Use the cycle slider or <kbd>→</kbd> to watch the pipeline fill.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bp">
+          <h2>5. Branch prediction</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why predict</h4>
+              <p>About one instruction in five or six is a branch. With a 2-cycle penalty on every taken branch, CPI rises by 0.2–0.4. Deep pipelines (15–20 stages) pay 10–20 cycles per misprediction, so they must guess right more than 95 % of the time.</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>C</mi><mi>P</mi><mi>I</mi><mo>=</mo><mn>1</mn><mo>+</mo><msub><mi>f</mi><mi>branch</mi></msub><mo>·</mo><mi>m</mi><mo>·</mo><mi>P</mi></math></div>
+              <p class="eqnote">f<sub>branch</sub>: branch fraction; m: misprediction rate; P: penalty in cycles.</p></div>
+            <div class="panel"><h4>Static prediction</h4>
+              <p>Fixed rules, no hardware state. <b>Predict not taken</b> is free: keep fetching pc + 4. <b>Backward taken, forward not taken</b> (BTFN) guesses that a branch to a lower address closes a loop and is usually taken. Compilers lay out code to match.</p></div>
+            <div class="panel"><h4>Dynamic prediction</h4>
+              <p>A table indexed by the branch address remembers its history. A <b>1-bit</b> predictor repeats the last outcome; it mispredicts twice per loop exit. A <b>2-bit saturating counter</b> needs two wrong guesses to change its mind, so a loop exit costs one. Real cores add a <b>branch target buffer</b> (to know the target in IF), a return-address stack and history-based predictors (gshare, TAGE).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: branch predictors on real branch patterns</h3><span class="live">LIVE</span></div>
+            <div data-sim="bpred"></div>
+          </div>
+          <p class="simnote">On the 8-iteration loop, compare 1-bit (25 % misses: two per loop exit) with 2-bit (15 %: one per exit plus a warm-up miss). On the short 3-iteration loop the 1-bit predictor gets only 32.5 % right. On the random pattern no predictor does reliably better than chance. Raise the penalty to 15 cycles to see why deep pipelines need good predictors.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cache">
+          <h2>6. Caches</h2>
+          <div class="theory">
+            <div class="panel"><h4>The memory wall</h4>
+              <p>A core at 1–3 GHz wants an instruction and often a data word every cycle; DRAM answers in 50–100 ns, i.e. 100–300 cycles. A small, fast SRAM next to the core (D06) holds recently used data. It works because programs have <b>temporal locality</b> (data used now is used again soon) and <b>spatial locality</b> (neighbours of used data are used soon).</p></div>
+            <div class="panel"><h4>Organisation</h4>
+              <p>Memory is moved in <b>blocks</b> (lines) of 16–64 bytes. A cache of S sets and N ways splits each address into:</p>
+              <div class="eqblock"><math display="block" class="eq"><mtext>offset</mtext><mo>=</mo><msub><mspace width="0.17em"/><mi>log</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mn>2</mn></msub><mi>B</mi><mo>,</mo><mspace width="2em"/><mtext>index</mtext><mo>=</mo><msub><mspace width="0.17em"/><mi>log</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mn>2</mn></msub><mi>S</mi></math><math display="block" class="eq"><mtext>tag</mtext><mo>=</mo><mn>32</mn><mo>−</mo><mtext>index</mtext><mo>−</mo><mtext>offset</mtext></math></div>
+              <p>The index picks a set, the tag identifies which block is in each way. N = 1 is <b>direct mapped</b>; one set holding everything is fully associative.</p></div>
+            <div class="panel"><h4>Performance</h4>
+              <div class="eqblock"><math display="block" class="eq"><mi>A</mi><mi>M</mi><mi>A</mi><mi>T</mi><mo>=</mo><msub><mi>t</mi><mi>hit</mi></msub><mo>+</mo><mi>m</mi><mo>×</mo><msub><mi>t</mi><mi>penalty</mi></msub></math></div>
+              <p>Misses come in three kinds: <b>compulsory</b> (first touch), <b>capacity</b> (the working set is too big), <b>conflict</b> (blocks fight over one set). Larger blocks cut compulsory misses, associativity cuts conflict misses. Stores are either <b>write-through</b> (update memory too, usually with a write buffer) or <b>write-back</b> (mark the line dirty and write it when evicted).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: cache simulator</h3><span class="live">LIVE</span></div>
+            <div data-sim="cache"></div>
+          </div>
+          <p class="simnote">Start on <i>c[i] = a[i] + b[i]</i> with a 512 B direct-mapped cache: the three arrays are 1 KiB apart, map to the same sets and evict each other on every access. 2-way still thrashes (three arrays, two ways); 4-way fixes it. Then compare the matrix row by row (spatial locality: one miss per block) with column by column (a miss on almost every access), and grow the block size on the array sum.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tools">
+          <h2>7. The RISC-V software tools</h2>
+          <div class="theory">
+            <div class="panel"><h4>riscv-gcc</h4>
+<pre class="mini">riscv64-unknown-elf-gcc \
+  -march=rv32i -mabi=ilp32 -O2 \
+  -nostdlib -T link.ld crt0.S prog.c -lgcc
+riscv64-unknown-elf-objdump -d prog.elf</pre>
+              <p>One cross-compiler serves every RISC-V target: <code>-march</code> picks the extensions, <code>-mabi</code> the calling convention. libgcc supplies multiply and divide for a core without the M extension.</p></div>
+            <div class="panel"><h4>QEMU and Spike</h4>
+<pre class="mini">qemu-riscv32 prog.elf
+qemu-riscv32 -one-insn-per-tb -d cpu prog.elf
+spike --isa=rv32i -l --log-commits pk prog.elf</pre>
+              <p><b>QEMU</b> runs RISC-V programs fast and can log the register file after every instruction. <b>Spike</b> is the official RISC-V reference simulator; its commit log (pc, register written, value) is the usual golden model for RTL. Spike runs bare-metal programs, or Linux-style ones like the lab's through the proxy kernel <code>pk</code>. Either can be the reference in a trace comparison.</p></div>
+            <div class="panel"><h4>riscv-tests and compliance</h4>
+              <p>The <b>riscv-tests</b> repository has one small self-checking program per instruction; the <b>RISC-V Architecture Tests</b> (riscv-arch-test) are the official compatibility suite. The lab's <code>isa_test.S</code> works the same way: every instruction checks its result and exits with the number of the first test that fails. Running a real compiled program and comparing the full trace catches what such tests miss.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: an RV32I core, checked against QEMU</h2>
+          <p><b>Goal.</b> Read and run a complete single-cycle RV32I core (all 37 instructions), compile programs for it with riscv-gcc, and prove it correct by comparing, after every instruction, its pc and all 32 registers with QEMU running the same program. The core hands ECALL to the testbench, which plays the operating system (write and exit), so the same ELF file runs unchanged on the core and on <code>qemu-riscv32</code>.</p>
+          <p><b>Files</b> (<a href="../labs/d07/d07_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d07/rtl/rv32i_core.sv" download><code>rtl/rv32i_core.sv</code></a>: the single-cycle core: decode, immediates, ALU, branches, loads and stores, write back</li>
+            <li><a href="../labs/d07/rtl/mem.sv" download><code>rtl/mem.sv</code></a>: 64 KiB memory with an instruction port and a data port</li>
+            <li><a href="../labs/d07/tb/tb_core.sv" download><code>tb/tb_core.sv</code></a>: loads a program, writes the trace, handles ECALL write and exit</li>
+            <li><a href="../labs/d07/sw/isa_test.S" download><code>sw/isa_test.S</code></a>: 34 self-checking tests covering every RV32I instruction</li>
+            <li><a href="../labs/d07/sw/hello.c" download><code>sw/hello.c</code></a>, <a href="../labs/d07/sw/sort.c" download><code>sw/sort.c</code></a>, <a href="../labs/d07/sw/primes.c" download><code>sw/primes.c</code></a>: C programs with no C library; <a href="../labs/d07/sw/crt0.S" download><code>sw/crt0.S</code></a> and <a href="../labs/d07/sw/link.ld" download><code>sw/link.ld</code></a> start them</li>
+            <li><a href="../labs/d07/scripts/compare.py" download><code>scripts/compare.py</code></a>: the trace comparison; <a href="../labs/d07/scripts/bin2hex.py" download><code>scripts/bin2hex.py</code></a>: ELF binary to a memory image</li>
+            <li><a href="../labs/d07/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make run P=sort</code>, <code>make break</code>, <code>make synth</code>, <code>make dis P=hello</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile7" role="tablist">
+            <button type="button" data-tab="core" role="tab">rv32i_core.sv</button>
+            <button type="button" data-tab="tb" role="tab">tb_core.sv</button>
+            <button type="button" data-tab="isa" role="tab">isa_test.S</button>
+            <button type="button" data-tab="hello" role="tab">hello.c</button>
+            <button type="button" data-tab="crt" role="tab">crt0.S</button>
+            <button type="button" data-tab="ld" role="tab">link.ld</button>
+            <button type="button" data-tab="cmp" role="tab">compare.py</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile7" data-tab="core"><pre data-copy>// D07 lab: a single-cycle RV32I core.
+//
+// Every instruction completes in one clock cycle:
+//   fetch (imem, combinational) -&gt; decode -&gt; register read -&gt; ALU / branch compare
+//   -&gt; data memory (combinational read) -&gt; write back at the clock edge.
+// The clock period must cover the whole path, which is why real cores are pipelined
+// (see the pipeline simulation in section 4 of the module page).
+//
+// Implements all 37 RV32I user-level instructions (FENCE is a no-op). ECALL is passed
+// to the environment (the testbench) through the `ecall` output, Linux-style:
+//   a7 = 93 (exit):  the core halts; a0 is the exit code
+//   a7 = 64 (write): the testbench prints a2 bytes from address a1; a0 &lt;- a2
+// so the same program runs unchanged on this core and on qemu-riscv32 (user mode).
+//
+// BUG_SRA (simulation only, for the "break it" step): make SRA/SRAI shift in zeros.
+`default_nettype none
+
+module rv32i_core #(
+  parameter logic [31:0] RESET_PC = 32'h0001_0000
+) (
+  input  logic        clk,
+  input  logic        rst,          // synchronous, active high
+  // instruction memory (combinational read)
+  output logic [31:0] imem_addr,
+  input  logic [31:0] imem_rdata,
+  // data memory (combinational read, write at the clock edge)
+  output logic [31:0] dmem_addr,
+  output logic [31:0] dmem_wdata,
+  output logic [3:0]  dmem_wstrb,   // byte enables; 0 = no write
+  input  logic [31:0] dmem_rdata,
+  // environment call and status
+  output logic        ecall,
+  output logic        halted,
+  // retire port, for the trace: rd/value written by the instruction at pc
+  output logic [31:0] ret_pc,
+  output logic        ret_we,
+  output logic [4:0]  ret_rd,
+  output logic [31:0] ret_val
+);
+  // ------------------------------------------------------------------ state
+  logic [31:0] pc;
+  logic [31:0] x [32];              // register file; x[0] is never written
+
+  // ------------------------------------------------------------------ decode
+  logic [31:0] ins;
+  logic [6:0]  opcode;
+  logic        f7_5;                // funct7[5]: SUB and SRA/SRAI
+  logic [2:0]  funct3;
+  logic [4:0]  rd, rs1, rs2;
+  assign ins    = imem_rdata;
+  assign opcode = ins[6:0];
+  assign rd     = ins[11:7];
+  assign funct3 = ins[14:12];
+  assign rs1    = ins[19:15];
+  assign rs2    = ins[24:20];
+  assign f7_5   = ins[30];
+
+  localparam logic [6:0] OP_LUI = 7'b0110111, OP_AUIPC = 7'b0010111, OP_JAL  = 7'b1101111,
+                         OP_JALR = 7'b1100111, OP_BR   = 7'b1100011, OP_LOAD = 7'b0000011,
+                         OP_STORE = 7'b0100011, OP_IMM = 7'b0010011, OP_REG  = 7'b0110011,
+                         OP_FENCE = 7'b0001111, OP_SYS = 7'b1110011;
+
+  // immediates: the five formats
+  logic [31:0] imm_i, imm_s, imm_b, imm_u, imm_j;
+  assign imm_i = {{20{ins[31]}}, ins[31:20]};
+  assign imm_s = {{20{ins[31]}}, ins[31:25], ins[11:7]};
+  assign imm_b = {{19{ins[31]}}, ins[31], ins[7], ins[30:25], ins[11:8], 1'b0};
+  assign imm_u = {ins[31:12], 12'b0};
+  assign imm_j = {{11{ins[31]}}, ins[31], ins[19:12], ins[20], ins[30:21], 1'b0};
+
+  logic [31:0] a, b;                // register operands
+  assign a = (rs1 == 5'd0) ? 32'd0 : x[rs1];
+  assign b = (rs2 == 5'd0) ? 32'd0 : x[rs2];
+
+  // ------------------------------------------------------------------ ALU
+  // op: funct3 of OP/OP-IMM; alt = funct7[5] (SUB, SRA)
+  logic [31:0] alu_b, alu_y;
+  logic        alu_alt;
+  assign alu_b   = (opcode == OP_REG) ? b : imm_i;
+  assign alu_alt = f7_5 &amp; ((opcode == OP_REG) | (funct3 == 3'b101));
+  always @* begin
+    case (funct3)
+      3'b000: alu_y = (alu_alt &amp;&amp; opcode == OP_REG) ? a - alu_b : a + alu_b;   // ADD/SUB
+      3'b001: alu_y = a &lt;&lt; alu_b[4:0];                                         // SLL
+      3'b010: alu_y = {31'd0, $signed(a) &lt; $signed(alu_b)};                    // SLT
+      3'b011: alu_y = {31'd0, a &lt; alu_b};                                      // SLTU
+      3'b100: alu_y = a ^ alu_b;                                               // XOR
+`ifdef BUG_SRA
+      3'b101: alu_y = a &gt;&gt; alu_b[4:0];                                         // SRL, and the bug
+`else
+      3'b101: alu_y = alu_alt ? $unsigned($signed(a) &gt;&gt;&gt; alu_b[4:0])           // SRA
+                              : a &gt;&gt; alu_b[4:0];                               // SRL
+`endif
+      3'b110: alu_y = a | alu_b;                                               // OR
+      default: alu_y = a &amp; alu_b;                                              // AND
+    endcase
+  end
+
+  // ------------------------------------------------------------------ branches
+  logic take;
+  always_comb begin
+    case (funct3)
+      3'b000:  take = (a == b);                        // BEQ
+      3'b001:  take = (a != b);                        // BNE
+      3'b100:  take = ($signed(a) &lt;  $signed(b));      // BLT
+      3'b101:  take = ($signed(a) &gt;= $signed(b));      // BGE
+      3'b110:  take = (a &lt;  b);                        // BLTU
+      3'b111:  take = (a &gt;= b);                        // BGEU
+      default: take = 1'b0;
+    endcase
+  end
+
+  // ------------------------------------------------------------------ memory
+  logic [31:0] addr;
+  logic [1:0]  ofs;
+  assign addr = a + ((opcode == OP_STORE) ? imm_s : imm_i);
+  assign ofs  = addr[1:0];
+  assign imem_addr = pc;
+  assign dmem_addr = {addr[31:2], 2'b00};
+  // stores: shift the data into its byte lanes and enable only those bytes
+  always @* begin
+    dmem_wdata = b &lt;&lt; (8 * ofs);
+    dmem_wstrb = 4'b0000;
+    if (opcode == OP_STORE &amp;&amp; !halted)
+      case (funct3[1:0])
+        2'b00:   dmem_wstrb = 4'b0001 &lt;&lt; ofs;          // SB
+        2'b01:   dmem_wstrb = 4'b0011 &lt;&lt; ofs;          // SH (must be 2-byte aligned)
+        default: dmem_wstrb = 4'b1111;                 // SW (must be 4-byte aligned)
+      endcase
+  end
+  // loads: pick the bytes, then sign- or zero-extend
+  /* verilator lint_off UNUSEDSIGNAL */
+  logic [31:0] ld_word;             // only the low 16 bits are used after the shift
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic [31:0] ld_val;
+  assign ld_word = dmem_rdata &gt;&gt; (8 * ofs);
+  always @*
+    case (funct3)
+      3'b000:  ld_val = {{24{ld_word[7]}},  ld_word[7:0]};     // LB
+      3'b001:  ld_val = {{16{ld_word[15]}}, ld_word[15:0]};    // LH
+      3'b100:  ld_val = {24'd0, ld_word[7:0]};                 // LBU
+      3'b101:  ld_val = {16'd0, ld_word[15:0]};                // LHU
+      default: ld_val = dmem_rdata;                            // LW
+    endcase
+
+  // ------------------------------------------------------------------ write back, next pc
+  logic [31:0] wb_val, pc4, pc_next;
+  logic        wb_en;
+  assign pc4 = pc + 32'd4;
+  assign ecall = (opcode == OP_SYS) &amp;&amp; (ins[31:20] == 12'd0) &amp;&amp; !halted;
+  always_comb begin
+    wb_en   = 1'b1;
+    wb_val  = alu_y;
+    pc_next = pc4;
+    case (opcode)
+      OP_LUI:   wb_val = imm_u;
+      OP_AUIPC: wb_val = pc + imm_u;
+      OP_JAL:   begin wb_val = pc4; pc_next = pc + imm_j; end
+      OP_JALR:  begin wb_val = pc4; pc_next = (a + imm_i) &amp; ~32'd1; end
+      OP_BR:    begin wb_en = 1'b0; if (take) pc_next = pc + imm_b; end
+      OP_LOAD:  wb_val = ld_val;
+      OP_STORE: wb_en = 1'b0;
+      OP_IMM, OP_REG: ;
+      OP_SYS:   begin                                  // ECALL: write -&gt; a0 = length
+                  wb_en  = (x[17] == 32'd64);
+                  wb_val = x[12];
+                end
+      OP_FENCE: wb_en = 1'b0;                          // FENCE: no effect on this core
+      default:  wb_en = 1'b0;                          // unknown opcodes are ignored
+    endcase
+  end
+  logic [4:0] wb_rd;
+  assign wb_rd = (opcode == OP_SYS) ? 5'd10 : rd;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      pc     &lt;= RESET_PC;
+      halted &lt;= 1'b0;
+      for (int i = 0; i &lt; 32; i++) x[i] &lt;= 32'd0;
+    end else if (!halted) begin
+      if (wb_en &amp;&amp; wb_rd != 5'd0) x[wb_rd] &lt;= wb_val;
+      if (ecall &amp;&amp; x[17] == 32'd93) halted &lt;= 1'b1;    // exit
+      else pc &lt;= pc_next;
+    end
+  end
+
+  assign ret_pc  = pc;
+  assign ret_we  = wb_en &amp;&amp; wb_rd != 5'd0 &amp;&amp; !halted;
+  assign ret_rd  = wb_rd;
+  assign ret_val = wb_val;
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="tb" hidden><pre data-copy>// D07 lab: testbench for the single-cycle RV32I core.
+//   +HEX=&lt;file&gt;    program image (32-bit words from 0x10000), made by scripts/bin2hex.py
+//   +TRACE=&lt;file&gt;  write one line per retired instruction: "pc rd value" (hex)
+//   +MAXCYC=&lt;n&gt;    stop after n cycles (default 2,000,000)
+// It also plays the operating system: ECALL write (a7 = 64) prints bytes from memory,
+// ECALL exit (a7 = 93) ends the run with exit code a0.
+`timescale 1ns/1ps
+`default_nettype none
+
+module tb_core;
+  logic clk = 0, rst = 1;
+  always #5 clk = ~clk;
+
+  logic [31:0] imem_addr, imem_rdata, dmem_addr, dmem_wdata, dmem_rdata;
+  logic [3:0]  dmem_wstrb;
+  logic        ecall, halted, ret_we;
+  logic [31:0] ret_pc, ret_val;
+  logic [4:0]  ret_rd;
+
+  rv32i_core dut (.clk, .rst, .imem_addr, .imem_rdata, .dmem_addr, .dmem_wdata, .dmem_wstrb,
+                  .dmem_rdata, .ecall, .halted, .ret_pc, .ret_we, .ret_rd, .ret_val);
+  mem u_mem (.clk, .iaddr(imem_addr), .irdata(imem_rdata), .daddr(dmem_addr),
+             .dwdata(dmem_wdata), .dwstrb(dmem_wstrb), .drdata(dmem_rdata));
+
+  string hex, trace;
+  int    fd = 0, maxcyc = 2000000, cyc = 0, nret = 0;
+
+  // one byte of memory, for the write system call
+  function automatic logic [7:0] byte_at(input logic [31:0] a);
+    logic [31:0] w;
+    w = u_mem.m[(a - 32'h10000) &gt;&gt; 2];
+    return w[8 * a[1:0] +: 8];
+  endfunction
+
+  initial begin
+    if (!$value$plusargs("HEX=%s", hex)) hex = "build/prog.hex";
+    void'($value$plusargs("MAXCYC=%d", maxcyc));
+    for (int i = 0; i &lt; 16384; i++) u_mem.m[i] = 32'h0;
+    $readmemh(hex, u_mem.m);
+    if ($value$plusargs("TRACE=%s", trace)) fd = $fopen(trace, "w");
+    repeat (2) @(posedge clk);
+    rst = 0;
+  end
+
+  always @(negedge clk) if (!rst &amp;&amp; !halted) begin
+    cyc++;
+    nret++;
+    if (fd != 0) begin
+      if (ret_we) $fdisplay(fd, "%08x %0d %08x", ret_pc, ret_rd, ret_val);
+      else        $fdisplay(fd, "%08x - -", ret_pc);
+    end
+    if (ecall &amp;&amp; dut.x[17] == 32'd64)
+      for (int i = 0; i &lt; dut.x[12]; i++) $write("%c", byte_at(dut.x[11] + i));
+    if (ecall &amp;&amp; dut.x[17] == 32'd93) begin
+      $display("[core] exit code %0d after %0d instructions", dut.x[10] &amp; 32'hff, nret);
+      if (dut.x[10] &gt; 255)
+        $display("[core]   (a0 = %0d: a process exit status keeps only the low 8 bits)", dut.x[10]);
+      if (fd != 0) $fclose(fd);
+      $finish;
+    end
+    if (cyc &gt;= maxcyc) begin
+      $display("[core] TIMEOUT after %0d cycles, pc = %08x", cyc, ret_pc);
+      $finish;
+    end
+  end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="isa" hidden><pre data-copy># D07 lab: self-checking test of all 37 RV32I instructions.
+# Each TEST computes a value into t0 and compares it with the expected value in t1;
+# on a mismatch the program exits with the test number, otherwise it exits with 0.
+# Run it on the core and on QEMU: both must exit 0 with identical register traces.
+
+#define CHECK(n, expect) li t1, expect; li a0, n; bne t0, t1, fail
+
+    .option norelax               # keep "la" as auipc + addi (no gp-relative rewriting)
+    .section .text.start
+    .globl _start
+_start:
+    la   sp, __stack_top
+    la   s0, data                 # s0 = scratch data area
+
+# ---- U-type: LUI, AUIPC
+    lui  t0, 0x12345
+    CHECK(1, 0x12345000)
+    auipc t0, 0                   # t0 = address of this instruction
+    la   t2, 1f
+1:  addi t2, t2, -12              # back over la (auipc + addi) to the auipc above
+    sub  t0, t0, t2
+    CHECK(2, 0)
+
+# ---- register-immediate ALU
+    li   t2, -5
+    addi t0, t2, 7
+    CHECK(3, 2)
+    slti t0, t2, 0
+    CHECK(4, 1)
+    sltiu t0, t2, 0               # -5 is a huge unsigned number
+    CHECK(5, 0)
+    xori t0, t2, -1               # NOT
+    CHECK(6, 4)
+    ori  t0, x0, 0x7f0
+    CHECK(7, 0x7f0)
+    andi t0, t2, 0xff
+    CHECK(8, 0xfb)
+    slli t0, t2, 4
+    CHECK(9, -80)
+    srli t0, t2, 28
+    CHECK(10, 0xf)
+    srai t0, t2, 1                # arithmetic: keeps the sign
+    CHECK(11, -3)
+
+# ---- register-register ALU
+    li   t2, 100
+    li   t3, -7
+    add  t0, t2, t3
+    CHECK(12, 93)
+    sub  t0, t3, t2
+    CHECK(13, -107)
+    li   t4, 3
+    sll  t0, t2, t4
+    CHECK(14, 800)
+    slt  t0, t3, t2
+    CHECK(15, 1)
+    sltu t0, t3, t2
+    CHECK(16, 0)
+    xor  t0, t2, t3
+    CHECK(17, 100 ^ -7)
+    srl  t0, t3, t4
+    CHECK(18, 0x1fffffff)
+    sra  t0, t3, t4
+    CHECK(19, -1)
+    or   t0, t2, t4
+    CHECK(20, 103)
+    and  t0, t2, t3
+    CHECK(21, 100 &amp; -7)
+    add  x0, t2, t2               # writes to x0 are discarded
+    mv   t0, x0
+    CHECK(22, 0)
+
+# ---- stores and loads, every width and offset
+    li   t2, 0x80c1d2e3
+    sw   t2, 0(s0)
+    lw   t0, 0(s0)
+    CHECK(23, 0x80c1d2e3)
+    lb   t0, 3(s0)
+    CHECK(24, -128)
+    lbu  t0, 3(s0)
+    CHECK(25, 0x80)
+    lh   t0, 2(s0)
+    CHECK(26, 0xffff80c1)
+    lhu  t0, 2(s0)
+    CHECK(27, 0x80c1)
+    li   t2, 0x55
+    sb   t2, 1(s0)
+    lw   t0, 0(s0)
+    CHECK(28, 0x80c155e3)
+    li   t2, 0x1234
+    sh   t2, 2(s0)
+    lw   t0, 0(s0)
+    CHECK(29, 0x123455e3)
+    li   t2, -1
+    sw   t2, 4(s0)
+    lw   t0, 4(s0)
+    CHECK(30, -1)
+
+# ---- branches: each one taken and not taken
+    li   t2, -1
+    li   t3, 1
+    li   t0, 0
+    beq  t2, t3, fail_b
+    addi t0, t0, 1
+    bne  t2, t3, 1f
+    j    fail_b
+1:  blt  t3, t2, fail_b
+    blt  t2, t3, 1f
+    j    fail_b
+1:  bge  t2, t3, fail_b
+    bge  t3, t2, 1f
+    j    fail_b
+1:  bltu t2, t3, fail_b           # unsigned: 0xffffffff &gt; 1
+    bltu t3, t2, 1f
+    j    fail_b
+1:  bgeu t3, t2, fail_b
+    bgeu t2, t3, 1f
+    j    fail_b
+1:  beq  t2, t2, 1f
+    j    fail_b
+1:  CHECK(31, 1)
+
+# ---- jumps: JAL and JALR link to pc + 4; JALR clears bit 0 of the target
+    jal  ra, 1f
+2:  j    fail_b
+1:  la   t2, 2b
+    sub  t0, ra, t2
+    CHECK(32, 0)
+    la   t2, 3f
+    addi t2, t2, 1                # odd address: bit 0 must be ignored
+    jalr ra, 0(t2)
+    j    fail_b
+3:  la   t2, 3b
+    sub  t0, ra, t2
+    CHECK(33, -4)
+
+# ---- a loop: sum 1..10
+    li   t0, 0
+    li   t2, 10
+1:  add  t0, t0, t2
+    addi t2, t2, -1
+    bnez t2, 1b
+    CHECK(34, 55)
+    fence                         # a no-op on this core
+
+# ---- all passed: print and exit 0
+    li   a7, 64
+    li   a0, 1
+    la   a1, msg
+    la   a2, msgend
+    sub  a2, a2, a1               # length of the message
+    ecall
+    li   a0, 0
+    li   a7, 93
+    ecall
+
+fail_b:
+    li   a0, 99
+fail:
+    li   a7, 93                   # exit(test number)
+    ecall
+
+    .data
+msg:    .ascii "isa_test: all 34 tests passed\n"
+msgend:
+    .align 4
+data:   .space 16</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="hello" hidden><pre data-copy>/* D07 lab: a C program with no C library. Prints through the write system call,
+   formats numbers by hand (division comes from libgcc: RV32I has no divide). */
+static int sys_write(const char *s, int n) {
+    register int a0 asm("a0") = 1;
+    register const char *a1 asm("a1") = s;
+    register int a2 asm("a2") = n;
+    register int a7 asm("a7") = 64;
+    asm volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a2), "r"(a7) : "memory");
+    return a0;
+}
+static void puts_(const char *s) { int n = 0; while (s[n]) n++; sys_write(s, n); }
+static void putu(unsigned v) {
+    char buf[12]; int i = 11; buf[i] = 0;
+    do { buf[--i] = '0' + v % 10; v /= 10; } while (v);
+    puts_(buf + i);
+}
+
+int main(void) {
+    puts_("Hello from RV32I!\n");
+    unsigned a = 0, b = 1;
+    puts_("fib:");
+    for (int i = 0; i &lt; 20; i++) {          /* Fibonacci numbers below 10,000 */
+        puts_(" "); putu(a);
+        unsigned t = a + b; a = b; b = t;
+    }
+    puts_("\n");
+    return 0;
+}</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="crt" hidden><pre data-copy># D07 lab: start-up code. Sets the stack and global pointers, calls main(), and
+# passes main's return value to the exit system call.
+    .section .text.start
+    .globl _start
+_start:
+    .option push
+    .option norelax
+    la   gp, __global_pointer$
+    .option pop
+    la   sp, __stack_top
+    call main
+    li   a7, 93               # exit(a0)
+    ecall
+1:  j    1b</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="ld" hidden><pre data-copy>/* D07 lab: one 64 KiB region at 0x10000 for code, data and stack. The same image runs
+   on the core (rtl/mem.sv) and on qemu-riscv32 in user mode. */
+OUTPUT_ARCH(riscv)
+ENTRY(_start)
+SECTIONS
+{
+  . = 0x10000;
+  .text   : { *(.text.start) *(.text .text.*) }
+  .rodata : { *(.rodata .rodata.* .srodata .srodata.*) }
+  .data   : { *(.data .data.*) }
+  __global_pointer$ = . + 0x800;
+  .sdata  : { *(.sdata .sdata.*) }
+  .bss    : { *(.sbss .sbss.*) *(.bss .bss.*) *(COMMON) }
+  . = ALIGN(16);
+  .stack (NOLOAD) : { . += 0x2000; __stack_top = .; }
+  ASSERT(. &lt;= 0x20000, "program does not fit in 64 KiB")
+}</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="cmp" hidden><pre data-copy>#!/usr/bin/env python3
+"""D07 lab: compare the core's trace with QEMU's, instruction by instruction.
+
+  compare.py build/prog.trace build/prog.qemu.log build/prog.dis
+
+core trace: one line per retired instruction, "pc rd value" or "pc - -".
+QEMU log  : qemu-riscv32 -one-insn-per-tb -d cpu: the full register file BEFORE each
+            instruction ("pc" line followed by x0..x31).
+The script rebuilds the core's register file from its writes (starting from QEMU's
+initial state, so the stack pointer the kernel set up matches) and checks, after every
+instruction, that the pc and all 32 registers equal QEMU's. It stops at the first
+difference and prints the instruction (from the objdump listing) and the registers.
+"""
+import re, sys
+
+ABI = ["zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
+       "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"]
+
+def qemu_states(path):
+    txt = open(path).read()
+    out = []
+    for blk in re.split(r"^ pc\s+", txt, flags=re.M)[1:]:
+        pc = int(blk.split()[0], 16)
+        regs = [0] * 32
+        for n, v in re.findall(r"x(\d+)/\w+\s+([0-9a-f]{8})", blk):
+            regs[int(n)] = int(v, 16)
+        out.append((pc, regs))
+    return out
+
+def listing(path):
+    d = {}
+    for line in open(path):
+        m = re.match(r"\s*([0-9a-f]+):\s+[0-9a-f]{8}\s+(.*)", line)
+        if m: d[int(m.group(1), 16)] = m.group(2).split("#")[0].strip()
+    return d
+
+def main(trace, qlog, dis):
+    core = [l.split() for l in open(trace) if l.strip()]
+    q = qemu_states(qlog)
+    asm = listing(dis)
+    regs = list(q[0][1])
+    n = min(len(core), len(q) - 1)
+    for i in range(n):
+        pc = int(core[i][0], 16)
+        if pc != q[i][0]:
+            print(f"DIFF at instruction {i}: core pc {pc:08x}, QEMU pc {q[i][0]:08x}")
+            return 1
+        if core[i][1] != "-":
+            regs[int(core[i][1])] = int(core[i][2], 16)
+        want = q[i + 1][1]
+        bad = [r for r in range(1, 32) if regs[r] != want[r]]
+        if bad:
+            print(f"DIFF after instruction {i}: pc {pc:08x}  {asm.get(pc, '?')}")
+            for r in bad:
+                print(f"  x{r}/{ABI[r]}: core {regs[r]:08x}  QEMU {want[r]:08x}")
+            return 1
+    print(f"MATCH: {n} instructions, pc and all 32 registers identical after each one"
+          f" (+ the final exit ECALL)")
+    if len(core) != len(q):
+        print(f"  (instruction counts differ: core {len(core)}, QEMU {len(q)})")
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:4]))</pre></div>
+          <div class="tabpanel" data-group="labfile7" data-tab="mk" hidden><pre data-copy># D07 lab: a single-cycle RV32I core, checked instruction by instruction against QEMU.
+#
+#   make              build all programs, run each on the core and on QEMU, compare traces
+#   make run P=sort   one program: core output, QEMU output, trace comparison
+#   make break        rebuild the core with an SRA bug and watch the comparison catch it
+#   make synth        Yosys: size of the core (generic gates)
+#   make dis P=hello  disassembly of a program
+#   make clean
+# Tools: riscv64-unknown-elf-gcc (Ubuntu: gcc-riscv64-unknown-elf), qemu-riscv32
+# (qemu-user), Icarus Verilog, Yosys, Python 3.
+SHELL    := /bin/bash
+RVPREFIX ?= riscv64-unknown-elf-
+QEMU     ?= qemu-riscv32
+IVERILOG ?= iverilog -g2012
+YOSYS    ?= yosys
+PYTHON   ?= python3
+PROGS    := isa_test hello sort primes
+P        ?= hello
+
+CFLAGS  := -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostdlib -static -T sw/link.ld
+RTL     := rtl/rv32i_core.sv rtl/mem.sv
+
+all: $(addprefix check-,$(PROGS))
+	@echo "== all programs match QEMU"
+
+build:
+	mkdir -p build
+
+# ---------------------------------------------------------------- software
+build/isa_test.elf: sw/isa_test.S sw/link.ld | build
+	$(RVPREFIX)gcc $(CFLAGS) -o $@ sw/isa_test.S
+build/%.elf: sw/%.c sw/crt0.S sw/link.ld | build
+	$(RVPREFIX)gcc $(CFLAGS) -o $@ sw/crt0.S $&lt; -lgcc
+build/%.bin: build/%.elf
+	$(RVPREFIX)objcopy -O binary $&lt; $@
+build/%.hex: build/%.bin
+	$(PYTHON) scripts/bin2hex.py $&lt; $@
+build/%.dis: build/%.elf
+	$(RVPREFIX)objdump -d -M no-aliases,numeric $&lt; &gt; $@
+
+# ---------------------------------------------------------------- core
+CORE ?= build/core.vvp
+build/core.vvp: $(RTL) tb/tb_core.sv | build
+	$(IVERILOG) -o $@ $(RTL) tb/tb_core.sv
+build/core_bug.vvp: $(RTL) tb/tb_core.sv | build
+	$(IVERILOG) -DBUG_SRA -o $@ $(RTL) tb/tb_core.sv
+
+# run one program on both, then compare
+check-%: build/%.hex build/%.dis build/%.elf $(CORE)
+	@echo "== $*"
+	@vvp -n $(CORE) +HEX=build/$*.hex +TRACE=build/$*.trace | grep -v VCD | sed 's/^/  core: /'
+	@$(QEMU) -one-insn-per-tb -d cpu,nochain -D build/$*.qemu.log build/$*.elf | sed 's/^/  qemu: /'; 	  echo "  qemu: exit code $${PIPESTATUS[0]}"
+	@$(PYTHON) scripts/compare.py build/$*.trace build/$*.qemu.log build/$*.dis | sed 's/^/  /'
+
+run: check-$(P)
+
+# the same core with SRA shifting in zeros: the self-check and the trace comparison
+# must both catch it
+break:
+	@$(MAKE) -s CORE=build/core_bug.vvp check-isa_test || true
+
+dis: build/$(P).dis
+	@cat $&lt;
+
+synth:
+	@$(YOSYS) -q -p "read_verilog -sv rtl/rv32i_core.sv; synth -top rv32i_core; tee -o build/synth.txt stat" &gt;/dev/null; \
+	  grep -E "Number of cells|DFF|_MUX_|_AND_|_OR_|_XOR_|_NOT_" build/synth.txt
+
+clean:
+	rm -rf build
+
+.PHONY: all run break dis synth clean
+.SECONDARY:</pre></div>
+
+          <div class="callout tip"><b>Tools.</b> On Ubuntu 24.04 / WSL: <code>sudo apt install gcc-riscv64-unknown-elf qemu-user iverilog yosys python3 make</code>. With Spike and its proxy kernel <code>pk</code> installed, the same ELF files run as <code>spike --isa=rv32i -l --log-commits pk build/sort.elf</code>; adapt <code>compare.py</code>'s parser to its commit log to use Spike as the reference instead of QEMU. This lab was verified with riscv64-unknown-elf-gcc 13.2, QEMU 8.2.2, Icarus Verilog 12, Verilator 5.050 (lint) and Yosys 0.33.</div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d07-s1"><label for="s1">Run every program on the core and on QEMU</label></div>
+          <div class="step-body">
+<pre data-copy>unzip d07_lab.zip -d d07 &amp;&amp; cd d07
+git init &amp;&amp; printf 'build/\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D07 lab: starting point"
+make                   <span class="c"># isa_test, hello, sort, primes: compile, run on both, compare</span></pre>
+<pre class="mini">== isa_test
+  core: isa_test: all 34 tests passed
+  core: [core] exit code 0 after 231 instructions
+  qemu: isa_test: all 34 tests passed
+  qemu: exit code 0
+  MATCH: 230 instructions, pc and all 32 registers identical after each one (+ the final exit ECALL)
+== hello
+  core: Hello from RV32I!
+  core: fib: 0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 2584 4181
+  core: [core] exit code 0 after 4400 instructions
+  qemu: Hello from RV32I!
+  qemu: fib: 0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 2584 4181
+  qemu: exit code 0
+  MATCH: 4399 instructions, pc and all 32 registers identical after each one (+ the final exit ECALL)
+== sort
+  core: [core] exit code 108 after 13070 instructions
+  qemu: exit code 108
+  MATCH: 13069 instructions, pc and all 32 registers identical after each one (+ the final exit ECALL)
+== primes
+  core: [core] exit code 47 after 31678 instructions
+  core: [core]   (a0 = 303: a process exit status keeps only the low 8 bits)
+  qemu: exit code 47
+  MATCH: 31677 instructions, pc and all 32 registers identical after each one (+ the final exit ECALL)
+== all programs match QEMU</pre>
+            <p>Almost 50,000 instructions, and after every one the core's pc and 32 registers equal QEMU's. Open <code>build/hello.dis</code> (<code>make dis P=hello</code>) and find the calls to <code>__udivsi3</code> and <code>__umodsi3</code>: RV32I has no divide instruction, so printing a number in decimal calls libgcc. How many instructions does one division take?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d07-s2"><label for="s2">Break the core</label></div>
+          <div class="step-body">
+<pre data-copy>make break             <span class="c"># the same core with SRA shifting in zeros (define BUG_SRA)</span></pre>
+<pre class="mini">== isa_test
+  core: [core] exit code 11 after 55 instructions
+  qemu: isa_test: all 34 tests passed
+  qemu: exit code 0
+  DIFF after instruction 49: pc 000100c4  srai	x5,x7,0x1
+    x5/t0: core 7ffffffd  QEMU fffffffd</pre>
+            <p>Two independent checks catch the bug: the self-checking test exits with code 11 (test 11 is <code>srai</code>), and the trace comparison stops at the exact instruction and register. Now break something subtler: make <code>lbu</code> sign-extend. Which program finds it, and at which instruction? (Hint: <code>isa_test</code> test 25, and <code>primes</code>, which loads bytes.)</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d07-s3"><label for="s3">Read a trace</label></div>
+          <div class="step-body">
+<pre data-copy>make run P=sort
+head -20 build/sort.trace    <span class="c"># pc, register written, value</span>
+make dis P=sort | less       <span class="c"># match each pc with its instruction</span></pre>
+            <p>Find the first <code>jal</code> into <code>main</code>, then the call to <code>__mulsi3</code> (the multiply in the random-number generator). Follow the stack pointer: how many bytes does <code>main</code> reserve on the stack, and which registers does it save?</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d07-s4"><label for="s4">How big is the core?</label></div>
+          <div class="step-body">
+<pre data-copy>make synth</pre>
+<pre class="mini">   Number of cells:               6837
+     $_AND_                         97
+     $_MUX_                       2733
+     $_NOT_                        223
+     $_OR_                         696
+     $_SDFFCE_PN0P_               1024
+     $_SDFFE_PP0P_                  30
+     $_SDFFE_PP1P_                   1
+     $_SDFF_PP0_                     1
+     $_XOR_                        277</pre>
+            <p>1,024 of the 1,056 flip-flops are the 32 × 32 register file, and most of the 2,733 multiplexers are its two 32-to-1 read ports (D06). The ALU and decoder are small by comparison. x0 is stored and cleared at reset like the others: make it a constant and count the saved flip-flops.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Write your own program.</b> Add a C program (string reversal, CRC-32, or matrix multiply) to <code>PROGS</code>, run it, and make it match QEMU.</li>
+            <li><b>Count the classes.</b> Extend <code>compare.py</code> (or write a new script) to report how many loads, stores, branches (taken and not) and jumps each program executes. With the datapath delays of section 2, what clock period would a single-cycle core need, and what is each program's run time?</li>
+            <li><b>Add the M extension.</b> Implement <code>mul</code>, <code>mulh</code>, <code>mulhu</code>, <code>mulhsu</code> (and optionally <code>div</code>/<code>rem</code>), compile with <code>-march=rv32im</code>, and compare instruction counts for <code>sort</code> and <code>hello</code> with and without it.</li>
+            <li><b>Pipeline it.</b> Turn the core into a 5-stage pipeline with forwarding, a load-use stall and a 2-cycle taken-branch flush. The trace comparison still works: log retired instructions from WB. Report the CPI of each program.</li>
+            <li><b>A cache model.</b> Put a 1 KiB direct-mapped instruction cache model between the core and memory in the testbench, count hits and misses for each program, and compare with 2-way.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL and programs, the logs of <code>make</code>, <code>make break</code> and <code>make synth</code>, and a README with the answers to the questions in steps 1–4 and your task results.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>1. Why can RISC-V decode the register numbers before it knows the instruction format?</summary><p>rs1, rs2 and rd sit in the same bit positions (19–15, 24–20, 11–7) in every format that has them, so the register file can be read in parallel with decoding. The immediate bits are moved around instead.</p></details>
+          <details><summary>2. Encode <code>addi x5, x0, -1</code>.</summary><p>I-type: imm = 0xfff, rs1 = 0, funct3 = 000, rd = 5, opcode = 0010011: 0xfff00293.</p></details>
+          <details><summary>3. How do you load the 32-bit constant 0x12345678 into a register?</summary><p><code>lui x5, 0x12345</code> then <code>addi x5, x5, 0x678</code>. If bit 11 of the low part is 1, addi sign-extends it, so the upper part must be incremented by one (the assembler's <code>li</code> does this).</p></details>
+          <details><summary>4. A single-cycle core has a 720 ps load path and a 520 ps ALU path. Programs are 25 % loads. What is the average time per instruction, and why?</summary><p>720 ps for every instruction: the clock period must fit the slowest one, so ALU instructions waste 200 ps each.</p></details>
+          <details><summary>5. With forwarding, how many stall cycles does <code>lw x1, 0(x2)</code> followed by <code>add x3, x1, x4</code> cost in the 5-stage pipeline? And without forwarding?</summary><p>With forwarding 1 (the load-use hazard: data arrives at the end of MEM). Without forwarding 2 (add's ID must wait until the load's WB).</p></details>
+          <details><summary>6. Why can the instruction after a load-use pair sometimes be moved by the compiler to remove the stall?</summary><p>If an independent instruction is placed between the load and its user, the load's data is ready by the time the user reaches EX. The compiler knows the dependences and reorders, as in the simulation's "rescheduled" program.</p></details>
+          <details><summary>7. A program has 20 % branches, 60 % of them taken, branches are resolved in EX with predict-not-taken and a 2-cycle penalty. What is the CPI from branches alone?</summary><p>1 + 0.2 × 0.6 × 2 = 1.24.</p></details>
+          <details><summary>8. Why does a 2-bit counter beat a 1-bit predictor on a loop?</summary><p>At the loop exit the 1-bit predictor flips to "not taken" and then mispredicts again when the loop is next entered. The 2-bit counter needs two wrong outcomes to change its prediction, so one exit costs one misprediction.</p></details>
+          <details><summary>9. A 4 KiB, 2-way set-associative cache with 32-byte blocks: how many sets, and how many tag, index and offset bits for 32-bit addresses?</summary><p>4096 / 32 / 2 = 64 sets. Offset 5, index 6, tag 32 − 6 − 5 = 21 bits.</p></details>
+          <details><summary>10. Hit time 1 cycle, miss rate 5 %, miss penalty 100 cycles. What is the AMAT? What miss rate would halve it?</summary><p>1 + 0.05 × 100 = 6 cycles. Half is 3: 1 + m × 100 = 3 → m = 2 %.</p></details>
+          <details><summary>11. Why does walking a row-major matrix column by column miss so often?</summary><p>Consecutive accesses are a whole row apart, so each lands in a different block and uses only one word of it; by the time the next column needs the rest of that block, it has often been evicted. Row-by-row access uses every word of each block (spatial locality).</p></details>
+          <details><summary>12. What does comparing an RTL core's trace with QEMU or Spike catch that a self-checking test may not?</summary><p>Any difference in any register at any instruction, in real compiled code, even when the program's final result happens to come out right. It also pinpoints the first wrong instruction, which a final pass/fail result cannot.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d06-memories-fifo-cdc.html"><small>← Previous</small>D06 · Memories, FIFOs, CDC</a>
+            <a class="panel" href="../index.html#track-digital" style="text-align:right"><small>Next →</small>D08 · On-chip buses (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D07 · Computer architecture and RISC-V · Lab verified with riscv64-unknown-elf-gcc 13.2, QEMU 8.2.2, Icarus Verilog 12, Verilator 5.050 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/d07/rvenc.js"></script>
+  <script src="../assets/sims/d07/datapath.js"></script>
+  <script src="../assets/sims/d07/pipeline.js"></script>
+  <script src="../assets/sims/d07/bpred.js"></script>
+  <script src="../assets/sims/d07/cache.js"></script>
+</body>
+</html>

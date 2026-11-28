@@ -1,0 +1,42 @@
+* A03 lab: a behavioural op-amp and its non-idealities
+*   A0 = 10^4 (80 dB), dominant pole fp = 100 Hz -> GBW = 1 MHz
+*   input stage: tail-current-limited transconductor, I = IMAX tanh(gm vd / IMAX)
+*   into a 1 nF integrating node -> slew rate SR = IMAX / C = 1 V/us
+*   offset: a 1 mV source in series with the + input
+* Circuits: (1) non-inverting gain 1 + R1/R2 = 10, (2) the same amplifier with a 1 V step (slewing)
+.param A0=1e4 FP=100 C=1n IMAX=1m
+.param GM={A0/(1/(2*3.14159265*FP*C))}
+.param RO={1/(2*3.14159265*FP*C)}
+.subckt opamp inp inn out
+Vos inp x DC 1m
+Bgm 0 n I = {IMAX}*tanh({GM}*(v(x)-v(inn))/{IMAX})
+Rn  n 0 {RO}
+Cn  n 0 {C}
+Eo  out 0 n 0 1
+.ends
+* (1) small-signal non-inverting amplifier, gain 10
+Vin in 0 DC 0 AC 1
+X1  in fb out opamp
+R1  out fb 9k
+R2  fb 0 1k
+* (2) unity-gain buffer driven by a 1 V step: large signal
+Vst ins 0 PULSE(0 1 1u 1n 1n 50u 100u)
+X2  ins outs outs opamp
+
+.control
+op
+echo RESULT vout_offset $&v(out)
+ac dec 100 1 100meg
+meas ac a_lf find vm(out) at=10
+let gdb = vdb(out)
+let g3 = gdb[0] - 3.0103
+meas ac f3db when gdb = g3 fall=1
+echo RESULT gain_closed $&a_lf
+echo RESULT bw_closed $&f3db
+tran 2n 6u
+meas tran t1 when v(outs) = 0.2 rise=1
+meas tran t2 when v(outs) = 0.6 rise=1
+let sr = 0.4 / (t2 - t1)
+echo RESULT slew $&sr
+.endc
+.end

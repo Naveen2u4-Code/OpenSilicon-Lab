@@ -1,0 +1,56 @@
+* A02 lab: MOSFET I-V characteristics and small-signal parameters (square-law model)
+*   mu_n Cox = 200 uA/V^2, VTH = 0.5 V, lambda = 0.1 V^-1, W/L = 10 um / 1 um  ->  K = mu_n Cox W/L = 2 mA/V^2
+*   hand: ID = (K/2) Vov^2 (1 + lambda VDS) in saturation, K [Vov VDS - VDS^2/2] in triode
+*         gm = K Vov (1 + lambda VDS),  ro = 1 / (lambda (K/2) Vov^2)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model D1N D(IS=1e-14 N=1)
+Vgs g 0 0.7
+Vds d 0 1.0
+M1  d g 0 0 NL W=10u L=1u
+* diode: the forward voltage at 1 mA and 10 mA (60 mV per decade at room temperature)
+Id1 0 a1 1m
+D1  a1 0 D1N
+Id2 0 a2 10m
+D2  a2 0 D1N
+
+.control
+op
+let i_sat = -i(vds)
+echo RESULT id_sat $&i_sat
+let vd1 = v(a1)
+let vd2 = v(a2)
+let dv = vd2 - vd1
+echo RESULT vd_1ma $&vd1
+echo RESULT vd_decade $&dv
+* triode point
+alter vds dc = 0.1
+op
+let i_tri = -i(vds)
+echo RESULT id_triode $&i_tri
+* gm by a small step in VGS, ro by a small step in VDS (both at VGS = 0.7, VDS = 1.0)
+* (each "op" makes a new plot and the old vectors vanish, so keep the numbers in variables)
+alter vds dc = 1.0
+alter vgs dc = 0.701
+op
+set ia = $&i(vds)
+alter vgs dc = 0.699
+op
+set ib = $&i(vds)
+let gm = ($ib - $ia) / 0.002
+echo RESULT gm $&gm
+alter vgs dc = 0.7
+alter vds dc = 1.01
+op
+set ic = $&i(vds)
+alter vds dc = 0.99
+op
+set idd = $&i(vds)
+let ro = 0.02 / ($idd - $ic)
+echo RESULT ro $&ro
+* the curves, for plotting: ID vs VDS for VGS = 0.6 .. 1.0
+dc vds 0 1.8 10m vgs 0.6 1.0 0.1
+if $?batchmode = 0
+  plot -i(vds) xlabel 'VDS (V)' ylabel 'ID (A)' title 'ID vs VDS'
+end
+.endc
+.end

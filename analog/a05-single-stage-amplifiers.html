@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A05 · Single-stage amplifiers and gm/ID · OpenSilicon Lab</title>
+  <meta name="description" content="Biasing and the design procedure, impedances by inspection, the common-source stage with resistive, current-source and diode loads and with degeneration, common gate, source follower, cascode, gm/ID, intrinsic gain and fT, and the bipolar counterparts, with a live calculator and an ngspice lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A05 · Single-stage amplifiers and gm/ID</h1>
+      <p class="lede">One transistor can amplify in three ways: input at the gate and output at the drain (common source), input at the source (common gate), or output at the source (source follower). Stack two and you get the cascode. This module analyses each of them, gain, input and output resistance, using three rules for the resistance seen into a gate, a source and a drain. It then shows how to choose the bias with g<sub>m</sub>/I<sub>D</sub>, the method designers use on real processes. The lab checks every formula in ngspice.</p>
+      <div class="tagline"><span>1 live simulation (6 stages)</span><span>Lab: ngspice, 12 checks</span><span>Prerequisite: A02</span><span>Leads to: A06, A07, A08</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#procedure">Biasing, design procedure</a></li><li><a href="#inspection">Impedances by inspection</a></li><li><a href="#cs">Common source, CG, follower</a></li><li><a href="#cascode">The cascode</a></li><li><a href="#gmid">gm/ID, gain, fT</a></li><li><a href="#bipolar">Bipolar counterparts</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Follow the amplifier design procedure: choose a topology, bias it, then compute gain and impedances.</li>
+            <li>Read the input and output resistance of a node "by inspection": looking into a gate, a source or a drain.</li>
+            <li>Analyse the common-source stage with resistive, current-source and diode-connected loads, and with source degeneration.</li>
+            <li>Analyse the common-gate stage, the source follower and the cascode.</li>
+            <li>Use g<sub>m</sub>/I<sub>D</sub>, intrinsic gain and f<sub>T</sub> to choose a transistor's bias.</li>
+            <li>Map each MOS stage to its bipolar counterpart (CE, CB, emitter follower).</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="procedure">
+          <h2>1. Biasing and the design procedure</h2>
+          <div class="theory">
+            <div class="panel"><h4>Three steps</h4>
+              <ol>
+                <li><b>Topology</b>: which stage gives the gain, impedances and swing you need.</li>
+                <li><b>Bias</b>: DC currents and voltages that put each transistor in saturation with the g<sub>m</sub> and r<sub>o</sub> you need.</li>
+                <li><b>Small signal</b>: gain, input and output impedance, from the model of A02.</li>
+              </ol>
+              <p>A wrong bias point makes step 3 meaningless: a transistor in triode has a fraction of the gain.</p></div>
+            <div class="panel"><h4>Keeping saturation</h4>
+              <p>Every transistor needs V<sub>DS</sub> ≥ V<sub>ov</sub>. For a CS stage with R<sub>D</sub>: V<sub>DD</sub> − I<sub>D</sub>R<sub>D</sub> ≥ V<sub>GS</sub> − V<sub>TH</sub>. Since the gain is −g<sub>m</sub>R<sub>D</sub> = −2I<sub>D</sub>R<sub>D</sub>/V<sub>ov</sub>, the gain is limited by the DC drop on R<sub>D</sub>, which is limited by the supply:</p>
+<div class="eqblock"><math display="block" class="eq"><mo stretchy="false">|</mo><msub><mi>A</mi><mi>v</mi></msub><mo stretchy="false">|</mo><mo>=</mo><mfrac><mrow><mn>2</mn><msub><mi>V</mi><mi>RD</mi></msub></mrow><msub><mi>V</mi><mi>ov</mi></msub></mfrac></math><math display="block" class="eq"><mo stretchy="false">|</mo><msub><mi>A</mi><mi>v</mi></msub><mo stretchy="false">|</mo><mo>&lt;</mo><mfrac><mrow><mn>2</mn><mo stretchy="false">(</mo><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><msub><mi>V</mi><mi>ov</mi></msub><mo stretchy="false">)</mo></mrow><msub><mi>V</mi><mi>ov</mi></msub></mfrac></math></div></div>
+            <div class="panel"><h4>Bias circuits</h4>
+              <p>Setting V<sub>GS</sub> with a resistor divider makes I<sub>D</sub> depend strongly on V<sub>TH</sub>, temperature and supply. <b>Source degeneration</b> (a resistor R<sub>S</sub>) makes the current less sensitive: I<sub>D</sub> ≈ (V<sub>G</sub> − V<sub>GS</sub>)/R<sub>S</sub>. In integrated circuits, current mirrors (A06) set every bias current from one reference; the gate of the amplifying transistor is biased through a large resistor or by the previous stage.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="inspection">
+          <h2>2. Impedances by inspection</h2>
+          <div class="theory">
+            <div class="panel"><h4>Into the gate</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>R</mi><mo>=</mo><mo>∞</mo></math></div>
+              <p>At low frequency no current flows into a gate. That is why MOS stages can be cascaded without loading each other at DC.</p></div>
+            <div class="panel"><h4>Into the source</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>R</mi><mo>≈</mo><mfrac><mn>1</mn><msub><mi>g</mi><mi>m</mi></msub></mfrac></math><p class='eqnote'>gate at AC ground; exactly:</p><math display="block" class="eq"><mi>R</mi><mo>=</mo><mfrac><mrow><msub><mi>r</mi><mi>o</mi></msub><mo>+</mo><msub><mi>R</mi><mi>D</mi></msub></mrow><mrow><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>r</mi><mi>o</mi></msub></mrow></mfrac></math></div>
+              <p>A small voltage at the source changes V<sub>GS</sub> and so the current by g<sub>m</sub>v. The source looks like a low resistance: 1 kΩ for g<sub>m</sub> = 1 mS.</p></div>
+            <div class="panel"><h4>Into the drain</h4>
+<div class="eqblock"><p class='eqnote'>source grounded:</p><math display="block" class="eq"><mi>R</mi><mo>=</mo><msub><mi>r</mi><mi>o</mi></msub></math><p class='eqnote'>resistor R<sub>S</sub> at the source:</p><math display="block" class="eq"><mi>R</mi><mo>=</mo><msub><mi>r</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>S</mi></msub><mo stretchy="false">)</mo><mo>+</mo><msub><mi>R</mi><mi>S</mi></msub></math></div>
+              <p>A resistance in the source is multiplied by about g<sub>m</sub>r<sub>o</sub> when seen from the drain. This one rule explains degeneration, the cascode and the cascode current mirror.</p></div>
+          </div>
+          <p>With these three results, the gain of nearly every single-transistor stage is <b>A<sub>v</sub> = −(resistance seen at the drain) / (resistance in the source path, including 1/g<sub>m</sub>)</b>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cs">
+          <h2>3. The common-source stage</h2>
+          <div class="theory">
+            <div class="panel"><h4>Resistive load</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mo>−</mo><msub><mi>g</mi><mi>m</mi></msub><mo stretchy="false">(</mo><msub><mi>R</mi><mi>D</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>o</mi></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>R</mi><mi>in</mi></msub><mo>=</mo><mo>∞</mo></math><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>=</mo><msub><mi>R</mi><mi>D</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>o</mi></msub></math></div>
+              <p>The workhorse: the input at the gate, the output at the drain, inverting. With λ = 0 the gain is −g<sub>m</sub>R<sub>D</sub>.</p></div>
+            <div class="panel"><h4>Current-source load</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mo>−</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><mo stretchy="false">(</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>1</mn></mrow></msub><mo>‖</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>≈</mo><mo>−</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msub><mi>g</mi><mi>m</mi></msub><msub><mi>r</mi><mi>o</mi></msub></math></div>
+              <p>A PMOS current source has a high small-signal resistance r<sub>o2</sub> but needs only a small DC drop. The gain approaches half the intrinsic gain. The output DC level is then set by the two currents, so this stage always sits inside a feedback loop that fixes it.</p></div>
+            <div class="panel"><h4>Diode-connected load</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mo>−</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><msub><mi>g</mi><mrow><mi>m</mi><mn>2</mn></mrow></msub></mfrac></math><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mo>−</mo><msqrt><mfrac><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>1</mn></msub></mrow><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>2</mn></msub></mrow></mfrac></msqrt></math><p class='eqnote'>with λ = 0</p></div>
+              <p>A transistor with its gate tied to its drain looks like a resistor 1/g<sub>m</sub> ‖ r<sub>o</sub>. The gain is set by a ratio of device sizes, so it is accurate and linear, but small.</p></div>
+          </div>
+          <div class="theory">
+            <div class="panel"><h4>Source degeneration</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>G</mi><mi>m</mi></msub><mo>=</mo><mfrac><msub><mi>g</mi><mi>m</mi></msub><mrow><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>S</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mo>−</mo><mfrac><msub><mi>R</mi><mi>D</mi></msub><mrow><mn>1</mn><mo>/</mo><msub><mi>g</mi><mi>m</mi></msub><mo>+</mo><msub><mi>R</mi><mi>S</mi></msub></mrow></mfrac></math><p class='eqnote'>→ −R<sub>D</sub>/R<sub>S</sub> when g<sub>m</sub>R<sub>S</sub> ≫ 1 (λ = 0)</p><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>=</mo><msub><mi>R</mi><mi>D</mi></msub><mo>‖</mo><mo>[</mo><msub><mi>r</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>S</mi></msub><mo stretchy="false">)</mo><mo>+</mo><msub><mi>R</mi><mi>S</mi></msub><mo>]</mo></math></div>
+              <p>R<sub>S</sub> gives feedback inside the transistor: a rising input raises the current, which raises the source and reduces V<sub>GS</sub>. Gain falls, but becomes less dependent on g<sub>m</sub>, more linear, and the output resistance rises.</p></div>
+            <div class="panel"><h4>Common gate</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>r</mi><mi>o</mi></msub><mo stretchy="false">)</mo><msub><mi>R</mi><mi>D</mi></msub></mrow><mrow><msub><mi>r</mi><mi>o</mi></msub><mo>+</mo><msub><mi>R</mi><mi>D</mi></msub></mrow></mfrac><mo>≈</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>D</mi></msub></math><math display="block" class="eq"><msub><mi>R</mi><mi>in</mi></msub><mo>≈</mo><mfrac><mn>1</mn><msub><mi>g</mi><mi>m</mi></msub></mfrac><mspace width="1em"/><mo stretchy="false">(</mo><mi>λ</mi><mo>=</mo><mn>0</mn><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>≈</mo><msub><mi>R</mi><mi>D</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>S</mi></msub><mo stretchy="false">)</mo></math></div>
+              <p>The input goes into the source, the gate is at AC ground. The gain equals the CS stage's but is not inverted, and the input resistance is low. Used for current inputs and to terminate 50 Ω lines.</p></div>
+            <div class="panel"><h4>Source follower</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mfrac><msub><mi>R</mi><mi>L</mi></msub><mrow><msub><mi>R</mi><mi>L</mi></msub><mo>+</mo><mn>1</mn><mo>/</mo><msub><mi>g</mi><mi>m</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>R</mi><mi>L</mi></msub><mo>=</mo><msub><mi>R</mi><mi>S</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>o</mi></msub></math><math display="block" class="eq"><msub><mi>R</mi><mi>in</mi></msub><mo>=</mo><mo>∞</mo></math><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>=</mo><mfrac><mn>1</mn><msub><mi>g</mi><mi>m</mi></msub></mfrac><mo>‖</mo><msub><mi>R</mi><mi>S</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>o</mi></msub></math></div>
+              <p>The output follows the input, one V<sub>GS</sub> lower, with gain just below 1. Its point is the low output resistance: a buffer that lets a high-impedance node drive a load. Body effect lowers the gain to about g<sub>m</sub>/(g<sub>m</sub> + g<sub>mb</sub>).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cascode">
+          <h2>4. The cascode</h2>
+          <div class="theory">
+            <div class="panel"><h4>Stacking a common gate on a CS stage</h4>
+              <p>M1 (CS) converts the input voltage into a current; M2, a common-gate device on top, passes that current to the output while holding M1's drain almost still. Looking into M2's drain, M1's r<sub>o1</sub> is a source resistance, multiplied by g<sub>m2</sub>r<sub>o2</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo>+</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>2</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>1</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub></math><math display="block" class="eq"><msub><mi>R</mi><mi>out</mi></msub><mo>≈</mo><msub><mi>g</mi><mi>m</mi></msub><msubsup><mi>r</mi><mi>o</mi><mn>2</mn></msubsup></math><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>≈</mo><mo>−</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><msub><mi>R</mi><mi>out</mi></msub></math><p class='eqnote'>with an ideal current-source load</p></div></div>
+            <div class="panel"><h4>What it buys</h4>
+              <ul>
+                <li>Output resistance and gain up by about g<sub>m</sub>r<sub>o</sub> (often 20–50×).</li>
+                <li><b>Shielding</b>: the input transistor's drain barely moves, so the Miller effect on its C<sub>GD</sub> disappears (A08) and the output is isolated from the input.</li>
+                <li>A cascode current source as the load keeps the high gain: A<sub>v</sub> ≈ −g<sub>m</sub>[(g<sub>m</sub>r<sub>o</sub><sup>2</sup>) ‖ (g<sub>m</sub>r<sub>o</sub><sup>2</sup>)].</li>
+              </ul></div>
+            <div class="panel"><h4>What it costs</h4>
+              <p>Headroom: the output must stay above V<sub>ov1</sub> + V<sub>ov2</sub> (plus whatever the bias needs) for both devices to be saturated. At low supply voltages this is the main limit, which is why folded cascodes (A10) and gain boosting exist.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: gain and impedances of the basic stages</h3><span class="live">LIVE</span></div>
+            <div data-sim="stages"></div>
+          </div>
+          <p class="simnote">On the CS stage, double I<sub>D</sub> at a fixed V<sub>ov</sub>: g<sub>m</sub> doubles but r<sub>o</sub> halves. Then pick the cascode and compare its gain with the current-source-loaded CS stage: about g<sub>m</sub>r<sub>o</sub> times more. Set λ = 0 to see the simple first-order results.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gmid">
+          <h2>5. g<sub>m</sub>/I<sub>D</sub>, intrinsic gain and f<sub>T</sub></h2>
+          <div class="theory">
+            <div class="panel"><h4>g<sub>m</sub>/I<sub>D</sub></h4>
+<div class="eqblock"><math display="block" class="eq"><mfrac><msub><mi>g</mi><mi>m</mi></msub><msub><mi>I</mi><mi>D</mi></msub></mfrac><mo>=</mo><mfrac><mn>2</mn><msub><mi>V</mi><mi>ov</mi></msub></mfrac></math><p class='eqnote'>square law; in weak inversion it peaks at</p><math display="block" class="eq"><mfrac><msub><mi>g</mi><mi>m</mi></msub><msub><mi>I</mi><mi>D</mi></msub></mfrac><mo>≈</mo><mfrac><mn>1</mn><mrow><mi>n</mi><msub><mi>V</mi><mi>T</mi></msub></mrow></mfrac><mo>≈</mo><mn>25</mn><mtext>–</mtext><mn>30</mn><mtext>&#160;S/A</mtext></math></div>
+              <p>The transconductance you get per unit of current: it measures <b>power efficiency</b>. Low V<sub>ov</sub> (weak or moderate inversion) gives high g<sub>m</sub>/I<sub>D</sub>.</p></div>
+            <div class="panel"><h4>Intrinsic gain and speed</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>g</mi><mi>m</mi></msub><msub><mi>r</mi><mi>o</mi></msub><mo>=</mo><mfrac><mn>2</mn><mrow><mi>λ</mi><msub><mi>V</mi><mi>ov</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>f</mi><mi>T</mi></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mi>m</mi></msub><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>GS</mi></msub></mrow></mfrac><mo>≈</mo><mfrac><mrow><mn>3</mn><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>V</mi><mi>ov</mi></msub></mrow><mrow><mn>4</mn><mi>π</mi><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math></div>
+              <p>The same choice sets everything: low V<sub>ov</sub> gives efficiency and gain, high V<sub>ov</sub> gives speed (f<sub>T</sub>) and linearity. Long L raises gain, short L raises f<sub>T</sub>.</p></div>
+            <div class="panel"><h4>Sizing with g<sub>m</sub>/I<sub>D</sub></h4>
+              <p>A practical flow, valid for real short-channel devices where the square law fails: (1) pick g<sub>m</sub>/I<sub>D</sub> for the trade-off you want, (2) get I<sub>D</sub> = g<sub>m</sub>/(g<sub>m</sub>/I<sub>D</sub>) from the required g<sub>m</sub>, (3) read the current density I<sub>D</sub>/W from a table simulated once for the process, and get W. The tables come from a DC sweep of one transistor in the PDK.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bipolar">
+          <h2>6. The bipolar counterparts</h2>
+          <div class="table-scroll"><table>
+            <tr><th>MOS stage</th><th>Bipolar stage</th><th>Gain</th><th>Input resistance</th><th>Output resistance</th></tr>
+            <tr><td>Common source</td><td>Common emitter</td><td>−g<sub>m</sub>(R<sub>C</sub> ‖ r<sub>o</sub>)</td><td>r<sub>π</sub> = β/g<sub>m</sub></td><td>R<sub>C</sub> ‖ r<sub>o</sub></td></tr>
+            <tr><td>CS with R<sub>S</sub></td><td>CE with emitter degeneration</td><td>≈ −R<sub>C</sub>/(1/g<sub>m</sub> + R<sub>E</sub>)</td><td>r<sub>π</sub> + (β + 1)R<sub>E</sub></td><td>≈ r<sub>o</sub>[1 + g<sub>m</sub>(R<sub>E</sub> ‖ r<sub>π</sub>)]</td></tr>
+            <tr><td>Common gate</td><td>Common base</td><td>≈ g<sub>m</sub>R<sub>C</sub></td><td>≈ 1/g<sub>m</sub></td><td>≈ R<sub>C</sub></td></tr>
+            <tr><td>Source follower</td><td>Emitter follower</td><td>≈ R<sub>E</sub>/(R<sub>E</sub> + 1/g<sub>m</sub>)</td><td>r<sub>π</sub> + (β + 1)R<sub>E</sub></td><td>1/g<sub>m</sub> + R<sub>source</sub>/(β + 1)</td></tr>
+          </table></div>
+          <p>The same inspection rules apply with two changes: the base draws current, so the input resistance is finite (r<sub>π</sub>), and an emitter follower divides the source resistance by β + 1.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: the stages in ngspice</h2>
+          <p><b>Goal.</b> Simulate the CS stage, the degenerated CS stage, the common gate, the source follower and the cascode, and a g<sub>m</sub>/I<sub>D</sub> sweep, with square-law transistors (μ<sub>n</sub>C<sub>ox</sub> = 200 µA/V², V<sub>TH</sub> = 0.5 V, W/L = 10). <code>make check</code> compares each gain and resistance with the formulas above.</p>
+<p><b>Files</b> (<a href="../labs/a05/a05_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a05/spice/cs_stages.spice" download><code>spice/cs_stages.spice</code></a>: CS, degenerated CS, CG, source follower and cascode</li><li><a href="../labs/a05/spice/gmid.spice" download><code>spice/gmid.spice</code></a>: g<sub>m</sub>/I<sub>D</sub> and intrinsic gain at three overdrives</li><li><a href="../labs/a05/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a05/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba05" role="tablist"><button type="button" data-tab="t0" role="tab">cs_stages.spice</button><button type="button" data-tab="t1" role="tab">gmid.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba05" data-tab="t0"><pre data-copy>* A05 lab: the single-transistor MOS stages
+* Square-law (level 1) NMOS: mu_n Cox = 200 uA/V^2, VTH = 0.5 V, W/L = 10 um / 1 um.
+*   CS   : common source, RD = 5k, lambda = 0.1 V^-1   -&gt; Av = -gm (RD || ro)
+*   CSD  : CS with degeneration RS = 1k, lambda = 0     -&gt; Av = -RD / (1/gm + RS)
+*   CG   : common gate, RD = 5k, lambda = 0             -&gt; Av = +gm RD
+*   SF   : source follower, RS = 5k, lambda = 0         -&gt; Av = RS / (RS + 1/gm)
+*   CAS  : cascode output resistance, lambda = 0.1      -&gt; Rout = ro1 + ro2 + gm2 ro1 ro2
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+VDD vdd 0 1.8
+
+* ---- CS, Vgs = 0.7 V
+Vg1 g1 0 DC 0.7 AC 1
+RD1 vdd d1 5k
+M1  d1 g1 0 0 NL W=10u L=1u
+
+* ---- CS with degeneration: gate 0.9 V, RS = 1k
+Vg2 g2 0 DC 0.9 AC 1
+RD2 vdd d2 5k
+M2  d2 g2 s2 0 N0 W=10u L=1u
+RS2 s2 0 1k
+
+* ---- CG: gate at 1.2 V, source driven through a DC source (bias current set by Vs)
+Vb3 g3 0 1.2
+RD3 vdd d3 5k
+M3  d3 g3 s3 s3 N0 W=10u L=1u
+Vs3 s3 0 DC 0.5 AC 1
+
+* ---- source follower: gate 1.5 V, RS = 5k (bulk tied to source: no body effect)
+Vg4 g4 0 DC 1.5 AC 1
+M4  vdd g4 s4 s4 N0 W=10u L=1u
+RS4 s4 0 5k
+
+* ---- cascode: M5 (bottom) Vgs 0.7, M6 gate 1.4, output driven by a test source
+Vg5 g5 0 0.7
+Vg6 g6 0 1.4
+M5  x  g5 0 0 NL W=10u L=1u
+M6  o6 g6 x x NL W=10u L=1u
+Vt6 o6 0 DC 1.5 AC 1
+
+.control
+op
+let id1 = -i(vdd)
+echo RESULT cs_vds $&amp;v(d1)
+let i3 = -i(vs3)
+echo RESULT cg_id  $&amp;i3
+echo RESULT sf_vout $&amp;v(s4)
+echo RESULT csd_vs $&amp;v(s2)
+echo RESULT cas_vx $&amp;v(x)
+ac lin 1 1k 1k
+let a1 = real(v(d1))
+let a2 = real(v(d2))
+let a3 = real(v(d3))
+let a4 = real(v(s4))
+let rout = real(-1 / i(vt6))
+echo RESULT cs_av  $&amp;a1
+echo RESULT csd_av $&amp;a2
+echo RESULT cg_av  $&amp;a3
+echo RESULT sf_av  $&amp;a4
+echo RESULT cas_rout $&amp;rout
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba05" data-tab="t1" hidden><pre data-copy>* A05 lab: gm/ID and intrinsic gain versus overdrive (square-law NMOS, VDS = 0.9 V)
+*   hand: gm/ID = 2 / Vov,  intrinsic gain gm ro = 2 (1 + lambda VDS) / (lambda Vov)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+Vgs g 0 0.6
+Vds d 0 0.9
+M1  d g 0 0 NL W=10u L=1u
+.control
+* gm by a 1 mV step in VGS, gds by a 10 mV step in VDS; values kept in variables because
+* every "op" starts a new plot
+foreach vg 0.6 0.7 0.9
+  alter vgs dc = $vg
+  alter vds dc = 0.9
+  op
+  set i0 = $&amp;i(vds)
+  let vg1 = $vg + 0.001
+  alter vgs dc = $&amp;vg1
+  op
+  set i1 = $&amp;i(vds)
+  alter vgs dc = $vg
+  alter vds dc = 0.91
+  op
+  set i2 = $&amp;i(vds)
+  let gmid = ($i1 - $i0) / 0.001 / $i0
+  let av0 = (($i1 - $i0) / 0.001) / (($i2 - $i0) / 0.01)
+  echo RESULT gmid_$vg $&amp;gmid
+  echo RESULT av0_$vg $&amp;av0
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba05" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""A05 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['cs_stages.spice', 'gmid.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    K, VDD = KP * 10, 1.8
+    exp = {}
+    ids = lambda vov, vds, lam: 0.5 * K * vov * vov * (1 + lam * vds)
+    vov = 0.2
+    vds = solve(lambda v: VDD - 5e3 * ids(vov, v, LAM) - v, 0, VDD)
+    gm = K * vov * (1 + LAM * vds)
+    ro = 1 / (LAM * 0.5 * K * vov * vov)
+    exp["cs_vds"] = (vds, 0.002, "VDD - RD ID")
+    exp["cs_av"] = (-gm * (5e3 * ro / (5e3 + ro)), 0.01, "-gm (RD || ro)")
+    vs = solve(lambda v: 0.5 * K * (0.9 - v - VTH) ** 2 * 1e3 - v, 0, 0.4)
+    exp["csd_av"] = (-5e3 / (1 / (K * (0.9 - vs - VTH)) + 1e3), 0.01, "-RD / (1/gm + RS)")
+    exp["cg_av"] = (K * 0.2 * 5e3, 0.01, "gm RD")
+    vo = solve(lambda v: 0.5 * K * (1.5 - v - VTH) ** 2 * 5e3 - v, 0, 1.0)
+    gm4 = K * (1.5 - vo - VTH)
+    exp["sf_av"] = (5e3 / (5e3 + 1 / gm4), 0.01, "RS / (RS + 1/gm)")
+    if "cas_vx" in sim:
+        vx = sim["cas_vx"]
+        ro1 = 1 / (LAM * 0.5 * K * 0.2 ** 2)
+        vov2 = 1.4 - vx - VTH
+        gm6 = K * vov2 * (1 + LAM * (1.5 - vx))
+        ro2 = 1 / (LAM * 0.5 * K * vov2 ** 2)
+        exp["cas_rout"] = (ro1 + ro2 + gm6 * ro1 * ro2, 0.01, "ro1 + ro2 + gm2 ro1 ro2 (VX measured)")
+    for vg in ("0.6", "0.7", "0.9"):
+        v = float(vg) - VTH
+        exp["gmid_" + vg] = (2 / v, 0.01, "gm/ID = 2 / Vov")
+        exp["av0_" + vg] = (2 * (1 + LAM * 0.9) / (LAM * v), 0.01, "gm ro = 2 (1 + lambda VDS) / (lambda Vov)")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a05-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a05_lab.zip -d a05 &amp;&amp; cd a05
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+cs_vds               1.5686       1.5686    0.00%  VDD - RD ID
+cs_av               -2.2684      -2.2684    0.00%  -gm (RD || ro)
+csd_av              -1.8991      -1.8991    0.00%  -RD / (1/gm + RS)
+cg_av                     2            2    0.00%  gm RD
+sf_av               0.78178      0.78178    0.00%  RS / (RS + 1/gm)
+cas_rout         2.7624e+07   2.7624e+07    0.00%  ro1 + ro2 + gm2 ro1 ro2 (VX measured)
+gmid_0.6             20.101           20    0.50%  gm/ID = 2 / Vov
+av0_0.6               219.1          218    0.50%  gm ro = 2 (1 + lambda VDS) / (lambda Vov)
+gmid_0.7             10.025           10    0.25%  gm/ID = 2 / Vov
+av0_0.7              109.28          109    0.25%  gm ro = 2 (1 + lambda VDS) / (lambda Vov)
+gmid_0.9             5.0057            5    0.11%  gm/ID = 2 / Vov
+av0_0.9              54.562         54.5    0.11%  gm ro = 2 (1 + lambda VDS) / (lambda Vov)
+12 of 12 checks pass</pre>
+            <p>The cascode's output resistance is 27.6 MΩ from two devices with r<sub>o</sub> ≈ 250 kΩ: a factor g<sub>m</sub>r<sub>o</sub> ≈ 110 above one transistor. The small g<sub>m</sub>/I<sub>D</sub> errors come from the finite 1 mV step used to measure g<sub>m</sub>.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a05-s2"><label for="s2">Push the CS stage out of saturation</label></div>
+          <div class="step-body">
+            <p>In <code>cs_stages.spice</code>, raise RD1 in steps (5k, 10k, 20k, 40k). Predict where V<sub>DS</sub> falls below V<sub>ov</sub> = 0.2 V and the gain collapses, then check it.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Replace RD1 with a PMOS current source and compare the gain with −g<sub>m1</sub>(r<sub>o1</sub> ‖ r<sub>o2</sub>).</li>
+            <li>Design a CS stage with a diode-connected PMOS load for a gain of −4, and check how the gain changes with V<sub>DD</sub> ± 10 %.</li>
+            <li>Extend <code>gmid.spice</code> to a full V<sub>GS</sub> sweep and plot g<sub>m</sub>/I<sub>D</sub>, g<sub>m</sub>r<sub>o</sub> and I<sub>D</sub>/W against V<sub>ov</sub>: your first sizing table. With the SKY130 PDK, repeat on the real device and compare.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. A CS stage has I<sub>D</sub> = 0.5 mA, V<sub>ov</sub> = 0.25 V, R<sub>D</sub> = 4 kΩ, λ = 0. What is the gain, and what is the minimum V<sub>DD</sub> if V<sub>TH</sub> = 0.5 V?</summary><p>g<sub>m</sub> = 4 mS, A<sub>v</sub> = −16. V<sub>DD</sub> ≥ I<sub>D</sub>R<sub>D</sub> + V<sub>ov</sub> = 2 + 0.25 = 2.25 V.</p></details>
+          <details><summary>2. What resistance do you see looking into the source of a transistor with g<sub>m</sub> = 2 mS (λ = 0, gate grounded)?</summary><p>1/g<sub>m</sub> = 500 Ω.</p></details>
+          <details><summary>3. A transistor has r<sub>o</sub> = 50 kΩ and g<sub>m</sub> = 2 mS, with R<sub>S</sub> = 1 kΩ. What is the resistance into the drain?</summary><p>r<sub>o</sub>(1 + g<sub>m</sub>R<sub>S</sub>) + R<sub>S</sub> = 50k × 3 + 1k = 151 kΩ.</p></details>
+          <details><summary>4. Why does source degeneration make the gain more predictable?</summary><p>A<sub>v</sub> = −R<sub>D</sub>/(1/g<sub>m</sub> + R<sub>S</sub>). When g<sub>m</sub>R<sub>S</sub> ≫ 1 this tends to −R<sub>D</sub>/R<sub>S</sub>, a ratio of resistors, which is set by layout and does not depend on V<sub>TH</sub>, mobility or temperature.</p></details>
+          <details><summary>5. When would you choose a common-gate stage over a common-source stage?</summary><p>When the input is a current or must present a low, defined impedance: photodiode or antenna inputs, 50 Ω termination, or as the top device of a cascode.</p></details>
+          <details><summary>6. A source follower has g<sub>m</sub> = 1 mS and drives R<sub>S</sub> = 4 kΩ. What are its gain and output resistance (λ = 0, no body effect)?</summary><p>A<sub>v</sub> = 4k/(4k + 1k) = 0.8; R<sub>out</sub> = 1k ‖ 4k = 800 Ω.</p></details>
+          <details><summary>7. A cascode uses two devices with g<sub>m</sub> = 1 mS and r<sub>o</sub> = 100 kΩ. Estimate R<sub>out</sub> and the gain with an ideal current-source load.</summary><p>R<sub>out</sub> ≈ g<sub>m</sub>r<sub>o</sub><sup>2</sup> = 10 MΩ (exactly 10.2 MΩ); A<sub>v</sub> ≈ −g<sub>m</sub>R<sub>out</sub> ≈ −10<sup>4</sup>.</p></details>
+          <details><summary>8. You need g<sub>m</sub> = 2 mS from as little current as possible. What overdrive do you choose, and what do you give up?</summary><p>A small V<sub>ov</sub> (high g<sub>m</sub>/I<sub>D</sub>): with V<sub>ov</sub> = 0.1 V, I<sub>D</sub> = g<sub>m</sub>V<sub>ov</sub>/2 = 100 µA. You give up speed (lower f<sub>T</sub>, larger devices) and linear range.</p></details>
+          <details><summary>9. What changes when an emitter follower replaces a source follower?</summary><p>The input resistance is no longer infinite: r<sub>π</sub> + (β + 1)R<sub>E</sub>. In exchange, g<sub>m</sub> is higher for the same current, so the output resistance is lower and the gain closer to 1.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a04-digital-for-analog.html"><small>← Previous</small>A04 · Digital basics for analog designers, scripting</a>
+            <a class="panel" href="a06-current-mirrors.html" style="text-align:right"><small>Next →</small>A06 · Current mirrors and biasing</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A05 · Single-stage amplifiers and gm/ID · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a05/stages.js"></script>
+</body>
+</html>

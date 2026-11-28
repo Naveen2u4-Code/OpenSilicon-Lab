@@ -1,0 +1,25 @@
+* A07 lab: 5-transistor OTA (NMOS input pair, PMOS mirror load), square-law models
+*   ISS = 100 uA (ideal tail), W/L: input 20/1, load 10/1
+*   hand: Av = gm1 (ro2 || ro4),  gm1 = sqrt(K_N ISS),  ro = 1/(lambda ISS/2)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vcm cm 0 0.9
+Vid inp cm DC 0 AC 0.5
+Ein inn cm inp cm -1
+M1  x  inp t 0 NL W=20u L=1u
+M2  out inn t 0 NL W=20u L=1u
+M3  x  x vdd vdd PL W=10u L=1u
+M4  out x vdd vdd PL W=10u L=1u
+Iss t 0 100u
+* a high-resistance path sets the output DC level without loading it (as the next stage would)
+.control
+op
+echo RESULT vout_dc $&v(out)
+echo RESULT vx $&v(x)
+echo RESULT vt $&v(t)
+ac lin 1 1k 1k
+let av = real(v(out))
+echo RESULT av_dm $&av
+.endc
+.end

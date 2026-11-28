@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A03 · Op-amps and their specifications · OpenSilicon Lab</title>
+  <meta name="description" content="Inverting and non-inverting amplifiers with finite gain, integrators, differentiators, summing amplifiers, precision rectifiers and log amplifiers, offset, bias currents, GBW, slew rate, CMRR, PSRR, THD and noise, with a live simulation and a behavioural op-amp lab in ngspice.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Fundamentals</div>
+      <h1>A03 · Op-amps and their specifications</h1>
+      <p class="lede">The op-amp is the most useful analog building block: a high-gain differential amplifier that, wrapped in a few resistors, becomes a precise amplifier, an integrator, a filter, a rectifier for millivolt signals or a logarithmic converter. This module treats it as a black box first: the circuits you build around it, and the specifications that tell you where it falls short of ideal (finite gain, bandwidth, slew rate, offset, CMRR, PSRR). A05 to A10 then open the box and design one. The lab builds a behavioural op-amp in ngspice and measures each limit.</p>
+      <div class="tagline"><span>1 live simulation (3 views)</span><span>Lab: ngspice, 4 checks</span><span>Prerequisites: A01, A02</span><span>Leads to: A09, A10</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#ideal">The two basic amplifiers</a></li><li><a href="#circuits">Integrators, adders</a></li><li><a href="#nonlinear">Nonlinear circuits</a></li><li><a href="#nonideal">Non-idealities</a></li><li><a href="#specs">Datasheet specifications</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Analyse inverting and non-inverting amplifiers with an ideal op-amp, and with a finite open-loop gain.</li>
+            <li>Design integrators, differentiators and summing amplifiers, and explain their limits.</li>
+            <li>Explain precision rectifiers and logarithmic amplifiers: diodes inside the feedback loop.</li>
+            <li>Quantify the effect of offset voltage, input bias current, finite bandwidth (GBW) and slew rate.</li>
+            <li>Define CMRR, PSRR, THD and input-referred noise, and say how each is measured.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ideal">
+          <h2>1. The op-amp and the two basic amplifiers</h2>
+          <div class="theory">
+            <div class="panel"><h4>What an op-amp is</h4>
+              <p>An operational amplifier is a differential amplifier with a very large gain: V<sub>out</sub> = A<sub>0</sub>(V<sub>in+</sub> − V<sub>in−</sub>), with A<sub>0</sub> from 10<sup>3</sup> to 10<sup>6</sup>. On its own it is nearly useless (a millivolt saturates it). With negative feedback through resistors it becomes a precise amplifier whose gain depends only on the resistor ratio.</p>
+              <p>Ideal op-amp: A<sub>0</sub> → ∞, infinite input impedance, zero output impedance, infinite bandwidth. Two rules follow when feedback is negative: the inputs draw no current, and the two inputs sit at the same voltage (a <b>virtual short</b>).</p></div>
+            <div class="panel"><h4>Non-inverting amplifier</h4>
+              <p>The input drives V<sub>in+</sub>; R1 (output to V<sub>in−</sub>) and R2 (V<sub>in−</sub> to ground) feed back a fraction K = R2/(R1 + R2) of the output.</p>
+<div class="eqblock"><p class='eqnote'>ideal:</p><math display="block" class="eq"><mfrac><msub><mi>V</mi><mi>out</mi></msub><msub><mi>V</mi><mi>in</mi></msub></mfrac><mo>=</mo><mn>1</mn><mo>+</mo><mfrac><msub><mi>R</mi><mn>1</mn></msub><msub><mi>R</mi><mn>2</mn></msub></mfrac></math><p class='eqnote'>with a finite gain A<sub>0</sub>:</p><math display="block" class="eq"><mfrac><msub><mi>V</mi><mi>out</mi></msub><msub><mi>V</mi><mi>in</mi></msub></mfrac><mo>=</mo><mfrac><mrow><mn>1</mn><mo>+</mo><msub><mi>R</mi><mn>1</mn></msub><mo>/</mo><msub><mi>R</mi><mn>2</mn></msub></mrow><mrow><mn>1</mn><mo>+</mo><mstyle displaystyle="true"><mfrac><mrow><mn>1</mn><mo>+</mo><msub><mi>R</mi><mn>1</mn></msub><mo>/</mo><msub><mi>R</mi><mn>2</mn></msub></mrow><msub><mi>A</mi><mn>0</mn></msub></mfrac></mstyle></mrow></mfrac></math></div>
+              <p>The relative error is about (1 + R1/R2)/A<sub>0</sub>. The input impedance is very high: the source sees only the op-amp input. R1 = 0 gives a <b>unity-gain buffer</b>.</p></div>
+            <div class="panel"><h4>Inverting amplifier</h4>
+              <p>The input goes through R2 to V<sub>in−</sub>, R1 connects V<sub>in−</sub> to the output, and V<sub>in+</sub> is grounded. V<sub>in−</sub> is a <b>virtual ground</b>, so the input current V<sub>in</sub>/R2 flows on through R1:</p>
+<div class="eqblock"><p class='eqnote'>ideal:</p><math display="block" class="eq"><mfrac><msub><mi>V</mi><mi>out</mi></msub><msub><mi>V</mi><mi>in</mi></msub></mfrac><mo>=</mo><mo>−</mo><mfrac><msub><mi>R</mi><mn>1</mn></msub><msub><mi>R</mi><mn>2</mn></msub></mfrac></math><p class='eqnote'>with a finite gain A<sub>0</sub>:</p><math display="block" class="eq"><mfrac><msub><mi>V</mi><mi>out</mi></msub><msub><mi>V</mi><mi>in</mi></msub></mfrac><mo>=</mo><mfrac><mrow><mo>−</mo><msub><mi>R</mi><mn>1</mn></msub><mo>/</mo><msub><mi>R</mi><mn>2</mn></msub></mrow><mrow><mn>1</mn><mo>+</mo><mstyle displaystyle="true"><mfrac><mrow><mn>1</mn><mo>+</mo><msub><mi>R</mi><mn>1</mn></msub><mo>/</mo><msub><mi>R</mi><mn>2</mn></msub></mrow><msub><mi>A</mi><mn>0</mn></msub></mfrac></mstyle></mrow></mfrac></math><math display="block" class="eq"><msub><mi>R</mi><mi>in</mi></msub><mo>=</mo><msub><mi>R</mi><mn>2</mn></msub></math></div>
+              <p>The error term is the same as for the non-inverting amplifier: both have the same loop, with noise gain 1 + R1/R2.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="circuits">
+          <h2>2. Integrators, differentiators and adders</h2>
+          <div class="theory">
+            <div class="panel"><h4>Integrator</h4>
+              <p>Replace R1 of the inverting amplifier with a capacitor C1. The input current V<sub>in</sub>/R charges C1:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>out</mi></msub><mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mrow><mi>R</mi><mi>C</mi></mrow></mfrac><mo>∫</mo><msub><mi>V</mi><mi>in</mi></msub><mspace width="0.17em"/><mi>d</mi><mi>t</mi></math><math display="block" class="eq"><mi>H</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mrow><mi>s</mi><mi>R</mi><mi>C</mi></mrow></mfrac></math></div>
+              <p>A step at the input gives a ramp at the output. Integrators build active filters and the loop filters of PLLs. With a real op-amp the DC gain is A<sub>0</sub>, not infinite, and any input offset is integrated until the output saturates, so practical integrators either sit inside a loop or have a large resistor across C1.</p></div>
+            <div class="panel"><h4>Differentiator</h4>
+              <p>Swap the parts: C at the input, R in the feedback.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>out</mi></msub><mo>=</mo><mo>−</mo><mi>R</mi><mi>C</mi><mspace width="0.17em"/><mfrac><mrow><mi>d</mi><msub><mi>V</mi><mi>in</mi></msub></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac></math><math display="block" class="eq"><mi>H</mi><mo stretchy="false">(</mo><mi>s</mi><mo stretchy="false">)</mo><mo>=</mo><mo>−</mo><mi>s</mi><mi>R</mi><mi>C</mi></math></div>
+              <p>Its gain rises with frequency, so it amplifies high-frequency noise and tends to be unstable with a real op-amp: rarely used as is.</p></div>
+            <div class="panel"><h4>Summing amplifier</h4>
+              <p>Several inputs, each through its own resistor, into the virtual ground of one inverting amplifier. Their currents add in R<sub>F</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>out</mi></msub><mo>=</mo><mo>−</mo><msub><mi>R</mi><mi>F</mi></msub><mo>(</mo><mfrac><msub><mi>V</mi><mn>1</mn></msub><msub><mi>R</mi><mn>1</mn></msub></mfrac><mo>+</mo><mfrac><msub><mi>V</mi><mn>2</mn></msub><msub><mi>R</mi><mn>2</mn></msub></mfrac><mo>+</mo><mo>…</mo><mo>)</mo></math></div>
+              <p>The virtual ground isolates the inputs from each other: a mixer, or the core of a resistor-ladder DAC (A14).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nonlinear">
+          <h2>3. Nonlinear op-amp circuits</h2>
+          <div class="theory">
+            <div class="panel"><h4>Precision rectifier</h4>
+              <p>A plain diode rectifier loses V<sub>D,on</sub> ≈ 0.7 V, so it cannot rectify a 10 mV signal. Put the diode inside the feedback loop of a buffer: the op-amp output rises until the diode conducts and the loop closes. The diode drop is divided by A<sub>0</sub>, so the circuit rectifies millivolt signals. For negative inputs the diode is off and the output is held at zero by a resistor.</p></div>
+            <div class="panel"><h4>Logarithmic amplifier</h4>
+              <p>Use a diode (or a bipolar transistor) as the feedback element of an inverting amplifier. The input current V<sub>in</sub>/R must flow through the diode, so:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>out</mi></msub><mo>=</mo><mo>−</mo><msub><mi>V</mi><mi>T</mi></msub><mspace width="0.17em"/><mi>ln</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mfrac><msub><mi>V</mi><mi>in</mi></msub><mrow><mi>R</mi><mspace width="0.17em"/><msub><mi>I</mi><mi>S</mi></msub></mrow></mfrac></math></div>
+              <p>This compresses a large dynamic range: used in signal-strength indicators. A square-law device in the feedback gives a square-root amplifier in the same way.</p></div>
+            <div class="panel"><h4>The pattern</h4>
+              <p>Putting a nonlinear element in the <b>feedback</b> path makes the closed loop implement its <i>inverse</i> function, because the op-amp drives whatever voltage makes the feedback current equal the input current. Putting it in the forward path just applies the function. The same idea gives you current mirrors (A06) and many bias circuits.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nonideal">
+          <h2>4. Non-idealities</h2>
+          <div class="theory">
+            <div class="panel"><h4>DC errors</h4>
+              <ul>
+                <li><b>Input offset voltage</b> V<sub>OS</sub>: mismatch in the input stage acts like a small source in series with the input. It is amplified by the noise gain: V<sub>out</sub> error = (1 + R1/R2)V<sub>OS</sub>. The lab's 1 mV offset gives 10 mV at the output of a gain-10 amplifier.</li>
+                <li><b>Input bias currents</b>: the input transistors' base or gate leakage currents flow through the external resistors and create offset. A resistor R1 ‖ R2 in series with the + input makes the two error voltages cancel.</li>
+              </ul></div>
+            <div class="panel"><h4>Finite bandwidth</h4>
+              <p>A real op-amp's gain falls with frequency, usually from one dominant pole: A(s) = A<sub>0</sub>/(1 + s/ω<sub>p</sub>). The product A<sub>0</sub>·f<sub>p</sub> is the <b>gain-bandwidth product</b> GBW, the frequency where |A| = 1.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mrow><mo>−</mo><mn>3</mn><mi>dB</mi></mrow></msub><mo>≈</mo><mfrac><mrow><mi>G</mi><mi>B</mi><mi>W</mi></mrow><mrow><mn>1</mn><mo>+</mo><msub><mi>R</mi><mn>1</mn></msub><mo>/</mo><msub><mi>R</mi><mn>2</mn></msub></mrow></mfrac></math><math display="block" class="eq"><mtext>gain</mtext><mo>×</mo><mtext>bandwidth</mtext><mo>=</mo><mi>G</mi><mi>B</mi><mi>W</mi></math></div>
+              <p>A gain-of-10 amplifier on a 1 MHz op-amp has about 100 kHz bandwidth. A09 explains why: feedback trades gain for bandwidth.</p></div>
+            <div class="panel"><h4>Slew rate</h4>
+              <p>For a large step the input stage saturates and delivers only its maximum current I<sub>max</sub> into the compensation capacitor C: the output then moves at a fixed rate.</p>
+<div class="eqblock"><math display="block" class="eq"><mi>S</mi><mi>R</mi><mo>=</mo><mfrac><msub><mi>I</mi><mi>max</mi></msub><mi>C</mi></mfrac></math><p class='eqnote'>a sine V<sub>p</sub> sin ωt needs</p><math display="block" class="eq"><mi>ω</mi><msub><mi>V</mi><mi>p</mi></msub><mo>≤</mo><mi>S</mi><mi>R</mi></math><p class='eqnote'>full-power bandwidth:</p><math display="block" class="eq"><msub><mi>f</mi><mi>FP</mi></msub><mo>=</mo><mfrac><mrow><mi>S</mi><mi>R</mi></mrow><mrow><mn>2</mn><mi>π</mi><msub><mi>V</mi><mi>p</mi></msub></mrow></mfrac></math></div>
+              <p>Slewing is a large-signal limit: a sine turns into a triangle, however large the small-signal bandwidth.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: finite gain, bandwidth and slew rate</h3><span class="live">LIVE</span></div>
+            <div data-sim="opamp"></div>
+          </div>
+          <p class="simnote">On <i>Finite gain</i>, set R1/R2 = 99 (gain 100) and find the A<sub>0</sub> that keeps the error below 0.1 %. On <i>Finite bandwidth</i>, change R1/R2 and watch the closed-loop bandwidth slide along the open-loop curve. On <i>Slew rate</i>, raise the frequency until the output becomes a triangle, then compare the onset with SR/(2πV<sub>p</sub>).</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="specs">
+          <h2>5. Specifications on a datasheet</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Specification</th><th>Definition</th><th>How to measure it</th></tr>
+            <tr><td>Open-loop gain A<sub>0</sub></td><td>V<sub>out</sub>/(V<sub>in+</sub> − V<sub>in−</sub>) at DC</td><td>AC analysis with the loop closed at DC only (large L, large C), or a DC sweep in a loop</td></tr>
+            <tr><td>GBW, unity-gain frequency</td><td>A<sub>0</sub>·f<sub>p</sub>; frequency where |A| = 1</td><td>Open-loop Bode plot</td></tr>
+            <tr><td>Phase margin</td><td>180° + ∠A at |A| = 1 (unity-gain feedback)</td><td>Loop-gain analysis (A09)</td></tr>
+            <tr><td>Slew rate</td><td>maximum dV<sub>out</sub>/dt</td><td>Large step on a unity-gain buffer, 20–80 % slope</td></tr>
+            <tr><td>Input offset V<sub>OS</sub></td><td>input voltage that makes V<sub>out</sub> = 0</td><td>Output of a gain-G amplifier divided by G; Monte Carlo for mismatch</td></tr>
+            <tr><td>CMRR</td><td>A<sub>DM</sub>/A<sub>CM</sub>, usually in dB</td><td>Apply the same signal to both inputs; compare with the differential gain</td></tr>
+            <tr><td>PSRR</td><td>A<sub>DM</sub>/(gain from the supply to the output)</td><td>AC source in series with V<sub>DD</sub></td></tr>
+            <tr><td>THD</td><td>harmonic power / fundamental power</td><td>Transient with a pure sine, then FFT</td></tr>
+            <tr><td>Input-referred noise</td><td>output noise divided by the gain, in V/√Hz</td><td><code>.noise</code> analysis (A08)</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: a behavioural op-amp in ngspice</h2>
+          <p><b>Goal.</b> Build an op-amp model with A<sub>0</sub> = 10<sup>4</sup>, one pole at 100 Hz (GBW = 1 MHz), a 1 mV input offset, and an input stage whose current saturates at 1 mA into a 1 nF node (SR = 1 V/µs). Then measure the closed-loop gain, bandwidth, output offset and slew rate, and check each against the formulas of section 4.</p>
+<p><b>Files</b> (<a href="../labs/a03/a03_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a03/spice/opamp.spice" download><code>spice/opamp.spice</code></a>: behavioural op-amp: gain-of-10 amplifier and a slewing buffer</li><li><a href="../labs/a03/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlist and compares with the hand formulas</li><li><a href="../labs/a03/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba03" role="tablist"><button type="button" data-tab="t0" role="tab">opamp.spice</button><button type="button" data-tab="t1" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba03" data-tab="t0"><pre data-copy>* A03 lab: a behavioural op-amp and its non-idealities
+*   A0 = 10^4 (80 dB), dominant pole fp = 100 Hz -&gt; GBW = 1 MHz
+*   input stage: tail-current-limited transconductor, I = IMAX tanh(gm vd / IMAX)
+*   into a 1 nF integrating node -&gt; slew rate SR = IMAX / C = 1 V/us
+*   offset: a 1 mV source in series with the + input
+* Circuits: (1) non-inverting gain 1 + R1/R2 = 10, (2) the same amplifier with a 1 V step (slewing)
+.param A0=1e4 FP=100 C=1n IMAX=1m
+.param GM={A0/(1/(2*3.14159265*FP*C))}
+.param RO={1/(2*3.14159265*FP*C)}
+.subckt opamp inp inn out
+Vos inp x DC 1m
+Bgm 0 n I = {IMAX}*tanh({GM}*(v(x)-v(inn))/{IMAX})
+Rn  n 0 {RO}
+Cn  n 0 {C}
+Eo  out 0 n 0 1
+.ends
+* (1) small-signal non-inverting amplifier, gain 10
+Vin in 0 DC 0 AC 1
+X1  in fb out opamp
+R1  out fb 9k
+R2  fb 0 1k
+* (2) unity-gain buffer driven by a 1 V step: large signal
+Vst ins 0 PULSE(0 1 1u 1n 1n 50u 100u)
+X2  ins outs outs opamp
+
+.control
+op
+echo RESULT vout_offset $&amp;v(out)
+ac dec 100 1 100meg
+meas ac a_lf find vm(out) at=10
+let gdb = vdb(out)
+let g3 = gdb[0] - 3.0103
+meas ac f3db when gdb = g3 fall=1
+echo RESULT gain_closed $&amp;a_lf
+echo RESULT bw_closed $&amp;f3db
+tran 2n 6u
+meas tran t1 when v(outs) = 0.2 rise=1
+meas tran t2 when v(outs) = 0.6 rise=1
+let sr = 0.4 / (t2 - t1)
+echo RESULT slew $&amp;sr
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba03" data-tab="t1" hidden><pre data-copy>#!/usr/bin/env python3
+"""A03 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['opamp.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    A0, G, gbw = 1e4, 10.0, 1e6                  # open-loop gain, ideal closed-loop gain, A0 * fp
+    exp = {}
+    exp["gain_closed"] = (G / (1 + G / A0), 0.002, "(1 + R1/R2) / (1 + (1 + R1/R2)/A0)")
+    exp["bw_closed"] = (gbw / G * (1 + G / A0), 0.01, "GBW / gain (one-pole op-amp)")
+    exp["vout_offset"] = (-1e-3 * G / (1 + G / A0), 0.002, "-(1 + R1/R2) VOS")
+    exp["slew"] = (1e-3 / 1e-9, 0.01, "SR = IMAX / C")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a03-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a03_lab.zip -d a03 &amp;&amp; cd a03
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+gain_closed            9.99         9.99    0.00%  (1 + R1/R2) / (1 + (1 + R1/R2)/A0)
+bw_closed         1.001e+05    1.001e+05    0.00%  GBW / gain (one-pole op-amp)
+vout_offset        -0.00999     -0.00999    0.00%  -(1 + R1/R2) VOS
+slew             9.9712e+05        1e+06    0.29%  SR = IMAX / C
+4 of 4 checks pass</pre>
+            <p>The input stage is a <code>B</code> source with I = I<sub>max</sub>tanh(g<sub>m</sub>v<sub>d</sub>/I<sub>max</sub>): linear for small inputs, saturating at ±I<sub>max</sub> for large ones, as a differential pair does (A07).</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a03-s2"><label for="s2">Explore</label></div>
+          <div class="step-body">
+            <p>Change R1 to 99k (gain 100) and predict the new bandwidth and output offset before you run it. Then add a 10 kHz, 2 V sine to the buffer and find the frequency where its output stops being a sine.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Build an inverting integrator (R = 10 kΩ, C = 1 nF) from the same op-amp: plot its Bode magnitude and find where it stops behaving like −1/(sRC) at low and at high frequency.</li>
+            <li>Build a precision half-wave rectifier and show that it rectifies a 20 mV sine; compare with a plain diode.</li>
+            <li>Measure CMRR: give the op-amp model a common-mode gain (an extra VCVS from the average of the inputs) and measure it with both inputs driven together.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. Why can we assume V<sub>in+</sub> = V<sub>in−</sub> in a circuit with an ideal op-amp?</summary><p>With negative feedback the output settles where V<sub>out</sub> = A<sub>0</sub>(V<sub>in+</sub> − V<sub>in−</sub>) is finite. As A<sub>0</sub> → ∞, the input difference must go to zero.</p></details>
+          <details><summary>2. A non-inverting amplifier with R1 = 90 kΩ, R2 = 10 kΩ uses an op-amp with A<sub>0</sub> = 2000. What is the gain?</summary><p>10/(1 + 10/2000) = 9.95: 0.5 % below 10.</p></details>
+          <details><summary>3. What is the input impedance of an inverting amplifier with R2 = 1 kΩ at the input?</summary><p>1 kΩ: the input current flows through R2 into the virtual ground.</p></details>
+          <details><summary>4. An integrator has R = 10 kΩ and C = 10 nF. A +1 V step is applied. How fast does the output change?</summary><p>dV<sub>out</sub>/dt = −V<sub>in</sub>/(RC) = −1/(100 µs) = −10 V/ms: a negative ramp until the op-amp saturates.</p></details>
+          <details><summary>5. Why does a precision rectifier work for millivolt signals when a diode alone does not?</summary><p>The op-amp's high gain drives its output up by whatever V<sub>D,on</sub> is needed, so the voltage error at the output is V<sub>D,on</sub>/A<sub>0</sub> instead of V<sub>D,on</sub>.</p></details>
+          <details><summary>6. An op-amp has a 2 mV offset. What DC error appears at the output of a gain-of-−50 inverting amplifier?</summary><p>The noise gain is 1 + R1/R2 = 51, so 102 mV.</p></details>
+          <details><summary>7. An op-amp has GBW = 10 MHz. What bandwidth do you get with a closed-loop gain of 20?</summary><p>About 500 kHz.</p></details>
+          <details><summary>8. SR = 5 V/µs. What is the largest frequency at which a 2 V peak sine is reproduced without slewing?</summary><p>SR/(2πV<sub>p</sub>) = 5×10<sup>6</sup>/(12.57) ≈ 400 kHz.</p></details>
+          <details><summary>9. What is the difference between CMRR and PSRR?</summary><p>CMRR compares the differential gain with the gain for a signal applied equally to both inputs. PSRR compares it with the gain from the supply rail to the output. Both measure how well the amplifier rejects signals it should ignore.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a02-semiconductor-devices.html"><small>← Previous</small>A02 · Semiconductor devices and MOSFETs</a>
+            <a class="panel" href="a04-digital-for-analog.html" style="text-align:right"><small>Next →</small>A04 · Digital basics for analog designers, scripting</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A03 · Op-amps and their specifications · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a03/opamp.js"></script>
+</body>
+</html>

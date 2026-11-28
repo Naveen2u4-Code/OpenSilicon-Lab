@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A04 · Digital basics for analog designers, scripting · OpenSilicon Lab</title>
+  <meta name="description" content="Static CMOS gates and sizing, the CMOS inverter as an amplifier (switching threshold, gain, noise margins), MOS and transmission-gate switches (on-resistance, settling, charge injection), latches and non-overlapping clocks, and scripting simulations with Python, Linux and Git, with live simulations and an ngspice + Python lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Fundamentals</div>
+      <h1>A04 · Digital basics for analog designers, scripting</h1>
+      <p class="lede">Every analog chip contains digital circuits (bias enables, trim registers, SAR logic, clock generators), and every analog designer spends half their time writing scripts. This module covers both from the analog side. The CMOS inverter becomes an amplifier with a gain and a switching threshold; MOS switches become resistors that depend on the signal and inject charge; a latch becomes an amplifier with positive feedback. Then you automate: Python scripts that generate netlists, run ngspice in batch, parse the results and plot them, in a Git repository. The lab checks every formula in ngspice and runs a ten-netlist sweep from Python.</p>
+      <div class="tagline"><span>4 live simulations</span><span>Lab: ngspice + Python, 15 checks + a 10-run sweep</span><span>Prerequisites: A01, A02</span><span>Leads to: A05, A13, A14</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#logic">CMOS logic for analog designers</a></li><li><a href="#inverter">The inverter as an amplifier</a></li><li><a href="#switches">MOS switches</a></li><li><a href="#latches">Latches and clocks</a></li><li><a href="#scripting">Python, Linux, Git</a></li><li><a href="#lab">Lab: ngspice + Python</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Read and size static CMOS gates, and recognise the digital blocks inside an analog chip.</li>
+            <li>Analyse the CMOS inverter as an amplifier: switching threshold, gain at V<sub>M</sub>, unity-gain points and noise margins.</li>
+            <li>Choose between NMOS, PMOS and transmission-gate switches, and estimate their on-resistance, settling time, charge injection and clock feedthrough.</li>
+            <li>Explain a latch as positive feedback, compute its regeneration time constant, and relate it to comparators and metastability.</li>
+            <li>Automate simulations: generate netlists, run ngspice in batch, parse results and plot them with Python.</li>
+            <li>Use the Linux shell and Git for a design project: scripts, Makefiles, commits, branches and a clean repository.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="logic">
+          <h2>1. CMOS logic for analog designers</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why analog designers need it</h4>
+              <p>No analog block is purely analog. An op-amp has power-down and trim bits; an ADC has a SAR state machine and a clock generator; a PLL has a frequency divider and a lock detector; a bandgap has a start-up circuit. The analog designer draws these at transistor level, simulates them in SPICE together with the analog parts, and must know where digital switching noise goes.</p></div>
+            <div class="panel"><h4>Static CMOS gates</h4>
+              <p>Every static gate has a pull-down network of NMOS transistors and a dual pull-up network of PMOS transistors: series in one becomes parallel in the other. Exactly one network conducts for every input, so there is no static current. A NAND has series NMOS and parallel PMOS; a NOR the opposite.</p></div>
+            <div class="panel"><h4>Sizing</h4>
+              <p>Holes are 2–3 times less mobile than electrons, so a PMOS must be 2–3 times wider for the same current. Series transistors add resistance: in a NAND2 each NMOS is drawn twice as wide to match an inverter. That is why NAND is preferred over NOR: its series stack is the fast NMOS one.</p>
+              <div class="eqblock"><math display="block" class="eq"><mfrac><msub><mi>W</mi><mi>p</mi></msub><msub><mi>W</mi><mi>n</mi></msub></mfrac><mo>≈</mo><mfrac><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>μ</mi><mi>p</mi></msub></mfrac><mo>≈</mo><mn>2</mn><mtext>–</mtext><mn>3</mn></math></div></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: static CMOS gates at transistor level</h3><span class="live">LIVE</span></div>
+            <div data-sim="cmosgates"></div>
+          </div>
+          <p class="simnote">Toggle the inputs and follow which transistors conduct. Check that for every input combination exactly one network connects the output: that is what makes static CMOS draw no current at rest.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="inverter">
+          <h2>2. The inverter as an amplifier</h2>
+          <div class="theory">
+            <div class="panel"><h4>Switching threshold</h4>
+              <p>V<sub>M</sub> is where V<sub>out</sub> = V<sub>in</sub>. Both transistors are saturated there, carrying the same current. With square-law devices (λ = 0):</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>M</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mi>TN</mi></msub><mo>+</mo><mi>r</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><mo stretchy="false">|</mo><msub><mi>V</mi><mi>TP</mi></msub><mo stretchy="false">|</mo><mo stretchy="false">)</mo></mrow><mrow><mn>1</mn><mo>+</mo><mi>r</mi></mrow></mfrac></math><math display="block" class="eq"><mi>r</mi><mo>=</mo><msqrt><mfrac><msub><mi>k</mi><mi>p</mi></msub><msub><mi>k</mi><mi>n</mi></msub></mfrac></msqrt></math></div>
+              <p>V<sub>M</sub> depends on the <i>square root</i> of the strength ratio: a 16× change in k<sub>p</sub>/k<sub>n</sub> moves it by only 0.27 V at 1.8 V (lab).</p></div>
+            <div class="panel"><h4>Gain and noise margins</h4>
+              <p>At V<sub>M</sub> the inverter is a push-pull amplifier, both transistors amplifying:</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><mo>−</mo><mfrac><mrow><msub><mi>g</mi><mi>mn</mi></msub><mo>+</mo><msub><mi>g</mi><mi>mp</mi></msub></mrow><mrow><msub><mi>g</mi><mi>dsn</mi></msub><mo>+</mo><msub><mi>g</mi><mi>dsp</mi></msub></mrow></mfrac></math></div>
+              <p>The unity-gain points V<sub>IL</sub> and V<sub>IH</sub> bound the region where noise is amplified; the noise margins are</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>N</mi><msub><mi>M</mi><mi>L</mi></msub><mo>=</mo><msub><mi>V</mi><mi>IL</mi></msub><mo>−</mo><msub><mi>V</mi><mi>OL</mi></msub></math><math display="block" class="eq"><mi>N</mi><msub><mi>M</mi><mi>H</mi></msub><mo>=</mo><msub><mi>V</mi><mi>OH</mi></msub><mo>−</mo><msub><mi>V</mi><mi>IH</mi></msub></math></div></div>
+            <div class="panel"><h4>Symmetric inverter</h4>
+              <p>With k<sub>n</sub> = k<sub>p</sub> and V<sub>TN</sub> = |V<sub>TP</sub>| = V<sub>T</sub>, the square law gives closed forms:</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>IL</mi></msub><mo>=</mo><mfrac><mrow><mn>3</mn><msub><mi>V</mi><mi>DD</mi></msub><mo>+</mo><mn>2</mn><msub><mi>V</mi><mi>T</mi></msub></mrow><mn>8</mn></mfrac></math><math display="block" class="eq"><msub><mi>V</mi><mi>IH</mi></msub><mo>=</mo><mfrac><mrow><mn>5</mn><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><mn>2</mn><msub><mi>V</mi><mi>T</mi></msub></mrow><mn>8</mn></mfrac></math></div>
+              <p>At 1.8 V and V<sub>T</sub> = 0.5 V: V<sub>IL</sub> = 0.8 V, V<sub>IH</sub> = 1.0 V, both margins 0.8 V. Biased at V<sub>M</sub> with a feedback resistor from output to input, the inverter becomes a compact amplifier used in crystal oscillators and inverter-based OTAs.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: inverter transfer curve, gain and noise margins</h3><span class="live">LIVE</span></div>
+            <div data-sim="invvtc"></div>
+          </div>
+          <p class="simnote">Lower V<sub>DD</sub> towards V<sub>TN</sub> + |V<sub>TP</sub>| = 1 V: the curve softens, the gain drops and the noise margins shrink. Below that sum, square-law devices leave a dead zone around V<sub>M</sub> where neither transistor conducts (real transistors still pass a small subthreshold current, which is how ultra-low-voltage logic works). Then compare λ = 0 with λ = 0.2: the logic levels barely change, but the gain at V<sub>M</sub> falls from very large to a few tens.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="switches">
+          <h2>3. MOS switches</h2>
+          <div class="theory">
+            <div class="panel"><h4>On-resistance</h4>
+              <p>A switch is a transistor in deep triode, V<sub>DS</sub> ≈ 0. Its resistance depends on the signal voltage V<sub>S</sub> because V<sub>GS</sub> does:</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mrow><mi>on</mi><mo>,</mo><mi>n</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><msub><mi>k</mi><mi>n</mi></msub><mo stretchy="false">(</mo><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><msub><mi>V</mi><mi>S</mi></msub><mo>−</mo><msub><mi>V</mi><mi>TN</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></math><math display="block" class="eq"><msub><mi>R</mi><mrow><mi>on</mi><mo>,</mo><mi>p</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><msub><mi>k</mi><mi>p</mi></msub><mo stretchy="false">(</mo><msub><mi>V</mi><mi>S</mi></msub><mo>−</mo><mo stretchy="false">|</mo><msub><mi>V</mi><mi>TP</mi></msub><mo stretchy="false">|</mo><mo stretchy="false">)</mo></mrow></mfrac></math></div>
+              <p class="eqnote">NMOS gate at V<sub>DD</sub>, PMOS gate at 0.</p></div>
+            <div class="panel"><h4>Transmission gate</h4>
+              <p>An NMOS and a PMOS in parallel, driven by complementary clocks. Each covers the end of the range the other cannot pass. With k<sub>n</sub> = k<sub>p</sub> = k the sum of conductances is constant in the middle:</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mrow><mi>on</mi><mo>,</mo><mi>TG</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mi>k</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><mn>2</mn><msub><mi>V</mi><mi>T</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></math></div>
+              <p>The lab measures exactly 625 Ω at both 0.9 V and 1.1 V. It needs V<sub>DD</sub> > 2V<sub>T</sub>; below that, switches are bootstrapped (A13).</p></div>
+            <div class="panel"><h4>Settling, charge injection, feedthrough</h4>
+              <p>Sampling onto C<sub>H</sub> settles to N bits (half an LSB) in</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>t</mi><mi>s</mi></msub><mo>=</mo><msub><mi>R</mi><mi>on</mi></msub><msub><mi>C</mi><mi>H</mi></msub><mspace width="0.17em"/><mo stretchy="false">(</mo><mi>N</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mspace width="0.17em"/><mi>ln</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mn>2</mn></math></div>
+              <p>At turn-off the channel charge leaves, about half onto C<sub>H</sub>, and the gate-overlap capacitance couples the clock edge:</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>Δ</mi><msub><mi>V</mi><mi>inj</mi></msub><mo>≈</mo><mfrac><mrow><mi>W</mi><mi>L</mi><msub><mi>C</mi><mi>ox</mi></msub><mo stretchy="false">(</mo><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><msub><mi>V</mi><mi>S</mi></msub><mo>−</mo><msub><mi>V</mi><mi>TN</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mn>2</mn><msub><mi>C</mi><mi>H</mi></msub></mrow></mfrac></math><math display="block" class="eq"><mi>Δ</mi><msub><mi>V</mi><mi>ft</mi></msub><mo>=</mo><msub><mi>V</mi><mi>DD</mi></msub><mfrac><mrow><mi>W</mi><msub><mi>C</mi><mi>ov</mi></msub></mrow><mrow><mi>W</mi><msub><mi>C</mi><mi>ov</mi></msub><mo>+</mo><msub><mi>C</mi><mi>H</mi></msub></mrow></mfrac></math></div>
+              <p>Injection depends on V<sub>S</sub>: a distortion, not just an offset. Dummy switches, bottom-plate sampling and differential circuits cancel most of it.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: switch on-resistance, settling and charge injection</h3><span class="live">LIVE</span></div>
+            <div data-sim="switch"></div>
+          </div>
+          <p class="simnote">Set k<sub>p</sub> = k<sub>n</sub> and see the transmission gate's flat middle; make the PMOS weaker and a bump appears. Lower V<sub>DD</sub> to 0.9 V: a hole opens where neither device conducts. Then trade the hold capacitor: a larger C<sub>H</sub> cuts charge injection but lengthens the settling time.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="latches">
+          <h2>4. Latches and clocks</h2>
+          <div class="theory">
+            <div class="panel"><h4>Positive feedback</h4>
+              <p>Two cross-coupled inverters form a latch. At V<sub>M</sub> each has gain greater than 1, so any small difference between the two nodes grows exponentially until the outputs reach the rails:</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>Δ</mi><mi>V</mi><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><mi>Δ</mi><msub><mi>V</mi><mn>0</mn></msub><mspace width="0.17em"/><msup><mi>e</mi><mrow><mi>t</mi><mo>/</mo><mi>τ</mi></mrow></msup><mo>,</mo><mspace width="2em"/><mi>τ</mi><mo>=</mo><mfrac><mi>C</mi><msub><mi>g</mi><mi>m</mi></msub></mfrac></math><math display="block" class="eq"><msub><mi>t</mi><mi>res</mi></msub><mo>=</mo><mi>τ</mi><mspace width="0.17em"/><mi>ln</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mfrac><msub><mi>V</mi><mi>final</mi></msub><mrow><mi>Δ</mi><msub><mi>V</mi><mn>0</mn></msub></mrow></mfrac></math></div></div>
+            <div class="panel"><h4>Comparators and metastability</h4>
+              <p>A clocked comparator (the StrongARM latch, A13) first lets the input create a small imbalance, then turns the latch on. A tenfold smaller input costs only τ ln 10 more time. An input of exactly zero never resolves: that is metastability, and the same equation gives the synchronizer MTBF of D06.</p></div>
+            <div class="panel"><h4>Clocks for analog circuits</h4>
+              <p>Switched-capacitor circuits use two <b>non-overlapping clocks</b>, φ<sub>1</sub> and φ<sub>2</sub>, never high at the same time, so no charge path ever shorts through two switches. A small cross-coupled NOR (or NAND) latch with delay elements generates them; often an early-falling φ<sub>1a</sub> turns off the bottom-plate switch first to reduce charge injection.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: latch regeneration</h3><span class="live">LIVE</span></div>
+            <div data-sim="latch"></div>
+          </div>
+          <p class="simnote">Each line is one input size: the lines are parallel, one decade apart, so each decade costs the same 2.3τ. Halve C or double g<sub>m</sub> and watch the smallest input that resolves in the available time drop by orders of magnitude.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="scripting">
+          <h2>5. Scripting: Python, Linux and Git</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why automate</h4>
+              <p>A real block is checked at 5 to 45 process-voltage-temperature corners, with Monte Carlo mismatch, across several sweeps. Nobody clicks through that by hand. The pattern is always the same: <b>generate</b> netlists from a template, <b>run</b> the simulator in batch mode, <b>parse</b> the results, <b>compare</b> with the specification or the hand calculation, <b>plot</b> and <b>report</b>. The lab's <code>sweep.py</code> does exactly this in 80 lines.</p></div>
+            <div class="panel"><h4>Python essentials</h4>
+<pre class="mini">import subprocess, re, csv
+txt = TEMPLATE.format(vdd=1.8, wp=5)
+open("run.spice", "w").write(txt)
+out = subprocess.run(["ngspice", "-b",
+      "run.spice"], capture_output=True,
+      text=True).stdout
+vm = float(re.search(r"RESULT vm (\S+)",
+      out).group(1))</pre>
+              <p>Then <code>csv</code> for tables, <code>numpy</code> for arrays and <code>matplotlib</code> for plots. ngspice's own control language (<code>.control</code>, <code>foreach</code>, <code>alter</code>, <code>meas</code>, <code>echo</code>) handles loops inside one run.</p></div>
+            <div class="panel"><h4>Linux and Git</h4>
+<pre class="mini">for v in 1.2 1.5 1.8; do
+  sed "s/VDD_VAL/$v/" tb.spice &gt; run_$v.spice
+  ngspice -b run_$v.spice | grep RESULT
+done
+git init; git add spice scripts Makefile
+git commit -m "inverter VTC testbench"
+git switch -c try-wider-pmos
+git diff main -- spice/</pre>
+              <p>Commit sources (netlists, schematics, scripts), never results: put <code>build/</code> and <code>*.raw</code> in <code>.gitignore</code>. A branch per experiment keeps the working design safe.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: the inverter and switches in ngspice, with a Python sweep</h2>
+          <p><b>Goal.</b> Measure a CMOS inverter's switching threshold, unity-gain points and gain, and the on-resistance of NMOS, PMOS and transmission-gate switches, and check every number against the formulas above. Then automate: a Python script generates ten netlists, runs ngspice on each, and compares V<sub>M</sub> with the formula across strength ratios and supplies. Square-law models (μ<sub>n</sub>C<sub>ox</sub> = 200 µA/V², μ<sub>p</sub>C<sub>ox</sub> = 80 µA/V², |V<sub>T</sub>| = 0.5 V) make the hand analysis exact.</p>
+<p><b>Files</b> (<a href="../labs/a04/a04_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a04/spice/inv_vtc.spice" download><code>spice/inv_vtc.spice</code></a>: three inverters: symmetric, skewed, and with λ = 0.1</li><li><a href="../labs/a04/spice/switch.spice" download><code>spice/switch.spice</code></a>: NMOS, PMOS and transmission-gate on-resistance</li><li><a href="../labs/a04/scripts/sweep.py" download><code>scripts/sweep.py</code></a>: Python: generate, run, parse, compare, plot</li><li><a href="../labs/a04/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a04/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba04" role="tablist"><button type="button" data-tab="t0" role="tab">inv_vtc.spice</button><button type="button" data-tab="t1" role="tab">switch.spice</button><button type="button" data-tab="t2" role="tab">sweep.py</button><button type="button" data-tab="t3" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba04" data-tab="t0"><pre data-copy>* A04 lab: the CMOS inverter as a digital gate and as an amplifier (square-law models)
+*   NMOS: mu_n Cox = 200 uA/V^2, VTn = 0.5 V;  PMOS: mu_p Cox = 80 uA/V^2, |VTp| = 0.5 V; VDD = 1.8 V
+*   INV1  symmetric, lambda = 0: Wn/L = 2, Wp/L = 5  -&gt;  kn = kp = 400 uA/V^2
+*   INV2  skewed,    lambda = 0: Wn/L = 2, Wp/L = 1.25 -&gt; kp = kn/4
+*   INV3  symmetric, lambda = 0.1: the small-signal gain at VM
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model P0 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vin in 0 0
+M1n o1 in 0 0 N0 W=2u L=1u
+M1p o1 in vdd vdd P0 W=5u L=1u
+M2n o2 in 0 0 N0 W=2u L=1u
+M2p o2 in vdd vdd P0 W=1.25u L=1u
+M3n o3 in 0 0 NL W=2u L=1u
+M3p o3 in vdd vdd PL W=5u L=1u
+
+.control
+dc vin 0 1.8 0.5m
+let g1 = deriv(v(o1))
+let d1 = v(o1) - v(in)
+let d2 = v(o2) - v(in)
+let d3 = v(o3) - v(in)
+let g3 = deriv(v(o3))
+meas dc vm1 when d1 = 0
+meas dc vm2 when d2 = 0
+meas dc vm3 when d3 = 0
+meas dc vil when g1 = -1 cross=1
+meas dc vih when g1 = -1 cross=last
+meas dc voh find v(o1) at=vil
+meas dc vol find v(o1) at=vih
+meas dc gain3 find g3 at=vm3
+echo RESULT vm_sym $&amp;vm1
+echo RESULT vm_skew $&amp;vm2
+echo RESULT vm_lam $&amp;vm3
+echo RESULT vil $&amp;vil
+echo RESULT vih $&amp;vih
+echo RESULT voh_at_vil $&amp;voh
+echo RESULT vol_at_vih $&amp;vol
+echo RESULT gain_lam $&amp;gain3
+if $?batchmode = 0
+  plot v(o1) v(o2) v(o3) xlabel 'Vin (V)' ylabel 'Vout (V)'
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba04" data-tab="t1" hidden><pre data-copy>* A04 lab: MOS switches. On-resistance of an NMOS switch, a PMOS switch and a
+* transmission gate (both in parallel) as the signal voltage VS moves from 0 to VDD.
+*   gates: NMOS at VDD = 1.8 V, PMOS at 0 V; W/L = 10 (NMOS), 25 (PMOS) -&gt; k = 2 mA/V^2 each
+*   hand (deep triode): Ron,n = 1 / (kn (VDD - VS - VTn)),  Ron,p = 1 / (kp (VS - |VTp|))
+* A 1 uA test current flows through each switch; Ron = voltage drop / 1 uA.
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model P0 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+VDD vdd 0 1.8
+VS  s 0 0.2
+* NMOS alone
+Mn1 s  vdd dn 0 N0 W=10u L=1u
+In1 dn 0 1u
+* PMOS alone
+Mp2 s  0 dp vdd P0 W=25u L=1u
+Ip2 dp 0 1u
+* transmission gate
+Mn3 s  vdd dt 0 N0 W=10u L=1u
+Mp3 s  0 dt vdd P0 W=25u L=1u
+It3 dt 0 1u
+
+.control
+foreach vs 0.2 0.9 1.1 1.6
+  alter vs dc = $vs
+  op
+  let rn = (v(s) - v(dn)) / 1u
+  let rp = (v(s) - v(dp)) / 1u
+  let rt = (v(s) - v(dt)) / 1u
+  echo RESULT ron_n_$vs $&amp;rn
+  echo RESULT ron_p_$vs $&amp;rp
+  echo RESULT ron_tg_$vs $&amp;rt
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba04" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""A04 lab: an automated sweep, the way analog designers script a simulator.
+
+For every combination of PMOS/NMOS strength ratio and supply voltage this script
+  1. writes a netlist from a template (string formatting, no copy-paste),
+  2. runs `ngspice -b` on it,
+  3. parses the RESULT lines it prints,
+  4. compares the switching threshold VM with the hand formula,
+and finally writes build/sweep.csv and, if matplotlib is installed, build/sweep.png.
+
+  python3 scripts/sweep.py [--ngspice PATH] [--plot]
+"""
+import argparse, csv, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+BUILD = LAB / "build"
+
+KN, KP_UNIT, VTN, VTP = 400e-6, 80e-6, 0.5, 0.5     # NMOS k fixed (W/L = 2); PMOS k = 80 uA/V^2 x W/L
+
+TEMPLATE = """* generated by sweep.py: inverter with kp/kn = {ratio}, VDD = {vdd}
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model P0 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+VDD vdd 0 {vdd}
+Vin in 0 0
+Mn out in 0 0 N0 W=2u L=1u
+Mp out in vdd vdd P0 W={wp}u L=1u
+.control
+dc vin 0 {vdd} 0.5m
+let d = v(out) - v(in)
+meas dc vm when d = 0
+echo RESULT vm $&amp;vm
+.endc
+.end
+"""
+
+def vm_hand(ratio, vdd):
+    """Switching threshold of a square-law inverter (lambda = 0), r = sqrt(kp/kn)."""
+    r = math.sqrt(ratio)
+    return (VTN + r * (vdd - VTP)) / (1 + r)
+
+def run(ngspice, text, name):
+    BUILD.mkdir(exist_ok=True)
+    net = BUILD / f"{name}.spice"
+    net.write_text(text)
+    out = subprocess.run([ngspice, "-b", str(net)], capture_output=True, text=True).stdout
+    return {k: float(v) for k, v in re.findall(r"^RESULT\s+(\S+)\s+(\S+)", out, re.M)}
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    ap.add_argument("--plot", action="store_true")
+    a = ap.parse_args()
+    rows, worst = [], 0.0
+    for vdd in (1.2, 1.8):
+        for ratio in (0.25, 0.5, 1.0, 2.0, 4.0):
+            wp = ratio * KN / KP_UNIT                    # PMOS W/L that gives kp = ratio x kn
+            res = run(a.ngspice, TEMPLATE.format(ratio=ratio, vdd=vdd, wp=wp), f"sweep_{vdd}_{ratio}")
+            hand = vm_hand(ratio, vdd)
+            err = abs(res["vm"] - hand) / hand
+            worst = max(worst, err)
+            rows.append({"vdd": vdd, "kp_over_kn": ratio, "wp_over_l": wp, "vm_sim": res["vm"], "vm_hand": hand, "error_pct": 100 * err})
+            print(f"VDD {vdd:.1f} V  kp/kn {ratio:4.2f}  Wp/L {wp:5.2f}:  VM {res['vm']:.4f} V  (hand {hand:.4f} V, {100 * err:.2f} %)")
+    with open(BUILD / "sweep.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader(); w.writerows(rows)
+    print(f"wrote build/sweep.csv ({len(rows)} runs), worst error {100 * worst:.2f} %")
+    if a.plot:
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+        except ImportError:
+            print("matplotlib not installed: skipping the plot (pip install matplotlib)")
+        else:
+            for vdd in (1.2, 1.8):
+                r = [x for x in rows if x["vdd"] == vdd]
+                plt.semilogx([x["kp_over_kn"] for x in r], [x["vm_sim"] for x in r], "o", label=f"ngspice, VDD = {vdd} V")
+                xs = [0.25 * 1.05 ** i for i in range(58)]
+                plt.semilogx(xs, [vm_hand(x, vdd) for x in xs], "-", label=f"hand formula, VDD = {vdd} V")
+            plt.xlabel("kp / kn"); plt.ylabel("VM (V)"); plt.grid(True, which="both", alpha=0.3); plt.legend()
+            plt.savefig(BUILD / "sweep.png", dpi=120)
+            print("wrote build/sweep.png")
+    return 0 if worst &lt; 0.005 else 1
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+<div class="tabpanel" data-group="laba04" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+"""A04 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ["inv_vtc.spice", "switch.spice"]
+VDD, VT = 1.8, 0.5
+KN = KP = 400e-6                                 # the symmetric inverter
+KSW = 2e-3                                       # switch transistors: k = 2 mA/V^2 each
+
+
+def hand(sim):
+    exp = {}
+    # inverter, lambda = 0
+    exp["vm_sym"] = (VDD / 2, 0.002, "VM = VDD/2 (symmetric)")
+    r = math.sqrt(0.25)
+    exp["vm_skew"] = ((VT + r * (VDD - VT)) / (1 + r), 0.002, "VM = (VTn + r(VDD - |VTp|))/(1 + r), r = sqrt(kp/kn)")
+    exp["vil"] = ((3 * VDD + 2 * VT) / 8, 0.002, "VIL = (3 VDD + 2 VT)/8 (symmetric)")
+    exp["vih"] = ((5 * VDD - 2 * VT) / 8, 0.002, "VIH = (5 VDD - 2 VT)/8 (symmetric)")
+    # gain at VM with lambda = 0.1: -(gmn + gmp)/(gdsn + gdsp)
+    lam, vm = 0.1, sim.get("vm_lam", 0.9)
+    vovn, vovp = vm - VT, VDD - vm - VT
+    gm = KN * vovn * (1 + lam * vm) + KP * vovp * (1 + lam * (VDD - vm))
+    gds = lam * KN / 2 * vovn ** 2 + lam * KP / 2 * vovp ** 2
+    exp["gain_lam"] = (-gm / gds, 0.005, "-(gmn + gmp)/(gdsn + gdsp) at VM")
+    # switches: deep triode, Ron = 1/(k Vov); the 1 uA test current adds a tiny Vds/2Vov error
+    for vs in ("0.2", "0.9", "1.1", "1.6"):
+        v = float(vs)
+        ovn, ovp = VDD - v - VT, v - VT
+        rn = 1 / (KSW * ovn) if ovn &gt; 0.05 else None
+        rp = 1 / (KSW * ovp) if ovp &gt; 0.05 else None
+        if rn: exp["ron_n_" + vs] = (rn, 0.01, "1/(kn (VDD - VS - VTn))")
+        if rp: exp["ron_p_" + vs] = (rp, 0.01, "1/(kp (VS - |VTp|))")
+        par = [x for x in (rn, rp) if x]
+        exp["ron_tg_" + vs] = (1 / sum(1 / x for x in par), 0.01, "Ron,n || Ron,p")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}"); bad += 1; continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a04-s1"><label for="s1">Put the lab under Git and run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a04_lab.zip -d a04 &amp;&amp; cd a04
+git init &amp;&amp; printf 'build/\n*.raw\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "A04 lab: starting point"
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+vm_sym              0.90024          0.9    0.03%  VM = VDD/2 (symmetric)
+vm_skew             0.76675      0.76667    0.01%  VM = (VTn + r(VDD - |VTp|))/(1 + r), r = sqrt(kp/kn)
+vil                     0.8          0.8    0.00%  VIL = (3 VDD + 2 VT)/8 (symmetric)
+vih                       1            1    0.00%  VIH = (5 VDD - 2 VT)/8 (symmetric)
+gain_lam              -54.5        -54.5    0.00%  -(gmn + gmp)/(gdsn + gdsp) at VM
+ron_n_0.2            454.45       454.55    0.02%  1/(kn (VDD - VS - VTn))
+ron_tg_0.2           454.45       454.55    0.02%  Ron,n || Ron,p
+ron_n_0.9            1248.3         1250    0.14%  1/(kn (VDD - VS - VTn))
+ron_p_0.9              1252         1250    0.16%  1/(kp (VS - |VTp|))
+ron_tg_0.9              625          625    0.00%  Ron,n || Ron,p
+ron_n_1.1            2484.6         2500    0.62%  1/(kn (VDD - VS - VTn))
+ron_p_1.1            833.91       833.33    0.07%  1/(kp (VS - |VTp|))
+ron_tg_1.1              625          625    0.00%  Ron,n || Ron,p
+ron_p_1.6            454.64       454.55    0.02%  1/(kp (VS - |VTp|))
+ron_tg_1.6           454.64       454.55    0.02%  Ron,n || Ron,p
+15 of 15 checks pass</pre>
+            <p>The NMOS switch at 1.1 V is 0.6 % off: the 1 µA test current puts 2.5 mV across it, and the triode equation's V<sub>DS</sub><sup>2</sup>/2 term is no longer negligible against a 0.2 V overdrive. Where is the NMOS switch at 1.6 V? (Off: V<sub>GS</sub> = 0.2 V is below V<sub>T</sub>, so the check has no NMOS entry there.)</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a04-s2"><label for="s2">Automate a sweep with Python</label></div>
+          <div class="step-body">
+<pre data-copy>make plot              <span class="c"># 10 netlists, build/sweep.csv and build/sweep.png</span></pre>
+<pre class="mini">VDD 1.2 V  kp/kn 0.25  Wp/L  1.25:  VM 0.5668 V  (hand 0.5667 V, 0.01 %)
+VDD 1.2 V  kp/kn 1.00  Wp/L  5.00:  VM 0.6002 V  (hand 0.6000 V, 0.04 %)
+VDD 1.2 V  kp/kn 4.00  Wp/L 20.00:  VM 0.6332 V  (hand 0.6333 V, 0.01 %)
+VDD 1.8 V  kp/kn 0.25  Wp/L  1.25:  VM 0.7668 V  (hand 0.7667 V, 0.01 %)
+VDD 1.8 V  kp/kn 1.00  Wp/L  5.00:  VM 0.9002 V  (hand 0.9000 V, 0.03 %)
+VDD 1.8 V  kp/kn 4.00  Wp/L 20.00:  VM 1.0333 V  (hand 1.0333 V, 0.01 %)
+  ...
+wrote build/sweep.csv (10 runs), worst error 0.04 %
+wrote build/sweep.png</pre>
+            <p>Open <code>build/sweep.png</code>: on a log axis V<sub>M</sub> is nearly a straight line in k<sub>p</sub>/k<sub>n</sub>. Look at one generated netlist in <code>build/</code> and find where the template's <code>{wp}</code> was filled in. Add a third supply (2.5 V) by changing one line, and commit the change on a new branch.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a04-s3"><label for="s3">Look at the curves</label></div>
+          <div class="step-body">
+<pre data-copy>make vtc               <span class="c"># the three inverters: symmetric, skewed, lambda = 0.1</span></pre>
+            <p>The skewed inverter (weak PMOS) switches at 0.77 V instead of 0.9 V. Which noise margin did it lose, and which did it gain? Compare the λ = 0.1 curve with the λ = 0 one: where do they differ?</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Corner sweep.</b> Extend <code>sweep.py</code> to vary V<sub>TN</sub> and |V<sub>TP</sub>| by ±50 mV (the four "fast/slow" combinations) and tabulate V<sub>M</sub> and the gain. Which corner gives the lowest gain?</li>
+            <li><b>Transmission gate sizing.</b> Find the PMOS width that makes the transmission gate's R<sub>on</sub> flattest between 0.3 V and 1.5 V, by a Python sweep, and plot R<sub>on</sub>(V<sub>S</sub>) for three widths.</li>
+            <li><b>Charge injection.</b> Add a 1 pF hold capacitor and a pulsed gate to the NMOS switch, and measure the step at turn-off for V<sub>S</sub> = 0.2, 0.6 and 1.0 V. Compare with ΔV<sub>inj</sub> using the level-1 gate capacitance (add <code>TOX</code> to the model).</li>
+            <li><b>A latch.</b> Simulate two cross-coupled inverters released from a small imbalance (an initial condition), fit the exponential growth, and compare its time constant with C/g<sub>m</sub>.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository (with a sensible <code>.gitignore</code> and at least three commits), the logs of <code>make check</code> and <code>make plot</code>, the plots, and a README with your answers.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. Why does a NAND2 use NMOS transistors twice as wide as an inverter's, and why is NAND usually preferred over NOR?</summary><p>Its two NMOS are in series, so each needs half the resistance to match the inverter's pull-down. NOR has its series stack in the slow PMOS network, which would need devices 4–6 times wider; NAND puts the stack in the fast NMOS network.</p></details>
+          <details><summary>2. An inverter has k<sub>p</sub> = k<sub>n</sub>, V<sub>TN</sub> = |V<sub>TP</sub>| = 0.4 V and V<sub>DD</sub> = 1.2 V. Find V<sub>M</sub>, V<sub>IL</sub>, V<sub>IH</sub> and the noise margins.</summary><p>V<sub>M</sub> = 0.6 V. V<sub>IL</sub> = (3.6 + 0.8)/8 = 0.55 V; V<sub>IH</sub> = (6 − 0.8)/8 = 0.65 V. NM<sub>L</sub> = 0.55 V, NM<sub>H</sub> = 1.2 − 0.65 = 0.55 V.</p></details>
+          <details><summary>3. How much must k<sub>p</sub>/k<sub>n</sub> change to move V<sub>M</sub> from 0.9 V to 1.03 V at 1.8 V?</summary><p>From 1 to about 4 (the lab: 1.0333 V at k<sub>p</sub>/k<sub>n</sub> = 4). V<sub>M</sub> depends on √(k<sub>p</sub>/k<sub>n</sub>), so large ratio changes move it only a little.</p></details>
+          <details><summary>4. Why is the gain at V<sub>M</sub> −(g<sub>mn</sub> + g<sub>mp</sub>)/(g<sub>dsn</sub> + g<sub>dsp</sub>)?</summary><p>Both transistors are saturated and both gates are driven by the input: both transconductances push current into the output in the same direction, and both output conductances load it.</p></details>
+          <details><summary>5. An NMOS switch with k = 2 mA/V², V<sub>T</sub> = 0.5 V, gate at 1.8 V. What is R<sub>on</sub> at V<sub>S</sub> = 0.2 V and at 1.2 V?</summary><p>1/(2m × 1.1) = 455 Ω; 1/(2m × 0.1) = 5 kΩ. Above 1.3 V it is off.</p></details>
+          <details><summary>6. A switch of 1 kΩ samples onto 2 pF. How long must it stay closed for 12-bit settling?</summary><p>t = RC(N + 1) ln 2 = 2 ns × 13 × 0.693 ≈ 18 ns.</p></details>
+          <details><summary>7. Why is charge injection worse than a fixed offset?</summary><p>The channel charge depends on V<sub>GS</sub> = V<sub>DD</sub> − V<sub>S</sub>, so the injected error changes with the signal: it adds distortion. A fixed offset could be calibrated away.</p></details>
+          <details><summary>8. A latch has g<sub>m</sub> = 1 mS and C = 50 fF. How long does it take to turn a 1 mV difference into 0.9 V?</summary><p>τ = 50 ps; t = 50 ps × ln(900) ≈ 340 ps.</p></details>
+          <details><summary>9. What should go in a <code>.gitignore</code> for a simulation project, and why?</summary><p>Generated outputs: <code>build/</code>, <code>*.raw</code>, logs, plots generated by scripts. They are large, change on every run, and can be regenerated from the committed netlists and scripts.</p></details>
+          <details><summary>10. Why run ngspice with <code>-b</code> from a script instead of interactively?</summary><p>Batch mode runs without a window, prints the measurements to stdout and exits, so a script can run hundreds of simulations (corners, sweeps, Monte Carlo), parse every result and compare it with the specification automatically.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a03-opamps.html"><small>← Previous</small>A03 · Op-amps and their specifications</a>
+            <a class="panel" href="a05-single-stage-amplifiers.html" style="text-align:right"><small>Next →</small>A05 · Single-stage amplifiers and gm/ID</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A04 · Digital basics for analog designers, scripting · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/d02/cmosgates.js"></script>
+  <script src="../assets/sims/a04/invvtc.js"></script>
+  <script src="../assets/sims/a04/switch.js"></script>
+  <script src="../assets/sims/a04/latch.js"></script>
+</body>
+</html>

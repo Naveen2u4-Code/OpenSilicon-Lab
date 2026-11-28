@@ -1,0 +1,46 @@
+* A04 lab: the CMOS inverter as a digital gate and as an amplifier (square-law models)
+*   NMOS: mu_n Cox = 200 uA/V^2, VTn = 0.5 V;  PMOS: mu_p Cox = 80 uA/V^2, |VTp| = 0.5 V; VDD = 1.8 V
+*   INV1  symmetric, lambda = 0: Wn/L = 2, Wp/L = 5  ->  kn = kp = 400 uA/V^2
+*   INV2  skewed,    lambda = 0: Wn/L = 2, Wp/L = 1.25 -> kp = kn/4
+*   INV3  symmetric, lambda = 0.1: the small-signal gain at VM
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model P0 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vin in 0 0
+M1n o1 in 0 0 N0 W=2u L=1u
+M1p o1 in vdd vdd P0 W=5u L=1u
+M2n o2 in 0 0 N0 W=2u L=1u
+M2p o2 in vdd vdd P0 W=1.25u L=1u
+M3n o3 in 0 0 NL W=2u L=1u
+M3p o3 in vdd vdd PL W=5u L=1u
+
+.control
+dc vin 0 1.8 0.5m
+let g1 = deriv(v(o1))
+let d1 = v(o1) - v(in)
+let d2 = v(o2) - v(in)
+let d3 = v(o3) - v(in)
+let g3 = deriv(v(o3))
+meas dc vm1 when d1 = 0
+meas dc vm2 when d2 = 0
+meas dc vm3 when d3 = 0
+meas dc vil when g1 = -1 cross=1
+meas dc vih when g1 = -1 cross=last
+meas dc voh find v(o1) at=vil
+meas dc vol find v(o1) at=vih
+meas dc gain3 find g3 at=vm3
+echo RESULT vm_sym $&vm1
+echo RESULT vm_skew $&vm2
+echo RESULT vm_lam $&vm3
+echo RESULT vil $&vil
+echo RESULT vih $&vih
+echo RESULT voh_at_vil $&voh
+echo RESULT vol_at_vih $&vol
+echo RESULT gain_lam $&gain3
+if $?batchmode = 0
+  plot v(o1) v(o2) v(o3) xlabel 'Vin (V)' ylabel 'Vout (V)'
+end
+.endc
+.end

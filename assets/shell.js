@@ -1,0 +1,116 @@
+/* Courseware shell shared by every page: header with module menus, mobile menu,
+   reading-progress bar and "on this page" highlighting.
+   Load in <head> after syllabus.js:  <script src="assets/shell.js"></script> */
+(function () {
+  "use strict";
+  var me = document.currentScript;
+  var ROOT = me ? me.getAttribute("src").replace(/assets\/shell\.js.*$/, "") : "";
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
+  }
+  function here() { return decodeURIComponent(location.pathname.replace(/\\/g, "/")); }
+  function isPage(p) { var x = here(); return x.slice(-p.length - 1) === "/" + p || x === p; }
+
+  function build() {
+    var S = window.SYLLABUS;
+    var cur = null, first = null;
+    if (S) S.tracks.forEach(function (t) {
+      t.phases.forEach(function (ph) {
+        ph.modules.forEach(function (m) {
+          if (m.page && !first) first = m;
+          if (m.page && isPage(m.page)) cur = { t: t, m: m };
+        });
+      });
+    });
+    var onInstall = isPage("install.html") || isPage("install-native.html");
+    var onSkills = isPage("skills.html");
+    var onIntern = isPage("internships.html");
+    var onShuttle = isPage("shuttles.html");
+    var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle;
+
+    function menu(t) {
+      var items = t.phases.map(function (ph) {
+        return '<div class="ac-mhead">' + esc(ph.title) + "</div>" + ph.modules.map(function (m) {
+          var id = t.code + String(m.n).padStart(2, "0");
+          var on = cur && cur.m === m ? " on" : "";
+          return m.page
+            ? '<a class="ac-mi' + on + '" href="' + ROOT + esc(m.page) + '"><span class="ac-n open">' + m.n + "</span>" + esc(m.title) + '<em class="ok">Open</em></a>'
+            : '<span class="ac-mi off"><span class="ac-n">' + m.n + "</span>" + esc(m.title) + "<em>Soon</em></span>";
+        }).join("");
+      }).join("");
+      var active = cur && cur.t === t ? " on" : "";
+      return '<div class="ac-menu" style="--tc:var(--' + t.id + ')"><button type="button" class="ac-link' + active + '" aria-haspopup="true">' +
+        esc(t.title.replace(" Design", "")) + '</button><div class="ac-drop"><div class="ac-dtitle">' + esc(t.title) + "<small>" + esc(t.blurb) + "</small></div>" + items + "</div></div>";
+    }
+
+    if (!document.querySelector('link[rel="icon"]')) {
+      var ic = document.createElement("link");
+      ic.rel = "icon"; ic.type = "image/svg+xml"; ic.href = ROOT + "assets/favicon.svg";
+      document.head.appendChild(ic);
+    }
+    var head = document.createElement("header");
+    head.className = "ac-head";
+    head.innerHTML =
+      '<div class="ac-bar">' +
+      '<a class="ac-logo" href="' + ROOT + 'index.html"><img src="' + ROOT + 'assets/logo.svg" alt="" width="34" height="34">OpenSilicon <span>Lab</span></a>' +
+      '<nav class="ac-nav">' +
+      '<a class="ac-link' + (onIndex ? " on" : "") + '" href="' + ROOT + 'index.html">Course</a>' +
+      '<a class="ac-link' + (onInstall ? " on" : "") + '" href="' + ROOT + 'install.html">Setup</a>' +
+      (S ? S.tracks.map(menu).join("") : "") +
+      '<a class="ac-link' + (onSkills ? " on" : "") + '" href="' + ROOT + 'skills.html">Job skills</a>' +
+      '<a class="ac-link' + (onIntern ? " on" : "") + '" href="' + ROOT + 'internships.html">Internships</a>' +
+      '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
+      "</nav>" +
+      '<a class="ac-cta" href="' + ROOT + (onIndex && first ? esc(first.page) : "index.html#path") + '">' + (onIndex ? "Start learning" : "Learning path") + "</a>" +
+      '<button type="button" class="ac-burger" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>' +
+      '</div><div class="ac-progress"><i></i></div>';
+    var old = document.querySelector(".topbar");
+    if (old) old.replaceWith(head); else document.body.insertBefore(head, document.body.firstChild);
+    document.body.classList.add("ac");
+
+    // mobile menu
+    var burger = head.querySelector(".ac-burger");
+    burger.addEventListener("click", function () {
+      var open = head.classList.toggle("open");
+      burger.setAttribute("aria-expanded", String(open));
+    });
+    // dropdowns open on click too (touch screens)
+    head.querySelectorAll(".ac-menu > button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var m = b.parentNode, was = m.classList.contains("show");
+        head.querySelectorAll(".ac-menu.show").forEach(function (x) { x.classList.remove("show"); });
+        if (!was) m.classList.add("show");
+      });
+    });
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest(".ac-menu")) head.querySelectorAll(".ac-menu.show").forEach(function (x) { x.classList.remove("show"); });
+    });
+
+    // reading progress (module and install pages)
+    var bar = head.querySelector(".ac-progress i");
+    var toc = document.querySelector(".toc");
+    if (!onIndex) {
+      var tick = 0;
+      var upd = function () {
+        var d = document.documentElement, max = d.scrollHeight - d.clientHeight;
+        bar.style.width = (max > 0 ? Math.min(100, 100 * d.scrollTop / max) : 0) + "%";
+        if (toc) spy();
+      };
+      window.addEventListener("scroll", function () { if (!tick) tick = requestAnimationFrame(function () { tick = 0; upd(); }); }, { passive: true });
+      setTimeout(upd, 60);
+    }
+
+    // highlight the section being read in the page's "on this page" card
+    var links = toc ? Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]')) : [];
+    var secs = links.map(function (a) { return document.getElementById(a.getAttribute("href").slice(1)); });
+    function spy() {
+      var best = 0;
+      secs.forEach(function (s, i) { if (s && s.getBoundingClientRect().top <= 120) best = i; });
+      links.forEach(function (a, i) { a.classList.toggle("on", i === best); });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
+  else build();
+})();

@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A07 · Differential pairs · OpenSilicon Lab</title>
+  <meta name="description" content="Why differential signalling, bipolar and MOS differential pairs in large and small signal, half-circuit analysis, common-mode gain and CMRR, offset, and the active-load 5-transistor OTA, with a live transfer-curve simulation and an ngspice lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A07 · Differential pairs</h1>
+      <p class="lede">Almost every amplifier on a chip starts with a differential pair: two matched transistors sharing a tail current. Carrying a signal as the difference of two voltages makes it immune to the supply and substrate noise both wires share. This module derives the pair's transfer curve, its gain for differential and common-mode signals, the sources of offset, and the 5-transistor OTA that turns the pair into a high-gain single-ended amplifier. The lab measures both in ngspice.</p>
+      <div class="tagline"><span>1 live simulation</span><span>Lab: ngspice, 3 checks</span><span>Prerequisites: A05, A06</span><span>Leads to: A08, A10</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#outcomes">Learning outcomes</a></li><li><a href="#why">Why differential</a></li><li><a href="#large">Large signal</a></li><li><a href="#small">Small signal, CMRR, offset</a></li><li><a href="#active">Active load: 5T OTA</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>Explain why differential signalling rejects supply and substrate noise.</li>
+            <li>Derive the large-signal transfer characteristic of the bipolar and the MOS differential pair, and its linear range.</li>
+            <li>Find the differential gain with the half-circuit method, and the common-mode gain with a finite tail resistance.</li>
+            <li>Analyse the differential pair with an active (current-mirror) load: the 5-transistor OTA.</li>
+            <li>Define CMRR and input offset, and explain where they come from.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="why">
+          <h2>1. Why differential?</h2>
+          <div class="theory">
+            <div class="panel"><h4>Noise that both sides share</h4>
+              <p>On a chip, the supply and the substrate carry noise from digital circuits switching nearby. A single-ended signal is measured against ground, so that noise adds straight to it. If the signal is carried on two wires as V<sub>1</sub> − V<sub>2</sub>, with both wires built the same way, the noise appears on both equally (<b>common mode</b>) and cancels in the difference. The same idea removes mains hum from an ECG amplifier.</p></div>
+            <div class="panel"><h4>Differential and common mode</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>DM</mi></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>in</mi><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>in</mi><mn>2</mn></mrow></msub></math><math display="block" class="eq"><msub><mi>V</mi><mi>CM</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>in</mi><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>in</mi><mn>2</mn></mrow></msub></mrow><mn>2</mn></mfrac></math><math display="block" class="eq"><msub><mi>V</mi><mi>out</mi></msub><mo>=</mo><msub><mi>A</mi><mi>DM</mi></msub><msub><mi>V</mi><mi>DM</mi></msub><mo>+</mo><msub><mi>A</mi><mi>CM</mi></msub><msub><mi>V</mi><mi>CM</mi></msub></math><math display="block" class="eq"><mi>C</mi><mi>M</mi><mi>R</mi><mi>R</mi><mo>=</mo><mo>|</mo><mfrac><msub><mi>A</mi><mi>DM</mi></msub><msub><mi>A</mi><mi>CM</mi></msub></mfrac><mo>|</mo></math></div>
+              <p>A good differential amplifier has a large A<sub>DM</sub> and a tiny A<sub>CM</sub>. Differential signals also double the swing for the same supply.</p></div>
+            <div class="panel"><h4>The differential pair</h4>
+              <p>Two identical transistors share a tail current source I<sub>SS</sub>. Their sum of currents is fixed, so the pair can only <b>steer</b> I<sub>SS</sub> between the two sides according to V<sub>in1</sub> − V<sub>in2</sub>. A common-mode change moves both gates and the shared source together: neither V<sub>GS</sub> changes, so neither current changes.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="large">
+          <h2>2. Large-signal behaviour</h2>
+          <div class="theory">
+            <div class="panel"><h4>Bipolar pair</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>I</mi><mrow><mi mathvariant="normal">C</mi><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>I</mi><mrow><mi mathvariant="normal">C</mi><mn>2</mn></mrow></msub><mo>=</mo><msub><mi>I</mi><mi>EE</mi></msub><mspace width="0.17em"/><mi>tanh</mi><mo>&#x2061;</mo><mspace width="0.17em"/><mfrac><mrow><msub><mi>V</mi><mrow><mi>in</mi><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>in</mi><mn>2</mn></mrow></msub></mrow><mrow><mn>2</mn><msub><mi>V</mi><mi>T</mi></msub></mrow></mfrac></math></div>
+              <p>Because I<sub>C</sub> is exponential in V<sub>BE</sub>, the ratio of the two currents is e<sup>ΔV/V<sub>T</sub></sup>. About ±4V<sub>T</sub> ≈ ±100 mV steers essentially all of I<sub>EE</sub> to one side, whatever its value.</p></div>
+            <div class="panel"><h4>MOS pair</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>Δ</mi><mi>I</mi><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>K</mi><mspace width="0.17em"/><mi>Δ</mi><msub><mi>V</mi><mi>in</mi></msub><msqrt><mrow><mfrac><mrow><mn>4</mn><msub><mi>I</mi><mi>SS</mi></msub></mrow><mi>K</mi></mfrac><mo>−</mo><mi>Δ</mi><msubsup><mi>V</mi><mi>in</mi><mn>2</mn></msubsup></mrow></msqrt></math><math display="block" class="eq"><mi>K</mi><mo>=</mo><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>C</mi><mi>ox</mi></msub><mfrac><mi>W</mi><mi>L</mi></mfrac></math><p class='eqnote'>one side turns off at</p><math display="block" class="eq"><mo stretchy="false">|</mo><mi>Δ</mi><msub><mi>V</mi><mi>in</mi></msub><mo stretchy="false">|</mo><mo>=</mo><msqrt><mfrac><mrow><mn>2</mn><msub><mi>I</mi><mi>SS</mi></msub></mrow><mi>K</mi></mfrac></msqrt><mo>=</mo><msqrt><mn>2</mn></msqrt><mspace width="0.17em"/><msub><mi>V</mi><mrow><mi>ov</mi><mo>,</mo><mi>eq</mi></mrow></msub></math></div>
+              <p>The linear range grows with the overdrive of the pair at equilibrium, V<sub>ov,eq</sub> = √(I<sub>SS</sub>/K). Wider transistors give more gain but a narrower range.</p></div>
+            <div class="panel"><h4>Common-mode range</h4>
+              <p>Both input transistors and the tail source must stay in saturation. With resistors R<sub>D</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>CM</mi></msub><mo>≥</mo><msub><mi>V</mi><mrow><mi>GS</mi><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>ov</mi><mo>,</mo><mi>tail</mi></mrow></msub></math><math display="block" class="eq"><msub><mi>V</mi><mi>CM</mi></msub><mo>≤</mo><msub><mi>V</mi><mi>DD</mi></msub><mo>−</mo><msub><mi>R</mi><mi>D</mi></msub><mfrac><msub><mi>I</mi><mi>SS</mi></msub><mn>2</mn></mfrac><mo>+</mo><msub><mi>V</mi><mi>TH</mi></msub></math></div>
+              <p>The input common-mode range is a datasheet specification of every op-amp.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: differential pair transfer characteristic</h3><span class="live">LIVE</span></div>
+            <div data-sim="diffpair"></div>
+          </div>
+          <p class="simnote">The dashed green line is the small-signal gain: it holds only near ΔV = 0. Raise I<sub>SS</sub> and the linear range widens; raise K and the gain rises while the range shrinks. Switch to the bipolar pair: the same shape, but steered completely within about ±100 mV.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="small">
+          <h2>3. Small-signal analysis</h2>
+          <div class="theory">
+            <div class="panel"><h4>Half-circuit for differential signals</h4>
+              <p>Apply +v/2 and −v/2. The two source currents change by equal and opposite amounts, so the shared source node does not move: it is an <b>AC ground</b> for differential signals. Each side is then a CS stage:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>DM</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>out</mi><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>out</mi><mn>2</mn></mrow></msub></mrow><mrow><msub><mi>V</mi><mrow><mi>in</mi><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>in</mi><mn>2</mn></mrow></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>A</mi><mi>DM</mi></msub><mo>=</mo><mo>−</mo><msub><mi>g</mi><mi>m</mi></msub><mo stretchy="false">(</mo><msub><mi>R</mi><mi>D</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>o</mi></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>g</mi><mi>m</mi></msub><mo>=</mo><msqrt><mrow><mi>K</mi><msub><mi>I</mi><mi>SS</mi></msub></mrow></msqrt></math><p class='eqnote'>each side carries I<sub>SS</sub>/2</p></div></div>
+            <div class="panel"><h4>Common-mode gain</h4>
+              <p>With an ideal tail source A<sub>CM</sub> = 0. A real tail source has a finite resistance R<sub>SS</sub>; for common-mode signals each half sees 2R<sub>SS</sub> in its source:</p>
+<div class="eqblock"><p class='eqnote'>single-ended:</p><math display="block" class="eq"><msub><mi>A</mi><mi>CM</mi></msub><mo>≈</mo><mo>−</mo><mfrac><msub><mi>R</mi><mi>D</mi></msub><mrow><mn>1</mn><mo>/</mo><msub><mi>g</mi><mi>m</mi></msub><mo>+</mo><mn>2</mn><msub><mi>R</mi><mi>SS</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>A</mi><mi>CM</mi></msub><mo>≈</mo><mo>−</mo><mfrac><msub><mi>R</mi><mi>D</mi></msub><mrow><mn>2</mn><msub><mi>R</mi><mi>SS</mi></msub></mrow></mfrac></math></div>
+              <p>With perfectly matched sides the differential output still shows no common-mode signal. Mismatch between R<sub>D</sub> or g<sub>m</sub> of the two sides converts common mode into differential output, which limits CMRR. A cascode tail raises R<sub>SS</sub>.</p></div>
+            <div class="panel"><h4>Offset</h4>
+              <p>Random mismatch in V<sub>TH</sub>, W/L and R<sub>D</sub> makes the output nonzero at V<sub>in1</sub> = V<sub>in2</sub>. The input voltage that cancels it is the <b>input-referred offset</b>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mi>OS</mi></msub><mo>≈</mo><mi>Δ</mi><msub><mi>V</mi><mi>TH</mi></msub></math><math display="block" class="eq"><mspace width="2em"/><mo>+</mo><mfrac><msub><mi>V</mi><mi>ov</mi></msub><mn>2</mn></mfrac><mo>(</mo><mfrac><mrow><mi>Δ</mi><msub><mi>R</mi><mi>D</mi></msub></mrow><msub><mi>R</mi><mi>D</mi></msub></mfrac><mo>+</mo><mfrac><mrow><mi>Δ</mi><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo stretchy="false">)</mo></mrow><mrow><mi>W</mi><mo>/</mo><mi>L</mi></mrow></mfrac><mo>)</mo></math></div>
+              <p>Large input devices and small overdrive in the input pair reduce it. Monte Carlo simulation measures it.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="active">
+          <h2>4. The active load: the 5-transistor OTA</h2>
+          <div class="theory">
+            <div class="panel"><h4>Structure</h4>
+              <p>Replace the two drain resistors with a PMOS current mirror: M3 diode-connected on the M1 side, M4 copying its current to the M2 side, where the output is taken. Together with the input pair M1/M2 and the tail M5, this is the <b>5-transistor OTA</b> (operational transconductance amplifier), the first stage of most op-amps.</p></div>
+            <div class="panel"><h4>Gain</h4>
+              <p>A differential input changes I<sub>D1</sub> by +g<sub>m</sub>v/2 and I<sub>D2</sub> by −g<sub>m</sub>v/2. The mirror copies the M1 change to the output, so both halves add: the full g<sub>m</sub>v flows into the output node.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><mo stretchy="false">(</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo>‖</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>4</mn></mrow></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>A</mi><mi>v</mi></msub><mo>=</mo><msub><mi>g</mi><mi>mN</mi></msub><mo stretchy="false">(</mo><msub><mi>r</mi><mi>oN</mi></msub><mo>‖</mo><msub><mi>r</mi><mi>oP</mi></msub><mo stretchy="false">)</mo></math></div>
+              <p>A single-ended output with the gain of a fully differential stage, and a high one: half the intrinsic gain. The lab measures 70.0.</p></div>
+            <div class="panel"><h4>Limits</h4>
+              <ul>
+                <li>The mirror node X adds a pole near g<sub>m3</sub>/C<sub>X</sub> and a zero at twice that frequency (A08).</li>
+                <li>Output swing: between V<sub>CM</sub> − V<sub>TH</sub> and V<sub>DD</sub> − |V<sub>ov4</sub>|.</li>
+                <li>Systematic offset is zero only when the output sits at the same voltage as node X.</li>
+                <li>Gain is only g<sub>m</sub>r<sub>o</sub>/2: telescopic and folded-cascode OTAs (A10) add cascodes.</li>
+              </ul></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>5. Lab: the MOS pair and the 5T OTA in ngspice</h2>
+          <p><b>Goal.</b> Measure the differential pair's small-signal gain and the input difference that turns one side off, then build a 5-transistor OTA and check its gain against g<sub>m1</sub>(r<sub>o2</sub> ‖ r<sub>o4</sub>).</p>
+<p><b>Files</b> (<a href="../labs/a07/a07_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a07/spice/diffpair.spice" download><code>spice/diffpair.spice</code></a>: resistively loaded MOS pair: gain and turn-off point</li><li><a href="../labs/a07/spice/ota5t.spice" download><code>spice/ota5t.spice</code></a>: 5-transistor OTA with a PMOS mirror load</li><li><a href="../labs/a07/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a07/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba07" role="tablist"><button type="button" data-tab="t0" role="tab">diffpair.spice</button><button type="button" data-tab="t1" role="tab">ota5t.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba07" data-tab="t0"><pre data-copy>* A07 lab: MOS differential pair, large and small signal
+*   ISS = 200 uA, RD = 5 kOhm, mu_n Cox W/L = 2 mA/V^2, VTH = 0.5 V, lambda = 0
+*   hand: Av = gm RD with gm = sqrt(mu_n Cox (W/L) ISS);
+*         one side turns fully off at |Vin1 - Vin2| = sqrt(2 ISS / (mu_n Cox W/L))
+.model N0 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+VDD vdd 0 1.8
+Vcm cm 0 1.0
+Vid in1 cm DC 0 AC 1
+Ein in2 cm in1 cm -1
+R1  vdd o1 5k
+R2  vdd o2 5k
+M1  o1 in1 t 0 N0 W=10u L=1u
+M2  o2 in2 t 0 N0 W=10u L=1u
+Iss t 0 200u
+
+.control
+* the input source sets half the differential voltage: vin1 - vin2 = 2 * vid
+dc vid -0.4 0.4 1m
+let vdiff = 2 * v(in1, cm)
+let vout = v(o1) - v(o2)
+let i1 = (1.8 - v(o1)) / 5k
+* where M2 turns off: i1 reaches ISS
+meas dc voff find vdiff when i1 = 199.999u rise=1
+echo RESULT dp_vid_off $&amp;voff
+ac lin 1 1k 1k
+* small-signal differential gain (vout / (vin1 - vin2))
+let adm = real((v(o1) - v(o2)) / (2 * v(in1, cm)))
+echo RESULT dp_gain $&amp;adm
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba07" data-tab="t1" hidden><pre data-copy>* A07 lab: 5-transistor OTA (NMOS input pair, PMOS mirror load), square-law models
+*   ISS = 100 uA (ideal tail), W/L: input 20/1, load 10/1
+*   hand: Av = gm1 (ro2 || ro4),  gm1 = sqrt(K_N ISS),  ro = 1/(lambda ISS/2)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vcm cm 0 0.9
+Vid inp cm DC 0 AC 0.5
+Ein inn cm inp cm -1
+M1  x  inp t 0 NL W=20u L=1u
+M2  out inn t 0 NL W=20u L=1u
+M3  x  x vdd vdd PL W=10u L=1u
+M4  out x vdd vdd PL W=10u L=1u
+Iss t 0 100u
+* a high-resistance path sets the output DC level without loading it (as the next stage would)
+.control
+op
+echo RESULT vout_dc $&amp;v(out)
+echo RESULT vx $&amp;v(x)
+echo RESULT vt $&amp;v(t)
+ac lin 1 1k 1k
+let av = real(v(out))
+echo RESULT av_dm $&amp;av
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba07" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""A07 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ['diffpair.spice', 'ota5t.spice']
+
+# square-law (ngspice level 1) NMOS used by the netlists
+KP, VTH, LAM = 200e-6, 0.5, 0.1
+
+
+def solve(f, lo, hi):
+    """Bisection for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    exp = {}
+    K, iss = KP * 10, 200e-6
+    exp["dp_gain"] = (-math.sqrt(K * iss) * 5e3, 0.01, "-gm RD, gm = sqrt(K ISS)")
+    exp["dp_vid_off"] = (math.sqrt(2 * iss / K), 0.01, "sqrt(2 ISS / K)")
+    # 5T OTA, from the measured bias points
+    if "vt" in sim:
+        KN, KPP, i = KP * 20, 80e-6 * 10, 50e-6
+        vt, vo, vx = sim["vt"], sim["vout_dc"], sim["vx"]
+        vovn = 0.9 - vt - VTH
+        gm1 = KN * vovn * (1 + LAM * (vo - vt))
+        gdsn = LAM * 0.5 * KN * vovn ** 2
+        vovp = 1.8 - vx - VTH
+        gdsp = LAM * 0.5 * KPP * vovp ** 2
+        exp["av_dm"] = (gm1 / (gdsn + gdsp), 0.01, "gm1 (ro2 || ro4), bias measured")
+    return exp
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a07-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a07_lab.zip -d a07 &amp;&amp; cd a07
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+dp_gain             -3.1623      -3.1623    0.00%  -gm RD, gm = sqrt(K ISS)
+dp_vid_off          0.44664      0.44721    0.13%  sqrt(2 ISS / K)
+av_dm                69.998       70.542    0.77%  gm1 (ro2 || ro4), bias measured
+3 of 3 checks pass</pre>
+            <p>The OTA's hand value uses the simulated bias voltages for g<sub>m</sub> and r<sub>o</sub>. The quick estimate with r<sub>o</sub> ≈ 1/(λI<sub>D</sub>) gives 63: 10 % low, because it ignores the (1 + λV<sub>DS</sub>) factors.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a07-s2"><label for="s2">Common-mode gain</label></div>
+          <div class="step-body">
+            <p>In <code>ota5t.spice</code>, replace the ideal tail <code>Iss</code> by an NMOS current source, drive both inputs together with an AC source on <code>Vcm</code>, and measure A<sub>CM</sub> and CMRR. Then make M1 1 % wider than M2 and measure again.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Plot the MOS pair's ΔI against ΔV<sub>in</sub> from <code>make diffpair</code> and overlay the square-law formula.</li>
+            <li>Find the OTA's input common-mode range by sweeping <code>Vcm</code> and plotting the gain.</li>
+            <li>Monte Carlo offset: give each input transistor a random V<sub>TH</sub> offset (σ = 5 mV) over 100 runs and report σ(V<sub>OS</sub>).</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>6. Check yourself</h2>
+          <details><summary>1. Supply noise of 10 mV appears on both outputs of a differential amplifier. What appears in the differential output?</summary><p>Ideally nothing: it is common mode and cancels in V<sub>out1</sub> − V<sub>out2</sub>. In practice, only the part converted by mismatch.</p></details>
+          <details><summary>2. A MOS pair has I<sub>SS</sub> = 400 µA and K = 4 mA/V². At what input difference does one side turn off?</summary><p>√(2 × 400µ/4m) = √0.2 ≈ 0.45 V.</p></details>
+          <details><summary>3. Why is the common source node an AC ground for differential signals?</summary><p>The two currents change by equal and opposite amounts, so the tail current, and with it the source voltage, does not change.</p></details>
+          <details><summary>4. A pair has g<sub>m</sub> = 1 mS per side, R<sub>D</sub> = 10 kΩ and a tail resistance R<sub>SS</sub> = 50 kΩ. Estimate A<sub>DM</sub> and the single-ended A<sub>CM</sub> (λ = 0).</summary><p>A<sub>DM</sub> = −10. A<sub>CM</sub> ≈ −10k/(1k + 100k) ≈ −0.1.</p></details>
+          <details><summary>5. What is the gain of a 5T OTA with g<sub>m1</sub> = 0.5 mS and r<sub>oN</sub> = r<sub>oP</sub> = 200 kΩ?</summary><p>0.5 mS × 100 kΩ = 50.</p></details>
+          <details><summary>6. Why does a bipolar pair have a much narrower linear input range than a MOS pair?</summary><p>Its current depends exponentially on V<sub>BE</sub>, so the scale is V<sub>T</sub> = 26 mV. A MOS pair's scale is its overdrive, typically 0.1–0.3 V.</p></details>
+          <details><summary>7. Name two ways to reduce the input offset of a differential pair.</summary><p>Larger input transistors (mismatch ∝ 1/√(WL)) with common-centroid layout. A lower overdrive of the input pair also helps: it shrinks the (V<sub>ov</sub>/2) term, the part of the offset caused by load and W/L mismatch.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a06-current-mirrors.html"><small>← Previous</small>A06 · Current mirrors and biasing</a>
+            <a class="panel" href="a08-frequency-response.html" style="text-align:right"><small>Next →</small>A08 · Frequency response and noise</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A07 · Differential pairs · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a07/diffpair.js"></script>
+</body>
+</html>
