@@ -109,6 +109,13 @@
       var best = 0;
       secs.forEach(function (s, i) { if (s && s.getBoundingClientRect().top <= 120) best = i; });
       links.forEach(function (a, i) { a.classList.toggle("on", i === best); });
+      // a long contents card scrolls on its own: keep the highlighted link in view
+      var a = links[best];
+      if (a && toc.scrollHeight > toc.clientHeight + 1) {
+        var top = a.getBoundingClientRect().top - toc.getBoundingClientRect().top + toc.scrollTop, bottom = top + a.offsetHeight;
+        if (top < toc.scrollTop + 8) toc.scrollTop = Math.max(0, top - 40);
+        else if (bottom > toc.scrollTop + toc.clientHeight - 8) toc.scrollTop = bottom - toc.clientHeight + 40;
+      }
     }
   }
 
