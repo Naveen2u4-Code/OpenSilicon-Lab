@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D00 · Introduction to VLSI · OpenSilicon Lab</title>
+  <meta name="description" content="What VLSI is, the chip design flow from specification to GDSII, front-end and back-end roles, Moore's law, FPGA vs ASIC vs SoC, verification levels and where the industry is heading, with live simulations and a first open-source flow lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+        <a href="../index.html#track-analog">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
+      <h1>D00 · Introduction to VLSI and the chip design flow</h1>
+      <p class="lede">Before the details, the map. This module explains what VLSI design is, the steps that turn an idea into a manufactured chip, which of those steps are front end and which are back end, and the jobs attached to each. It covers Moore's law and what a "nanometre node" means, when to choose an FPGA, an ASIC or an SoC, how verification is split into IP, subsystem and SoC levels, and where the industry is heading. The lab takes a small counter through simulation, synthesis and gate-level simulation with open-source tools.</p>
+      <div class="tagline">
+        <span>3 live simulations</span><span>Lab: Icarus Verilog + Yosys</span><span>Prerequisite: none</span><span>Leads to: every module</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#outcomes">Learning outcomes</a></li>
+          <li><a href="#what">What VLSI design is</a></li>
+          <li><a href="#flow">The design flow</a></li>
+          <li><a href="#domains">Front end, back end, roles</a></li>
+          <li><a href="#moore">Moore's law and nodes</a></li>
+          <li><a href="#fpga">FPGA vs ASIC vs SoC</a></li>
+          <li><a href="#verif">Verification levels</a></li>
+          <li><a href="#future">What comes next</a></li>
+          <li><a href="#lab">Lab: a first open flow</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="outcomes">
+          <h2>Learning outcomes</h2>
+          <p>After this module you can:</p>
+          <ol>
+            <li>List the steps from specification to GDSII and tape-out, with what goes in and comes out of each and the tools used.</li>
+            <li>Separate front-end and back-end work, and name the engineering roles in each and what they are asked in interviews.</li>
+            <li>Explain Moore's law, why node names such as "5 nm" no longer describe a physical size, and what has replaced simple scaling.</li>
+            <li>Choose between an FPGA, an ASIC and an SoC for a product, using cost, volume, performance and flexibility.</li>
+            <li>Describe IP-level, subsystem-level and SoC-level verification and what each one is meant to catch.</li>
+            <li>Run a design through RTL simulation, synthesis and gate-level simulation with Icarus Verilog and Yosys.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="what">
+          <h2>1. What VLSI design is</h2>
+          <div class="theory">
+            <div class="panel"><h4>Very large scale integration</h4>
+              <p>VLSI means putting millions to hundreds of billions of transistors on one piece of silicon. Nobody draws them by hand: engineers describe behaviour in a hardware description language and let tools build the transistors, guided by constraints and checked at every step.</p></div>
+            <div class="panel"><h4>Digital, analog, mixed-signal</h4>
+              <p><b>Digital</b> chips work with 0s and 1s and are mostly built automatically from standard cells (this track). <b>Analog</b> circuits (amplifiers, references, PLLs, data converters) are designed transistor by transistor (the A track). Most real chips are <b>mixed-signal</b>: a digital core surrounded by analog blocks.</p></div>
+            <div class="panel"><h4>Why digital electronics first</h4>
+              <p>Every RTL line you write becomes gates and flip-flops. Synthesis, timing analysis, DFT and physical design all reason about those gates. D01's Boolean algebra, flip-flops and setup/hold are the vocabulary of every later module and of most interview questions.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="flow">
+          <h2>2. The design flow: from specification to silicon</h2>
+          <p>A chip goes through the same sequence whether it is a tiny SKY130 shuttle design or a 3 nm processor. The tools and the team size change, the steps do not. Click each step to see its inputs, outputs, tools and the people who do it.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: design-flow explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="flow"></div>
+          </div>
+          <div class="theory">
+            <div class="panel"><h4>It is not a straight line</h4>
+              <p>Timing that fails after routing sends you back to synthesis or RTL. A bug found in SoC verification goes back to the block designer. Most of a project's time is spent in these loops, which is why every step is scripted and re-run many times a day.</p></div>
+            <div class="panel"><h4>The files that move between steps</h4>
+              <ul>
+                <li><b>RTL</b> (.v, .sv) and <b>SDC</b> constraints</li>
+                <li><b>Liberty</b> (.lib): cell timing and power. <b>LEF</b>: cell and macro shapes</li>
+                <li><b>Netlist</b> (.v), <b>DEF</b>: placed and routed design</li>
+                <li><b>SPEF</b>: extracted parasitics. <b>GDSII</b>/OASIS: the final layout</li>
+              </ul></div>
+            <div class="panel"><h4>PDK</h4>
+              <p>The foundry's <b>process design kit</b> holds the device models, design rules, standard-cell and I/O libraries and tool decks. Open PDKs (SKY130, GF180MCU, IHP SG13G2) let anyone run the whole flow; this course uses them throughout.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="domains">
+          <h2>3. Front end, back end, and the jobs in each</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Role</th><th>Domain</th><th>Daily work</th><th>Core skills</th><th>Modules</th></tr>
+            <tr><td>RTL design engineer</td><td>Front end</td><td>Micro-architecture, Verilog/SystemVerilog, lint, CDC, synthesis hand-off</td><td>Digital logic, FSMs, pipelines, buses, timing</td><td>D01–D09, D15</td></tr>
+            <tr><td>Design verification engineer</td><td>Front end</td><td>Testbenches, UVM, constrained-random, coverage, debug, regressions</td><td>SystemVerilog, OOP, UVM, protocols, scripting</td><td>D10–D14</td></tr>
+            <tr><td>DFT engineer</td><td>Front end / back end</td><td>Scan insertion, ATPG, MBIST, JTAG, test coverage</td><td>Fault models, scan, STA basics, Tcl</td><td>D17</td></tr>
+            <tr><td>Synthesis / STA engineer</td><td>Front end / back end</td><td>Constraints, synthesis, timing closure, sign-off timing</td><td>SDC, STA, Liberty, Tcl</td><td>D15, D16</td></tr>
+            <tr><td>Physical design engineer</td><td>Back end</td><td>Floorplan, power plan, placement, CTS, routing, ECOs</td><td>PD flow, STA, Tcl, Linux</td><td>D18–D21</td></tr>
+            <tr><td>Physical verification engineer</td><td>Back end</td><td>DRC, LVS, antenna, ERC, density and DFM checks</td><td>Design rules, layout, Calibre/Magic decks</td><td>D20, A18</td></tr>
+            <tr><td>FPGA engineer</td><td>Both, on FPGAs</td><td>RTL, constraints, timing closure, board bring-up</td><td>Verilog/VHDL, Vivado/Quartus, interfaces</td><td>F01–F11</td></tr>
+            <tr><td>Analog / layout engineer</td><td>Full custom</td><td>Circuit design, simulation, layout, post-layout checks</td><td>Device physics, SPICE, matching</td><td>A01–A21</td></tr>
+          </table></div>
+          <p>The <a href="../skills.html">job-skills map</a> lists the skills that real job postings ask for and the module that teaches each one.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="moore">
+          <h2>4. Moore's law and nanometre nodes</h2>
+          <div class="theory">
+            <div class="panel"><h4>The observation</h4>
+              <p>In 1965 Gordon Moore noticed that the number of components per chip was doubling every year; in 1975 he revised it to about every two years. It is an economic trend, not a law of physics: each new process node made transistors smaller, faster, cheaper and lower-power at the same time (Dennard scaling).</p></div>
+            <div class="panel"><h4>What "7 nm" means today</h4>
+              <p>Node names used to match the gate length. Since roughly 2000 they have been labels for a generation: no feature on a "5 nm" chip measures 5 nm. Compare nodes by transistor density, gate pitch and metal pitch instead.</p></div>
+            <div class="panel"><h4>After Dennard scaling</h4>
+              <p>Around 2005 the supply voltage stopped falling, so power density stopped improving and clock speeds levelled off. Progress now comes from new transistors (FinFET, then gate-all-around nanosheets), more cores, specialised accelerators, and stacking or combining several dies.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: Moore's-law plotter</h3><span class="live">LIVE</span></div>
+            <div data-sim="moore"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fpga">
+          <h2>5. FPGA vs ASIC vs SoC</h2>
+          <div class="table-scroll"><table>
+            <tr><th></th><th>FPGA</th><th>ASIC</th><th>SoC</th></tr>
+            <tr><td>What it is</td><td>A chip full of programmable logic (LUTs, flip-flops, RAM, DSP) that you configure with a bitstream</td><td>A chip made for one design: your logic in the foundry's standard cells</td><td>A whole system on one die: CPU cores, memory, buses, peripherals, often analog. Built as an ASIC (or on a large FPGA)</td></tr>
+            <tr><td>Up-front cost</td><td>Very low</td><td>High: masks, tools, team, months</td><td>Highest</td></tr>
+            <tr><td>Cost per unit</td><td>High</td><td>Low at volume</td><td>Low at volume</td></tr>
+            <tr><td>Speed, power, area</td><td>Typically several times slower and more power-hungry</td><td>Best</td><td>Best, plus integration</td></tr>
+            <tr><td>Change after shipping</td><td>Yes: load a new bitstream</td><td>No: a fix means a new tape-out</td><td>Software yes, hardware no</td></tr>
+            <tr><td>Typical use</td><td>Prototyping, low volume, telecom, defence, test equipment</td><td>High volume, a fixed function</td><td>Phones, laptops, cars, IoT</td></tr>
+          </table></div>
+          <p>The same RTL and verification skills apply to all three. ASIC designers prototype on FPGAs, and FPGA engineers work with SoC concepts such as buses and soft processors (F06, F09).</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: ASIC vs FPGA cost crossover</h3><span class="live">LIVE</span></div>
+            <div data-sim="cost"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="verif">
+          <h2>6. IP, subsystem and SoC-level verification</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Level</th><th>What is under test</th><th>What it catches</th><th>Typical environment</th></tr>
+            <tr><td>IP (block)</td><td>One block: a FIFO, a UART, an AXI slave</td><td>Functional bugs inside the block; every corner of its spec</td><td>UVM or cocotb testbench driving the block's ports; full coverage closure</td></tr>
+            <tr><td>Subsystem</td><td>A group of IPs: a CPU cluster with caches, a peripheral set on a bus</td><td>Integration bugs: wrong connections, address maps, arbitration, clock and reset interaction</td><td>Reused IP agents plus a bus model or a processor</td></tr>
+            <tr><td>SoC</td><td>The whole chip</td><td>System use cases: boot, interrupts, DMA, low-power modes, software running on the real CPU</td><td>C tests on the embedded CPU, emulation, FPGA prototyping</td></tr>
+          </table></div>
+          <p>Lower levels are fast and thorough; higher levels are slow and catch what only appears when everything runs together. Bugs found later cost more to fix, so verification teams push as much as possible down to the IP level. D10–D14 build these environments step by step.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="future">
+          <h2>7. What comes next in VLSI</h2>
+          <div class="theory">
+            <div class="panel"><h4>Chiplets and 3D integration</h4>
+              <p>Instead of one huge die, several smaller dies (chiplets) are joined in one package with standards such as UCIe, or stacked vertically with through-silicon vias and hybrid bonding. This raises yield, and each die can use the best process for its job.</p></div>
+            <div class="panel"><h4>New transistors and wiring</h4>
+              <p>Gate-all-around nanosheet transistors replace FinFETs at the newest nodes, and backside power delivery moves the power grid under the transistors to free routing space on top. Physical design, timing and reliability all have to adapt.</p></div>
+            <div class="panel"><h4>Domain-specific and open hardware</h4>
+              <p>AI accelerators, RISC-V cores, open PDKs and free tape-out shuttles have changed who can design a chip. A student can now take a design from RTL to manufactured silicon with the tools in this course; see the <a href="../shuttles.html">shuttle tracker</a>.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: a first open-source flow</h2>
+          <p><b>Goal.</b> Take one small design through the front half of the flow: simulate the RTL, synthesize it into gates with Yosys, then simulate the gate-level netlist with the <i>same</i> testbench and get the same answer. Each later module goes deeper into one of these steps.</p>
+          <p><b>Files</b> (<a href="../labs/d00/d00_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d00/counter.v" download><code>counter.v</code></a>: 4-bit counter with enable, asynchronous reset and terminal count</li>
+            <li><a href="../labs/d00/tb_counter.v" download><code>tb_counter.v</code></a>: self-checking testbench, used for both RTL and gate-level simulation</li>
+            <li><a href="../labs/d00/Makefile" download><code>Makefile</code></a>: <code>make sim</code>, <code>make synth</code>, <code>make gls</code>, <code>make waves</code></li>
+          </ul>
+
+          <div class="tabs" data-group="labfile0" role="tablist">
+            <button type="button" data-tab="rtl" role="tab">counter.v</button>
+            <button type="button" data-tab="tb" role="tab">tb_counter.v</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile0" data-tab="rtl"><pre data-copy>// D00 lab: a 4-bit counter with enable and terminal count, the design we take through
+// the open-source flow: RTL simulation -&gt; synthesis -&gt; gate-level simulation.
+`timescale 1ns/1ps
+`default_nettype none
+module counter (
+  input  wire       clk,
+  input  wire       rst_n,   // active-low asynchronous reset
+  input  wire       en,
+  output reg  [3:0] q,
+  output wire       tc       // terminal count: high when q = 15 and en = 1
+);
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n)  q &lt;= 4'd0;
+    else if (en) q &lt;= q + 4'd1;
+
+  assign tc = en &amp; (&amp;q);
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile0" data-tab="tb" hidden><pre data-copy>// D00 lab: self-checking testbench for counter. The same file checks the RTL and the
+// gate-level netlist that Yosys produces.
+`timescale 1ns/1ps
+module tb_counter;
+  reg        clk = 0, rst_n = 0, en = 0;
+  wire [3:0] q;
+  wire       tc;
+
+  counter dut (.clk(clk), .rst_n(rst_n), .en(en), .q(q), .tc(tc));
+
+  always #5 clk = ~clk;            // 100 MHz
+
+  reg [3:0] model = 0;             // what q should be
+  integer   errors = 0, checks = 0, i;
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n)  model &lt;= 0;
+    else if (en) model &lt;= model + 1;
+
+  always @(negedge clk) begin       // check half a cycle after each edge
+    checks = checks + 1;
+    if (q !== model || tc !== (en &amp; (&amp;model))) begin
+      errors = errors + 1;
+      if (errors &lt;= 5) $display("FAIL t=%0t q=%h expected %h tc=%b", $time, q, model, tc);
+    end
+  end
+
+  initial begin
+    $dumpfile("counter.vcd");
+    $dumpvars(0, tb_counter);
+    #12 rst_n = 1;
+    #10 en = 1;
+    for (i = 0; i &lt; 40; i = i + 1) begin
+      @(negedge clk);
+      en = (i % 7 != 3);            // pause the count now and then
+    end
+    rst_n = 0; #7 rst_n = 1;        // asynchronous reset in the middle of a cycle
+    repeat (5) @(negedge clk);
+    if (errors == 0) $display("PASS: counter, %0d checks, 0 errors", checks);
+    else             $display("FAIL: counter, %0d errors in %0d checks", errors, checks);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile0" data-tab="mk" hidden><pre data-copy># D00 lab: one counter through the open-source front-end flow.
+#   make sim      RTL simulation in Icarus Verilog (must print PASS)
+#   make waves    open the waveform in GTKWave
+#   make synth    synthesize with Yosys: cell report + gate-level netlist build/counter_net.v
+#   make gls      gate-level simulation: the same testbench on the synthesized netlist
+#                 (write_verilog prints Yosys's generic cells as plain expressions, so no cell library is needed)
+#   make clean
+IVERILOG ?= iverilog -g2012
+YOSYS    ?= yosys
+BUILD    := build
+
+all: sim synth gls
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+sim: | $(BUILD)
+	$(IVERILOG) -o $(BUILD)/rtl.vvp counter.v tb_counter.v
+	cd $(BUILD) &amp;&amp; vvp -n rtl.vvp | tee rtl.log &amp;&amp; grep -q '^PASS' rtl.log
+
+waves: sim
+	gtkwave $(BUILD)/counter.vcd &amp;
+
+synth: | $(BUILD)
+	$(YOSYS) -q -p "read_verilog counter.v; synth -top counter; tee -o $(BUILD)/stat.txt stat; write_verilog -noattr $(BUILD)/counter_net.v"
+	@grep -E 'Number of cells|^ +[$$]_' $(BUILD)/stat.txt
+	@echo "netlist: $(BUILD)/counter_net.v ($$(wc -l &lt; $(BUILD)/counter_net.v) lines)"
+
+gls: synth
+	$(IVERILOG) -o $(BUILD)/gls.vvp $(BUILD)/counter_net.v tb_counter.v
+	cd $(BUILD) &amp;&amp; vvp -n gls.vvp | tee gls.log &amp;&amp; grep -q '^PASS' gls.log
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all sim waves synth gls clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d00-s1"><label for="s1">Simulate the RTL</label></div>
+          <div class="step-body">
+<pre data-copy>unzip d00_lab.zip -d d00 &amp;&amp; cd d00
+make sim               <span class="c"># PASS: counter, 46 checks, 0 errors</span>
+make waves             <span class="c"># GTKWave: add clk, rst_n, en, q, tc</span></pre>
+            <p>In GTKWave, find where <code>en</code> drops and <code>q</code> holds its value, and the reset pulse in the middle of a clock cycle: <code>q</code> clears at once, without waiting for a clock edge. That is what <i>asynchronous</i> reset means.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d00-s2"><label for="s2">Synthesize it</label></div>
+          <div class="step-body">
+<pre data-copy>make synth</pre>
+<pre>   Number of cells:                 13
+     $_ANDNOT_                       2
+     $_DFFE_PN0P_                    4
+     $_NAND_                         2
+     $_NOT_                          1
+     $_OR_                           1
+     $_XNOR_                         1
+     $_XOR_                          2
+netlist: build/counter_net.v (43 lines)</pre>
+            <p>Four flip-flops, one per bit of <code>q</code>. <code>$_DFFE_PN0P_</code> is a flip-flop with an enable (E), an active-low reset (N) to 0, clocked on the positive edge (P). The nine gates are the incrementer and the terminal-count logic. Open <code>build/counter_net.v</code>: the always block has been replaced by gates and flip-flops. These are Yosys's generic cells; in D15 they become real SKY130 standard cells.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d00-s3"><label for="s3">Simulate the netlist (gate-level simulation)</label></div>
+          <div class="step-body">
+<pre data-copy>make gls               <span class="c"># the same testbench on build/counter_net.v: PASS: counter, 46 checks, 0 errors</span></pre>
+            <p>The testbench does not know whether it is talking to RTL or gates. Getting the same result shows that synthesis preserved the behaviour. Industry runs this as gate-level simulation with real cell delays (SDF), alongside formal equivalence checking (D15).</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d00-s4"><label for="s4">Change the design and watch the flow respond</label></div>
+          <div class="step-body">
+<pre data-copy>sed -i 's/\[3:0\] q/[7:0] q/; s/4'"'"'d0/8'"'"'d0/; s/4'"'"'d1/8'"'"'d1/' counter.v   <span class="c"># make it 8 bits</span>
+make synth             <span class="c"># about twice the cells</span></pre>
+            <p>The testbench model is still 4 bits wide, so <code>make sim</code> now fails. That is the flow doing its job: a change in one step breaks a check in another. Update the testbench to 8 bits, or restore the file with <code>unzip -o d00_lab.zip counter.v</code>.</p>
+          </div>
+
+          <div class="callout tip">Installing the tools is covered on the <a href="../install.html">Setup page</a>. For this lab you only need <code>sudo apt install iverilog yosys gtkwave make</code> on Ubuntu or WSL.</div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>Flow map:</b> draw the design flow for a product you use (a phone SoC, a smart-watch chip, a router). For each step, name one open-source and one commercial tool.</li>
+            <li><b>Role research:</b> pick two roles from the table in section 3, find three real job postings for each, and list the skills they ask for. Mark which modules of this course cover each skill.</li>
+            <li><b>Up/down counter:</b> add an <code>up</code> input to the counter, update the testbench model, and repeat steps 1–3. Report the cell count.</li>
+            <li><b>Break-even:</b> with the cost simulator, find the break-even volume for NRE = $20M, ASIC unit cost = $5, FPGA unit cost = $150. Explain in two sentences which you would choose for 5,000 units and for 2 million.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>1. Put these steps in order: routing, synthesis, RTL design, CTS, floorplan, placement, sign-off, functional verification.</summary><p>RTL design → functional verification → synthesis → floorplan → placement → CTS → routing → sign-off. (Verification continues in parallel with the later steps.)</p></details>
+          <details><summary>2. Which of these are front-end tasks: DFT insertion, CTS, writing a UVM testbench, LVS, writing SDC constraints?</summary><p>Writing a UVM testbench and writing SDC constraints are front end. DFT insertion sits between the two (usually front end). CTS and LVS are back end.</p></details>
+          <details><summary>3. What do Liberty, LEF, DEF, SPEF and GDSII files contain?</summary><p>Liberty: cell timing, power and function. LEF: the physical outline and pins of cells and macros. DEF: the placed and routed design. SPEF: extracted wire resistance and capacitance. GDSII: the final polygons on every mask layer.</p></details>
+          <details><summary>4. Does a "3 nm" chip have 3 nm features?</summary><p>No. Since about 2000, node names have been generation labels. The smallest real dimensions on a "3 nm" process are larger, and gate and metal pitches are tens of nanometres. Compare nodes by density and pitch.</p></details>
+          <details><summary>5. Why did clock frequencies stop rising around 2005 while transistor counts kept growing?</summary><p>Dennard scaling ended: the supply voltage could no longer be lowered without leakage exploding, so faster clocks meant more power per area than could be cooled. The extra transistors went into more cores, caches and accelerators instead.</p></details>
+          <details><summary>6. A start-up needs 3,000 units of a network-processing board next year, and the protocol may change. FPGA or ASIC?</summary><p>An FPGA. The volume is far below a typical ASIC break-even point, and the design can be updated in the field when the protocol changes. An ASIC could follow later if volume grows.</p></details>
+          <details><summary>7. An SoC-level test finds that a UART interrupt never reaches the CPU. At which verification level should this have been caught, and why was it not caught at IP level?</summary><p>Subsystem or SoC level: it is an integration (connection or configuration) bug. The UART's own IP-level testbench only checks that the UART raises its interrupt pin, not where that pin is wired.</p></details>
+          <details><summary>8. In the lab, why can the same testbench check both the RTL and the gate-level netlist?</summary><p>Both have the same module name and ports, and the testbench only drives inputs and checks outputs. Synthesis changes the inside (always blocks become gates and flip-flops) but must preserve the behaviour at the ports.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="../install.html"><small>← Previous</small>Install the EDA tools</a>
+            <a class="panel" href="d01-digital-electronics.html" style="text-align:right"><small>Next →</small>D01 · Digital electronics</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D00 · Introduction to VLSI · Simulations run in your browser; the lab was run with Icarus Verilog 12 and Yosys 0.33.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/d00/flow.js"></script>
+  <script src="../assets/sims/d00/moore.js"></script>
+  <script src="../assets/sims/d00/cost.js"></script>
+</body>
+</html>

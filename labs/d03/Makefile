@@ -1,12 +1,13 @@
 # D03 lab: Verilog for RTL.
 #   make            run all three self-checking testbenches (Icarus Verilog)
-#   make alu | counter | shift      run one of them
+#   make alu | counter | shift | styles   run one of them
 #   make waves-alu | waves-counter | waves-shift   open the VCD in GTKWave
 #   make lint       Verilator lint of all RTL (must be clean)
 #   make verilator  run the same three testbenches with Verilator (--binary --timing)
 #   make verible    Verible lint + format check (skipped if Verible is not installed)
 #   make synth      Yosys: cell count per design, and a latch check
 #   make latch      lint + synthesize the deliberately broken decoder (step 4)
+#   make styles-synth   Yosys on the four mux2 modelling styles (switch level fails)
 #   make clean
 IVERILOG ?= iverilog -g2012 -Wall
 VERILATOR ?= verilator
@@ -15,7 +16,7 @@ BUILD    := build
 
 RTL := rtl/alu8.v rtl/updown_counter.v rtl/shift_reg.v
 
-all: alu counter shift
+all: alu counter shift styles
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -27,6 +28,8 @@ $(BUILD)/counter.vvp: rtl/updown_counter.v tb/tb_counter.v | $(BUILD)
 	$(IVERILOG) -o $@ $^
 $(BUILD)/shift_reg.vvp: rtl/shift_reg.v tb/tb_shift_reg.v | $(BUILD)
 	$(IVERILOG) -o $@ $^
+$(BUILD)/mux_styles.vvp: rtl/mux_styles.v tb/tb_mux_styles.v | $(BUILD)
+	$(IVERILOG) -o $@ $^
 
 # vvp exits 0 even when a test fails, so grep for the PASS line to fail loudly
 alu: $(BUILD)/alu8.vvp
@@ -35,6 +38,8 @@ counter: $(BUILD)/counter.vvp
 	cd $(BUILD) && vvp -n counter.vvp | tee counter.log && grep -q '^PASS' counter.log
 shift: $(BUILD)/shift_reg.vvp
 	cd $(BUILD) && vvp -n shift_reg.vvp | tee shift_reg.log && grep -q '^PASS' shift_reg.log
+styles: $(BUILD)/mux_styles.vvp
+	cd $(BUILD) && vvp -n mux_styles.vvp | tee mux_styles.log && grep -q '^PASS' mux_styles.log
 
 waves-alu: alu
 	gtkwave $(BUILD)/alu8.vcd &
@@ -81,7 +86,16 @@ latch: | $(BUILD)
 	-$(VERILATOR) --lint-only -Wall rtl/latch_bug.v
 	$(YOSYS) -p "read_verilog rtl/latch_bug.v; proc; opt; stat" 2>&1 | tee $(BUILD)/latch.log | grep -iE "latch|\\\$$dlatch" || true
 
+# Same function, four styles: the first three map to one identical cell, the switch-level
+# version is rejected because cmos/nmos/pmos are not synthesizable.
+styles-synth: | $(BUILD)
+	@for top in mux2_gate mux2_dataflow mux2_behav mux2_switch; do \
+	  if $(YOSYS) -q -l $(BUILD)/synth_$$top.log -p "read_verilog rtl/mux_styles.v; synth -top $$top; tee -o $(BUILD)/stat_$$top.txt stat" >/dev/null 2>&1; then \
+	    printf "%-14s %s\n" $$top "$$(grep -E '^ +[$$]_' $(BUILD)/stat_$$top.txt | xargs)"; \
+	  else printf "%-14s %s\n" $$top "$$(grep -m1 ERROR $(BUILD)/synth_$$top.log)"; fi; \
+	done
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all alu counter shift waves-alu waves-counter waves-shift lint verible verilator synth latch clean
+.PHONY: all alu counter shift styles styles-synth waves-alu waves-counter waves-shift lint verible verilator synth latch clean

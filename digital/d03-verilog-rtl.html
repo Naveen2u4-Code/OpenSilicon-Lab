@@ -28,9 +28,9 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
       <h1>D03 · Verilog for RTL</h1>
-      <p class="lede">In D01 you wired gates by hand. From here on you describe hardware in Verilog and let synthesis build the gates. This module covers the parts of the language that become real hardware: modules and ports, the two kinds of always block, the blocking/non-blocking rule that decides whether your flip-flops are wired correctly, the coding mistakes that create latches, and parameters and generate for reusable blocks. The lab builds an 8-bit ALU, an up/down counter and a universal shift register, checks them with self-checking testbenches in two simulators, and lints and synthesizes them.</p>
+      <p class="lede">In D01 you wired gates by hand. From here on you describe hardware in Verilog and let synthesis build the gates. This module covers the parts of the language that become real hardware: modules and ports, the four modelling styles and the operators, the two kinds of always block, the blocking/non-blocking rule that decides whether your flip-flops are wired correctly, the coding mistakes that create latches, and parameters and generate for reusable blocks. The lab builds an 8-bit ALU, an up/down counter and a universal shift register, checks them with self-checking testbenches in two simulators, and lints and synthesizes them.</p>
       <div class="tagline">
-        <span>5 live simulations</span><span>Lab: Icarus + Verilator + Yosys</span><span>Prerequisites: D01, D02</span><span>Leads to: D04, D05, D15</span>
+        <span>6 live simulations</span><span>Lab: Icarus + Verilator + Yosys</span><span>Prerequisites: D01, D02</span><span>Leads to: D04, D05, D15</span>
       </div>
     </section>
 
@@ -40,6 +40,7 @@
         <ol>
           <li><a href="#outcomes">Learning outcomes</a></li>
           <li><a href="#modules">Modules, ports, data types</a></li>
+          <li><a href="#styles">Modelling styles, operators</a></li>
           <li><a href="#always">always blocks</a></li>
           <li><a href="#nba">Blocking vs non-blocking</a></li>
           <li><a href="#latches">Latches</a></li>
@@ -56,6 +57,7 @@
           <p>After this module you can:</p>
           <ol>
             <li>Write a module with ANSI-style ports, choose between <code>wire</code> and <code>reg</code>, size every literal, and predict how widths extend or truncate.</li>
+            <li>Write the same block at gate level, as dataflow, as behavioural code and at switch level, use every Verilog operator with the right width and precedence, and say where Verilog and VHDL differ.</li>
             <li>Describe combinational logic with <code>assign</code> or <code>always @*</code>, and sequential logic with <code>always @(posedge clk)</code> and a synchronous or asynchronous reset.</li>
             <li>Explain how the simulator's Active and NBA regions execute <code>=</code> and <code>&lt;=</code>, and apply the rule: <code>&lt;=</code> in clocked blocks, <code>=</code> in combinational blocks.</li>
             <li>Recognise every coding pattern that infers a latch, and remove it with default assignments or complete <code>case</code>/<code>if</code> coverage.</li>
@@ -102,8 +104,50 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
         </section>
 
         <!-- ======================================================= -->
+        <section id="styles">
+          <h2>2. Modelling styles and operators</h2>
+          <div class="theory">
+            <div class="panel"><h4>Four ways to describe one block</h4>
+              <ul>
+                <li><b>Gate level</b>: built-in primitives <code>and or not nand nor xor xnor buf</code>, output first: <code>and g1 (y, a, b);</code></li>
+                <li><b>Dataflow</b>: <code>assign</code> with operators. A <i>continuous</i> statement, re-evaluated whenever its inputs change.</li>
+                <li><b>Behavioural</b>: <i>procedural</i> statements (<code>if</code>, <code>case</code>, <code>for</code>) inside <code>always</code> or <code>initial</code>. Almost all RTL is written this way.</li>
+                <li><b>Switch level</b>: transistors as switches: <code>nmos pmos cmos tran</code>, with <code>supply1</code>/<code>supply0</code>. Simulation only.</li>
+              </ul>
+              <p>Real modules mix the first three freely: structural instances wired together, each written in dataflow or behavioural style.</p></div>
+            <div class="panel"><h4>Verilog vs VHDL</h4>
+              <ul>
+                <li>Both describe the same hardware and both synthesize. Verilog is C-like and terse; VHDL is Ada-like, strongly typed and verbose.</li>
+                <li>Verilog silently resizes vectors and has 4-state bits; VHDL makes you convert types (<code>std_logic_vector</code> to <code>unsigned</code>) and resolves 9-state <code>std_logic</code>.</li>
+                <li>ASIC teams mostly use Verilog/SystemVerilog; VHDL is common in defence, aerospace and European FPGA work. F02 teaches VHDL.</li>
+              </ul></div>
+            <div class="panel"><h4>Procedural vs continuous</h4>
+              <ul>
+                <li><b>Continuous</b>: <code>assign</code> and gate instances. Always active; they drive a <code>wire</code>.</li>
+                <li><b>Procedural</b>: <code>initial</code> runs once (testbenches), <code>always</code> repeats forever. Inside them: <code>=</code>, <code>&lt;=</code>, <code>if</code>, <code>case</code>, <code>for</code>, <code>while</code>, <code>repeat</code>, <code>forever</code>. Group with <code>begin … end</code> (in order) or <code>fork … join</code> (in parallel, testbench only).</li>
+                <li><code>always @*</code> does not run at time 0 until an input changes. SystemVerilog <code>always_comb</code> (D04) does.</li>
+              </ul></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Group (high to low precedence)</th><th>Operators</th><th>Watch out for</th></tr>
+            <tr><td>Unary, reduction</td><td><code>! ~ &amp; ~&amp; | ~| ^ ~^</code> (unary), <code>+ -</code></td><td><code>&amp;a</code> ANDs all bits of a into one bit; <code>!a</code> is logical (1 bit), <code>~a</code> is bitwise (same width)</td></tr>
+            <tr><td>Arithmetic</td><td><code>** * / % + -</code></td><td>The width comes from the widest operand <i>and</i> the left-hand side: <code>{c, s} = a + b</code> keeps the carry</td></tr>
+            <tr><td>Shift</td><td><code>&lt;&lt; &gt;&gt; &lt;&lt;&lt; &gt;&gt;&gt;</code></td><td><code>&gt;&gt;&gt;</code> fills with the sign bit only if the operand is <code>signed</code></td></tr>
+            <tr><td>Relational, equality</td><td><code>&lt; &lt;= &gt; &gt;= == != === !==</code></td><td><code>==</code> gives x on x/z inputs; <code>===</code> is for testbenches</td></tr>
+            <tr><td>Bitwise</td><td><code>&amp; ^ ~^ |</code></td><td><code>a &amp; b == c</code> means <code>a &amp; (b == c)</code>: use brackets</td></tr>
+            <tr><td>Logical</td><td><code>&amp;&amp; ||</code></td><td>Any non-zero vector is true</td></tr>
+            <tr><td>Conditional, concatenation</td><td><code>c ? x : y</code>, <code>{a, b}</code>, <code>{4{a}}</code></td><td><code>? :</code> with an x condition merges both sides bit by bit</td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: one 2:1 mux in four modelling styles</h3><span class="live">LIVE</span></div>
+            <div data-sim="styles"></div>
+          </div>
+          <p class="simnote">Try this: set <i>sel = x</i> and compare the table. The gate-level, dataflow and switch-level versions give x, while the behavioural <code>if</code> gives a clean 1. Icarus gives the same results in lab step 7.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="always">
-          <h2>2. always blocks and continuous assignment</h2>
+          <h2>3. always blocks and continuous assignment</h2>
           <p>Synthesizable RTL uses exactly three constructs to describe behaviour. Everything you design in this course is built from them.</p>
           <div class="table-scroll"><table>
             <tr><th>Construct</th><th>Becomes</th><th>Assign with</th><th>Template</th></tr>
@@ -131,7 +175,7 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
 
         <!-- ======================================================= -->
         <section id="nba">
-          <h2>3. Blocking vs non-blocking</h2>
+          <h2>4. Blocking vs non-blocking</h2>
           <div class="theory">
             <div class="panel"><h4>Blocking <code>=</code></h4>
               <p>Evaluate the right side and update the left side <b>immediately</b>. The next statement sees the new value, like a variable in C. Inside <code>always @*</code> this is exactly what you want: temporaries are computed in order, top to bottom, like wires.</p></div>
@@ -150,7 +194,7 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
 
         <!-- ======================================================= -->
         <section id="latches">
-          <h2>4. Latches: how they sneak in</h2>
+          <h2>5. Latches: how they sneak in</h2>
           <div class="theory">
             <div class="panel"><h4>Why a latch appears</h4>
               <p>In <code>always @*</code>, if some path through the block does not assign an output, that output must <b>keep its previous value</b> on that path. Keeping a value needs storage, and without a clock the only storage available is a level-sensitive latch. Synthesis adds one without asking.</p></div>
@@ -174,7 +218,7 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
 
         <!-- ======================================================= -->
         <section id="params">
-          <h2>5. Parameters and generate</h2>
+          <h2>6. Parameters and generate</h2>
           <div class="theory">
             <div class="panel"><h4>parameter and localparam</h4>
               <ul>
@@ -197,7 +241,7 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
 
         <!-- ======================================================= -->
         <section id="style">
-          <h2>6. Synthesizable coding style</h2>
+          <h2>7. Synthesizable coding style</h2>
           <div class="twocol">
             <div>
               <h4>Synthesizable</h4>
@@ -240,7 +284,7 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
 
         <!-- ======================================================= -->
         <section id="lab">
-          <h2>7. Lab: ALU, up/down counter and universal shift register</h2>
+          <h2>8. Lab: ALU, up/down counter and universal shift register</h2>
           <p><b>Goal.</b> Read, simulate, lint and synthesize three synthesizable blocks: an 8-bit ALU with Z/N/C/V flags, a parameterised up/down counter with load and terminal count, and a universal shift register built with <code>generate</code>. Each has a self-checking testbench that compares the design against an independent model. Then you will hunt latches in a broken decoder, and expose a blocking-assignment race that one simulator hides and another catches.</p>
           <p><b>Files</b> (<a href="../labs/d03/d03_lab.zip" download>download all as a zip</a>):</p>
           <ul>
@@ -248,8 +292,9 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
             <li><a href="../labs/d03/rtl/updown_counter.v" download><code>rtl/updown_counter.v</code></a>: up/down counter, async reset, load, enable, terminal count</li>
             <li><a href="../labs/d03/rtl/shift_reg.v" download><code>rtl/shift_reg.v</code></a>: universal shift register (hold, shift right, shift left, load) using generate</li>
             <li><a href="../labs/d03/rtl/latch_bug.v" download><code>rtl/latch_bug.v</code></a>: a decoder with two latch bugs, for step 4</li>
+            <li><a href="../labs/d03/rtl/mux_styles.v" download><code>rtl/mux_styles.v</code></a> and <a href="../labs/d03/tb/tb_mux_styles.v" download><code>tb/tb_mux_styles.v</code></a>: one 2:1 mux in the four modelling styles, for step 7</li>
             <li><a href="../labs/d03/tb/tb_alu8.v" download><code>tb/tb_alu8.v</code></a>, <a href="../labs/d03/tb/tb_counter.v" download><code>tb/tb_counter.v</code></a>, <a href="../labs/d03/tb/tb_shift_reg.v" download><code>tb/tb_shift_reg.v</code></a>: self-checking testbenches</li>
-            <li><a href="../labs/d03/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make lint</code>, <code>make verilator</code>, <code>make synth</code>, <code>make latch</code>, <code>make waves-…</code></li>
+            <li><a href="../labs/d03/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make lint</code>, <code>make verilator</code>, <code>make synth</code>, <code>make latch</code>, <code>make styles-synth</code>, <code>make waves-…</code></li>
           </ul>
 
           <div class="tabs" data-group="labfile3" role="tablist">
@@ -258,6 +303,8 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
             <button type="button" data-tab="sr" role="tab">shift_reg.v</button>
             <button type="button" data-tab="tb" role="tab">tb_counter.v</button>
             <button type="button" data-tab="bug" role="tab">latch_bug.v</button>
+            <button type="button" data-tab="sty" role="tab">mux_styles.v</button>
+            <button type="button" data-tab="tbsty" role="tab">tb_mux_styles.v</button>
             <button type="button" data-tab="mk" role="tab">Makefile</button>
           </div>
           <div class="tabpanel" data-group="labfile3" data-tab="alu"><pre data-copy>// D03 lab: 8-bit ALU with Z, N, C, V flags.
@@ -531,15 +578,126 @@ module latch_bug (
 endmodule
 
 `default_nettype wire    // restore the default for files compiled after this one</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="sty" hidden><pre data-copy>// D03 lab: one 2:1 multiplexer written in the four Verilog modelling styles.
+//
+//   y = sel ? b : a
+//
+//   mux2_gate      gate level: built-in primitives (not, and, or), wired by hand
+//   mux2_dataflow  dataflow: continuous assignment with operators
+//   mux2_behav     behavioural: procedural if/else inside always @*
+//   mux2_switch    switch level: CMOS transmission gates and an inverter made of
+//                  nmos/pmos primitives. For simulation only: synthesis tools
+//                  do not map switch-level code to standard cells.
+//
+// The first three synthesize to the same logic. The testbench drives all four
+// with every input combination and checks that they agree.
+`timescale 1ns/1ps
+`default_nettype none
+
+// ---------------------------------------------------------------- gate level
+module mux2_gate (
+  input  wire a, b, sel,
+  output wire y
+);
+  wire sel_n, pa, pb;
+  not g0 (sel_n, sel);        // primitive (output, inputs...)
+  and g1 (pa, a, sel_n);
+  and g2 (pb, b, sel);
+  or  g3 (y, pa, pb);
+endmodule
+
+// ---------------------------------------------------------------- dataflow
+module mux2_dataflow (
+  input  wire a, b, sel,
+  output wire y
+);
+  assign y = (a &amp; ~sel) | (b &amp; sel);  // or simply: assign y = sel ? b : a;
+endmodule
+
+// ---------------------------------------------------------------- behavioural
+module mux2_behav (
+  input  wire a, b, sel,
+  output reg  y
+);
+  always @* begin
+    if (sel) y = b;
+    else     y = a;
+  end
+endmodule
+
+// ---------------------------------------------------------------- switch level
+module mux2_switch (
+  input  wire a, b, sel,
+  output wire y
+);
+  supply1 vdd;
+  supply0 gnd;
+  wire sel_n;
+
+  // CMOS inverter: pmos (out, in, gate) conducts when gate = 0, nmos when gate = 1
+  pmos p0 (sel_n, vdd, sel);
+  nmos n0 (sel_n, gnd, sel);
+
+  // Two transmission gates: cmos (out, in, ngate, pgate)
+  cmos tg_a (y, a, sel_n, sel);   // on when sel = 0
+  cmos tg_b (y, b, sel, sel_n);   // on when sel = 1
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile3" data-tab="tbsty" hidden><pre data-copy>// D03 lab: exhaustive check of the four mux2 modelling styles.
+// All 8 input combinations, then what each style does with x and z on sel.
+`timescale 1ns/1ps
+
+module tb_mux_styles;
+  reg  a, b, sel;      // start at x, like real hardware before reset; see note in the page
+  wire y_gate, y_df, y_beh, y_sw;
+
+  mux2_gate     u_gate (.a(a), .b(b), .sel(sel), .y(y_gate));
+  mux2_dataflow u_df   (.a(a), .b(b), .sel(sel), .y(y_df));
+  mux2_behav    u_beh  (.a(a), .b(b), .sel(sel), .y(y_beh));
+  mux2_switch   u_sw   (.a(a), .b(b), .sel(sel), .y(y_sw));
+
+  integer i, errors = 0;
+  reg exp;
+
+  initial begin
+    $dumpfile("mux_styles.vcd");
+    $dumpvars(0, tb_mux_styles);
+    $display(" a b sel | gate dataflow behav switch | expected");
+    for (i = 0; i &lt; 8; i = i + 1) begin
+      {a, b, sel} = i[2:0];
+      #10;
+      exp = sel ? b : a;
+      $display(" %b %b  %b  |  %b      %b       %b      %b   |    %b", a, b, sel, y_gate, y_df, y_beh, y_sw, exp);
+      if (y_gate !== exp || y_df !== exp || y_beh !== exp || y_sw !== exp) begin
+        errors = errors + 1;
+        $display("   ^ MISMATCH");
+      end
+    end
+
+    // Not a pass/fail check: the styles differ when sel is unknown.
+    $display("\nsel unknown, a = 1, b = 0:");
+    a = 1; b = 0;
+    sel = 1'bx; #10;
+    $display("  sel = x : gate %b  dataflow %b  behav %b  switch %b", y_gate, y_df, y_beh, y_sw);
+    sel = 1'bz; #10;
+    $display("  sel = z : gate %b  dataflow %b  behav %b  switch %b", y_gate, y_df, y_beh, y_sw);
+
+    if (errors == 0) $display("\nPASS: all four styles agree on all 8 input combinations");
+    else             $display("\nFAIL: %0d mismatches", errors);
+    $finish;
+  end
+endmodule</pre></div>
           <div class="tabpanel" data-group="labfile3" data-tab="mk" hidden><pre data-copy># D03 lab: Verilog for RTL.
 #   make            run all three self-checking testbenches (Icarus Verilog)
-#   make alu | counter | shift      run one of them
+#   make alu | counter | shift | styles   run one of them
 #   make waves-alu | waves-counter | waves-shift   open the VCD in GTKWave
 #   make lint       Verilator lint of all RTL (must be clean)
 #   make verilator  run the same three testbenches with Verilator (--binary --timing)
 #   make verible    Verible lint + format check (skipped if Verible is not installed)
 #   make synth      Yosys: cell count per design, and a latch check
 #   make latch      lint + synthesize the deliberately broken decoder (step 4)
+#   make styles-synth   Yosys on the four mux2 modelling styles (switch level fails)
 #   make clean
 IVERILOG ?= iverilog -g2012 -Wall
 VERILATOR ?= verilator
@@ -548,7 +706,7 @@ BUILD    := build
 
 RTL := rtl/alu8.v rtl/updown_counter.v rtl/shift_reg.v
 
-all: alu counter shift
+all: alu counter shift styles
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -560,6 +718,8 @@ $(BUILD)/counter.vvp: rtl/updown_counter.v tb/tb_counter.v | $(BUILD)
 	$(IVERILOG) -o $@ $^
 $(BUILD)/shift_reg.vvp: rtl/shift_reg.v tb/tb_shift_reg.v | $(BUILD)
 	$(IVERILOG) -o $@ $^
+$(BUILD)/mux_styles.vvp: rtl/mux_styles.v tb/tb_mux_styles.v | $(BUILD)
+	$(IVERILOG) -o $@ $^
 
 # vvp exits 0 even when a test fails, so grep for the PASS line to fail loudly
 alu: $(BUILD)/alu8.vvp
@@ -568,6 +728,8 @@ counter: $(BUILD)/counter.vvp
 	cd $(BUILD) &amp;&amp; vvp -n counter.vvp | tee counter.log &amp;&amp; grep -q '^PASS' counter.log
 shift: $(BUILD)/shift_reg.vvp
 	cd $(BUILD) &amp;&amp; vvp -n shift_reg.vvp | tee shift_reg.log &amp;&amp; grep -q '^PASS' shift_reg.log
+styles: $(BUILD)/mux_styles.vvp
+	cd $(BUILD) &amp;&amp; vvp -n mux_styles.vvp | tee mux_styles.log &amp;&amp; grep -q '^PASS' mux_styles.log
 
 waves-alu: alu
 	gtkwave $(BUILD)/alu8.vcd &amp;
@@ -614,10 +776,19 @@ latch: | $(BUILD)
 	-$(VERILATOR) --lint-only -Wall rtl/latch_bug.v
 	$(YOSYS) -p "read_verilog rtl/latch_bug.v; proc; opt; stat" 2&gt;&amp;1 | tee $(BUILD)/latch.log | grep -iE "latch|\\\$$dlatch" || true
 
+# Same function, four styles: the first three map to one identical cell, the switch-level
+# version is rejected because cmos/nmos/pmos are not synthesizable.
+styles-synth: | $(BUILD)
+	@for top in mux2_gate mux2_dataflow mux2_behav mux2_switch; do \
+	  if $(YOSYS) -q -l $(BUILD)/synth_$$top.log -p "read_verilog rtl/mux_styles.v; synth -top $$top; tee -o $(BUILD)/stat_$$top.txt stat" &gt;/dev/null 2&gt;&amp;1; then \
+	    printf "%-14s %s\n" $$top "$$(grep -E '^ +[$$]_' $(BUILD)/stat_$$top.txt | xargs)"; \
+	  else printf "%-14s %s\n" $$top "$$(grep -m1 ERROR $(BUILD)/synth_$$top.log)"; fi; \
+	done
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all alu counter shift waves-alu waves-counter waves-shift lint verible verilator synth latch clean</pre></div>
+.PHONY: all alu counter shift styles styles-synth waves-alu waves-counter waves-shift lint verible verilator synth latch clean</pre></div>
 
           <h3 style="margin-top:1.5rem">Steps</h3>
           <div class="step"><input type="checkbox" id="s1" data-key="d03-s1"><label for="s1">Set up and run all three testbenches</label></div>
@@ -626,8 +797,8 @@ clean:
 unzip d03_lab.zip -d d03 &amp;&amp; cd d03
 git init &amp;&amp; printf 'build/\n*.vcd\n' &gt; .gitignore
 git add . &amp;&amp; git commit -m "D03 lab: starting point"
-make                   <span class="c"># alu + counter + shift, each must print PASS</span></pre>
-            <p>Expected: <code>PASS: alu8, 524288 vectors, 0 errors</code>, <code>PASS: updown_counter, 2051 checks</code>, <code>PASS: shift_reg, 2019 checks</code>. The ALU test is <b>exhaustive</b>: every a × every b × every op. For an 8-bit, 3-bit-opcode block that is only half a million vectors and takes about 2 seconds, so there is no reason to test less.</p>
+make                   <span class="c"># alu + counter + shift + styles, each must print PASS</span></pre>
+            <p>Expected: <code>PASS: alu8, 524288 vectors, 0 errors</code>, <code>PASS: updown_counter, 2051 checks</code>, <code>PASS: shift_reg, 2019 checks</code> and <code>PASS: all four styles agree on all 8 input combinations</code>. The ALU test is <b>exhaustive</b>: every a × every b × every op. For an 8-bit, 3-bit-opcode block that is only half a million vectors and takes about 2 seconds, so there is no reason to test less.</p>
           </div>
 
           <div class="step"><input type="checkbox" id="s2" data-key="d03-s2"><label for="s2">Read the waveforms</label></div>
@@ -677,6 +848,24 @@ git checkout rtl/shift_reg.v                     <span class="c"># restore</span
             <p>Each bit's flip-flop is its own always block, and each reads its neighbour. With <code>=</code>, whether a bit reads its neighbour's old or new value depends on the order the simulator runs the eight blocks. Icarus happens to pick an order that works; Verilator does not. The synthesized hardware is the same in both cases, and correct. <b>A passing test does not prove the absence of a race.</b> The rule does.</p>
           </div>
 
+          <div class="step"><input type="checkbox" id="s7" data-key="d03-s7"><label for="s7">One block, four modelling styles</label></div>
+          <div class="step-body">
+<pre data-copy>make styles            <span class="c"># Icarus: the four mux2 styles, all 8 inputs, then sel = x and z</span>
+make styles-synth
+<span class="c"># mux2_gate      $_MUX_ 1</span>
+<span class="c"># mux2_dataflow  $_MUX_ 1</span>
+<span class="c"># mux2_behav     $_MUX_ 1</span>
+<span class="c"># mux2_switch    ERROR: Module `\cmos' referenced in module `\mux2_switch' in cell `\tg_b' is not part of the design.</span>
+verilator --lint-only -Wall --top-module mux2_switch rtl/mux_styles.v   <span class="c"># Unsupported: Verilog 1995 gate primitive: cmos</span></pre>
+            <p>The gate-level, dataflow and behavioural versions synthesize to the same single mux cell: the style changes how you write it, not the hardware. The switch-level version simulates in Icarus, but neither Yosys nor Verilator accepts it.</p>
+            <p>The last lines of the simulation show what each style does when <code>sel</code> is unknown:</p>
+<pre>sel unknown, a = 1, b = 0:
+  sel = x : gate x  dataflow x  behav 1  switch x
+  sel = z : gate x  dataflow x  behav 1  switch x</pre>
+            <p>The behavioural <code>if (sel)</code> treats x as false and quietly takes the <code>else</code> branch. This is <b>x-optimism</b>, and it can hide an unreset register in RTL simulation.</p>
+            <p>One more trap: the first version of this testbench declared <code>reg a = 0, b = 0, sel = 0;</code>. Nothing changed at time 0, so <code>always @*</code> never ran, and the behavioural output stayed x for the first vector while the other three styles already showed 0. The testbench now leaves the inputs at x until the first vector is applied.</p>
+          </div>
+
           <div class="callout tip">No Docker? Icarus, Verilator, Yosys and GTKWave are all in Ubuntu/WSL: <code>sudo apt install iverilog verilator yosys gtkwave make</code>. Every step in this lab runs with them.</div>
 
           <h3 style="margin-top:1.5rem">Tasks to submit</h3>
@@ -692,7 +881,7 @@ git checkout rtl/shift_reg.v                     <span class="c"># restore</span
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>8. Check yourself</h2>
+          <h2>9. Check yourself</h2>
           <details><summary>1. What is the difference between <code>wire</code> and <code>reg</code>? Does <code>reg</code> always become a register?</summary><p>A <code>wire</code> is driven by an <code>assign</code> or a port; a <code>reg</code> is assigned inside an always/initial block. No: a <code>reg</code> written in <code>always @*</code> with complete assignments synthesizes to plain gates. Only the coding of the block (clock edge, or incomplete assignment) creates storage.</p></details>
           <details><summary>2. What is the value of <code>8'b1x</code>? And of <code>8'bx1</code>?</summary><p><code>8'b1x</code> = 0000001x: the leftmost digit is 1, so it pads with 0. <code>8'bx1</code> = xxxxxxx1: the leftmost digit is x, so it pads with x.</p></details>
           <details><summary>3. <code>wire [7:0] y = -4'd3;</code> What is y?</summary><p>−4'd3 is the 4-bit pattern 1101, but it is unsigned, so it zero-extends: y = 8'b0000_1101 = 13. With <code>-4'sd3</code> it sign-extends to 8'b1111_1101 = −3.</p></details>
@@ -703,6 +892,9 @@ git checkout rtl/shift_reg.v                     <span class="c"># restore</span
           <details><summary>8. What is the difference between <code>parameter</code> and <code>localparam</code>?</summary><p>A <code>parameter</code> can be overridden at instantiation (<code>#(.W(16))</code>); a <code>localparam</code> cannot. Use <code>localparam</code> for values derived from parameters (<code>AW = $clog2(DEPTH)</code>) and for named constants such as opcodes and states.</p></details>
           <details><summary>9. A FIFO has DEPTH = 24. How many address bits does it need, and what is the hierarchical name of the third instance in <code>for (i = 0; i &lt; 8; i++) begin : gen_cell</code>?</summary><p><code>$clog2(24)</code> = 5 bits (addresses 0–31, 8 unused). The third instance is <code>gen_cell[2]</code>.</p></details>
           <details><summary>10. For 8-bit numbers, 127 + 1 and 200 + 100: which flags are set?</summary><p>127 + 1 = 128 = 8'h80: N = 1, V = 1 (two positives gave a negative), C = 0. 200 + 100 = 300: y = 44, C = 1 (does not fit in 8 bits unsigned), V = 0 (−56 + 100 = 44 is a valid signed result).</p></details>
+          <details><summary>11. Write <code>y = a ^ b</code> at gate level, as dataflow and as behavioural code. Which of them can Yosys synthesize?</summary><p><code>xor g (y, a, b);</code> / <code>assign y = a ^ b;</code> / <code>always @* y = a ^ b;</code> with <code>y</code> declared <code>reg</code>. All three synthesize to the same XOR. Only switch-level code (<code>nmos</code>, <code>pmos</code>, <code>cmos</code>) is rejected.</p></details>
+          <details><summary>12. <code>wire [3:0] a = 4'b1010;</code> What are <code>&amp;a</code>, <code>|a</code>, <code>^a</code>, <code>!a</code> and <code>~a</code>?</summary><p><code>&amp;a</code> = 0 (not all bits are 1), <code>|a</code> = 1, <code>^a</code> = 0 (two 1s: even parity), <code>!a</code> = 0 (a is non-zero, so it is true), <code>~a</code> = 4'b0101.</p></details>
+          <details><summary>13. <code>sel</code> is x. What does <code>if (sel) y = b; else y = a;</code> give in RTL simulation, and what does <code>assign y = sel ? b : a;</code> give?</summary><p>The <code>if</code> treats x as false and gives a (x-optimism). The conditional operator merges both sides bit by bit: where a and b agree you get that value, where they differ you get x. Gate-level simulation after synthesis shows x in both cases.</p></details>
         </section>
 
         <section>
@@ -723,6 +915,7 @@ git checkout rtl/shift_reg.v                     <span class="c"># restore</span
   <script src="../assets/sims/lib/ui.js"></script>
   <script src="../assets/sims/lib/wave.js"></script>
   <script src="../assets/sims/d03/literals.js"></script>
+  <script src="../assets/sims/d03/styles.js"></script>
   <script src="../assets/sims/d03/nba.js"></script>
   <script src="../assets/sims/d03/latch.js"></script>
   <script src="../assets/sims/d03/generate.js"></script>

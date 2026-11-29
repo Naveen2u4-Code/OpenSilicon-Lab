@@ -1,5 +1,5 @@
 /* D01 · Combinational blocks: ripple-carry adder with live carry propagation,
-   4:1 multiplexer, 2:4 decoder, 4:2 priority encoder, 4-bit magnitude comparator. */
+   4:1 multiplexer, 1:4 demultiplexer, 2:4 decoder, 4:2 priority encoder, 4-bit magnitude comparator. */
 (function () {
   "use strict";
   var el = UI.el;
@@ -129,6 +129,31 @@
     draw();
   }
 
+  /* ---------------- 1:4 demultiplexer ---------------- */
+  function demux(box) {
+    var d = 1, s1 = 1, s0 = 0;
+    var leds = [0, 1, 2, 3].map(function (i) { return UI.led("Y" + i); });
+    var tt = el("div");
+    function draw() {
+      var k = s1 * 2 + s0;
+      leds.forEach(function (l, i) { l.set(i === k ? d : 0); });
+      var rows = "<tr><th>S1</th><th>S0</th><th>Y3</th><th>Y2</th><th>Y1</th><th>Y0</th></tr>";
+      for (var r = 0; r < 4; r++) {
+        rows += "<tr class='" + (r === k ? "cur" : "") + "'><td>" + (r >> 1) + "</td><td>" + (r & 1) + "</td>" +
+          [3, 2, 1, 0].map(function (i) { return "<td>" + (i === r ? "D" : "0") + "</td>"; }).join("") + "</tr>";
+      }
+      tt.innerHTML = "<table class='tt'>" + rows + "</table><p class='simnote'>The demux is the mirror image of the mux: one data input D is steered to output Y" + k + ", and the other outputs stay 0. " +
+        "Y<sub>k</sub> = D·(select = k). It is a 2:4 decoder whose enable input is the data, so in Verilog: <code>assign y = d &lt;&lt; sel;</code> for a 4-bit y.</p>";
+    }
+    box.appendChild(el("div", { class: "simbar" }, [el("div", { class: "inrow" }, [el("span", { class: "inlab", text: "Inputs" }),
+      UI.bit({ label: "D", value: d, onchange: function (v) { d = v; draw(); } }),
+      UI.bit({ label: "S1", value: s1, onchange: function (v) { s1 = v; draw(); } }),
+      UI.bit({ label: "S0", value: s0, onchange: function (v) { s0 = v; draw(); } })]),
+      el("div", { class: "inrow" }, [el("span", { class: "inlab", text: "Outputs" })].concat(leds.slice().reverse()))]));
+    box.appendChild(tt);
+    draw();
+  }
+
   /* ---------------- 2:4 decoder ---------------- */
   function decoder(box) {
     var en = 1, a1 = 1, a0 = 0;
@@ -203,7 +228,7 @@
   }
 
   function init(root) {
-    var tabs = [["adder", "Ripple-carry adder", adder], ["mux", "4:1 MUX", mux], ["dec", "2:4 Decoder", decoder], ["enc", "Priority encoder", encoder], ["cmp", "Comparator", comparator]];
+    var tabs = [["adder", "Ripple-carry adder", adder], ["mux", "4:1 MUX", mux], ["demux", "1:4 DEMUX", demux], ["dec", "2:4 Decoder", decoder], ["enc", "Priority encoder", encoder], ["cmp", "Comparator", comparator]];
     var bodies = {};
     var bar = UI.seg(tabs.map(function (t) { return [t[0], t[1]]; }), "adder", function (v) {
       Object.keys(bodies).forEach(function (k) { bodies[k].hidden = k !== v; });

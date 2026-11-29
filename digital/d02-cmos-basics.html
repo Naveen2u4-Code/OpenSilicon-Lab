@@ -28,9 +28,9 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Foundations</div>
       <h1>D02 · CMOS basics and scripting</h1>
-      <p class="lede">What is inside every gate from D01: the MOSFET, how two of them make an inverter, how they combine into NAND and NOR, and what sets a gate's delay and power. The second half covers the tools every chip engineer uses daily: Linux, Git, Make, and Python, TCL and Perl for automation. The lab measures inverter delay in ngspice on SKY130 and automates it with a regression script.</p>
+      <p class="lede">What is inside every gate from D01: the MOSFET, how two of them make an inverter, how they combine into NAND and NOR, and what sets a gate's delay and power. The second half covers the tools every chip engineer uses daily: Linux, shell scripts, Git, Make, Python and Perl, and Tcl, the command language inside nearly every EDA tool. The lab measures inverter delay in ngspice on SKY130, automates it with a regression script, and uses Tcl to parse a timing report, generate a floorplan script and drive Yosys.</p>
       <div class="tagline">
-        <span>6 live simulations</span><span>Lab: ngspice + Python + TCL</span><span>Prerequisite: D01</span><span>Leads to: D03, D15, D16, D21</span>
+        <span>7 live simulations</span><span>Lab: ngspice + Python + Tcl</span><span>Prerequisite: D01</span><span>Leads to: D03, D15, D16, D21</span>
       </div>
     </section>
 
@@ -44,9 +44,10 @@
           <li><a href="#gates">NAND, NOR, complex gates</a></li>
           <li><a href="#delay">Propagation delay</a></li>
           <li><a href="#power">Dynamic and static power</a></li>
-          <li><a href="#linux">Linux, Git, Make</a></li>
+          <li><a href="#linux">Linux, shell, Git, Make</a></li>
           <li><a href="#scripting">Python, TCL, Perl</a></li>
-          <li><a href="#lab">Lab: ngspice + regression</a></li>
+          <li><a href="#tcl">Tcl for EDA tools</a></li>
+          <li><a href="#lab">Lab: ngspice, regression, Tcl</a></li>
           <li><a href="#quiz">Check yourself</a></li>
         </ol>
       </aside>
@@ -61,7 +62,8 @@
             <li>Build any static CMOS gate from dual pull-up and pull-down networks, and explain why NAND is preferred over NOR.</li>
             <li>Estimate and measure propagation delay, and explain how fan-out, wire load, sizing, slew and V<sub>DD</sub> affect it.</li>
             <li>Compute dynamic, short-circuit and leakage power, and explain why lowering V<sub>DD</sub> is the strongest power lever.</li>
-            <li>Work from the Linux shell, keep work in Git, drive flows with Make, and write Python, TCL and Perl scripts that run simulations and parse their logs.</li>
+            <li>Work from the Linux shell, write shell scripts, edit files in vim, keep work in Git, drive flows with Make, and write Python and Perl scripts that run simulations and parse their logs.</li>
+            <li>Write Tcl with the right substitution rules, use lists, arrays, dicts, strings, regexp, procs and file I/O, and drive an EDA tool (Yosys) from a Tcl script.</li>
           </ol>
         </section>
 
@@ -168,7 +170,7 @@
 
         <!-- ======================================================= -->
         <section id="linux">
-          <h2>6. Linux, Git and Make</h2>
+          <h2>6. Linux, shell scripts, Git and Make</h2>
           <p>EDA tools run on Linux, design data lives in Git, and flows are driven by Make. These are the commands you will use every day in this course.</p>
           <div class="twocol">
             <div>
@@ -210,6 +212,38 @@ sim: d01.vvp                             <span class="c"># 'make sim' rebuilds d
 
 .PHONY: sim                              <span class="c"># sim is a command, not a file</span></pre>
           <p>Make compares file timestamps and redoes only the out-of-date steps. That is exactly what you want when a flow has twenty steps and you changed one input. OpenLane and the lab Makefiles in this course all work this way.</p>
+          <div class="twocol">
+            <div>
+              <h4>A shell script</h4>
+<pre data-copy>#!/usr/bin/env bash
+# run_all.sh: simulate every testbench, stop on the first failure
+set -euo pipefail                 <span class="c"># exit on error, unset variable or failed pipe</span>
+mkdir -p build
+for tb in tb/tb_*.v; do
+  name=$(basename "$tb" .v)       <span class="c"># tb/tb_alu8.v -&gt; tb_alu8</span>
+  iverilog -o "build/$name.vvp" rtl/*.v "$tb"
+  if vvp -n "build/$name.vvp" | tee "build/$name.log" | grep -q '^PASS'; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name (see build/$name.log)"; exit 1
+  fi
+done</pre>
+              <p class="simnote"><code>chmod +x run_all.sh</code>, then <code>./run_all.sh</code>. Variables (<code>$name</code>), command substitution (<code>$(…)</code>), <code>for</code>, <code>if</code> and exit codes are all you need for most flow glue. Environment: <code>export PDK_ROOT=…</code> in <code>~/.bashrc</code>, <code>source</code> to reload it, <code>which</code> and <code>echo $PATH</code> to find a tool.</p>
+            </div>
+            <div>
+              <h4>Text editors: vim essentials</h4>
+              <div class="table-scroll"><table>
+                <tr><th>Keys</th><th>Action</th></tr>
+                <tr><td><code>i</code>, <code>Esc</code></td><td>insert mode, back to normal mode</td></tr>
+                <tr><td><code>:w</code>, <code>:q</code>, <code>:wq</code>, <code>:q!</code></td><td>save, quit, save and quit, quit without saving</td></tr>
+                <tr><td><code>/clk</code>, <code>n</code></td><td>search, next match</td></tr>
+                <tr><td><code>dd</code>, <code>yy</code>, <code>p</code>, <code>u</code></td><td>delete line, copy line, paste, undo</td></tr>
+                <tr><td><code>:%s/old/new/g</code></td><td>replace in the whole file</td></tr>
+                <tr><td><code>gg</code>, <code>G</code>, <code>:42</code></td><td>top, bottom, line 42</td></tr>
+              </table></div>
+              <p class="simnote">Remote servers and tool consoles often have only vim (or nano). VS Code with Remote-SSH or WSL is a comfortable alternative on your own machine.</p>
+            </div>
+          </div>
         </section>
 
         <!-- ======================================================= -->
@@ -239,21 +273,70 @@ sim: d01.vvp                             <span class="c"># 'make sim' rebuilds d
         </section>
 
         <!-- ======================================================= -->
+        <section id="tcl">
+          <h2>8. Tcl for EDA tools</h2>
+          <p>Yosys, OpenSTA, OpenROAD, Magic and KLayout, and commercial tools such as PrimeTime, Genus, Innovus, ICC2 and Vivado, all read Tcl. SDC timing constraints are Tcl too. In D15–D21 you will write it every day, so it pays to learn the few rules that make Tcl different from Python.</p>
+          <div class="theory">
+            <div class="panel"><h4>One rule: words, then substitution</h4>
+              <ul>
+                <li>A command is words separated by spaces; the first word is the command name. Everything is a string.</li>
+                <li><code>$x</code> is replaced by the value of x; <code>[cmd …]</code> is replaced by the result of running cmd; <code>\</code> escapes one character.</li>
+                <li><code>"…"</code> groups words and still substitutes; <code>{…}</code> groups words and substitutes nothing.</li>
+                <li>Substitution happens once, left to right. Arithmetic happens only in <code>expr</code>: always brace it, <code>expr {$a + 1}</code>.</li>
+              </ul></div>
+            <div class="panel"><h4>Data</h4>
+              <ul>
+                <li><b>Lists</b>: <code>list</code>, <code>llength</code>, <code>lindex</code>, <code>lappend</code>, <code>lsort</code>, <code>lsearch</code>, <code>lrange</code>, <code>split</code>, <code>join</code>, <code>foreach</code>.</li>
+                <li><b>Arrays</b>: <code>set clk(core) 10.0</code>, <code>array names clk</code>. Good for per-corner or per-clock tables.</li>
+                <li><b>Dicts</b>: <code>dict create</code>, <code>dict get</code>, <code>dict set</code>, <code>dict with</code>. Good for one record, such as a timing path.</li>
+                <li><b>Strings</b>: <code>string length/range/match/map/trim</code>, <code>format</code>, <code>regexp</code>, <code>regsub</code>.</li>
+              </ul></div>
+            <div class="panel"><h4>Control, procs, files</h4>
+              <ul>
+                <li><code>if</code>/<code>elseif</code>/<code>else</code>, <code>for</code>, <code>foreach</code>, <code>while</code>, <code>switch</code>, <code>break</code>, <code>continue</code>.</li>
+                <li><code>proc name {args {opt default}} { … return $x }</code>. Variables are local; reach outside with <code>global</code> or <code>upvar</code>.</li>
+                <li><code>open</code>, <code>gets</code>, <code>puts $fh</code>, <code>read</code>, <code>close</code>, <code>glob *.v</code>, <code>file exists</code>, <code>exec</code>.</li>
+                <li><code>catch {…} msg</code> turns an error into a return code, so a long flow can report and carry on.</li>
+              </ul></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Tool</th><th>How Tcl is used</th><th>Typical lines</th></tr>
+            <tr><td>Yosys</td><td><code>yosys -c flow.tcl</code>; <code>yosys -import</code> turns every Yosys command into a Tcl command</td><td><code>foreach w {4 8 16} { chparam -set W $w top; synth -top top }</code></td></tr>
+            <tr><td>OpenSTA / PrimeTime</td><td>Load design and SDC, query objects, report</td><td><code>create_clock -period $T [get_ports clk]</code>, <code>report_checks -path_delay max</code></td></tr>
+            <tr><td>OpenROAD / Innovus / ICC2</td><td>Every physical-design step is a Tcl command</td><td><code>initialize_floorplan</code>, <code>place_pins</code>, <code>global_placement</code>, <code>clock_tree_synthesis</code>, <code>detailed_route</code></td></tr>
+            <tr><td>Magic, KLayout, Vivado</td><td>Layout scripting, DRC runs, batch builds</td><td><code>vivado -mode batch -source build.tcl</code></td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: Tcl substitution stepper</h3><span class="live">LIVE</span></div>
+            <div data-sim="tclsub"></div>
+          </div>
+          <p class="simnote">Step through <i>Double quotes</i> and then <i>Braces</i>: the same text gives a completely different result. Then try <i>Strings are not numbers</i>, the most common first Tcl bug. Every output shown here was checked in <code>tclsh</code> 8.6.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="lab">
-          <h2>8. Lab: inverter delay in ngspice and an automated regression</h2>
+          <h2>9. Lab: inverter delay in ngspice, an automated regression, and Tcl</h2>
           <p><b>Goal.</b> Measure the FO4 delay, rise/fall times and power of a SKY130 inverter in ngspice. Then automate the measurement across process corners, supply voltages and fan-outs with a Python regression that parses the logs, checks a spec and fails loudly. Finally, summarise the results with TCL.</p>
           <p><b>Files</b> (<a href="../labs/d02/d02_lab.zip" download>download all as a zip</a>):</p>
           <ul>
             <li><a href="../labs/d02/spice/inv_fo4.spice" download><code>spice/inv_fo4.spice</code></a>: interactive FO4 testbench with plots</li>
             <li><a href="../labs/d02/regress/run_regress.py" download><code>regress/run_regress.py</code></a>: regression runner (netlist generation, parallel ngspice, log parsing, CSV, pass/fail)</li>
             <li><a href="../labs/d02/regress/summarize.tcl" download><code>regress/summarize.tcl</code></a>: TCL summary per corner</li>
-            <li><a href="../labs/d02/Makefile" download><code>Makefile</code></a>: <code>make sim</code>, <code>make regress</code>, <code>make summary</code>, <code>make selftest</code></li>
+            <li><a href="../labs/d02/tcl/basics.tcl" download><code>tcl/basics.tcl</code></a>: 32 self-checking Tcl exercises, from substitution to file I/O</li>
+            <li><a href="../labs/d02/tcl/parse_timing.tcl" download><code>tcl/parse_timing.tcl</code></a> and <a href="../labs/d02/tcl/sample_timing.rpt" download><code>tcl/sample_timing.rpt</code></a>: timing-report parser (WNS, TNS, failing paths); the sample report is hand-written in OpenSTA's layout</li>
+            <li><a href="../labs/d02/tcl/gen_floorplan.tcl" download><code>tcl/gen_floorplan.tcl</code></a>: writes an OpenROAD floorplan script sized from cell area and utilisation</li>
+            <li><a href="../labs/d02/tcl/yosys_sweep.tcl" download><code>tcl/yosys_sweep.tcl</code></a> and <a href="../labs/d02/tcl/counter.v" download><code>tcl/counter.v</code></a>: Yosys driven from Tcl, sweeping a parameter</li>
+            <li><a href="../labs/d02/Makefile" download><code>Makefile</code></a>: <code>make sim</code>, <code>make regress</code>, <code>make summary</code>, <code>make selftest</code>, <code>make tcl</code></li>
           </ul>
 
           <div class="tabs" data-group="labfile2" role="tablist">
             <button type="button" data-tab="sp" role="tab">inv_fo4.spice</button>
             <button type="button" data-tab="py" role="tab">run_regress.py</button>
             <button type="button" data-tab="tcl" role="tab">summarize.tcl</button>
+            <button type="button" data-tab="tbas" role="tab">basics.tcl</button>
+            <button type="button" data-tab="tpar" role="tab">parse_timing.tcl</button>
+            <button type="button" data-tab="tfp" role="tab">gen_floorplan.tcl</button>
+            <button type="button" data-tab="tys" role="tab">yosys_sweep.tcl</button>
             <button type="button" data-tab="mk" role="tab">Makefile</button>
           </div>
           <div class="tabpanel" data-group="labfile2" data-tab="sp"><pre data-copy>* D02 lab: FO4 inverter delay on SKY130 (tt corner, 1.8 V, 27 C)
@@ -618,14 +701,246 @@ foreach corner [lsort [dict keys $worst]] {
 }
 puts "\n[llength $rows] runs, $fails failing"
 exit [expr {$fails &gt; 0}]</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="tbas" hidden><pre data-copy># D02 lab: Tcl basics, as self-checking exercises.
+#   tclsh tcl/basics.tcl
+# Each check prints ok/FAIL; the script ends with PASS only if every check passed.
+# Work through it top to bottom: every block is one idea you will use in EDA tool scripts.
+
+set fails 0
+set checks 0
+proc check {name got want} {
+    global fails checks
+    incr checks
+    if {$got eq $want} {
+        puts [format "  ok    %-34s %s" $name $got]
+    } else {
+        puts [format "  FAIL  %-34s got '%s', want '%s'" $name $got $want]
+        incr fails
+    }
+}
+
+puts "1. Substitution: \$ for variables, \[ \] for commands, \{ \} stops both"
+set w 8
+check "double quotes substitute"    "W=$w"                  "W=8"
+check "braces do not"               {W=$w}                  {W=$w}
+check "command substitution"        [expr {$w * 2}]         16
+check "nested command"              [string length [string repeat ab $w]] 16
+check "backslash escapes"           "cost \$5"              {cost $5}
+
+puts "2. Everything is a string; expr does the maths"
+set period 10.0
+check "frequency in MHz"            [expr {1000.0 / $period}]       100.0
+check "integer division"            [expr {7 / 2}]                  3
+check "real division"               [expr {7 / 2.0}]                3.5
+check "format to 2 decimals"        [format %.2f [expr {2.0 / 3}]]  0.67
+check "incr"                        [incr w 8]                      16
+
+puts "3. Lists"
+set cells [list INV_X1 NAND2_X1 NOR2_X1]
+lappend cells DFF_X1
+check "llength"                     [llength $cells]                4
+check "lindex end"                  [lindex $cells end]             DFF_X1
+check "lsearch -glob"               [lsearch -glob $cells NAND*]    1
+check "lsort"                       [lsort $cells]                  {DFF_X1 INV_X1 NAND2_X1 NOR2_X1}
+check "split a path"                [lindex [split top/u_alu/add0 /] 1]  u_alu
+check "join with commas"            [join {a b c} ,]                a,b,c
+set flops {}
+foreach c $cells { if {[string match DFF* $c]} { lappend flops $c } }
+check "foreach + string match"      $flops                          DFF_X1
+
+puts "4. Arrays and dicts"
+set clk(core) 10.0
+set clk(io)   25.0
+check "array lookup"                $clk(io)                        25.0
+check "array names (sorted)"        [lsort [array names clk]]       {core io}
+set cfg [dict create die 200 core_margin 10 util 0.6]
+dict set cfg util 0.55
+check "dict get"                    [dict get $cfg util]            0.55
+check "dict exists"                 [dict exists $cfg pins]         0
+
+puts "5. Strings and regular expressions"
+set line "  5.12   data arrival time"
+check "string trim"                 [string trim $line]             "5.12   data arrival time"
+check "string map"                  [string map {_X1 ""} NAND2_X1]  NAND2
+check "regexp capture"              [regexp {([-0-9.]+)\s+data arrival} $line -&gt; t] 1
+check "  captured value"            $t                              5.12
+check "regsub"                      [regsub -all {\[(\d+)\]} {q[3]} {_\1}] q_3
+
+puts "6. Procs, default arguments, return"
+proc core_side {area util {aspect 1.0}} {
+    # side of a square core that holds 'area' um^2 of cells at utilisation 'util'
+    return [format %.1f [expr {sqrt($area / $util / $aspect)}]]
+}
+check "proc with default"           [core_side 3600 0.6]            77.5
+check "proc, all arguments"         [core_side 3600 0.6 2.0]        54.8
+
+puts "7. Errors and files"
+check "catch an error"              [catch {expr {1 / 0}} msg]      1
+check "  error message"             $msg                            "divide by zero"
+set tmp [file join [pwd] build tcl_scratch.txt]
+file mkdir [file dirname $tmp]
+set fh [open $tmp w]
+puts $fh "Error: net n1 has no driver"
+puts $fh "Info: 42 cells"
+puts $fh "Error: net n7 has no driver"
+close $fh
+set errors 0
+set fh [open $tmp r]
+while {[gets $fh l] &gt;= 0} { if {[string match Error:* $l]} { incr errors } }
+close $fh
+check "count Error: lines in a file" $errors                        2
+check "file rootname/extension"     [file rootname alu8.v][file extension alu8.v]  alu8.v
+
+puts ""
+if {$fails == 0} {
+    puts "PASS: Tcl basics, $checks checks"
+} else {
+    puts "FAIL: $fails of $checks checks"
+    exit 1
+}</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="tpar" hidden><pre data-copy># D02 lab: parse a setup-timing report with Tcl.
+#   tclsh tcl/parse_timing.tcl tcl/sample_timing.rpt
+# Prints one line per path, sorted by slack, then WNS (worst negative slack), TNS (total
+# negative slack) and the number of failing endpoints: the three numbers every timing
+# summary starts with.
+
+if {$argc != 1} {
+    puts stderr "usage: tclsh parse_timing.tcl &lt;report&gt;"
+    exit 2
+}
+
+proc parse_report {fname} {
+    # Returns a list of dicts: {start ... end ... arrival ... required ... slack ... status ...}
+    set paths {}
+    set fh [open $fname r]
+    while {[gets $fh line] &gt;= 0} {
+        if {[regexp {^Startpoint:\s+(\S+)} $line -&gt; sp]} {
+            set p [dict create start $sp]
+        } elseif {[regexp {^Endpoint:\s+(\S+)} $line -&gt; ep]} {
+            dict set p end $ep
+        } elseif {[regexp {^\s+([-0-9.]+)\s+data arrival time} $line -&gt; t]} {
+            # the arrival time appears twice (once negated in the summary): keep the first
+            if {![dict exists $p arrival]} { dict set p arrival $t }
+        } elseif {[regexp {^\s+([-0-9.]+)\s+data required time} $line -&gt; t]} {
+            if {![dict exists $p required]} { dict set p required $t }
+        } elseif {[regexp {^\s+([-0-9.]+)\s+slack \((\w+)\)} $line -&gt; s st]} {
+            dict set p slack $s
+            dict set p status $st
+            lappend paths $p
+        }
+    }
+    close $fh
+    return $paths
+}
+
+proc by_slack {a b} {
+    set x [dict get $a slack]
+    set y [dict get $b slack]
+    if {$x &lt; $y} { return -1 } elseif {$x &gt; $y} { return 1 }
+    return 0
+}
+
+set paths [lsort -command by_slack [parse_report [lindex $argv 0]]]
+
+puts [format "%-10s %-14s %8s %8s %8s  %s" Startpoint Endpoint Arrival Required Slack Status]
+set wns 0.0
+set tns 0.0
+set nfail 0
+foreach p $paths {
+    dict with p {
+        puts [format "%-10s %-14s %8.2f %8.2f %8.2f  %s" $start $end $arrival $required $slack $status]
+        if {$slack &lt; 0} {
+            incr nfail
+            set tns [expr {$tns + $slack}]
+            if {$slack &lt; $wns} { set wns $slack }
+        }
+    }
+}
+puts ""
+puts [format "paths: %d   failing: %d   WNS: %.2f ns   TNS: %.2f ns" [llength $paths] $nfail $wns $tns]
+if {$nfail &gt; 0} {
+    set worst [lindex $paths 0]
+    puts "worst path: [dict get $worst start] -&gt; [dict get $worst end]"
+}</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="tfp" hidden><pre data-copy># D02 lab: generate an OpenROAD floorplan script from a few numbers.
+#   tclsh tcl/gen_floorplan.tcl [cell_area_um2] [utilisation] &gt; build/floorplan.tcl
+# Real flows do this all the time: a small Tcl program computes sizes and writes the
+# commands for the tool. Here tclsh only writes the script. You run it in OpenROAD in D18.
+
+set cell_area [expr {$argc &gt; 0 ? [lindex $argv 0] : 3600.0}]
+set util      [expr {$argc &gt; 1 ? [lindex $argv 1] : 0.55}]
+
+# SKY130 high-density library: placement rows are 2.72 um high, sites 0.46 um wide.
+set row_h  2.72
+set site_w 0.46
+set margin 10.0
+
+proc snap {x step} {
+    # round up to a whole number of rows or sites
+    return [expr {ceil($x / $step) * $step}]
+}
+
+set core_area [expr {$cell_area / $util}]
+set side      [expr {sqrt($core_area)}]
+set core_w    [snap $side $site_w]
+set core_h    [snap $side $row_h]
+set die_w     [expr {$core_w + 2 * $margin}]
+set die_h     [expr {$core_h + 2 * $margin}]
+set rows      [expr {int(round($core_h / $row_h))}]
+
+proc box {x0 y0 x1 y1} { return [format "%.2f %.2f %.2f %.2f" $x0 $y0 $x1 $y1] }
+
+puts "# Generated by gen_floorplan.tcl: cell area $cell_area um^2, target utilisation $util"
+puts "# core [format %.2f $core_w] x [format %.2f $core_h] um, $rows rows of $row_h um"
+puts "initialize_floorplan -site unithd \\"
+puts "  -die_area  \{[box 0 0 $die_w $die_h]\} \\"
+puts "  -core_area \{[box $margin $margin [expr {$margin + $core_w}] [expr {$margin + $core_h}]]\}"
+puts "make_tracks"
+puts "place_pins -hor_layers met3 -ver_layers met2"
+foreach {layer pitch} {met1 2.72 met4 50.0 met5 50.0} {
+    puts "# PDN $layer pitch $pitch um (pdngen settings go here in D18)"
+}
+puts "global_placement -density [format %.2f [expr {$util + 0.05}]]"
+puts "detailed_placement"
+puts "check_placement -verbose"</pre></div>
+          <div class="tabpanel" data-group="labfile2" data-tab="tys" hidden><pre data-copy># D02 lab: Tcl inside an EDA tool. Yosys runs this script with its own Tcl interpreter:
+#   yosys -q -c tcl/yosys_sweep.tcl
+# 'yosys -import' turns every Yosys command into a Tcl command, so loops, variables and
+# procs drive the tool. OpenSTA, OpenROAD, Magic and the commercial tools work the same way.
+
+yosys -import
+
+proc cells_of {statfile} {
+    # read the cell count back from the report Yosys wrote
+    set fh [open $statfile r]
+    set txt [read $fh]
+    close $fh
+    regexp {Number of cells:\s+(\d+)} $txt -&gt; n
+    return $n
+}
+
+file mkdir build
+puts [format "%6s %8s %8s" W cells "cells/bit"]
+foreach w {4 8 16 32} {
+    design -reset
+    read_verilog tcl/counter.v
+    chparam -set W $w counter
+    synth -top counter
+    tee -q -o build/stat_w$w.txt stat
+    set n [cells_of build/stat_w$w.txt]
+    puts [format "%6d %8d %8.2f" $w $n [expr {double($n) / $w}]]
+}</pre></div>
           <div class="tabpanel" data-group="labfile2" data-tab="mk" hidden><pre data-copy># D02 lab: inverter delay in ngspice + scripted regression.
 #   make sim              interactive FO4 run with plots (SKY130 tt)
 #   make regress          corners x VDD x fan-out regression -&gt; build/results.csv
 #   make regress-generic  same flow with built-in level-1 models (no PDK needed)
 #   make summary          TCL summary of the results
 #   make selftest         check the log parser without running ngspice
+#   make tcl              Tcl lab: basics checks, timing-report parser, floorplan generator, Yosys sweep
 NGSPICE ?= ngspice
 PY      ?= python3
+TCLSH   ?= tclsh
+YOSYS   ?= yosys
 
 sim:
 	$(NGSPICE) spice/inv_fo4.spice
@@ -642,10 +957,17 @@ summary: build/results.csv
 selftest:
 	$(PY) regress/run_regress.py --selftest
 
+tcl:
+	mkdir -p build
+	$(TCLSH) tcl/basics.tcl
+	$(TCLSH) tcl/parse_timing.tcl tcl/sample_timing.rpt
+	$(TCLSH) tcl/gen_floorplan.tcl 3600 0.55 &gt; build/floorplan.tcl &amp;&amp; cat build/floorplan.tcl
+	$(YOSYS) -q -c tcl/yosys_sweep.tcl
+
 clean:
 	rm -rf build
 
-.PHONY: sim regress regress-generic summary selftest clean</pre></div>
+.PHONY: sim regress regress-generic summary selftest tcl clean</pre></div>
 
           <h3 style="margin-top:1.5rem">Steps</h3>
           <div class="step"><input type="checkbox" id="s1" data-key="d02-s1"><label for="s1">Set up the project under Git</label></div>
@@ -696,6 +1018,27 @@ echo $?                <span class="c"># must be 1: the script reports FAIL with
 git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"</pre>
           </div>
 
+          <div class="step"><input type="checkbox" id="s7" data-key="d02-s7"><label for="s7">Tcl: basics, a timing report, a floorplan script, and Yosys</label></div>
+          <div class="step-body">
+<pre data-copy>tclsh tcl/basics.tcl                                  <span class="c"># 32 checks, ends with PASS: Tcl basics, 32 checks</span>
+tclsh tcl/parse_timing.tcl tcl/sample_timing.rpt</pre>
+<pre>Startpoint Endpoint        Arrival Required    Slack  Status
+a[3]       acc_reg[15]        4.90     4.69    -0.21  VIOLATED
+en         acc_reg[2]         3.95     4.72     0.77  MET
+b_reg[0]   acc_reg[11]        3.83     4.69     0.86  MET
+
+paths: 3   failing: 1   WNS: -0.21 ns   TNS: -0.21 ns
+worst path: a[3] -&gt; acc_reg[15]</pre>
+<pre data-copy>tclsh tcl/gen_floorplan.tcl 3600 0.55 &gt; build/floorplan.tcl &amp;&amp; cat build/floorplan.tcl
+yosys -q -c tcl/yosys_sweep.tcl</pre>
+<pre>     W    cells cells/bit
+     4       10     2.50
+     8       24     3.00
+    16       54     3.38
+    32      116     3.62</pre>
+            <p>For 3600 µm² of cells at 55% utilisation the generator picks an 80.96 × 81.60 µm core (30 rows of 2.72 µm, snapped to the SKY130 site grid) and writes <code>initialize_floorplan</code>, <code>place_pins</code> and placement commands. You run that script in OpenROAD in D18. In the Yosys sweep, Tcl loops over the counter width, re-synthesizes and reads the cell count back from the report. The cells per bit grow slowly because the adder carry logic grows faster than the flip-flops. <code>make tcl</code> runs all four.</p>
+          </div>
+
           <div class="callout tip">No SKY130 PDK yet? <code>make regress-generic</code> runs the same flow with built-in level-1 models, so you can practise the scripting part on any machine with ngspice.</div>
 
           <h3 style="margin-top:1.5rem">Tasks to submit</h3>
@@ -704,6 +1047,7 @@ git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"<
             <li><b>Plot:</b> write <code>plot.py</code> (Matplotlib) that reads <code>results.csv</code> and plots t<sub>p</sub> against V<sub>DD</sub>, one line per corner, for FO4.</li>
             <li><b>Temperature:</b> run tt and ss at −40, 27 and 125 °C. Which way does delay move, and why?</li>
             <li><b>NAND2:</b> add a NAND2 subcircuit (NMOS 2× wide). Measure the delay with the input on the transistor nearest the output and then on the one nearest ground, and explain the difference.</li>
+            <li><b>Tcl report filter:</b> extend <code>parse_timing.tcl</code> with a <code>-slack</code> option that prints only paths below a threshold, and a per-endpoint-group summary (all <code>acc_reg[*]</code> together) using an array.</li>
             <li><b>Ring oscillator:</b> build an 11-stage ring of FO1 inverters, measure its frequency with <code>.meas</code>, and check <math><mi>f</mi><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn><mi>N</mi><msub><mi>t</mi><mi>p</mi></msub></mrow></mfrac></math> against your FO1 result.</li>
           </ol>
           <p><b>Deliverables:</b> a Git repository with your scripts and netlists, <code>results.csv</code>, the plots, and a README with a table of FO4 delay and power per corner and a few sentences explaining the trends.</p>
@@ -711,7 +1055,7 @@ git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"<
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>9. Check yourself</h2>
+          <h2>10. Check yourself</h2>
           <details><summary>1. An NMOS has V<sub>t</sub> = 0.45 V, V<sub>GS</sub> = 1.2 V, V<sub>DS</sub> = 0.5 V. Which region is it in?</summary><p>V<sub>ov</sub> = 0.75 V, and V<sub>DS</sub> = 0.5 V &lt; 0.75 V, so it is in the <b>linear</b> (triode) region.</p></details>
           <details><summary>2. Why does a CMOS inverter draw (almost) no static current?</summary><p>In both steady states one of the two series transistors is off, so there is no DC path from V<sub>DD</sub> to ground. Only leakage flows.</p></details>
           <details><summary>3. Draw the pull-down and pull-up networks of Y = (A·(B + C))'.</summary><p>PDN: A in series with (B ∥ C). PUN: A ∥ (B in series with C). Six transistors.</p></details>
@@ -722,6 +1066,9 @@ git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"<
           <details><summary>8. What does <code>$@</code> mean in a Makefile recipe, and why must recipes start with a TAB?</summary><p><code>$@</code> is the target name (<code>$^</code> all prerequisites, <code>$&lt;</code> the first). The TAB is how Make tells recipe lines from rule lines. Spaces give "missing separator".</p></details>
           <details><summary>9. Why should a regression script return a non-zero exit code on failure?</summary><p>So that Make, shell <code>&amp;&amp;</code> chains and CI systems stop and report the failure automatically, instead of someone having to read every log.</p></details>
           <details><summary>10. Write a regex that captures the number in <code>tphl = 3.912e-11 targ= ...</code>.</summary><p><code>^tphl\s*=\s*([-+]?[\d.]+(?:[eE][-+]?\d+)?)</code>. Group 1 is the value in seconds.</p></details>
+          <details><summary>11. <code>set w 8</code>. What do <code>puts "w+1"</code>, <code>puts "$w+1"</code>, <code>puts {$w+1}</code> and <code>puts [expr {$w+1}]</code> print?</summary><p><code>w+1</code>, <code>8+1</code>, <code>$w+1</code> and <code>9</code>. Quotes substitute variables but do no maths, braces substitute nothing, and only <code>expr</code> does arithmetic.</p></details>
+          <details><summary>12. Why is <code>lappend cells DFF</code> written without a <code>$</code>, while <code>llength $cells</code> has one?</summary><p><code>lappend</code> changes the variable, so it needs the variable's <i>name</i>. <code>llength</code> only reads the list, so it gets the <i>value</i> through <code>$cells</code>. The same applies to <code>set</code>, <code>incr</code> and <code>append</code>.</p></details>
+          <details><summary>13. In a Tcl script, how do you count the lines that start with <code>Error:</code> in <code>run.log</code>?</summary><p><code>set n 0; set fh [open run.log r]; while {[gets $fh l] &gt;= 0} { if {[string match Error:* $l]} { incr n } }; close $fh; puts $n</code>. In the shell, <code>grep -c '^Error:' run.log</code> does the same.</p></details>
         </section>
 
         <section>
@@ -748,5 +1095,6 @@ git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"<
   <script src="../assets/sims/d02/delay.js"></script>
   <script src="../assets/sims/d02/power.js"></script>
   <script src="../assets/sims/d02/logparse.js"></script>
+  <script src="../assets/sims/d02/tclsub.js"></script>
 </body>
 </html>

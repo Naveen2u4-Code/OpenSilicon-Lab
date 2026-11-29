@@ -30,7 +30,7 @@
       <h1>D01 · Digital electronics</h1>
       <p class="lede">The building blocks under every chip: how numbers are stored in bits, how gates combine them, how flip-flops remember them, and the timing rules that decide how fast a design can run. Every topic has a live simulation; the lab builds the same circuits in Verilog and checks them in Icarus Verilog and GTKWave.</p>
       <div class="tagline">
-        <span>9 live simulations</span><span>Lab: Icarus Verilog + GTKWave</span><span>Prerequisite: none</span><span>Leads to: D02, D03, D16</span>
+        <span>10 live simulations</span><span>Lab: Icarus Verilog + GTKWave</span><span>Prerequisite: D00 (recommended)</span><span>Leads to: D02, D03, D16</span>
       </div>
     </section>
 
@@ -44,6 +44,7 @@
           <li><a href="#boolean">Boolean algebra</a></li>
           <li><a href="#kmaps">K-maps</a></li>
           <li><a href="#combo">Combinational logic</a></li>
+          <li><a href="#hazards">Glitches and hazards</a></li>
           <li><a href="#flipflops">Latches and flip-flops</a></li>
           <li><a href="#sequential">Counters and timing diagrams</a></li>
           <li><a href="#setuphold">Setup and hold</a></li>
@@ -60,7 +61,8 @@
           <ol>
             <li>Convert between binary, hex, octal, decimal, BCD and Gray code, and do 2's-complement arithmetic including overflow detection.</li>
             <li>Simplify a Boolean function with algebra and with a K-map, and write the result as minimal SOP or POS.</li>
-            <li>Design adders, multiplexers, decoders, encoders and comparators from gates, and explain their propagation delay.</li>
+            <li>Design adders, multiplexers, demultiplexers, decoders, encoders and comparators from gates, and explain their propagation delay.</li>
+            <li>Find static and dynamic hazards in a two-level circuit and remove a static hazard with a consensus term.</li>
             <li>Explain the difference between a latch and a flip-flop, and read and draw timing diagrams for flip-flops, counters and shift registers.</li>
             <li>State the setup and hold conditions, compute slack and maximum clock frequency, and describe metastability.</li>
             <li>Write gate-level Verilog, verify it with an exhaustive self-checking testbench in Icarus Verilog, and inspect waveforms in GTKWave.</li>
@@ -167,10 +169,11 @@
             <div class="panel"><h4>Adders</h4>
               <p>Half adder: S = A ⊕ B, C = AB. Full adder: S = A ⊕ B ⊕ C<sub>in</sub>, C<sub>out</sub> = AB + C<sub>in</sub>(A ⊕ B). A ripple-carry adder chains N full adders, so its delay grows with N: the carry is the <b>critical path</b>.</p></div>
             <div class="panel"><h4>Delay and glitches</h4>
-              <p>Outputs are only valid after the slowest path has settled. Until then they can show wrong values (glitches). Synchronous design samples outputs only at the clock edge, after everything has settled, so glitches don't matter. The timing rule for this is in topic 8.</p></div>
+              <p>Outputs are only valid after the slowest path has settled. Until then they can show wrong values (glitches). Synchronous design samples outputs only at the clock edge, after everything has settled, so glitches don't matter. Topic 6 shows when a glitch can appear even though the output should not change, and topic 9 gives the timing rule.</p></div>
             <div class="panel"><h4>Data-routing blocks</h4>
               <ul>
                 <li><b>MUX</b>: selects one of 2<sup>n</sup> inputs. A 2<sup>n</sup>:1 mux can implement any n-input function, which is how FPGA LUTs work.</li>
+                <li><b>DEMUX</b>: the reverse of a mux; steers one input to one of 2<sup>n</sup> outputs. It is a decoder with the data on its enable pin.</li>
                 <li><b>Decoder</b>: n inputs to 2<sup>n</sup> one-hot outputs (memory row select).</li>
                 <li><b>Priority encoder</b>: reports the highest active input (interrupts).</li>
                 <li><b>Comparator</b>: A&gt;B, A=B and A&lt;B, decided by the first differing bit from the MSB.</li>
@@ -184,8 +187,31 @@
         </section>
 
         <!-- ======================================================= -->
+        <section id="hazards">
+          <h2>6. Glitches and hazards</h2>
+          <div class="theory">
+            <div class="panel"><h4>Static hazards</h4>
+              <p>A <b>static-1 hazard</b>: the output should stay 1 while one input changes, but it drops to 0 for a moment. In F = AB + A'C with B = C = 1, the term AB turns off before A'C turns on, because A' comes through an extra inverter. A <b>static-0 hazard</b> is the same effect in a product-of-sums circuit: a brief 1 where the output should stay 0.</p></div>
+            <div class="panel"><h4>Finding and fixing them</h4>
+              <p>On the K-map, a static hazard sits between two adjacent 1s that are covered by <i>different</i> groups. Add the group that covers both (the consensus term, here BC). It is logically redundant and holds the output while the other terms hand over.</p>
+              <p>Synthesis tools remove redundant terms, so in a synchronous design you don't fix hazards; you let them settle before the clock edge.</p></div>
+            <div class="panel"><h4>Dynamic and function hazards</h4>
+              <ul>
+                <li><b>Dynamic hazard</b>: the output should change once but toggles 1 → 0 → 1 → 0. It needs three or more paths of different delay from the changing input, as in multi-level logic.</li>
+                <li><b>Function hazard</b>: two inputs change together. No amount of extra logic removes it.</li>
+                <li><b>Where it matters</b>: anything that reacts to a glitch, such as a clock, an asynchronous reset or set, a latch enable, or a signal that crosses into another clock domain (D06). Drive these from a flip-flop, never from combinational logic.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: hazard explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="hazard"></div>
+          </div>
+          <p class="simnote">Try this: with the static-1 circuit, B = C = 1 and A falling, set the inverter delay to 4 and the glitch grows to 4 units. Now tick <i>Add consensus term</i>: the BC gate does not depend on A, so F stays at 1.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="flipflops">
-          <h2>6. Latches and flip-flops</h2>
+          <h2>7. Latches and flip-flops</h2>
           <div class="theory">
             <div class="panel"><h4>Storage from feedback</h4>
               <p>Two cross-coupled NOR (or NAND) gates form an SR latch: the loop holds a bit. S = R = 1 is forbidden, because both outputs go to 0 and releasing both inputs together causes a race with an unpredictable result.</p></div>
@@ -208,7 +234,7 @@
 
         <!-- ======================================================= -->
         <section id="sequential">
-          <h2>7. Counters, shift registers and timing diagrams</h2>
+          <h2>8. Counters, shift registers and timing diagrams</h2>
           <div class="theory">
             <div class="panel"><h4>Synchronous vs ripple counters</h4>
               <p>In a <b>synchronous</b> counter every flip-flop shares one clock, so all outputs change together, one t<sub>cq</sub> after the edge. In a <b>ripple</b> counter each flip-flop clocks the next, so the delays add up and the outputs pass through false intermediate codes. Use synchronous counters.</p></div>
@@ -229,7 +255,7 @@
 
         <!-- ======================================================= -->
         <section id="setuphold">
-          <h2>8. Setup, hold and clock speed</h2>
+          <h2>9. Setup, hold and clock speed</h2>
           <div class="theory">
             <div class="panel"><h4>Definitions</h4>
               <ul>
@@ -256,7 +282,7 @@
 
         <!-- ======================================================= -->
         <section id="lab">
-          <h2>9. Lab: gate-level blocks in Icarus Verilog and GTKWave</h2>
+          <h2>10. Lab: gate-level blocks in Icarus Verilog and GTKWave</h2>
           <p><b>Goal.</b> Build a 4-bit ripple-carry adder, a 4:1 mux, a 2:4 decoder and a 4-bit magnitude comparator from gate primitives. Verify all 840 input combinations with a self-checking testbench, and see the carry ripple in GTKWave.</p>
           <p><b>Files</b> (<a href="../labs/d01/d01_lab.zip" download>download all as a zip</a>):</p>
           <ul>
@@ -562,7 +588,7 @@ PASS: all 840 vectors correct</pre>
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>10. Check yourself</h2>
+          <h2>11. Check yourself</h2>
           <details><summary>1. What is −1 in 8-bit 2's complement, and what is the 8-bit signed range?</summary><p><code>1111 1111</code> (0xFF). The range is −128 … +127.</p></details>
           <details><summary>2. 8-bit signed: 0x7F + 0x01 = ? Is there overflow?</summary><p>0x80 = −128. Yes: two positive operands gave a negative result, which is signed overflow. There is no unsigned overflow (127 + 1 = 128 fits).</p></details>
           <details><summary>3. Why do async FIFOs pass Gray-coded pointers between clock domains?</summary><p>Consecutive Gray values differ in only one bit, so if the receiving clock samples the pointer mid-change, it sees either the old or the new value, never an unrelated one.</p></details>
@@ -573,11 +599,13 @@ PASS: all 840 vectors correct</pre>
           <details><summary>8. T<sub>clk</sub> = 5 ns, t<sub>cq</sub> = 0.5 ns, t<sub>pd</sub> = 4 ns, t<sub>su</sub> = 0.3 ns, no skew. Setup slack and f<sub>max</sub>?</summary><p>Slack = 5 − (0.5 + 4 + 0.3) = 0.2 ns, which passes. f<sub>max</sub> = 1 / 4.8 ns ≈ 208 MHz.</p></details>
           <details><summary>9. A path fails hold. Will lowering the clock frequency fix it?</summary><p>No. The hold check (t<sub>cq</sub> + t<sub>cd</sub> ≥ t<sub>h</sub> + skew) does not contain T<sub>clk</sub>. Fix it by adding delay on the short path or reducing skew.</p></details>
           <details><summary>10. How many states do a 4-bit ring counter, a 4-bit Johnson counter and a 4-bit maximal LFSR have?</summary><p>4, 8 and 15. The LFSR skips the all-zero state, which would lock it up.</p></details>
+          <details><summary>11. F = AB + A'C is built from two AND gates, an OR gate and an inverter on A. For which values of B and C can a glitch appear on F when A changes, and how do you remove it?</summary><p>B = C = 1. Then F = 1 for both values of A, but the term holding F changes from AB to A'C, and the inverter delays A'. Add the consensus term BC: F = AB + A'C + BC. It is 1 the whole time, so F cannot drop.</p></details>
+          <details><summary>12. Why is it a bad idea to clock a flip-flop with the output of a decoder?</summary><p>A decoder output can glitch when two address bits change at slightly different times (a function hazard). The flip-flop sees each glitch as a clock edge and captures data at the wrong time. Use a clock enable instead, or register the decoder output first.</p></details>
         </section>
 
         <section>
           <div class="pager">
-            <a class="panel" href="../install.html"><small>← Previous</small>Install the EDA tools</a>
+            <a class="panel" href="d00-intro-vlsi.html"><small>← Previous</small>D00 · Introduction to VLSI</a>
             <a class="panel" href="d02-cmos-basics.html" style="text-align:right"><small>Next →</small>D02 · CMOS basics and scripting</a>
           </div>
         </section>
@@ -598,6 +626,7 @@ PASS: all 840 vectors correct</pre>
   <script src="../assets/sims/d01/boolean.js"></script>
   <script src="../assets/sims/d01/kmap.js"></script>
   <script src="../assets/sims/d01/combo.js"></script>
+  <script src="../assets/sims/d01/hazard.js"></script>
   <script src="../assets/sims/d01/flipflops.js"></script>
   <script src="../assets/sims/d01/counters.js"></script>
   <script src="../assets/sims/d01/timing.js"></script>
