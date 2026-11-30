@@ -44,6 +44,23 @@
         esc(t.title.replace(" Design", "")) + '</button><div class="ac-drop"><div class="ac-dtitle">' + esc(t.title) + "<small>" + esc(t.blurb) + "</small></div>" + items + "</div></div>";
     }
 
+    // EDC units: keep in step with builtUnits/units in edc/index.html
+    var EDC_UNITS = ["Semiconductor Fundamentals", "PN Junction Diode", "Special Purpose Diodes", "Rectifiers and Filters", "BJT",
+      "Transistor Biasing and Stabilization", "Small Signal BJT Analysis", "Field Effect Transistors", "Special Devices", "Feedback Amplifiers and Oscillators"];
+    var EDC_BUILT = [1, 2, 3, 5, 6, 8];
+    function edcMenu() {
+      var items = EDC_UNITS.map(function (title, i) {
+        var n = i + 1;
+        return EDC_BUILT.indexOf(n) !== -1
+          ? '<a class="ac-mi" href="' + ROOT + "edc/unit-" + n + '/index.html"><span class="ac-n open">' + n + "</span>" + esc(title) + '<em class="ok">Open</em></a>'
+          : '<span class="ac-mi off"><span class="ac-n">' + n + "</span>" + esc(title) + "<em>Soon</em></span>";
+      }).join("");
+      return '<div class="ac-menu" style="--tc:var(--edc)"><button type="button" class="ac-link" aria-haspopup="true">EDC</button>' +
+        '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'edc/index.html" style="display:block;text-decoration:none">Electronic Devices &amp; Circuits' +
+        "<small>Semiconductors, diodes, BJTs and FETs. Open the course home.</small></a>" +
+        '<div class="ac-mhead">Units</div>' + items + "</div></div>";
+    }
+
     if (!document.querySelector('link[rel="icon"]')) {
       var ic = document.createElement("link");
       ic.rel = "icon"; ic.type = "image/svg+xml"; ic.href = ROOT + "assets/favicon.svg";
@@ -58,7 +75,7 @@
       '<a class="ac-link' + (onIndex ? " on" : "") + '" href="' + ROOT + 'index.html">Course</a>' +
       '<a class="ac-link' + (onInstall ? " on" : "") + '" href="' + ROOT + 'install.html">Setup</a>' +
       (S ? S.tracks.map(menu).join("") : "") +
-      '<a class="ac-link" href="' + ROOT + 'edc/index.html">EDC</a>' +
+      edcMenu() +
       '<a class="ac-link' + (onSkills ? " on" : "") + '" href="' + ROOT + 'skills.html">Job skills</a>' +
       '<a class="ac-link' + (onIntern ? " on" : "") + '" href="' + ROOT + 'internships.html">Internships</a>' +
       '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
