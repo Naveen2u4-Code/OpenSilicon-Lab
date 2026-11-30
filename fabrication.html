@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Device fabrication: the CMOS process flow · OpenSilicon Lab</title>
+  <meta name="description" content="How a CMOS chip is made, step by step: the starting wafer, LOCOS and shallow trench isolation, twin wells, threshold-adjust implants, gate oxide and polysilicon gates, LDD and spacers, source/drain, silicide and local interconnect, tungsten plugs, CMP and two levels of metal, with an animated 16-mask process-flow explorer.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body class="fab">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="fabrication.html" class="active">Fabrication</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="index.html">Syllabus</a> › Device fabrication</div>
+      <h1>Device fabrication: the CMOS process flow</h1>
+      <p class="lede">Every layout you draw in this course becomes a set of masks, and every mask drives a few of the hundred-plus steps that build an NMOS and a PMOS transistor side by side on one wafer. This page walks through a complete twin-well CMOS flow with 16 masks and two levels of metal: what each step does, the recipe behind it, and why it has to come where it does. The animated explorer rebuilds the cross-section one step at a time.</p>
+      <div class="tagline">
+        <span>3 live simulations</span><span>16 masks, 100+ steps</span><span>Pairs with: D02, A02, D18–D20</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#why">Why learn the whole flow</a></li>
+          <li><a href="#explorer">Process-flow explorer</a></li>
+          <li><a href="#wafer">The starting wafer</a></li>
+          <li><a href="#isolation">Isolation: LOCOS and STI</a></li>
+          <li><a href="#wells">N and P wells</a></li>
+          <li><a href="#gate">Gate formation</a></li>
+          <li><a href="#etch">Etching: selectivity, anisotropy</a></li>
+          <li><a href="#ldd">LDD and sidewall spacers</a></li>
+          <li><a href="#sd">Source and drain</a></li>
+          <li><a href="#contacts">Silicide, local interconnect</a></li>
+          <li><a href="#metal">Multilevel metal</a></li>
+          <li><a href="#summary">The 16 masks, key ideas</a></li>
+          <li><a href="#pdk">From flow to PDK layers</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="why">
+          <h2>1. Why learn the whole flow first</h2>
+          <p>Fabrication is usually taught one unit process at a time: oxidation, lithography, implantation, etching, deposition. Each of those makes more sense once you have seen where it sits in a real flow, because no step is free to do whatever it likes. A junction implanted halfway through will keep moving during every hot step that follows, so its anneal has to be planned with the rest of the flow in mind. A film that must stop an etch later has to survive everything before it.</p>
+          <div class="theory">
+            <div class="panel"><h4>What we build</h4>
+              <p>A CMOS inverter: a PMOS transistor in an N well and an NMOS transistor in a P well, separated by isolation oxide, wired by a local interconnect and two aluminium metal layers, and sealed under a passivation layer with openings for the bond pads.</p></div>
+            <div class="panel"><h4>Why CMOS</h4>
+              <p>CMOS dominates integrated circuits because it combines high performance with very low standby power, works over a wide range of supply voltages and lets designers build almost any logic or analog function. The price is a process that must make both transistor types on one chip.</p></div>
+            <div class="panel"><h4>The flow in numbers</h4>
+              <ul>
+                <li><b>16</b> photolithography masks</li>
+                <li><b>100+</b> individual process steps</li>
+                <li><b>3</b> wiring levels: TiN local interconnect and two aluminium layers (polysilicon also wires nearby devices)</li>
+                <li>Typical of a late-1990s 0.25 µm process; the ideas carry over to every newer node</li>
+              </ul></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>#</th><th>Module</th><th>What happens</th><th>Masks</th></tr>
+            <tr><td>1</td><td>Substrate</td><td>Choose a lightly doped P-type (100) wafer</td><td>none</td></tr>
+            <tr><td>2</td><td>Isolation</td><td>LOCOS field oxide or shallow trench isolation between devices</td><td>1</td></tr>
+            <tr><td>3</td><td>Wells</td><td>Boron and phosphorus implants, then a long drive-in</td><td>2, 3</td></tr>
+            <tr><td>4</td><td>Gate</td><td>Threshold-adjust implants, gate oxide, polysilicon gates</td><td>4, 5, 6</td></tr>
+            <tr><td>5</td><td>LDD and spacers</td><td>Light N⁻/P⁻ extensions, sidewall oxide spacers</td><td>7, 8</td></tr>
+            <tr><td>6</td><td>Source/drain</td><td>Heavy N⁺/P⁺ implants and an activation anneal</td><td>9, 10</td></tr>
+            <tr><td>7</td><td>Contacts</td><td>TiSi₂ silicide on silicon and poly, TiN local wires</td><td>11</td></tr>
+            <tr><td>8</td><td>Metal</td><td>Tungsten plugs, metal 1, via, metal 2, passivation</td><td>12–16</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="explorer">
+          <h2>2. Process-flow explorer</h2>
+          <p>Step through the main flow, or switch to one of the three process options. The cross-section morphs from each step to the next, falling dots show where an implant lands, and the panel lists the recipe, the reason for the step, the materials on the wafer (new ones are marked) and the masks used so far. Use <kbd>←</kbd> <kbd>→</kbd> and <kbd>space</kbd> while the explorer is on screen.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: CMOS process-flow explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="fabflow"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="wafer">
+          <h2>3. The starting wafer</h2>
+          <div class="theory">
+            <div class="panel"><h4>P-type, lightly doped</h4>
+              <p>The wafer is boron doped to about 10<sup>15</sup> cm⁻³ (25–50 Ω·cm). The wells will be 10<sup>16</sup>–10<sup>17</sup> cm⁻³, ten to a hundred times higher, so they can be set accurately by implantation without the substrate doping getting in the way. Both wells are implanted (a twin-well process) so each transistor type gets its own optimised doping.</p></div>
+            <div class="panel"><h4>(100) orientation</h4>
+              <p>The (100) silicon surface has the fewest unsatisfied (dangling) bonds where it meets SiO₂. Fewer interface traps means a cleaner, more stable threshold voltage and higher carrier mobility in the channel, so MOS processes use (100) wafers.</p></div>
+            <div class="panel"><h4>Optional pre-treatment</h4>
+              <p>Some fabs pre-process the wafers so that oxygen precipitates form deep inside them (intrinsic gettering). Those defects trap trace metal contaminants away from the surface where the transistors are built.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="isolation">
+          <h2>4. Isolation: LOCOS and shallow trench isolation</h2>
+          <p>Neighbouring transistors must not talk to each other through the silicon. A thick oxide between them (the <b>field oxide</b>) leaves only the <b>active areas</b> open, where transistors will sit. Mask #1 defines the active areas.</p>
+          <h3>LOCOS: local oxidation of silicon</h3>
+          <div class="theory">
+            <div class="panel"><h4>Pad oxide and nitride</h4>
+              <p>Grow about 40 nm of SiO₂ (900 °C, 15 min in steam), then deposit about 80 nm of Si₃N₄ by LPCVD at ~800 °C:</p>
+              <p><code>3SiH₄ + 4NH₃ → Si₃N₄ + 12H₂</code></p>
+              <p>The nitride will block oxidation. It is under strong tensile stress, and the thin compressive oxide under it (the <b>pad oxide</b>) relieves that stress so it does not damage the silicon.</p></div>
+            <div class="panel"><h4>Lithography (Mask #1)</h4>
+              <p>Spin on about 1 µm of positive photoresist and bake it at ~100 °C to drive off the solvent. A stepper exposes the wafer field by field through a chrome-on-quartz mask: ~250 nm lines, under 100 nm overlay error. The developer dissolves the exposed resist, opening the future field regions.</p></div>
+            <div class="panel"><h4>Plasma etch the nitride</h4>
+              <p>A CF₄ or NF₃ plasma (RF at 13.56 MHz) makes fluorine radicals that turn the nitride into volatile gases:</p>
+              <p><code>Si₃N₄ + 12F → 3SiF₄ + 2N₂</code></p>
+              <p>The resist protects the nitride over the active areas. Every etch product must be a gas so it can be pumped away.</p></div>
+            <div class="panel"><h4>Grow the field oxide</h4>
+              <p>Strip the resist (H₂SO₄ or an O₂ plasma), then oxidise in steam at 1000 °C for about 90 min: ~0.5 µm of oxide grows only where the nitride was removed. Hot phosphoric acid then strips the nitride without attacking the oxide. The thick oxide isolates the devices.</p></div>
+          </div>
+          <div class="callout warn"><b>The bird's beak.</b> Oxidant diffuses sideways through the pad oxide under the nitride edge, lifting it and growing a tapered oxide wedge into the active area. That encroachment wastes area and limits how close transistors can be. <b>Poly-buffered LOCOS</b> uses a thinner pad oxide (20 nm), a 100 nm polysilicon layer and a thicker nitride (200 nm): less lateral path, and the poly oxidises at the edge and absorbs the stress, giving a sharper edge.</div>
+          <h3>Shallow trench isolation (STI)</h3>
+          <div class="theory">
+            <div class="panel"><h4>Etch the trench</h4>
+              <p>Start the same way (10–20 nm oxide, 50–100 nm nitride, resist, Mask #1). Plasma-etch the nitride and oxide with fluorine chemistry, then a ~0.5 µm trench into the silicon with bromine chemistry. The walls are slightly sloped and the corners rounded so the trench can be filled without voids.</p></div>
+            <div class="panel"><h4>Liner, fill, polish</h4>
+              <p>A thin thermal liner oxide grown at ~1100 °C rounds the corners and gives a clean interface. High-density-plasma CVD fills the trenches with 0.5–1 µm of oxide. <b>Chemical-mechanical polishing</b> (CMP: wafer face-down on a pad with a high-pH silica slurry) removes the excess, stopping on the nitride, which is then stripped.</p></div>
+            <div class="panel"><h4>Why it won</h4>
+              <p>No long oxidation means no bird's beak and a flat surface. STI took years to reach production because void-free fill, CMP control and electrical effects at the trench corners were hard, but it is now the standard for every deep-submicron process.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th></th><th>LOCOS</th><th>Shallow trench isolation</th></tr>
+            <tr><td>How</td><td>Nitride-masked local oxidation, ~0.5 µm</td><td>Etched trench refilled with CVD oxide, then CMP</td></tr>
+            <tr><td>Lateral encroachment</td><td>Bird's beak eats into the active area</td><td>Almost none, so devices pack closer</td></tr>
+            <tr><td>Surface</td><td>Steps at every field edge</td><td>Planar after CMP</td></tr>
+            <tr><td>Thermal budget</td><td>Long high-temperature oxidation: stress, defects</td><td>Short liner oxidation only</td></tr>
+            <tr><td>Difficulty</td><td>Simple, mature, self-aligned to the mask</td><td>Void-free fill, CMP control, corner effects</td></tr>
+            <tr><td>Used</td><td>When devices were large</td><td>All modern processes</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="wells">
+          <h2>5. N and P wells</h2>
+          <div class="theory">
+            <div class="panel"><h4>Mask #2: P well (boron)</h4>
+              <p>Resist covers the future PMOS side. B⁺ ions at 150–200 keV, dose ~10<sup>13</sup> cm⁻², pass through the thin and the field oxide but stop in the thicker resist. The target well doping is 5×10<sup>16</sup>–10<sup>17</sup> cm⁻³. Note the units: a dose is per cm², a concentration per cm³.</p>
+              <p>Doping under the field oxide matters too: it keeps the silicon there from inverting and forming a parasitic "field transistor" between neighbouring devices.</p></div>
+            <div class="panel"><h4>Mask #3: N well (phosphorus)</h4>
+              <p>Strip the resist; Mask #3 now covers the NMOS side. P⁺ at 300–400 keV with about the same dose. Phosphorus (31 amu) needs more energy than boron (11 amu) to reach the same depth. It is chosen over arsenic or antimony because it diffuses at about the same rate as boron, so both wells end up equally deep.</p></div>
+            <div class="panel"><h4>Drive-in</h4>
+              <p>1000–1100 °C for 4–6 hours in an inert gas. The wells diffuse to a 2–3 µm junction depth and the implant damage anneals out. Diffusivity rises exponentially with temperature, so most of the well diffusion happens here; later steps are cooler or much shorter.</p></div>
+            <div class="panel"><h4>The ion implanter</h4>
+              <p>A small linear accelerator: an arc source makes ions, a magnet selects one mass, the beam is accelerated to the chosen energy and scanned across the wafer. The energy sets the depth, and the integrated beam current sets the dose.</p></div>
+          </div>
+          <h3>Process options</h3>
+          <div class="theory">
+            <div class="panel"><h4>Field implant under LOCOS</h4>
+              <p>Right after the Mask #1 nitride etch, a low-energy boron implant (~10<sup>13</sup> cm⁻², 50 keV) through the same openings. The growing field oxide pushes the boron ahead of it, leaving P⁺ channel stops exactly under the field oxide. The wells can then use ~50 keV implants. No extra mask.</p></div>
+            <div class="panel"><h4>Buried layers and epitaxy</h4>
+              <p>Implant an N⁺ arsenic buried layer (~10<sup>15</sup> cm⁻²) and a self-aligned P⁺ boron buried layer (~10<sup>14</sup> cm⁻²), then grow an undoped epitaxial silicon layer on top at 800–1000 °C. The heavily doped buried layers shunt the parasitic PNPN path between the wells and suppress <b>latch-up</b>. Only one extra mask.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gate">
+          <h2>6. Gate formation</h2>
+          <p>The threshold voltage must land at about 0.5–0.8 V: positive for NMOS and negative for PMOS, so both are <b>enhancement</b> devices that are off at zero gate voltage. The well doping alone rarely gives the right value, so a shallow implant into the channel trims it:</p>
+          <div class="eqblock">
+            <math display="block" class="eq"><msub><mi>V</mi><mi>TH</mi></msub><mo>=</mo><msub><mi>V</mi><mi>FB</mi></msub><mo>+</mo><mn>2</mn><msub><mi>φ</mi><mi>f</mi></msub><mo>+</mo><mfrac><msqrt><mn>2</mn><msub><mi>ε</mi><mi>s</mi></msub><mi>q</mi><msub><mi>N</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mn>2</mn><msub><mi>φ</mi><mi>f</mi></msub><mo stretchy="false">)</mo></msqrt><msub><mi>C</mi><mi>ox</mi></msub></mfrac><mo>+</mo><mfrac><mrow><mi>q</mi><msub><mi>Q</mi><mi>I</mi></msub></mrow><msub><mi>C</mi><mi>ox</mi></msub></mfrac></math>
+            <math display="block" class="eq"><msub><mi>C</mi><mi>ox</mi></msub><mo>=</mo><mfrac><msub><mi>ε</mi><mi>ox</mi></msub><msub><mi>t</mi><mi>ox</mi></msub></mfrac></math>
+            <p class="eqnote">Q<sub>I</sub> is the implanted dose per cm². A shallow implant that sits inside the depletion region adds a fixed charge, so it shifts V<sub>TH</sub> by qQ<sub>I</sub>/C<sub>ox</sub>. Because C<sub>ox</sub> ∝ 1/t<sub>ox</sub>, the gate-oxide thickness must be tightly controlled.</p>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: threshold-adjust implant</h3><span class="live">LIVE</span></div>
+            <div data-sim="vth"></div>
+          </div>
+          <div class="theory">
+            <div class="panel"><h4>Masks #4 and #5: threshold implants</h4>
+              <p>Mask #4 opens the NMOS side for boron, 1–5×10<sup>12</sup> cm⁻² at 50–75 keV. Mask #5 opens the PMOS side for arsenic (or boron) at a similar dose and higher energy. The energy keeps the dose near the surface. If both sides need boron, one blanket implant plus one masked top-up saves a mask.</p></div>
+            <div class="panel"><h4>Strip and regrow the gate oxide</h4>
+              <p>The thin oxide on the active areas has been damaged by several implants and is too thick, so a timed dip in dilute HF removes it (thinning the field oxide a little). A fresh gate oxide under 10 nm is grown at 800 °C: 2 hours in dry O₂ or 25 minutes in steam. This film sets C<sub>ox</sub> and therefore V<sub>TH</sub>.</p></div>
+            <div class="panel"><h4>Polysilicon</h4>
+              <p>Deposit 0.3–0.5 µm of polysilicon by LPCVD at ~600 °C (<code>SiH₄ → Si + 2H₂</code>) and dope it heavily N⁺ with an unmasked phosphorus or arsenic implant (~5×10<sup>15</sup> cm⁻²), or in situ during deposition. Dopants spread quickly along the grain boundaries, so the next hot step makes the poly uniformly doped. The implant must not reach the gate oxide.</p></div>
+            <div class="panel"><h4>Mask #6: the gate</h4>
+              <p>Resist and Mask #6 define the gates; a chlorine- or bromine-based plasma etches the poly and stops on the thin oxide. <b>Gate length is the most critical dimension in the whole flow.</b> Poly also wires nearby devices, but at ~10 Ω/□ against under 0.1 Ω/□ for metal, long poly lines would add too much RC delay: hence "local" interconnect.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="etch">
+          <h2>7. Etching: selectivity against anisotropy</h2>
+          <div class="theory">
+            <div class="panel"><h4>Selectivity</h4>
+              <p>The ratio of the etch rate of the film you want to remove to the film below it. Film thickness and etch rate both vary across the wafer, so every etch runs on past the point where the film first clears (an <b>over-etch</b>). During that time only selectivity protects the layer underneath: for a poly gate etch, a few nanometres of gate oxide.</p></div>
+            <div class="panel"><h4>Anisotropy</h4>
+              <p>How much faster the etch goes down than sideways. A wet (isotropic) etch undercuts the mask by about the film thickness on each side. Plasma etching uses ion bombardment and sidewall passivation to etch vertically, so the pattern keeps the mask dimensions.</p></div>
+            <div class="panel"><h4>The compromise</h4>
+              <p>Physical bombardment improves anisotropy but etches everything, which hurts selectivity; pure chemistry is selective but isotropic. Developing a plasma etch is usually a search for the best compromise between the two.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: poly gate etch</h3><span class="live">LIVE</span></div>
+            <div data-sim="etch"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ldd">
+          <h2>8. Lightly doped drains and sidewall spacers</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why LDD</h4>
+              <p>Supply voltages did not shrink as fast as transistor dimensions. 5 V across a 2 µm channel is about 2.5×10<sup>4</sup> V/cm; the same 5 V across 0.5 µm is 10<sup>5</sup> V/cm. Electrons heated by that field cause impact ionisation, and some gain enough energy to cross the 3.2 eV Si/SiO₂ barrier and get trapped in the gate oxide, slowly shifting V<sub>TH</sub>.</p></div>
+            <div class="panel"><h4>Grading the drain</h4>
+              <p>A lightly doped extension between the channel and the heavily doped drain (N⁺N⁻P for NMOS, P⁺P⁻N for PMOS) spreads the voltage drop over a longer distance and lowers the peak field. The shallow extensions also reduce short-channel effects.</p></div>
+            <div class="panel"><h4>Masks #7 and #8</h4>
+              <p>Mask #7 covers the PMOS side for a low-energy phosphorus implant (5×10<sup>13</sup>–5×10<sup>14</sup> cm⁻²); Mask #8 covers the NMOS side for boron. The gate itself masks the channel, so the extensions are <b>self-aligned</b> to the gate edges. Several tilted implants are often used to push dopant just under the gate edge.</p></div>
+            <div class="panel"><h4>Spacers without a mask</h4>
+              <p>Deposit a conformal oxide a few hundred nanometres thick (SiH₄ + O₂ at ~400 °C, or SiH₂Cl₂ + N₂O at ~900 °C). It is thickest along the vertical poly edges, so an anisotropic etch that removes the oxide only from flat areas leaves a <b>sidewall spacer</b> on each side of the gate. Its width is set by the film thickness: a feature smaller than lithography can print, made with no mask.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sd">
+          <h2>9. Source and drain</h2>
+          <div class="theory">
+            <div class="panel"><h4>Masks #9 and #10</h4>
+              <p>A ~10 nm screen oxide limits channelling and contamination. Mask #9 opens the NMOS side for arsenic, 2–4×10<sup>15</sup> cm⁻² at 75 keV. Mask #10 opens the PMOS side for boron, 1–3×10<sup>15</sup> cm⁻² at only 5–10 keV because boron is light. The spacers keep these deep, heavy junctions away from the channel.</p></div>
+            <div class="panel"><h4>The gates get implanted too</h4>
+              <p>The S/D implants also land in the poly gates. The P⁺ dose is kept below the earlier N⁺ poly dose, so the PMOS gate stays N-type: in this flow both gates are N⁺ poly.</p></div>
+            <div class="panel"><h4>Activation anneal</h4>
+              <p>A furnace anneal at ~900 °C for 30 min, or a rapid thermal anneal (RTA) for about 1 min at 1000–1050 °C, activates the dopants and repairs the implant damage. While the damage anneals out it speeds up diffusion (<b>transient enhanced diffusion</b>), which deepens the junctions and is a key limit for shallow junctions.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="contacts">
+          <h2>10. Silicide and local interconnect</h2>
+          <div class="theory">
+            <div class="panel"><h4>Oxide dip and titanium</h4>
+              <p>An unmasked buffered-HF dip clears the ~10 nm screen oxide from the source, drain and gate tops; the thick oxides are only slightly thinned. Then 50–100 nm of titanium is sputtered over the wafer: argon ions knock Ti atoms off a target onto the wafer.</p></div>
+            <div class="panel"><h4>Self-aligned silicide</h4>
+              <p>Anneal in nitrogen at 600–700 °C for about a minute. Where Ti touches silicon or poly it forms <b>TiSi₂</b>, a low-resistance contact layer; everywhere else (and on top) it reacts with N₂ to form <b>TiN</b>. The silicide consumes some silicon, which is why the S/D junctions were made deep. The spacers keep the gate silicide from shorting to the S/D silicide.</p></div>
+            <div class="panel"><h4>Mask #11: TiN straps</h4>
+              <p>Resist protects the TiN where short local wires are needed; the rest is wet-etched in NH₄OH:H₂O₂:H₂O (1:1:5). After stripping the resist (it cannot survive much above 100 °C), an anneal at ~800 °C for 1 min lowers the resistance: TiN ≈ 10 Ω/□, TiSi₂ ≈ 1 Ω/□. In our inverter the strap joins the PMOS and NMOS drains: the output node.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="metal">
+          <h2>11. Multilevel metal</h2>
+          <div class="theory">
+            <div class="panel"><h4>Dielectric and planarisation</h4>
+              <p>Deposit about 1 µm of PSG or BPSG, thicker than the tallest step. Phosphorus traps mobile Na⁺ ions, and boron lowers the temperature at which the glass flows. Reflow at 800–900 °C, then CMP the surface flat. Lithography needs a flat wafer to stay in focus, and metal thins and breaks over steep steps.</p></div>
+            <div class="panel"><h4>Mask #12: tungsten plugs</h4>
+              <p>Plasma-etch the contact holes, line them with a thin TiN (or Ti/TiN) adhesion and barrier layer, and fill them with CVD tungsten (<code>WF₆ + 3H₂ → W + 6HF</code>). CMP removes the W and TiN from the top surface, leaving plugs. Etch, fill, polish: this is the <b>damascene</b> process.</p></div>
+            <div class="panel"><h4>Mask #13: metal 1</h4>
+              <p>Sputter aluminium with a little silicon and copper, and plasma-etch it with Mask #13. The silicon stops the Al from dissolving silicon out of the contacts; the copper resists electromigration voiding. This is the first chip-wide wiring: V<sub>DD</sub>, the output and ground.</p></div>
+            <div class="panel"><h4>Masks #14–16</h4>
+              <p>Deposit and planarise the inter-metal oxide, open vias with Mask #14 and fill them with TiN/W, pattern metal 2 with Mask #15, then deposit a PECVD silicon-nitride passivation and open the bond pads with Mask #16. A final forming-gas anneal (10% H₂, 400–450 °C, 30 min) improves the contacts and lowers the Si/SiO₂ interface charge.</p></div>
+          </div>
+          <div class="callout tip"><b>Copper wiring.</b> Copper conducts better than aluminium and resists electromigration, but it cannot be plasma-etched. Modern processes therefore wire with copper using the same damascene idea: etch trenches and vias in the dielectric, electroplate copper into them over a barrier, and polish the excess off with CMP.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="summary">
+          <h2>12. The 16 masks and the key ideas</h2>
+          <div class="maskgrid">
+            <div><b>1</b>Active / isolation</div><div><b>2</b>P well</div><div><b>3</b>N well</div><div><b>4</b>NMOS V<sub>TH</sub></div>
+            <div><b>5</b>PMOS V<sub>TH</sub></div><div><b>6</b>Poly gate</div><div><b>7</b>N⁻ LDD</div><div><b>8</b>P⁻ LDD</div>
+            <div><b>9</b>N⁺ source/drain</div><div><b>10</b>P⁺ source/drain</div><div><b>11</b>TiN local wiring</div><div><b>12</b>Contacts</div>
+            <div><b>13</b>Metal 1</div><div><b>14</b>Via</div><div><b>15</b>Metal 2</div><div><b>16</b>Pad opening</div>
+          </div>
+          <p>Commercial flows range from about 10 masks (one metal layer) to 20–25 masks (five or six metal layers), and today's leading-edge processes use many more. The equipment available and the target application decide the choice.</p>
+          <div class="theory">
+            <div class="panel"><h4>Context drives each step</h4>
+              <p>The thermal budget, the masking films available and the steps still to come constrain every unit process.</p></div>
+            <div class="panel"><h4>Self-alignment everywhere</h4>
+              <p>The gate aligns the LDD implants, the spacers align the S/D implants and the silicide. Fewer critical alignments means fewer masks and tighter design rules.</p></div>
+            <div class="panel"><h4>Planarity enables wiring</h4>
+              <p>LOCOS gave way to STI, glass reflow to CMP, and etched contacts to damascene tungsten plugs, all to keep the surface flat enough to stack more metal.</p></div>
+            <div class="panel"><h4>Not a unique recipe</h4>
+              <p>Many routes reach the same final structure. Process (TCAD) simulators model each step, so engineers can try a change before running wafers.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pdk">
+          <h2>13. From the flow to the layers in an open PDK</h2>
+          <p>When you draw a layout in Magic or KLayout for the SKY130 process (<a href="digital/d02-cmos-basics.html">D02</a>, the analog track and D18–D20), each drawing layer becomes one or more of these masks. SKY130 is a more modern flow than the one above: it uses shallow trench isolation, has a titanium-nitride local-interconnect layer (li1) much like the TiN straps of mask #11, and five metal layers.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Step in this flow</th><th>SKY130 drawing layers</th></tr>
+            <tr><td>Active area and isolation (mask 1)</td><td><code>diff</code>, <code>tap</code>: everything not drawn becomes trench oxide</td></tr>
+            <tr><td>Wells (masks 2–3)</td><td><code>nwell</code> (P well is the default substrate area); <code>dnwell</code> for deep N well</td></tr>
+            <tr><td>Threshold adjust (masks 4–5)</td><td>Implant layers such as <code>lvtn</code> and <code>hvtp</code>, selected by the device you place</td></tr>
+            <tr><td>Poly gate (mask 6)</td><td><code>poly</code></td></tr>
+            <tr><td>Source/drain implants (masks 9–10)</td><td><code>nsdm</code>, <code>psdm</code> (usually generated for you around diff and tap)</td></tr>
+            <tr><td>Local interconnect (mask 11)</td><td><code>licon1</code> contacts and the <code>li1</code> layer</td></tr>
+            <tr><td>Contacts, metal 1, via, metal 2 (masks 12–15)</td><td><code>mcon</code>, <code>met1</code>, <code>via</code>, <code>met2</code>, and on up to <code>met5</code></td></tr>
+            <tr><td>Pad opening (mask 16)</td><td><code>pad</code></td></tr>
+          </table></div>
+          <p>The design rules you check with DRC exist because of the steps on this page: minimum poly spacing comes from the gate etch, the poly-to-diffusion overlap from the S/D implants and silicide, and density rules from CMP. Finished layouts go to a foundry on a multi-project wafer: see the <a href="shuttles.html">tape-out shuttles</a> page.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>Check yourself</h2>
+          <details><summary>1. Why is the starting wafer doped only about 10<sup>15</sup> cm⁻³ when the wells are 10<sup>16</sup>–10<sup>17</sup> cm⁻³?</summary><p>So the wells can be set accurately by implantation. If the substrate doping were close to the well doping, its wafer-to-wafer variation would add directly to the well doping.</p></details>
+          <details><summary>2. What two jobs does the pad oxide do in LOCOS?</summary><p>It relieves the tensile stress of the silicon nitride, which would otherwise create defects in the silicon, and it gives the nitride a surface to sit on that can be stripped later. The nitride is the film that actually blocks oxidation.</p></details>
+          <details><summary>3. What is the bird's beak, and how does STI avoid it?</summary><p>Oxidant diffuses sideways under the nitride edge and grows a tapered oxide wedge into the active area, wasting area. STI etches a trench and fills it with deposited oxide instead of growing a thick oxide, so there is no long oxidation and almost no encroachment.</p></details>
+          <details><summary>4. Why is phosphorus, not arsenic, used for the N well?</summary><p>Phosphorus diffuses at about the same rate as boron, so during the drive-in both wells reach the same depth. Arsenic diffuses much more slowly and is heavier, so it would give a shallow well and need far higher implant energies.</p></details>
+          <details><summary>5. An NMOS has V<sub>TH</sub> = 0.1 V before its threshold implant, with t<sub>ox</sub> = 5 nm (C<sub>ox</sub> ≈ 6.9×10⁻⁷ F/cm²). What boron dose gives 0.6 V?</summary><p>ΔV = qQ<sub>I</sub>/C<sub>ox</sub>, so Q<sub>I</sub> = 0.5 × 6.9×10⁻⁷ / 1.6×10⁻¹⁹ ≈ 2.2×10<sup>12</sup> cm⁻². Check it in the threshold-adjust simulation.</p></details>
+          <details><summary>6. Why is the first thin oxide stripped and a new gate oxide grown?</summary><p>It has been damaged by the well and threshold implants and is not the thickness the gate needs. The gate oxide sets C<sub>ox</sub> and so V<sub>TH</sub>, so it must be a fresh, clean, tightly controlled film.</p></details>
+          <details><summary>7. A poly etch is perfectly vertical but has a selectivity of 10:1 to oxide. With a 300 nm gate, 30% over-etch and 5 nm of gate oxide, what happens?</summary><p>The over-etch is equivalent to 90 nm of poly, which removes 90/10 = 9 nm of oxide. The 5 nm gate oxide is punched through and the silicon in the source/drain areas is etched. Anisotropy cannot fix poor selectivity.</p></details>
+          <details><summary>8. What problem does the lightly doped drain solve?</summary><p>High lateral fields near the drain create hot carriers that cause impact ionisation and get trapped in the gate oxide, shifting V<sub>TH</sub> over time. The lightly doped extension spreads the voltage drop and lowers the peak field.</p></details>
+          <details><summary>9. How are sidewall spacers made without a mask, and what sets their width?</summary><p>A conformal oxide is deposited and then etched anisotropically. The film is thickest along the vertical gate edges, so oxide remains only there. The width is about equal to the deposited film thickness.</p></details>
+          <details><summary>10. Why does TiSi₂ form only on the source, drain and gate, and not on the oxide?</summary><p>Titanium reacts with silicon to form TiSi₂ only where it touches silicon or polysilicon. Over oxide it reacts with the nitrogen ambient to form TiN instead, which is etched away except where local wires are wanted. That is why it is called self-aligned silicide.</p></details>
+          <details><summary>11. Why does the flow planarise with CMP before the contacts and between metal layers?</summary><p>Lithography has a limited depth of focus and needs a flat surface, and metal deposited over steep steps thins and can break. CMP keeps every level flat so more metal layers can be stacked.</p></details>
+          <details><summary>12. What is the damascene process, and why does copper wiring need it?</summary><p>Etch trenches or holes in the dielectric, fill them with metal, then polish the excess off with CMP. Copper cannot be patterned by plasma etching, so it is electroplated into etched trenches and polished instead.</p></details>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">Device fabrication · Simulations run in your browser. Cross-sections are schematic and not to scale.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+  <script src="assets/sims/lib/ui.js"></script>
+  <script src="assets/sims/lib/plot.js"></script>
+  <script src="assets/sims/fab/flow-data.js"></script>
+  <script src="assets/sims/fab/flow.js"></script>
+  <script src="assets/sims/fab/vth.js"></script>
+  <script src="assets/sims/fab/etch.js"></script>
+</body>
+</html>

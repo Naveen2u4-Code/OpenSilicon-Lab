@@ -27,7 +27,8 @@
     var onSkills = isPage("skills.html");
     var onIntern = isPage("internships.html");
     var onShuttle = isPage("shuttles.html");
-    var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle;
+    var onFab = isPage("fabrication.html");
+    var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle && !onFab;
 
     function menu(t) {
       var items = t.phases.map(function (ph) {
@@ -61,6 +62,26 @@
         '<div class="ac-mhead">Units</div>' + items + "</div></div>";
     }
 
+    // Fabrication page sections: keep in step with the section ids in fabrication.html
+    var FAB_SECTIONS = [
+      ["Overview", [["why", "Why learn the whole flow"], ["explorer", "Process-flow explorer"]]],
+      ["Front end of line", [["wafer", "The starting wafer"], ["isolation", "Isolation: LOCOS and STI"], ["wells", "N and P wells"],
+        ["gate", "Gate formation"], ["etch", "Etching: selectivity, anisotropy"], ["ldd", "LDD and sidewall spacers"], ["sd", "Source and drain"]]],
+      ["Back end of line", [["contacts", "Silicide, local interconnect"], ["metal", "Multilevel metal"]]],
+      ["Wrap-up", [["summary", "The 16 masks, key ideas"], ["pdk", "From flow to PDK layers"], ["quiz", "Check yourself"]]]
+    ];
+    function fabMenu() {
+      var n = 0, items = FAB_SECTIONS.map(function (g) {
+        return '<div class="ac-mhead">' + esc(g[0]) + "</div>" + g[1].map(function (it) {
+          n++;
+          return '<a class="ac-mi" href="' + ROOT + "fabrication.html#" + it[0] + '"><span class="ac-n open">' + n + "</span>" + esc(it[1]) + "</a>";
+        }).join("");
+      }).join("");
+      return '<div class="ac-menu" style="--tc:var(--fpga)"><button type="button" class="ac-link' + (onFab ? " on" : "") + '" aria-haspopup="true">Fabrication</button>' +
+        '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'fabrication.html" style="display:block;text-decoration:none">Device fabrication' +
+        "<small>The 16-mask CMOS process flow, step by step. Open the page.</small></a>" + items + "</div></div>";
+    }
+
     if (!document.querySelector('link[rel="icon"]')) {
       var ic = document.createElement("link");
       ic.rel = "icon"; ic.type = "image/svg+xml"; ic.href = ROOT + "assets/favicon.svg";
@@ -76,6 +97,7 @@
       '<a class="ac-link' + (onInstall ? " on" : "") + '" href="' + ROOT + 'install.html">Setup</a>' +
       (S ? S.tracks.map(menu).join("") : "") +
       edcMenu() +
+      fabMenu() +
       '<a class="ac-link' + (onSkills ? " on" : "") + '" href="' + ROOT + 'skills.html">Job skills</a>' +
       '<a class="ac-link' + (onIntern ? " on" : "") + '" href="' + ROOT + 'internships.html">Internships</a>' +
       '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
@@ -103,6 +125,14 @@
     });
     document.addEventListener("click", function (e) {
       if (!e.target.closest(".ac-menu")) head.querySelectorAll(".ac-menu.show").forEach(function (x) { x.classList.remove("show"); });
+    });
+    // a link inside a dropdown (e.g. a section of the same page) closes the menus
+    head.querySelectorAll(".ac-drop a").forEach(function (a) {
+      a.addEventListener("click", function () {
+        head.querySelectorAll(".ac-menu.show").forEach(function (x) { x.classList.remove("show"); });
+        head.classList.remove("open"); burger.setAttribute("aria-expanded", "false");
+        if (document.activeElement) document.activeElement.blur();
+      });
     });
 
     // reading progress (module and install pages)
