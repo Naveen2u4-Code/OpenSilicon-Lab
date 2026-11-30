@@ -38,7 +38,6 @@
       <aside class="panel toc">
         <b>Topics</b>
         <ol>
-          <li><a href="#outcomes">Learning outcomes</a></li>
           <li><a href="#what">What VLSI design is</a></li>
           <li><a href="#flow">The design flow</a></li>
           <li><a href="#domains">Front end, back end, roles</a></li>
@@ -52,19 +51,6 @@
       </aside>
 
       <article class="doc">
-        <section id="outcomes">
-          <h2>Learning outcomes</h2>
-          <p>After this module you can:</p>
-          <ol>
-            <li>List the steps from specification to GDSII and tape-out, with what goes in and comes out of each and the tools used.</li>
-            <li>Separate front-end and back-end work, and name the engineering roles in each and what they are asked in interviews.</li>
-            <li>Explain Moore's law, why node names such as "5 nm" no longer describe a physical size, and what has replaced simple scaling.</li>
-            <li>Choose between an FPGA, an ASIC and an SoC for a product, using cost, volume, performance and flexibility.</li>
-            <li>Describe IP-level, subsystem-level and SoC-level verification and what each one is meant to catch.</li>
-            <li>Run a design through RTL simulation, synthesis and gate-level simulation with Icarus Verilog and Yosys.</li>
-          </ol>
-        </section>
-
         <!-- ======================================================= -->
         <section id="what">
           <h2>1. What VLSI design is</h2>
@@ -183,7 +169,7 @@
         <section id="lab">
           <h2>8. Lab: a first open-source flow</h2>
           <p><b>Goal.</b> Take one small design through the front half of the flow: simulate the RTL, synthesize it into gates with Yosys, then simulate the gate-level netlist with the <i>same</i> testbench and get the same answer. Each later module goes deeper into one of these steps.</p>
-          <p><b>Files</b> (<a href="../labs/d00/d00_lab.zip" download>download all as a zip</a>):</p>
+          <p><b>Files</b> (<a href="../labs/d00/d00_lab.zip" download>download all as a zip</a>; step 2 shows how to fetch it from the terminal):</p>
           <ul>
             <li><a href="../labs/d00/counter.v" download><code>counter.v</code></a>: 4-bit counter with enable, asynchronous reset and terminal count</li>
             <li><a href="../labs/d00/tb_counter.v" download><code>tb_counter.v</code></a>: self-checking testbench, used for both RTL and gate-level simulation</li>
@@ -294,18 +280,77 @@ clean:
 .PHONY: all sim waves synth gls clean</pre></div>
 
           <h3 style="margin-top:1.5rem">Steps</h3>
-          <div class="step"><input type="checkbox" id="s1" data-key="d00-s1"><label for="s1">Simulate the RTL</label></div>
+                              <div class="step"><input type="checkbox" id="s1" data-key="d00-s1"><label for="s1">Step 1: Open a terminal and check the tools</label></div>
           <div class="step-body">
-<pre data-copy>unzip d00_lab.zip -d d00 &amp;&amp; cd d00
-make sim               <span class="c"># PASS: counter, 46 checks, 0 errors</span>
-make waves             <span class="c"># GTKWave: add clk, rst_n, en, q, tc</span></pre>
-            <p>In GTKWave, find where <code>en</code> drops and <code>q</code> holds its value, and the reset pulse in the middle of a clock cycle: <code>q</code> clears at once, without waiting for a clock edge. That is what <i>asynchronous</i> reset means.</p>
+            <p>Open <b>Ubuntu (WSL)</b> on Windows, a terminal on Linux, or a shell inside the IIC-OSIC-TOOLS container. Check that each tool answers with a version:</p>
+<pre data-copy>iverilog -V 2&gt;&amp;1 | head -1
+yosys -V
+gtkwave --version | head -1
+make --version | head -1</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>Icarus Verilog version 12.0 (stable) ()
+Yosys 0.33 (git sha1 2584903a060)
+GTKWave Analyzer v3.3.x ...
+GNU Make 4.3</pre>
+<p><b>Check:</b> every command prints a version. If you get <code>command not found</code>, install it with <code>sudo apt install iverilog yosys gtkwave make</code> (see the <a href="../install-native.html">native setup page</a>). Newer versions are fine.</p>
           </div>
 
-          <div class="step"><input type="checkbox" id="s2" data-key="d00-s2"><label for="s2">Synthesize it</label></div>
+          <div class="step"><input type="checkbox" id="s2" data-key="d00-s2"><label for="s2">Step 2: Make a work folder and download the lab</label></div>
+          <div class="step-body">
+<pre data-copy>mkdir -p ~/vlsi &amp;&amp; cd ~/vlsi
+wget https://naveen2u4-code.github.io/OpenSilicon-Lab/labs/d00/d00_lab.zip
+ls -l d00_lab.zip</pre>
+            <p>No internet in the terminal? Download the zip with the link above in your browser, then copy it from Windows: <code>cp /mnt/c/Users/&lt;your-name&gt;/Downloads/d00_lab.zip ~/vlsi/</code></p>
+<p><b>Check:</b> <code>ls</code> shows <code>d00_lab.zip</code>, about 2 KB.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d00-s3"><label for="s3">Step 3: Unzip and look at the files</label></div>
+          <div class="step-body">
+<pre data-copy>unzip d00_lab.zip -d d00
+cd d00
+ls -l</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>Archive:  d00_lab.zip
+  inflating: d00/counter.v
+  inflating: d00/tb_counter.v
+  inflating: d00/Makefile
+-rw-r--r-- 1 you you 1305 Makefile
+-rw-r--r-- 1 you you  596 counter.v
+-rw-r--r-- 1 you you 1406 tb_counter.v</pre>
+            <p>Open <code>counter.v</code> (<code>cat counter.v</code>, or <code>code .</code> for VS Code) and find three things: the asynchronous reset (<code>negedge rst_n</code>), the enable (<code>else if (en)</code>) and the terminal count (<code>assign tc = en &amp; (&amp;q)</code>). In <code>tb_counter.v</code>, find the reference <code>model</code> and the <code>always @(negedge clk)</code> block that compares <code>q</code> with it.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d00-s4"><label for="s4">Step 4: Simulate the RTL</label></div>
+          <div class="step-body">
+<pre data-copy>make sim</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>mkdir -p build
+iverilog -g2012 -o build/rtl.vvp counter.v tb_counter.v
+cd build &amp;&amp; vvp -n rtl.vvp | tee rtl.log &amp;&amp; grep -q '^PASS' rtl.log
+VCD info: dumpfile counter.vcd opened for output.
+PASS: counter, 46 checks, 0 errors
+tb_counter.v:41: $finish called at 470000 (1ps)</pre>
+<p><b>Check:</b> the line <code>PASS: counter, 46 checks, 0 errors</code>. <code>iverilog</code> compiled the design and testbench into <code>build/rtl.vvp</code>; <code>vvp</code> ran it and wrote <code>build/counter.vcd</code> for the waveform viewer.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d00-s5"><label for="s5">Step 5: Look at the waveforms</label></div>
+          <div class="step-body">
+<pre data-copy>make waves              <span class="c"># opens GTKWave on build/counter.vcd</span></pre>
+            <ol>
+              <li>In the top-left panel, click <code>tb_counter</code>, then <code>dut</code>.</li>
+              <li>Select <code>clk</code>, <code>rst_n</code>, <code>en</code>, <code>q[3:0]</code> and <code>tc</code>, and press <b>Append</b> (or drag them into the Signals panel).</li>
+              <li>Press the <b>Zoom Fit</b> button (the magnifier with a square).</li>
+              <li>Right-click <code>q</code> → <b>Data Format → Decimal</b> to read the count as a number.</li>
+            </ol>
+            <p><b>Check:</b> (a) <code>q</code> counts 0, 1, 2 … and holds its value wherever <code>en</code> is 0; (b) <code>tc</code> is high only when <code>q</code> = 15 and <code>en</code> = 1; (c) near the end, <code>rst_n</code> drops in the middle of a clock cycle and <code>q</code> goes to 0 at once, without waiting for a clock edge. On WSL, GTKWave opens through WSLg (Windows 11); close it to get your prompt back.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d00-s6"><label for="s6">Step 6: Synthesize with Yosys</label></div>
           <div class="step-body">
 <pre data-copy>make synth</pre>
-<pre>   Number of cells:                 13
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>yosys -q -p "read_verilog counter.v; synth -top counter; tee -o build/stat.txt stat; write_verilog -noattr build/counter_net.v"
+   Number of cells:                 13
      $_ANDNOT_                       2
      $_DFFE_PN0P_                    4
      $_NAND_                         2
@@ -314,23 +359,65 @@ make waves             <span class="c"># GTKWave: add clk, rst_n, en, q, tc</spa
      $_XNOR_                         1
      $_XOR_                          2
 netlist: build/counter_net.v (43 lines)</pre>
-            <p>Four flip-flops, one per bit of <code>q</code>. <code>$_DFFE_PN0P_</code> is a flip-flop with an enable (E), an active-low reset (N) to 0, clocked on the positive edge (P). The nine gates are the incrementer and the terminal-count logic. Open <code>build/counter_net.v</code>: the always block has been replaced by gates and flip-flops. These are Yosys's generic cells; in D15 they become real SKY130 standard cells.</p>
+            <p>Yosys read the RTL, synthesized it (<code>synth</code>), wrote a cell report and saved the gate-level netlist. The four <code>$_DFFE_PN0P_</code> cells are the four bits of <code>q</code>: flip-flops with an Enable, a Negative (active-low) reset to 0, clocked on the Positive edge. The other nine cells are the +1 logic and the <code>tc</code> logic.</p><p><b>Check:</b> 13 cells, 4 of them flip-flops. Write the cell table in your lab record.</p>
           </div>
 
-          <div class="step"><input type="checkbox" id="s3" data-key="d00-s3"><label for="s3">Simulate the netlist (gate-level simulation)</label></div>
+          <div class="step"><input type="checkbox" id="s7" data-key="d00-s7"><label for="s7">Step 7: Read the gate-level netlist</label></div>
           <div class="step-body">
-<pre data-copy>make gls               <span class="c"># the same testbench on build/counter_net.v: PASS: counter, 46 checks, 0 errors</span></pre>
-            <p>The testbench does not know whether it is talking to RTL or gates. Getting the same result shows that synthesis preserved the behaviour. Industry runs this as gate-level simulation with real cell delays (SDF), alongside formal equivalence checking (D15).</p>
+<pre data-copy>sed -n 20,43p build/counter_net.v</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>  assign _04_[0] = ~q[0];
+  assign _00_ = ~(q[3] &amp; q[2]);
+  assign _01_ = ~(q[1] &amp; q[0]);
+  assign _02_ = _01_ | _00_;
+  assign tc = en &amp; ~(_02_);
+  assign _05_[1] = q[1] ^ q[0];
+  assign _05_[2] = ~(_01_ ^ q[2]);
+  assign _03_ = q[2] &amp; ~(_01_);
+  assign _05_[3] = _03_ ^ q[3];
+  always @(posedge clk, negedge rst_n)
+    if (!rst_n) q[0] &lt;= 1'h0;
+    else if (en) q[0] &lt;= _04_[0];
+  ...</pre>
+<p><b>Check:</b> your <code>q + 4'd1</code> is gone. Bit 0 toggles (<code>~q[0]</code>), bit 1 is <code>q[1] ^ q[0]</code>, and so on: a half-adder chain built from the XOR and NAND cells in the report. Each bit now has its own flip-flop block. This is what "synthesis" means.</p>
           </div>
 
-          <div class="step"><input type="checkbox" id="s4" data-key="d00-s4"><label for="s4">Change the design and watch the flow respond</label></div>
+          <div class="step"><input type="checkbox" id="s8" data-key="d00-s8"><label for="s8">Step 8: Gate-level simulation: same testbench, synthesized netlist</label></div>
           <div class="step-body">
-<pre data-copy>sed -i 's/\[3:0\] q/[7:0] q/; s/4'"'"'d0/8'"'"'d0/; s/4'"'"'d1/8'"'"'d1/' counter.v   <span class="c"># make it 8 bits</span>
-make synth             <span class="c"># about twice the cells</span></pre>
-            <p>The testbench model is still 4 bits wide, so <code>make sim</code> now fails. That is the flow doing its job: a change in one step breaks a check in another. Update the testbench to 8 bits, or restore the file with <code>unzip -o d00_lab.zip counter.v</code>.</p>
+<pre data-copy>make gls</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>iverilog -g2012 -o build/gls.vvp build/counter_net.v tb_counter.v
+cd build &amp;&amp; vvp -n gls.vvp | tee gls.log &amp;&amp; grep -q '^PASS' gls.log
+VCD info: dumpfile counter.vcd opened for output.
+PASS: counter, 46 checks, 0 errors</pre>
+<p><b>Check:</b> <code>PASS</code> again. Look at the <code>iverilog</code> line: this time it compiled <code>build/counter_net.v</code> instead of <code>counter.v</code>. The netlist behaves exactly like the RTL, so synthesis kept the function.</p>
           </div>
 
-          <div class="callout tip">Installing the tools is covered on the <a href="../install.html">Setup page</a>. For this lab you only need <code>sudo apt install iverilog yosys gtkwave make</code> on Ubuntu or WSL.</div>
+          <div class="step"><input type="checkbox" id="s9" data-key="d00-s9"><label for="s9">Step 9: Experiment: change the design and watch a check fail</label></div>
+          <div class="step-body">
+<pre data-copy>sed -i 's/\[3:0\] q/[7:0] q/; s/4'"'"'d0/8'"'"'d0/; s/4'"'"'d1/8'"'"'d1/' counter.v   <span class="c"># make q 8 bits wide</span>
+grep -n "q" counter.v | head -4
+make synth
+make sim</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>   Number of cells:                 28
+...
+FAIL t=190000 q=f expected f tc=0
+FAIL t=380000 q=f expected f tc=0
+FAIL: counter, 2 errors in 46 checks
+make: *** [Makefile:19: sim] Error 1</pre>
+            <p>The 8-bit counter needs 28 cells: twice the flip-flops and a longer +1 chain. The simulation now fails because the testbench still connects only 4 bits of <code>q</code> and expects <code>tc</code> at 15, but an 8-bit counter reaches its terminal count at 255. A change in one place broke a check in another. Catching that automatically is the reason every step has a self-checking test.</p>
+<pre data-copy>unzip -o ../d00_lab.zip counter.v        <span class="c"># restore the 4-bit design</span>
+make clean &amp;&amp; make     <span class="c"># sim + synth + gls, all three must pass again</span></pre>
+<p><b>Check:</b> after the restore, <code>make</code> prints <code>PASS</code> twice (RTL and gate level) and 13 cells.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s10" data-key="d00-s10"><label for="s10">Step 10: Record your results</label></div>
+          <div class="step-body">
+            <p>For your lab record, copy these into a short report: the tool versions from step 1, the PASS line from steps 4 and 8, the cell table from step 6, a GTKWave screenshot from step 5 with the reset and <code>tc</code> marked, and the 28-cell result and failure message from step 9, with one sentence explaining why it failed.</p>
+          </div>
+
+<div class="callout tip">Installing the tools is covered on the <a href="../install.html">Setup page</a>. For this lab you only need <code>sudo apt install iverilog yosys gtkwave make</code> on Ubuntu or WSL.</div>
 
           <h3 style="margin-top:1.5rem">Tasks to submit</h3>
           <ol>

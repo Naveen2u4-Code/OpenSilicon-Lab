@@ -38,7 +38,6 @@
       <aside class="panel toc">
         <b>Topics</b>
         <ol>
-          <li><a href="#outcomes">Learning outcomes</a></li>
           <li><a href="#mosfet">MOSFET operation</a></li>
           <li><a href="#inverter">CMOS inverter</a></li>
           <li><a href="#gates">NAND, NOR, complex gates</a></li>
@@ -53,20 +52,6 @@
       </aside>
 
       <article class="doc">
-        <section id="outcomes">
-          <h2>Learning outcomes</h2>
-          <p>After this module you can:</p>
-          <ol>
-            <li>Explain how a MOSFET's channel forms, identify cutoff, linear and saturation, and use the square-law equations.</li>
-            <li>Derive the inverter VTC regions, switching threshold and noise margins, and size W<sub>p</sub>/W<sub>n</sub>.</li>
-            <li>Build any static CMOS gate from dual pull-up and pull-down networks, and explain why NAND is preferred over NOR.</li>
-            <li>Estimate and measure propagation delay, and explain how fan-out, wire load, sizing, slew and V<sub>DD</sub> affect it.</li>
-            <li>Compute dynamic, short-circuit and leakage power, and explain why lowering V<sub>DD</sub> is the strongest power lever.</li>
-            <li>Work from the Linux shell, write shell scripts, edit files in vim, keep work in Git, drive flows with Make, and write Python and Perl scripts that run simulations and parse their logs.</li>
-            <li>Write Tcl with the right substitution rules, use lists, arrays, dicts, strings, regexp, procs and file I/O, and drive an EDA tool (Yosys) from a Tcl script.</li>
-          </ol>
-        </section>
-
         <!-- ======================================================= -->
         <section id="mosfet">
           <h2>1. MOSFET operation</h2>
@@ -970,7 +955,7 @@ clean:
 .PHONY: sim regress regress-generic summary selftest tcl clean</pre></div>
 
           <h3 style="margin-top:1.5rem">Steps</h3>
-          <div class="step"><input type="checkbox" id="s1" data-key="d02-s1"><label for="s1">Set up the project under Git</label></div>
+          <div class="step"><input type="checkbox" id="s1" data-key="d02-s1"><label for="s1">Step 1: Set up the project under Git</label></div>
           <div class="step-body">
 <pre data-copy>cd /foss/designs
 unzip d02_lab.zip -d d02 &amp;&amp; cd d02
@@ -980,7 +965,7 @@ git add . &amp;&amp; git commit -m "D02 lab: starting point"
 make selftest          <span class="c"># checks the log parser: no ngspice needed</span></pre>
           </div>
 
-          <div class="step"><input type="checkbox" id="s2" data-key="d02-s2"><label for="s2">Run the FO4 testbench interactively</label></div>
+          <div class="step"><input type="checkbox" id="s2" data-key="d02-s2"><label for="s2">Step 2: Run the FO4 testbench interactively</label></div>
           <div class="step-body">
 <pre data-copy>make sim               <span class="c"># = ngspice spice/inv_fo4.spice</span></pre>
             <p>Two plot windows open (voltages and supply current), and the console prints <code>tplh</code>, <code>tphl</code>, <code>trise</code>, <code>tfall</code>, <code>tp</code> and <code>pavg_uw</code>. Record them in your notebook. Then type <code>quit</code>.</p>
@@ -990,7 +975,7 @@ make selftest          <span class="c"># checks the log parser: no ngspice neede
             </ul>
           </div>
 
-          <div class="step"><input type="checkbox" id="s3" data-key="d02-s3"><label for="s3">Run the regression (27 simulations)</label></div>
+          <div class="step"><input type="checkbox" id="s3" data-key="d02-s3"><label for="s3">Step 3: Run the regression (27 simulations)</label></div>
           <div class="step-body">
 <pre data-copy>make regress           <span class="c"># corners tt ff ss × VDD 1.62 1.80 1.98 × FO1 FO4 FO8</span>
 echo $?                <span class="c"># 0 = every run passed</span>
@@ -998,30 +983,81 @@ column -s, -t build/results.csv | less -S</pre>
             <p>Each run's netlist and log are kept in <code>build/runs/</code>. Open one of each and match what you see with the parser's regular expressions.</p>
           </div>
 
-          <div class="step"><input type="checkbox" id="s4" data-key="d02-s4"><label for="s4">Summarise with TCL and Perl</label></div>
+          <div class="step"><input type="checkbox" id="s4" data-key="d02-s4"><label for="s4">Step 4: Summarise with TCL and Perl</label></div>
           <div class="step-body">
 <pre data-copy>make summary           <span class="c"># worst delay per corner</span>
 <span class="c"># Perl one-liner: average power of the FO4 runs (column 10 = power_uw)</span>
 perl -F, -lane '$s+=$F[9],$n++ if $F[3]==4; END{printf "FO4 mean power %.2f uW over %d runs\n",$s/$n,$n}' build/results.csv</pre>
           </div>
 
-          <div class="step"><input type="checkbox" id="s5" data-key="d02-s5"><label for="s5">Make it fail on purpose</label></div>
+          <div class="step"><input type="checkbox" id="s5" data-key="d02-s5"><label for="s5">Step 5: Make it fail on purpose</label></div>
           <div class="step-body">
 <pre data-copy>python3 regress/run_regress.py --corners ss --vdd 1.62 --fanout 8 --max-tp 20
 echo $?                <span class="c"># must be 1: the script reports FAIL with the reason</span></pre>
             <p>A regression is only useful if it can fail. This exit code is what lets Make, CI pipelines and your own scripts stop on a broken result.</p>
           </div>
 
-          <div class="step"><input type="checkbox" id="s6" data-key="d02-s6"><label for="s6">Commit your results</label></div>
+          <div class="step"><input type="checkbox" id="s6" data-key="d02-s6"><label for="s6">Step 6: Commit your results</label></div>
           <div class="step-body">
 <pre data-copy>cp build/results.csv results_fo4.csv
 git add results_fo4.csv &amp;&amp; git commit -m "FO4 delay regression results"</pre>
           </div>
 
-          <div class="step"><input type="checkbox" id="s7" data-key="d02-s7"><label for="s7">Tcl: basics, a timing report, a floorplan script, and Yosys</label></div>
+                              <div class="step"><input type="checkbox" id="s7" data-key="d02-s7"><label for="s7">Step 7: Tcl: try the language interactively</label></div>
           <div class="step-body">
-<pre data-copy>tclsh tcl/basics.tcl                                  <span class="c"># 32 checks, ends with PASS: Tcl basics, 32 checks</span>
+            <p>The Tcl lab files are in the same zip, in the <code>tcl/</code> folder. Check them, then start an interactive Tcl shell and type each line after the <code>%</code> prompt:</p>
+<pre data-copy>ls tcl/
+tclsh</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>basics.tcl  counter.v  gen_floorplan.tcl  parse_timing.tcl  sample_timing.rpt  yosys_sweep.tcl</pre>
+<pre data-copy>% set w 8
+% puts "W = $w"
+% puts {W = $w}
+% puts [expr {$w * 2}]
+% set cells {INV NAND2}
+% lappend cells DFF
+% puts [llength $cells]
+% exit</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>W = 8
+W = $w
+16
+3</pre>
+<p><b>Check:</b> quotes substituted <code>$w</code>, braces did not, and only <code>expr</code> did the arithmetic. (You do not type the <code>%</code>; it is the prompt. The shell also echoes return values, such as <code>8</code> after <code>set w 8</code>.)</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s8" data-key="d02-s8"><label for="s8">Step 8: Tcl: run the 32 self-checking exercises</label></div>
+          <div class="step-body">
+<pre data-copy>tclsh tcl/basics.tcl</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>1. Substitution: $ for variables, [ ] for commands, { } stops both
+  ok    double quotes substitute           W=8
+  ok    braces do not                      W=$w
+  ok    command substitution               16
+  ...
+7. Errors and files
+  ok    catch an error                     1
+  ok      error message                    divide by zero
+  ok    count Error: lines in a file       2
+  ok    file rootname/extension            alu8.v
+
+PASS: Tcl basics, 32 checks</pre>
+            <p>Open <code>tcl/basics.tcl</code> next to the output. Each <code>check</code> line is <i>name</i>, <i>what Tcl computed</i>, <i>what it should be</i>. Read the seven blocks in order: substitution, maths, lists, arrays and dicts, strings and regexp, procs, files.</p>
+            <p><b>Experiment:</b> make one check wrong on purpose and see the failure:</p>
+<pre data-copy>mkdir -p build &amp;&amp; cp tcl/basics.tcl build/b.tcl
+sed -i 's|\[expr {7 / 2}\]                  3$|[expr {7 / 2}]                  3.5|' build/b.tcl
+tclsh build/b.tcl | grep -E "FAIL|PASS"</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>  FAIL  integer division                   got '3', want '3.5'
+FAIL: 1 of 32 checks</pre>
+<p><b>Check:</b> <code>7 / 2</code> is 3 in Tcl, because two integers give integer division. Write <code>7 / 2.0</code> to get 3.5. The same trap exists in C and Verilog.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s9" data-key="d02-s9"><label for="s9">Step 9: Tcl: parse a timing report</label></div>
+          <div class="step-body">
+<pre data-copy>less tcl/sample_timing.rpt        <span class="c"># look at one path: Startpoint, Endpoint, arrival, required, slack. q quits</span>
 tclsh tcl/parse_timing.tcl tcl/sample_timing.rpt</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
 <pre>Startpoint Endpoint        Arrival Required    Slack  Status
 a[3]       acc_reg[15]        4.90     4.69    -0.21  VIOLATED
 en         acc_reg[2]         3.95     4.72     0.77  MET
@@ -1029,17 +1065,65 @@ b_reg[0]   acc_reg[11]        3.83     4.69     0.86  MET
 
 paths: 3   failing: 1   WNS: -0.21 ns   TNS: -0.21 ns
 worst path: a[3] -&gt; acc_reg[15]</pre>
-<pre data-copy>tclsh tcl/gen_floorplan.tcl 3600 0.55 &gt; build/floorplan.tcl &amp;&amp; cat build/floorplan.tcl
+            <p>The script reads the report line by line with <code>gets</code>, picks out the fields with <code>regexp</code>, stores each path as a <code>dict</code>, sorts by slack with <code>lsort -command</code>, and sums the negative slacks. Slack = required − arrival: 4.69 − 4.90 = −0.21 ns, so this path misses timing by 0.21 ns.</p>
+            <p><b>Experiment:</b> pretend the path was fixed, and check that the summary changes:</p>
+<pre data-copy>sed -e "s/ -0.21   slack (VIOLATED)/  0.12   slack (MET)/" tcl/sample_timing.rpt &gt; build/fixed.rpt
+tclsh tcl/parse_timing.tcl build/fixed.rpt</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre>a[3]       acc_reg[15]        4.90     4.69     0.12  MET
+...
+paths: 3   failing: 0   WNS: 0.00 ns   TNS: 0.00 ns</pre>
+<p><b>Check:</b> with no failing paths, WNS and TNS are 0. Running the script with no file (<code>tclsh tcl/parse_timing.tcl</code>) prints <code>usage: tclsh parse_timing.tcl &lt;report&gt;</code> and exits with code 2. A script should always do that instead of crashing.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s10" data-key="d02-s10"><label for="s10">Step 10: Tcl: generate a floorplan script</label></div>
+          <div class="step-body">
+<pre data-copy>tclsh tcl/gen_floorplan.tcl 3600 0.55 &gt; build/floorplan.tcl
+cat build/floorplan.tcl</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre># Generated by gen_floorplan.tcl: cell area 3600.0 um^2, target utilisation 0.55
+# core 80.96 x 81.60 um, 30 rows of 2.72 um
+initialize_floorplan -site unithd \
+  -die_area  {0.00 0.00 100.96 101.60} \
+  -core_area {10.00 10.00 90.96 91.60}
+make_tracks
+place_pins -hor_layers met3 -ver_layers met2
+...
+global_placement -density 0.60
+detailed_placement
+check_placement -verbose</pre>
+            <p>Check the arithmetic by hand: core area = 3600 / 0.55 ≈ 6545 µm², side ≈ 80.9 µm. That is rounded up to whole sites (0.46 µm) across and whole rows (2.72 µm) up, giving 80.96 × 81.60 µm. A 10 µm margin on each side makes the die 100.96 × 101.60 µm.</p>
+            <p><b>Experiment:</b> a bigger design at higher utilisation:</p>
+<pre data-copy>tclsh tcl/gen_floorplan.tcl 12000 0.7 | head -5</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
+<pre># Generated by gen_floorplan.tcl: cell area 12000 um^2, target utilisation 0.7
+# core 131.10 x 133.28 um, 49 rows of 2.72 um
+initialize_floorplan -site unithd \
+  -die_area  {0.00 0.00 151.10 153.28} \
+  -core_area {10.00 10.00 141.10 143.28}</pre>
+<p><b>Check:</b> this step only <i>writes</i> the OpenROAD commands; you run <code>build/floorplan.tcl</code> inside OpenROAD in D18.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s11" data-key="d02-s11"><label for="s11">Step 11: Tcl inside an EDA tool: drive Yosys</label></div>
+          <div class="step-body">
+<pre data-copy>cat tcl/yosys_sweep.tcl          <span class="c"># note: yosys -import, then a normal Tcl foreach loop</span>
 yosys -q -c tcl/yosys_sweep.tcl</pre>
+<p class="simnote" style="margin:.4rem 0 .2rem"><b>Expected output</b></p>
 <pre>     W    cells cells/bit
      4       10     2.50
      8       24     3.00
     16       54     3.38
     32      116     3.62</pre>
-            <p>For 3600 µm² of cells at 55% utilisation the generator picks an 80.96 × 81.60 µm core (30 rows of 2.72 µm, snapped to the SKY130 site grid) and writes <code>initialize_floorplan</code>, <code>place_pins</code> and placement commands. You run that script in OpenROAD in D18. In the Yosys sweep, Tcl loops over the counter width, re-synthesizes and reads the cell count back from the report. The cells per bit grow slowly because the adder carry logic grows faster than the flip-flops. <code>make tcl</code> runs all four.</p>
+            <p><code>yosys -c</code> runs the file in Yosys's own Tcl interpreter. For each width the loop resets the design, reads <code>counter.v</code>, sets the parameter with <code>chparam</code>, synthesizes, writes the report and reads the cell count back with <code>regexp</code>. Commercial tools (Genus, Design Compiler, Innovus) are scripted in exactly this way.</p><p><b>Check:</b> four rows. The cells per bit rise slowly, because the +1 carry logic grows faster than the flip-flops.</p>
           </div>
 
-          <div class="callout tip">No SKY130 PDK yet? <code>make regress-generic</code> runs the same flow with built-in level-1 models, so you can practise the scripting part on any machine with ngspice.</div>
+          <div class="step"><input type="checkbox" id="s12" data-key="d02-s12"><label for="s12">Step 12: Run the whole Tcl lab in one command</label></div>
+          <div class="step-body">
+<pre data-copy>make tcl</pre>
+            <p><code>make tcl</code> runs steps 8, 9, 10 and 11 in order and stops at the first failure. Use it to re-check everything after you edit a script, for example after the <i>Tcl report filter</i> task below.</p>
+          </div>
+
+<div class="callout tip">No SKY130 PDK yet? <code>make regress-generic</code> runs the same flow with built-in level-1 models, so you can practise the scripting part on any machine with ngspice.</div>
 
           <h3 style="margin-top:1.5rem">Tasks to submit</h3>
           <ol>
