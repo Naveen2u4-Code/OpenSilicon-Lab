@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A11 · References · OpenSilicon Lab</title>
+  <meta name="description" content="Voltage and current references: CTAT base-emitter voltage and PTAT delta-VBE, the bandgap principle, op-amp and self-biased bandgaps, start-up circuits, temperature coefficient and curvature, PSRR and line regulation, with two live simulations and an ngspice lab with 17 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A11 · References</h1>
+      <p class="lede">Every ADC, regulator, PLL and sensor on a chip needs a voltage or current that stays put while the temperature, the supply and the process move. This module builds that reference. A junction voltage falls with temperature; the difference of two junction voltages rises with it. Add them in the right ratio and the result is flat: the bandgap reference, about 1.2 V. You will derive the zero-drift condition, build an op-amp bandgap and a self-biased one, see why the self-biased one needs a start-up circuit, and measure its drift, curvature and supply rejection. The lab sweeps everything from −40 to 125 °C in ngspice and checks 17 results against hand analysis.</p>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 17 checks</span><span>Prerequisites: A02, A06, A10</span><span>Leads to: A12, A14, A16</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#ptatctat">PTAT and CTAT</a></li><li><a href="#bandgap">The bandgap reference</a></li><li><a href="#startup">Self-biasing and start-up</a></li><li><a href="#tc">Temperature coefficient, curvature</a></li><li><a href="#psrr">PSRR and supply</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="ptatctat">
+          <h2>1. PTAT and CTAT voltages</h2>
+          <div class="theory">
+            <div class="panel"><h4>What a reference must do</h4>
+              <p>A reference supplies a known voltage or current that does not depend on the supply, the temperature or the process corner. Resistor values and MOS thresholds drift by 10 to 30 % across corners; a supply-derived voltage is as noisy as the supply. The one quantity physics fixes is the silicon bandgap, about 1.12 eV. A bipolar junction gives access to it, and every standard CMOS process has one for free: the vertical PNP formed by a p<sup>+</sup> diffusion, the n-well and the substrate.</p></div>
+            <div class="panel"><h4>CTAT: the base-emitter voltage</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mfrac><mi>I</mi><mrow><msub><mi>I</mi><mi>S</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo></mrow></mfrac></math><math display="block" class="eq"><mfrac><mrow><mi>∂</mi><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub></mrow><mrow><mi>∂</mi><mi>T</mi></mrow></mfrac><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub><mo>−</mo><mtext>XTI</mtext><mspace width="0.17em"/><msub><mi>V</mi><mi>T</mi></msub><mo>−</mo><msub><mi>E</mi><mi>g</mi></msub><mo>/</mo><mi>q</mi></mrow><mi>T</mi></mfrac></math><p class='eqnote'>lab: 0.715 V at 10 µA gives</p><math display="block" class="eq"><mo>≈</mo><mo>−</mo><mn>1.58</mn><mspace width="0.17em"/><mtext>mV/K</mtext></math></div>
+              <p>I<sub>S</sub> grows steeply with temperature (as T<sup>XTI</sup> e<sup>−E<sub>g</sub>/kT</sup>), so at fixed current V<sub>BE</sub> falls: <b>complementary to absolute temperature</b>, CTAT. The slope depends on V<sub>BE</sub> itself and on the bias; in the lab, 10 µA gives V<sub>BE</sub> = 0.715 V and −1.58 mV/K. Extrapolated to 0 K, V<sub>BE</sub> heads to E<sub>g</sub>/q.</p></div>
+            <div class="panel"><h4>PTAT: the difference of two VBEs</h4>
+<figure class="schem" data-fig="a11/ptat_pair"><img src="../assets/figs/a11/ptat_pair.svg" width="356" height="228" alt="Two diode-connected bipolar transistors: Q1 (one unit) and Q2 (n units in parallel), each fed by the same current I from the supply. The voltage difference between their emitters is delta VBE." loading="lazy"><figcaption>Two junctions at the same current but different area: ΔV<sub>BE</sub> = V<sub>T</sub> ln n, proportional to absolute temperature.</figcaption></figure>
+<div class="eqblock"><math display="block" class="eq"><mi>Δ</mi><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mfrac><mi>I</mi><msub><mi>I</mi><mi>S</mi></msub></mfrac><mo>−</mo><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mfrac><mi>I</mi><mrow><mi>n</mi><msub><mi>I</mi><mi>S</mi></msub></mrow></mfrac></math><math display="block" class="eq"><mi>Δ</mi><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></math><math display="block" class="eq"><mfrac><mrow><mi>∂</mi><mi>Δ</mi><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub></mrow><mrow><mi>∂</mi><mi>T</mi></mrow></mfrac><mo>=</mo><mfrac><mi>k</mi><mi>q</mi></mfrac><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></math></div>
+              <p>Run equal currents through one junction and through n identical junctions in parallel. I<sub>S</sub> cancels in the difference, with all its temperature and process dependence, leaving only V<sub>T</sub> = kT/q: <b>proportional to absolute temperature</b>, PTAT. With n = 8 the difference is 53.8 mV at 27 °C and rises 0.179 mV/K. Only the area ratio matters, and ratios are what layout matches best (n = 8 is popular because 1 + 8 units make a 3 × 3 common-centroid array).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bandgap">
+          <h2>2. The bandgap reference</h2>
+          <div class="theory">
+            <div class="panel"><h4>Adding CTAT and PTAT</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub><mo>+</mo><mi>K</mi><mspace width="0.17em"/><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></math><p class='eqnote'>zero drift at T<sub>0</sub>:</p><math display="block" class="eq"><mi>K</mi><mfrac><mi>k</mi><mi>q</mi></mfrac><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi><mo>=</mo><mo>−</mo><mfrac><mrow><mi>∂</mi><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi></mrow></msub></mrow><mrow><mi>∂</mi><mi>T</mi></mrow></mfrac></math></div>
+              <p>Choose K so the PTAT slope cancels the CTAT slope at the temperature T<sub>0</sub> you care about. The −1.5 mV/K of V<sub>BE</sub> needs about 8.3 times the 0.179 mV/K of ΔV<sub>BE</sub> with n = 8.</p></div>
+            <div class="panel"><h4>Why it is called a bandgap</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo>≈</mo><mfrac><msub><mi>E</mi><mi>g</mi></msub><mi>q</mi></mfrac><mo>+</mo><mo stretchy="false">(</mo><mtext>XTI</mtext><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><msub><mi>V</mi><mi>T</mi></msub></math><p class='eqnote'>PTAT bias current; with a constant current, XTI·V<sub>T</sub>.</p></div>
+              <p>At zero drift, the output lands at the bandgap voltage plus a few V<sub>T</sub>, whatever the process: about 1.16 to 1.25 V. In the lab, E<sub>g</sub> = 1.11 eV and a PTAT bias current give 1.1617 V by this formula and 1.1615 V in ngspice. If you see an output near 1.2 V, the circuit is close to zero drift; this is a useful first check in a design review.</p></div>
+            <div class="panel"><h4>Op-amp bandgap</h4>
+<figure class="schem wide" data-fig="a11/opamp_bg"><img src="../assets/figs/a11/opamp_bg.svg" width="454" height="299" alt="Op-amp bandgap: the op-amp output drives two equal resistors R2. The left one goes to node X and diode-connected Q1 (one unit); the right one to node Y, then R1 and Q2 (n units). X goes to the op-amp&#x27;s + input and Y to its - input; the op-amp output is VREF." loading="lazy"><figcaption>The op-amp holds V<sub>X</sub> = V<sub>Y</sub>, so R<sub>1</sub> carries ΔV<sub>BE</sub>: I = V<sub>T</sub> ln n / R<sub>1</sub> and V<sub>REF</sub> = V<sub>BE1</sub> + (R<sub>2</sub>/R<sub>1</sub>) V<sub>T</sub> ln n.</figcaption></figure>
+              <p>The op-amp forces nodes X and Y to the same voltage. Then R<sub>1</sub> sees V<sub>BE1</sub> − V<sub>BE2</sub> = V<sub>T</sub> ln n, the currents are PTAT, and the drop across R<sub>2</sub> adds a scaled ΔV<sub>BE</sub> to V<sub>BE1</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>I</mi><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></mrow><msub><mi>R</mi><mn>1</mn></msub></mfrac></math><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi><mn>1</mn></mrow></msub><mo>+</mo><mfrac><msub><mi>R</mi><mn>2</mn></msub><msub><mi>R</mi><mn>1</mn></msub></mfrac><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></math></div>
+              <p>Only a resistor <i>ratio</i> appears, which is why the reference survives a 20 % resistor corner. The op-amp's offset appears at the output multiplied by (1 + R<sub>2</sub>/R<sub>1</sub>), so it needs a large input pair, chopping or trimming.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: PTAT + CTAT bandgap temperature sweep</h3><span class="live">LIVE</span></div>
+            <div data-sim="bandgap"></div>
+          </div>
+          <p class="simnote">The model is the lab's junction (I<sub>S</sub> = 10<sup>−17</sup> A, E<sub>g</sub> = 1.11 eV, XTI = 3) with a PTAT bias. Move K: VREF tilts up or down, and only one K is flat at 27 °C. Press <i>Zero TC at 42.5 °C</i>: centring the parabola in the range lowers the box drift from about 13 to about 11 ppm/°C. Then add a 1 % PTAT error: the peak moves by tens of degrees. Changing n or the bias current barely changes the shape; changing XTI changes the curvature.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="startup">
+          <h2>3. Self-biased bandgaps and start-up</h2>
+          <div class="theory">
+            <div class="panel"><h4>Self-biased core</h4>
+<figure class="schem wide" data-fig="a11/selfbias_core"><img src="../assets/figs/a11/selfbias_core.svg" width="442" height="410" alt="Self-biased bandgap used in the lab: PMOS mirror M3, M4 (diode-connected) and M5 at the top; NMOS M1 (diode-connected) and M2 with gates tied; M1&#x27;s source goes to Q1, M2&#x27;s source through R1 to Q2 (n units); M5 copies the current into R2 and Q3, whose top is VREF." loading="lazy"><figcaption>The lab's self-biased bandgap: M<sub>1</sub> = M<sub>2</sub> at equal current puts their sources at the same voltage, so R<sub>1</sub> carries ΔV<sub>BE</sub>. M<sub>5</sub> copies the PTAT current into R<sub>2</sub> + Q<sub>3</sub>.</figcaption></figure>
+              <p>The op-amp can be replaced by matched transistors. M<sub>1</sub> and M<sub>2</sub> are identical and the PMOS mirror makes their currents equal, so their gate-source voltages are equal and their sources sit at the same voltage. R<sub>1</sub> again carries ΔV<sub>BE</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi><mn>1</mn></mrow></msub><mo>=</mo><mi>I</mi><msub><mi>R</mi><mn>1</mn></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi><mn>2</mn></mrow></msub></math><math display="block" class="eq"><mi>I</mi><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></mrow><msub><mi>R</mi><mn>1</mn></msub></mfrac></math><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi><mn>3</mn></mrow></msub><mo>+</mo><mfrac><msub><mi>R</mi><mn>2</mn></msub><msub><mi>R</mi><mn>1</mn></msub></mfrac><msub><mi>V</mi><mi>T</mi></msub><mi>ln</mi><mo>&#x2061;</mo><mi>n</mi></math></div>
+              <p>The circuit biases itself: no external current is needed, and the current is set by R<sub>1</sub> and V<sub>T</sub>, not by V<sub>DD</sub>. This is the lab circuit. It is also a PTAT current reference on its own, useful for biasing amplifiers whose g<sub>m</sub> should track temperature.</p></div>
+            <div class="panel"><h4>Two operating points</h4>
+              <p>Every self-biased loop has a second solution: zero current. With no current, the PMOS gates sit at V<sub>DD</sub>, the NMOS gates at ground, and every equation is satisfied. Real transistors leak, so the circuit may creep out of this state eventually, or it may sit at a few nanoamps for milliseconds or forever. In the lab, the copy without a start-up circuit (X2) powers up to 0.9 mV instead of 1.16 V.</p></div>
+            <div class="panel"><h4>Start-up circuit</h4>
+<figure class="schem wide" data-fig="a11/startup"><img src="../assets/figs/a11/startup.svg" width="555" height="256" alt="Start-up circuit: weak PMOS Mpw with its gate grounded pulls node s up; Ms1, gated by s, pulls the core&#x27;s PMOS gate node p down. M6 copies the core current into diode-connected Md, whose gate voltage g drives Ms2, which pulls s low once current flows." loading="lazy"><figcaption>Start-up: while the core is off, the weak M<sub>pw</sub> holds s high and M<sub>s1</sub> pulls the PMOS gates (p) down. Once current flows, M<sub>6</sub> copies it into M<sub>d</sub>, M<sub>s2</sub> pulls s low, and M<sub>s1</sub> turns off.</figcaption></figure>
+              <p>A start-up circuit detects that the core is off and injects current until it is on, then disconnects completely so it does not disturb the reference. Here a weak, always-on PMOS holds node s high while the core is off; M<sub>s1</sub> then pulls the PMOS gates down. M<sub>6</sub> copies the core current; once it flows, M<sub>s2</sub> pulls s to ground and M<sub>s1</sub> is off with 17 mV on its gate.</p>
+              <p>Sense the <b>current</b>, not a node voltage. The first version of this lab sensed node n, which reaches 0.6 V while the core still carries almost nothing; the start-up let go too early and the reference hung around 0.4 V, slowly drifting, instead of 1.16 V. Check start-up with slow and fast supply ramps at every corner and temperature.</p></div>
+            <div class="panel"><h4>Minimum supply</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi><mo>,</mo><mi>m</mi><mi>i</mi><mi>n</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>G</mi><mi>S</mi><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>B</mi><mi>E</mi><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>3</mn></mrow></msub></math></div>
+              <p>The left branch stacks a V<sub>BE</sub>, an NMOS V<sub>GS</sub> and a PMOS saturation voltage: 0.715 + 0.649 + 0.25 ≈ 1.61 V, and ngspice finds 1.609 V. This classic topology does not fit a 1.2 V supply. Low-voltage designs add <i>currents</i> instead of voltages: a PTAT current and a V<sub>BE</sub>/R current summed into a resistor, giving a reference below 1 V.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the two solutions of a self-biased core</h3><span class="live">LIVE</span></div>
+            <div data-sim="selfbias"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tc">
+          <h2>4. Temperature coefficient and curvature</h2>
+          <div class="theory">
+            <div class="panel"><h4>Specifying drift</h4>
+<div class="eqblock"><math display="block" class="eq"><mtext>TC</mtext><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>m</mi><mi>i</mi><mi>n</mi></mrow></msub></mrow><mrow><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mspace width="0.17em"/><mo stretchy="false">(</mo><msub><mi>T</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>−</mo><msub><mi>T</mi><mrow><mi>m</mi><mi>i</mi><mi>n</mi></mrow></msub><mo stretchy="false">)</mo></mrow></mfrac><mspace width="0.17em"/><mo>·</mo><mspace width="0.17em"/><msup><mn>10</mn><mn>6</mn></msup></math><p class='eqnote'>in ppm/°C; lab: 2.3 mV over 165 °C at 1.16 V gives 12 ppm/°C</p></div>
+              <p>The <b>box method</b> draws a box around the curve over the temperature range and quotes its height per degree. Datasheets also give the worst-case slope, or simply the total variation in mV. Typical first-order CMOS bandgaps reach 10 to 30 ppm/°C; trimmed and curvature-corrected ones reach 1 to 5 ppm/°C.</p></div>
+            <div class="panel"><h4>Curvature</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>≈</mo><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo stretchy="false">(</mo><msub><mi>T</mi><mn>0</mn></msub><mo stretchy="false">)</mo><mo>−</mo><mi>δ</mi><mo stretchy="false">(</mo><mi>T</mi><mo>−</mo><msub><mi>T</mi><mn>0</mn></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></math><math display="block" class="eq"><mi>δ</mi><mo>=</mo><mo stretchy="false">(</mo><mtext>XTI</mtext><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mfrac><mi>k</mi><mi>q</mi></mfrac><mspace width="0.17em"/><mfrac><mn>1</mn><mrow><mn>2</mn><msub><mi>T</mi><mn>0</mn></msub></mrow></mfrac></math></div>
+              <p>Cancelling the linear terms leaves a T ln T term from V<sub>BE</sub>: VREF is a downward parabola with its peak at T<sub>0</sub>. For the lab design this predicts about 2.8 mV of droop at 125 °C and 1.3 mV at −40 °C; ngspice shows 2.3 mV and 1.4 mV (the peak sits at 25.9 °C). Placing T<sub>0</sub> in the middle of the range rather than at 27 °C halves the worst droop and lowers the box drift; in the lab, R<sub>2</sub> = 45.0 kΩ instead of 44.7 kΩ moves the peak to 43.8 °C and the drift from 12.2 to 11.0 ppm/°C.</p></div>
+            <div class="panel"><h4>Curvature correction and trimming</h4>
+              <ul>
+                <li><b>Add a T ln T term</b> of the opposite sign: bias one junction with a constant (temperature-independent) current and the other with PTAT, and use the difference.</li>
+                <li><b>Resistor temperature coefficients</b>: mix resistor types whose TCs bend the PTAT term.</li>
+                <li><b>Piecewise correction</b>: inject an extra current above a certain temperature.</li>
+                <li><b>Trimming</b>: process spread in I<sub>S</sub>, resistor ratios and offset tilts the curve far more than curvature does (a 1 % error in the PTAT term moves the peak by tens of degrees). Production parts trim R<sub>2</sub> with fuses or a digital code, usually at one temperature.</li>
+              </ul></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="psrr">
+          <h2>5. PSRR and supply dependence</h2>
+          <div class="theory">
+            <div class="panel"><h4>Line regulation and PSRR</h4>
+<div class="eqblock"><math display="block" class="eq"><mtext>linereg.</mtext><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub></mrow><mrow><mi>Δ</mi><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub></mrow></mfrac></math><math display="block" class="eq"><mtext>PSRR</mtext><mo>=</mo><mn>20</mn><mi>log</mi><mo>&#x2061;</mo><mfrac><msub><mi>v</mi><mrow><mi>d</mi><mi>d</mi></mrow></msub><msub><mi>v</mi><mrow><mi>r</mi><mi>e</mi><mi>f</mi></mrow></msub></mfrac></math></div>
+              <p>Line regulation is the DC sensitivity of VREF to V<sub>DD</sub>; PSRR is the same thing as a function of frequency, usually quoted in dB. A reference feeding an ADC needs 60 dB or more, at the frequencies where the supply is noisy (switching regulators, digital clocks).</p></div>
+            <div class="panel"><h4>Where supply dependence comes from</h4>
+              <p>In the self-biased core, V<sub>DD</sub> reaches VREF through the output resistance of the PMOS sources. With ideal mirrors (λ = 0) the lab circuit shows 128 dB, a meaningless number. With λ = 0.025 (L = 4 µm) the same circuit gives 47 mV/V, only 26.6 dB, and its drain-voltage mismatches lower the PTAT current by 2.4 %, which moves the peak out of the range and raises the drift from 12 to 30 ppm/°C. Real mirrors need cascodes, or an op-amp that equalises the drain voltages.</p></div>
+            <div class="panel"><h4>Improving PSRR</h4>
+              <ul>
+                <li><b>Cascode</b> the current sources: the output resistance, and the PSRR, rise by g<sub>m</sub>r<sub>o</sub> (20 to 40 dB).</li>
+                <li><b>Op-amp loop</b>: in the op-amp bandgap the loop gain suppresses supply errors at low frequency.</li>
+                <li><b>Pre-regulate</b>: power the reference from a local regulated supply, derived from the reference itself.</li>
+                <li><b>Filter</b>: at high frequency the loop runs out of gain; a capacitor on VREF (or an RC after it) takes over. Check PSRR across the whole frequency range, not only at DC.</li>
+              </ul></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: PTAT, CTAT and a self-biased bandgap in ngspice</h2>
+          <p><b>Goal.</b> Measure V<sub>BE</sub> and ΔV<sub>BE</sub> from −40 to 125 °C and compare them with the junction equations; then design a self-biased bandgap for zero drift at 27 °C (I = 10 µA, n = 8: R<sub>1</sub> = 5.38 kΩ, R<sub>2</sub> = 44.7 kΩ) and check its output, drift, start-up and minimum supply. The junction model is the ngspice diode with I<sub>S</sub> = 10<sup>−17</sup> A per unit, E<sub>g</sub> = 1.11 eV and XTI = 3, standing in for a diode-connected vertical PNP. Three copies of the core run side by side: X1 with start-up, X2 without, and X3 with channel-length modulation (λ = 0.025) to show a realistic drift and PSRR.</p>
+<p><b>Files</b> (<a href="../labs/a11/a11_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a11/spice/ptat_ctat.spice" download><code>spice/ptat_ctat.spice</code></a>: VBE and delta-VBE swept from -40 to 125 C</li><li><a href="../labs/a11/spice/bandgap.spice" download><code>spice/bandgap.spice</code></a>: self-biased bandgap with and without start-up: power-up, temperature sweep, supply sweep, PSRR</li><li><a href="../labs/a11/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a11/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba11" role="tablist"><button type="button" data-tab="t0" role="tab">ptat_ctat.spice</button><button type="button" data-tab="t1" role="tab">bandgap.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba11" data-tab="t0"><pre data-copy>* A11 lab, part 1: CTAT and PTAT voltages from diode-connected bipolars
+*   D1: one unit at 10 uA. Its VBE falls with temperature (CTAT).
+*   D1 and D8 (8 parallel units) at the same 10 uA: dVBE = VT ln 8 rises with T (PTAT).
+*   model: IS = 1e-17 A per unit, EG = 1.11 eV, XTI = 3 (the ngspice defaults for a silicon junction)
+.model DBE D(IS=1e-17 N=1 EG=1.11 XTI=3)
+I1  0 a 10u
+D1  a 0 DBE area=1
+I8  0 b 10u
+D8  b 0 DBE area=8
+
+.control
+dc temp -40 125 1
+let dv = v(a) - v(b)
+let slope = deriv(v(a))
+let pslope = deriv(dv)
+meas dc vbe_m40 find v(a) at=-40
+meas dc vbe_27  find v(a) at=27
+meas dc vbe_125 find v(a) at=125
+meas dc dvbe_m40 find dv at=-40
+meas dc dvbe_27  find dv at=27
+meas dc dvbe_125 find dv at=125
+meas dc s_ctat find slope at=27
+meas dc s_ptat find pslope at=27
+echo RESULT pc_vbe_m40 $&amp;vbe_m40
+echo RESULT pc_vbe_27 $&amp;vbe_27
+echo RESULT pc_vbe_125 $&amp;vbe_125
+echo RESULT pc_dvbe_m40 $&amp;dvbe_m40
+echo RESULT pc_dvbe_27 $&amp;dvbe_27
+echo RESULT pc_dvbe_125 $&amp;dvbe_125
+echo RESULT pc_s_ctat $&amp;s_ctat
+echo RESULT pc_s_ptat $&amp;s_ptat
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba11" data-tab="t1" hidden><pre data-copy>* A11 lab, part 2: self-biased bandgap reference with a start-up circuit
+*   core: NMOS M1 (diode-connected) and M2 have equal size and current, so their sources sit at the
+*         same voltage: VBE(D1) = I R1 + VBE(D8)  -&gt;  I = VT ln 8 / R1  (PTAT current)
+*         PMOS mirror M3/M4 forces the equal currents; M5 copies I into R2 and D3:
+*         VREF = VBE(D3) + (R2/R1) VT ln 8
+*   design: I = 10 uA at 27 C -&gt; R1 = 5.38 k; zero temperature coefficient at 27 C -&gt; R2/R1 = 8.31
+*   start-up: Mpw (weak, always on) pulls node s high; Ms1 then pulls the PMOS gates down and current
+*             starts to flow. M6 copies the core current into Md; once it flows, node g rises, Ms2 pulls
+*             s low and Ms1 turns off. (Sensing the current, not a node voltage, is the safe choice.)
+*   X1 has the start-up circuit, X2 does not.
+*   X3 is X1 with channel-length modulation in the core (lambda = 0.025, L = 4 um): drift and PSRR
+*      of a real, uncascoded design
+.model DBE D(IS=1e-17 N=1 EG=1.11 XTI=3)
+* core devices: lambda = 0, as if the mirrors were cascoded (step 3 of the lab turns it on)
+.model NC NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model PC PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model NCL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.025)
+.model PCL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.025)
+.param R1=5.38k R2=44.7k
+
+.subckt core vdd p n vref
+M1  n n s1 0 NC W=18u L=4u
+M2  p n s2 0 NC W=18u L=4u
+M3  n p vdd vdd PC W=16u L=4u
+M4  p p vdd vdd PC W=16u L=4u
+M5  vref p vdd vdd PC W=16u L=4u
+D1  s1 0 DBE area=1
+R1  s2 s2b {R1}
+D8  s2b 0 DBE area=8
+R2  vref d3 {R2}
+D3  d3 0 DBE area=1
+* node capacitances, so the power-up transient has dynamics
+Cp  p vdd 50f
+Cn  n 0 50f
+Cr  vref 0 50f
+.ends
+
+* the same core with lambda = 0.025
+.subckt corel vdd p n vref
+M1  n n s1 0 NCL W=18u L=4u
+M2  p n s2 0 NCL W=18u L=4u
+M3  n p vdd vdd PCL W=16u L=4u
+M4  p p vdd vdd PCL W=16u L=4u
+M5  vref p vdd vdd PCL W=16u L=4u
+D1  s1 0 DBE area=1
+R1  s2 s2b {R1}
+D8  s2b 0 DBE area=8
+R2  vref d3 {R2}
+D3  d3 0 DBE area=1
+* node capacitances, so the power-up transient has dynamics
+Cp  p vdd 50f
+Cn  n 0 50f
+Cr  vref 0 50f
+.ends
+
+.subckt startup vdd p
+Mpw s 0 vdd vdd PL W=1u L=20u
+M6  g p vdd vdd PC W=16u L=4u
+Md  g g 0 0 NL W=1u L=1u
+Ms2 s g 0 0 NL W=4u L=1u
+Ms1 p s 0 0 NL W=1u L=1u
+.ends
+
+VDD vdd 0 PWL(0 0 10u 1.8) AC 1
+X1  vdd p1 n1 vref1 core
+XS1 vdd p1 startup
+X2  vdd p2 n2 vref2 core
+X3  vdd p3 n3 vref3 corel
+XS3 vdd p3 startup
+
+.control
+* ---- power-up: ramp VDD from 0 to 1.8 V in 10 us
+tran 10n 30u
+meas tran su_on  find v(vref1) at=30u
+meas tran su_off find v(vref2) at=30u
+echo RESULT bg_su_on  $&amp;su_on
+echo RESULT bg_su_off $&amp;su_off
+* ---- temperature sweep at VDD = 1.8 V (the reference with start-up)
+alter VDD dc = 1.8
+dc temp -40 125 1
+meas dc v_m40 find v(vref1) at=-40
+meas dc v_27  find v(vref1) at=27
+meas dc v_125 find v(vref1) at=125
+let dvr = deriv(v(vref1))
+meas dc tpk when dvr = 0
+meas dc vmax max v(vref1)
+meas dc vmin min v(vref1)
+let ppm = (vmax - vmin)/v_27/165*1e6
+meas dc l_m40 find v(vref3) at=-40
+meas dc l_27  find v(vref3) at=27
+meas dc l_125 find v(vref3) at=125
+meas dc lmax max v(vref3)
+meas dc lmin min v(vref3)
+let lppm = (lmax - lmin)/l_27/165*1e6
+echo RESULT bg_v_m40 $&amp;v_m40
+echo RESULT bg_v_27  $&amp;v_27
+echo RESULT bg_v_125 $&amp;v_125
+echo RESULT bg_tpk   $&amp;tpk
+echo RESULT bg_ppm   $&amp;ppm
+echo RESULT bl_v_m40 $&amp;l_m40
+echo RESULT bl_v_27  $&amp;l_27
+echo RESULT bl_v_125 $&amp;l_125
+echo RESULT bl_ppm   $&amp;lppm
+* ---- operating point at 27 C: currents
+op
+echo RESULT bg_i2 $&amp;@m.x1.m2[id]
+echo RESULT bg_i5 $&amp;@m.x1.m5[id]
+echo RESULT bl_i2 $&amp;@m.x3.m2[id]
+echo RESULT bl_i5 $&amp;@m.x3.m5[id]
+echo RESULT bg_s  $&amp;v(xs1.s)
+* ---- supply sensitivity: line regulation and PSRR
+* the core needs VDD &gt; VGS1 + VBE1 + VSD3 (about 1.65 V): measure from 1.7 to 2.0 V
+dc VDD 1.2 2.0 0.01
+meas dc vl find v(vref3) at=1.7
+meas dc vh find v(vref3) at=2.0
+let line = (vh - vl)/0.3
+echo RESULT bl_line $&amp;line
+let err = abs(v(vref1) - 1.16154)
+meas dc vddmin when err = 0.001 cross=last
+echo RESULT bg_vddmin $&amp;vddmin
+ac dec 20 1 1g
+let psrr = -vdb(vref3)
+meas ac psrr_dc find psrr at=10
+meas ac psrr_1m find psrr at=1meg
+echo RESULT bl_psrr_dc $&amp;psrr_dc
+echo RESULT bl_psrr_1m $&amp;psrr_1m
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba11" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""A11 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value". This script computes the
+same quantity from the formulas of the module, prints simulated vs hand value and the
+error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ["ptat_ctat.spice", "bandgap.spice"]
+
+K_B, Q = 1.380649e-23, 1.602176634e-19
+TNOM = 300.15
+# junction model of the netlists (one unit)
+IS, EG, XTI = 1e-17, 1.11, 3.0
+# bandgap core
+R1, R2, N = 5.38e3, 44.7e3, 8
+KPN, KPP, VTH, WLN, WLP = 200e-6, 80e-6, 0.5, 18 / 4, 16 / 4
+
+
+def vt(T):
+    return K_B * T / Q
+
+
+def vbe(T, I, area=1.0):
+    """Diode voltage: IS(T) = IS (T/Tnom)^XTI exp((T/Tnom - 1) EG / VT)."""
+    ist = area * IS * (T / TNOM) ** XTI * math.exp((T / TNOM - 1) * EG / vt(T))
+    return vt(T) * math.log(I / ist)
+
+
+def iptat(T):
+    return vt(T) * math.log(N) / R1
+
+
+def vref(T):
+    return vbe(T, iptat(T)) + R2 * iptat(T)
+
+
+def solve(f, lo, hi):
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def hand(sim):
+    exp = {}
+    I0 = 10e-6
+    for c in (-40, 27, 125):
+        T = c + 273.15
+        tag = "m40" if c &lt; 0 else str(c)
+        exp[f"pc_vbe_{tag}"] = (vbe(T, I0), 0.001, "VT ln(I / IS(T))")
+    for c in (-40, 27, 125):
+        T = c + 273.15
+        tag = "m40" if c &lt; 0 else str(c)
+        exp[f"pc_dvbe_{tag}"] = (vt(T) * math.log(8), 0.001, "VT ln 8")
+    exp["pc_s_ctat"] = ((vbe(TNOM, I0) - XTI * vt(TNOM) - EG) / TNOM, 0.01, "(VBE - 3 VT - EG/q) / T")
+    exp["pc_s_ptat"] = (K_B / Q * math.log(8), 0.01, "(k/q) ln 8")
+    # bandgap
+    exp["bg_i2"] = (iptat(TNOM), 0.005, "VT ln 8 / R1")
+    for c in (-40, 27, 125):
+        T = c + 273.15
+        tag = "m40" if c &lt; 0 else str(c)
+        exp[f"bg_v_{tag}"] = (vref(T), 0.002, "VBE + (R2/R1) VT ln 8")
+    tpk = solve(lambda T: vref(T + 0.01) - vref(T - 0.01), 200, 450)
+    exp["bg_tpk"] = (tpk - 273.15, ("abs", 2.0), "dVREF/dT = 0 (degrees C, within 2 C)")
+    vs = [vref(c + 273.15) for c in range(-40, 126)]
+    exp["bg_ppm"] = ((max(vs) - min(vs)) / vref(TNOM) / 165 * 1e6, 0.1, "box method on the hand VREF(T)")
+    exp["bg_su_on"] = (vref(TNOM), 0.002, "with start-up: VREF")
+    exp["bg_su_off"] = (0.0, ("abs", 0.01), "without start-up: stuck at zero current")
+    i = iptat(TNOM)
+    vgs1 = VTH + math.sqrt(2 * i / (KPN * WLN))
+    vov3 = math.sqrt(2 * i / (KPP * WLP))
+    exp["bg_vddmin"] = (vgs1 + vbe(TNOM, i) + vov3, 0.02, "VGS1 + VBE1 + Vov3")
+    return exp
+
+
+INFO = [("bl_v_m40", "lambda = 0.025: VREF at -40 C (V)"), ("bl_v_27", "lambda = 0.025: VREF at 27 C (V)"),
+        ("bl_v_125", "lambda = 0.025: VREF at 125 C (V)"), ("bl_ppm", "lambda = 0.025: drift (ppm/C)"),
+        ("bl_i2", "lambda = 0.025: PTAT current (A)"), ("bl_line", "lambda = 0.025: line regulation (V/V)"),
+        ("bl_psrr_dc", "lambda = 0.025: PSRR at 10 Hz (dB)"), ("bl_psrr_1m", "lambda = 0.025: PSRR at 1 MHz (dB)")]
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;9s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        if isinstance(tol, tuple):          # absolute tolerance
+            err, ok, shown = abs(s - h), abs(s - h) &lt;= tol[1], f"{abs(s - h):8.3g} "
+        else:
+            err = abs(s - h) / abs(h)
+            ok, shown = err &lt;= tol, f"{100 * err:8.2f}%"
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {shown}  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    print()
+    for name, text in INFO:
+        if name in sim:
+            print(f"  {name:12s} {sim[name]:12.5g}  {text}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a11-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a11_lab.zip -d a11 &amp;&amp; cd a11
+make check</pre>
+<pre class="mini">check               ngspice         hand     error  formula
+pc_vbe_m40          0.81815      0.81814     0.00%  VT ln(I / IS(T))
+pc_vbe_27           0.71467      0.71467     0.00%  VT ln(I / IS(T))
+pc_vbe_125          0.55652      0.55652     0.00%  VT ln(I / IS(T))
+pc_dvbe_m40        0.041779     0.041779     0.00%  VT ln 8
+pc_dvbe_27         0.053785     0.053785     0.00%  VT ln 8
+pc_dvbe_125        0.071345     0.071345     0.00%  VT ln 8
+pc_s_ctat        -0.0015756   -0.0015756     0.00%  (VBE - 3 VT - EG/q) / T
+pc_s_ptat        0.00017919   0.00017919     0.00%  (k/q) ln 8
+bg_i2            9.9971e-06   9.9971e-06     0.00%  VT ln 8 / R1
+bg_v_m40             1.1602       1.1602     0.00%  VBE + (R2/R1) VT ln 8
+bg_v_27              1.1615       1.1615     0.00%  VBE + (R2/R1) VT ln 8
+bg_v_125             1.1592        1.159     0.02%  VBE + (R2/R1) VT ln 8
+bg_tpk               25.894       25.894 0.000363   dVREF/dT = 0 (degrees C, within 2 C)
+bg_ppm               12.204       13.363     8.67%  box method on the hand VREF(T)
+bg_su_on             1.1615       1.1615     0.00%  with start-up: VREF
+bg_su_off        0.00090551            0 0.000906   without start-up: stuck at zero current
+bg_vddmin            1.6088       1.6137     0.30%  VGS1 + VBE1 + Vov3
+17 of 17 checks pass
+
+  bl_v_m40           1.1472  lambda = 0.025: VREF at -40 C (V)
+  bl_v_27            1.1491  lambda = 0.025: VREF at 27 C (V)
+  bl_v_125           1.1527  lambda = 0.025: VREF at 125 C (V)
+  bl_ppm             29.587  lambda = 0.025: drift (ppm/C)
+  bl_i2          9.7579e-06  lambda = 0.025: PTAT current (A)
+  bl_line           0.04706  lambda = 0.025: line regulation (V/V)
+  bl_psrr_dc         26.574  lambda = 0.025: PSRR at 10 Hz (dB)
+  bl_psrr_1m         26.576  lambda = 0.025: PSRR at 1 MHz (dB)</pre>
+            <p>The junction formulas match ngspice exactly, because they are the model's own equations; what the bandgap checks test is the circuit: equal source voltages give I = V<sub>T</sub> ln 8 / R<sub>1</sub>, and VREF follows V<sub>BE</sub> + (R<sub>2</sub>/R<sub>1</sub>)V<sub>T</sub> ln 8 to 0.02 % over 165 °C. The box drift differs by 9 % because it is the difference of two nearly equal numbers. The info lines at the bottom are the λ = 0.025 copy: 12 mV lower, 30 ppm/°C, and only 26.6 dB of PSRR.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a11-s2"><label for="s2">Watch it start, and fail to start</label></div>
+          <div class="step-body">
+            <p>Run <code>make bandgap</code> and plot <code>v(vref1) v(vref2) v(vdd)</code> after the transient. X1 follows the supply ramp and settles at 1.16 V; X2 stays at zero. Then change <code>Ms2</code>'s gate from <code>g</code> to the core node <code>n</code> (add it to the subcircuit ports): the start-up turns off at about 0.6 V on n, before the core is really on, and X1 hangs around 0.4 V instead of reaching 1.16 V.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a11-s3"><label for="s3">Trim for the lowest drift</label></div>
+          <div class="step-body">
+            <p>Set <code>R2=45.0k</code>: the peak moves from 25.9 °C to 43.8 °C and the box drift falls from 12.2 to 11.0 ppm/°C. Use the sim's <i>Zero TC at 42.5 °C</i> button to predict this before running it.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Cascode the PMOS mirror of the λ = 0.025 copy (X3) and the NMOS pair. Report its drift and PSRR before and after, and the new minimum supply.</li>
+            <li>Build the op-amp bandgap of section 2 with the A10 two-stage op-amp (use a PMOS-input version, since the inputs sit at 0.7 V). Add a 2 mV offset at the op-amp input and measure how much VREF moves; compare with 2 mV × (1 + R<sub>2</sub>/R<sub>1</sub>).</li>
+            <li>Sweep the supply ramp time from 1 ns to 1 ms and the temperature from −40 to 125 °C. Does X1 always start? Plot the settling time.</li>
+            <li>Change XTI to 3.5 and 2.5 (a different process) and re-design R<sub>2</sub> for zero drift at 27 °C. How do VREF and the curvature change? Compare with E<sub>g</sub>/q + (XTI − 1)V<sub>T</sub>.</li>
+            <li>Design a sub-1 V current-mode reference: sum a PTAT current and a V<sub>BE</sub>/R current into a resistor so that the output is 0.6 V with zero drift at 27 °C.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. Why does V<sub>BE</sub> fall with temperature when the current is held constant?</summary><p>The saturation current I<sub>S</sub> rises very steeply with temperature (T<sup>XTI</sup> e<sup>−E<sub>g</sub>/kT</sup>), much faster than V<sub>T</sub> grows. To carry the same current, the junction needs less forward voltage: about −1.5 to −2 mV/K.</p></details>
+          <details><summary>2. Two junctions with area ratio 8 carry equal currents. What is ΔV<sub>BE</sub> at 27 °C and at 125 °C?</summary><p>V<sub>T</sub> ln 8: 25.86 mV × 2.079 = 53.8 mV at 27 °C, and 34.3 mV × 2.079 = 71.3 mV at 125 °C.</p></details>
+          <details><summary>3. Why is ΔV<sub>BE</sub> insensitive to process?</summary><p>I<sub>S</sub> (with its doping, area and temperature dependence) appears in both junctions and cancels in the difference. Only the area ratio n and kT/q remain, and the area ratio is set by layout matching.</p></details>
+          <details><summary>4. With n = 8, V<sub>BE</sub> slope −1.5 mV/K, what R<sub>2</sub>/R<sub>1</sub> gives zero drift?</summary><p>K = 1.5 mV/K ÷ 0.179 mV/K ≈ 8.4.</p></details>
+          <details><summary>5. A bandgap's output measures 1.05 V at room temperature. What does that suggest?</summary><p>It is well below E<sub>g</sub>/q + a few V<sub>T</sub> (≈ 1.16 to 1.25 V), so the PTAT part is too small: the output will fall with temperature. Check the resistor ratio, the area ratio and the op-amp offset.</p></details>
+          <details><summary>6. Why does the op-amp's offset matter so much in a bandgap?</summary><p>The offset adds to ΔV<sub>BE</sub> across R<sub>1</sub>, which is only tens of millivolts, and is amplified by (1 + R<sub>2</sub>/R<sub>1</sub>) at the output. 1 mV of offset becomes about 10 mV of VREF error and tilts the drift.</p></details>
+          <details><summary>7. What is the degenerate operating point of a self-biased reference?</summary><p>The zero-current state: every device off, the equations satisfied with no current. Without a start-up circuit the reference can power up into it and stay there.</p></details>
+          <details><summary>8. What makes a good start-up circuit?</summary><p>It reliably detects the off state, injects current until the core is on, and then turns completely off so it adds no error. It should sense the core current, and it must work for every supply ramp, corner and temperature.</p></details>
+          <details><summary>9. Why does a first-order bandgap still drift by about 10 ppm/°C?</summary><p>V<sub>BE</sub> contains a T ln T term that a PTAT voltage cannot cancel. After the linear terms cancel, VREF is a parabola with its peak at the design temperature.</p></details>
+          <details><summary>10. A bandgap has 10 mV/V line regulation. What is its PSRR at DC?</summary><p>20 log(1/0.01) = 40 dB.</p></details>
+          <details><summary>11. Why is the lab's ideal-mirror PSRR of 128 dB meaningless?</summary><p>With λ = 0 the PMOS current sources have infinite output resistance, so the supply has no path to VREF. Real devices have finite r<sub>o</sub>: with λ = 0.025 the same circuit gives 26.6 dB.</p></details>
+          <details><summary>12. Why can't the classic bandgap run from a 1.2 V supply, and what is the alternative?</summary><p>Its output is about 1.2 V, and the self-biased core stacks a V<sub>BE</sub>, a V<sub>GS</sub> and a saturation voltage (1.6 V in the lab). Current-mode references add a PTAT current and a CTAT (V<sub>BE</sub>/R) current into a resistor, giving any output below the supply, for example 0.6 V.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a10-opamp-design.html"><small>← Previous</small>A10 · Op-amp design</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A12 · Power management (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A11 · References · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a11/bandgap.js"></script>
+</body>
+</html>

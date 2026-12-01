@@ -1,0 +1,33 @@
+* A11 lab, part 1: CTAT and PTAT voltages from diode-connected bipolars
+*   D1: one unit at 10 uA. Its VBE falls with temperature (CTAT).
+*   D1 and D8 (8 parallel units) at the same 10 uA: dVBE = VT ln 8 rises with T (PTAT).
+*   model: IS = 1e-17 A per unit, EG = 1.11 eV, XTI = 3 (the ngspice defaults for a silicon junction)
+.model DBE D(IS=1e-17 N=1 EG=1.11 XTI=3)
+I1  0 a 10u
+D1  a 0 DBE area=1
+I8  0 b 10u
+D8  b 0 DBE area=8
+
+.control
+dc temp -40 125 1
+let dv = v(a) - v(b)
+let slope = deriv(v(a))
+let pslope = deriv(dv)
+meas dc vbe_m40 find v(a) at=-40
+meas dc vbe_27  find v(a) at=27
+meas dc vbe_125 find v(a) at=125
+meas dc dvbe_m40 find dv at=-40
+meas dc dvbe_27  find dv at=27
+meas dc dvbe_125 find dv at=125
+meas dc s_ctat find slope at=27
+meas dc s_ptat find pslope at=27
+echo RESULT pc_vbe_m40 $&vbe_m40
+echo RESULT pc_vbe_27 $&vbe_27
+echo RESULT pc_vbe_125 $&vbe_125
+echo RESULT pc_dvbe_m40 $&dvbe_m40
+echo RESULT pc_dvbe_27 $&dvbe_27
+echo RESULT pc_dvbe_125 $&dvbe_125
+echo RESULT pc_s_ctat $&s_ctat
+echo RESULT pc_s_ptat $&s_ptat
+.endc
+.end

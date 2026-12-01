@@ -1,0 +1,130 @@
+* A11 lab, part 2: self-biased bandgap reference with a start-up circuit
+*   core: NMOS M1 (diode-connected) and M2 have equal size and current, so their sources sit at the
+*         same voltage: VBE(D1) = I R1 + VBE(D8)  ->  I = VT ln 8 / R1  (PTAT current)
+*         PMOS mirror M3/M4 forces the equal currents; M5 copies I into R2 and D3:
+*         VREF = VBE(D3) + (R2/R1) VT ln 8
+*   design: I = 10 uA at 27 C -> R1 = 5.38 k; zero temperature coefficient at 27 C -> R2/R1 = 8.31
+*   start-up: Mpw (weak, always on) pulls node s high; Ms1 then pulls the PMOS gates down and current
+*             starts to flow. M6 copies the core current into Md; once it flows, node g rises, Ms2 pulls
+*             s low and Ms1 turns off. (Sensing the current, not a node voltage, is the safe choice.)
+*   X1 has the start-up circuit, X2 does not.
+*   X3 is X1 with channel-length modulation in the core (lambda = 0.025, L = 4 um): drift and PSRR
+*      of a real, uncascoded design
+.model DBE D(IS=1e-17 N=1 EG=1.11 XTI=3)
+* core devices: lambda = 0, as if the mirrors were cascoded (step 3 of the lab turns it on)
+.model NC NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model PC PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model NCL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.025)
+.model PCL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.025)
+.param R1=5.38k R2=44.7k
+
+.subckt core vdd p n vref
+M1  n n s1 0 NC W=18u L=4u
+M2  p n s2 0 NC W=18u L=4u
+M3  n p vdd vdd PC W=16u L=4u
+M4  p p vdd vdd PC W=16u L=4u
+M5  vref p vdd vdd PC W=16u L=4u
+D1  s1 0 DBE area=1
+R1  s2 s2b {R1}
+D8  s2b 0 DBE area=8
+R2  vref d3 {R2}
+D3  d3 0 DBE area=1
+* node capacitances, so the power-up transient has dynamics
+Cp  p vdd 50f
+Cn  n 0 50f
+Cr  vref 0 50f
+.ends
+
+* the same core with lambda = 0.025
+.subckt corel vdd p n vref
+M1  n n s1 0 NCL W=18u L=4u
+M2  p n s2 0 NCL W=18u L=4u
+M3  n p vdd vdd PCL W=16u L=4u
+M4  p p vdd vdd PCL W=16u L=4u
+M5  vref p vdd vdd PCL W=16u L=4u
+D1  s1 0 DBE area=1
+R1  s2 s2b {R1}
+D8  s2b 0 DBE area=8
+R2  vref d3 {R2}
+D3  d3 0 DBE area=1
+* node capacitances, so the power-up transient has dynamics
+Cp  p vdd 50f
+Cn  n 0 50f
+Cr  vref 0 50f
+.ends
+
+.subckt startup vdd p
+Mpw s 0 vdd vdd PL W=1u L=20u
+M6  g p vdd vdd PC W=16u L=4u
+Md  g g 0 0 NL W=1u L=1u
+Ms2 s g 0 0 NL W=4u L=1u
+Ms1 p s 0 0 NL W=1u L=1u
+.ends
+
+VDD vdd 0 PWL(0 0 10u 1.8) AC 1
+X1  vdd p1 n1 vref1 core
+XS1 vdd p1 startup
+X2  vdd p2 n2 vref2 core
+X3  vdd p3 n3 vref3 corel
+XS3 vdd p3 startup
+
+.control
+* ---- power-up: ramp VDD from 0 to 1.8 V in 10 us
+tran 10n 30u
+meas tran su_on  find v(vref1) at=30u
+meas tran su_off find v(vref2) at=30u
+echo RESULT bg_su_on  $&su_on
+echo RESULT bg_su_off $&su_off
+* ---- temperature sweep at VDD = 1.8 V (the reference with start-up)
+alter VDD dc = 1.8
+dc temp -40 125 1
+meas dc v_m40 find v(vref1) at=-40
+meas dc v_27  find v(vref1) at=27
+meas dc v_125 find v(vref1) at=125
+let dvr = deriv(v(vref1))
+meas dc tpk when dvr = 0
+meas dc vmax max v(vref1)
+meas dc vmin min v(vref1)
+let ppm = (vmax - vmin)/v_27/165*1e6
+meas dc l_m40 find v(vref3) at=-40
+meas dc l_27  find v(vref3) at=27
+meas dc l_125 find v(vref3) at=125
+meas dc lmax max v(vref3)
+meas dc lmin min v(vref3)
+let lppm = (lmax - lmin)/l_27/165*1e6
+echo RESULT bg_v_m40 $&v_m40
+echo RESULT bg_v_27  $&v_27
+echo RESULT bg_v_125 $&v_125
+echo RESULT bg_tpk   $&tpk
+echo RESULT bg_ppm   $&ppm
+echo RESULT bl_v_m40 $&l_m40
+echo RESULT bl_v_27  $&l_27
+echo RESULT bl_v_125 $&l_125
+echo RESULT bl_ppm   $&lppm
+* ---- operating point at 27 C: currents
+op
+echo RESULT bg_i2 $&@m.x1.m2[id]
+echo RESULT bg_i5 $&@m.x1.m5[id]
+echo RESULT bl_i2 $&@m.x3.m2[id]
+echo RESULT bl_i5 $&@m.x3.m5[id]
+echo RESULT bg_s  $&v(xs1.s)
+* ---- supply sensitivity: line regulation and PSRR
+* the core needs VDD > VGS1 + VBE1 + VSD3 (about 1.65 V): measure from 1.7 to 2.0 V
+dc VDD 1.2 2.0 0.01
+meas dc vl find v(vref3) at=1.7
+meas dc vh find v(vref3) at=2.0
+let line = (vh - vl)/0.3
+echo RESULT bl_line $&line
+let err = abs(v(vref1) - 1.16154)
+meas dc vddmin when err = 0.001 cross=last
+echo RESULT bg_vddmin $&vddmin
+ac dec 20 1 1g
+let psrr = -vdb(vref3)
+meas ac psrr_dc find psrr at=10
+meas ac psrr_1m find psrr at=1meg
+echo RESULT bl_psrr_dc $&psrr_dc
+echo RESULT bl_psrr_1m $&psrr_1m
+.endc
+.end

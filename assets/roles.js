@@ -123,7 +123,7 @@ window.ROLES = {
     },
     {
       id: "analog", title: "Analog VLSI roles", short: "Analog", track: "analog",
-      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach, and A10 puts it together into op-amp design. The specialist blocks follow in A11–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
+      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach; A10 puts it together into op-amp design and A11 into references. The specialist blocks follow in A12–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
       roles: [
         {
           id: "acd", title: "Analog / mixed-signal circuit design engineer",
@@ -140,7 +140,7 @@ window.ROLES = {
             ["Feedback, stability and compensation", "y", "{A09}: loop gain, phase margin, Miller compensation, pole splitting, RHP zero"],
             ["Op-amp specifications (GBW, slew, PSRR, CMRR, offset)", "y", "{A03}: measured in ngspice"],
             ["Op-amp design to a spec: two-stage, folded cascode, CMFB", "y", "{A10}: design-to-spec procedure, two-stage Miller, telescopic and folded cascode, CMFB, output stages; projects A2 and A3"],
-            ["Bandgap references", "n", "{A11}: -40 to 125 °C sweep and PSRR"],
+            ["Bandgap references", "y", "{A11}: PTAT/CTAT, self-biased bandgap with start-up, -40 to 125 °C drift, curvature, PSRR"],
             ["Comparators and switched capacitors", "n", "{A13}: StrongARM latch, bootstrapped sample-and-hold"],
             ["SPICE simulation (ngspice; Spectre/HSPICE in industry)", "p", "ngspice in every lab {A01}–{A10}; mapping to Spectre and HSPICE in {A19}"],
             ["Schematic entry (Xschem; Virtuoso in industry)", "p", "Xschem test bench in {A01}; Virtuoso equivalents in {A19}"],
@@ -212,7 +212,7 @@ window.ROLES = {
             ["Biasing and current references", "y", "{A06}: beta-multiplier and cascode sources"],
             ["Loop stability and compensation", "y", "{A09}"],
             ["Error amplifiers", "y", "{A03} (op-amp specs), {A07} (OTA); full op-amp design in {A10}"],
-            ["Bandgap references", "n", "{A11}; project A4"],
+            ["Bandgap references", "y", "{A11}; project A4"],
             ["LDO: line/load regulation, PSRR, dropout", "n", "{A12}: LDO load-step and PSRR test bench; project A5"],
             ["DC-DC (buck) converter basics", "n", "{A12}"],
             ["Reliability: electromigration, ESD, latch-up", "n", "{A18}"]
