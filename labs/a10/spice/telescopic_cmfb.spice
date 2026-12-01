@@ -1,0 +1,64 @@
+* A10 lab, part 3: fully differential telescopic OTA, with and without common-mode feedback
+*   M0 tail 40 uA, M1/M2 input pair, M3/M4 NMOS cascodes, M5/M6 PMOS cascodes, M7/M8 PMOS sources
+*   the PMOS sources' gate voltage vgp sets how much current they push into the outputs
+*   X1: vgp from a CMFB loop. Two resistors RS sense the output common mode vcm; an error amplifier
+*       (ideal, gain ACM) drives vgp so that vcm = VREF
+*   X2: the same OTA with vgp held at its nominal value (1.05 V) and no CMFB
+*   hand: Adm = gm1 (Rup || Rdn || RS) per side, Rup/Rdn as in the folded cascode
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param RS=10meg ACM=20 VREF=0.9
+
+.subckt tele inp inn outp outn vgp vdd
+Vbt  bt 0 0.65
+Vbn  bn 0 1.11
+Vbp2 bp2 0 0.70
+M0   t bt 0 0 NL W=18u L=1u
+M1   d1 inp t 0 NL W=8u L=1u
+M2   d2 inn t 0 NL W=8u L=1u
+M3   outn bn d1 0 NL W=8u L=1u
+M4   outp bn d2 0 NL W=8u L=1u
+M5   outn bp2 p1 vdd PL W=8u L=1u
+M6   outp bp2 p2 vdd PL W=8u L=1u
+M7   p1 vgp vdd vdd PL W=8u L=1u
+M8   p2 vgp vdd vdd PL W=8u L=1u
+.ends
+
+VDD vdd 0 1.8
+Vcm  icm 0 0.9
+Vdp  inp icm DC 0 AC 0.5
+Edn  inn icm inp icm -1
+* ---- X1 with CMFB
+X1   inp inn op1 on1 vgp1 vdd tele
+Rs1  op1 cm1 {RS}
+Rs2  on1 cm1 {RS}
+Vnom nom 0 1.05
+Ecm  vgp1 nom cm1 ref {ACM}
+Vref ref 0 {VREF}
+* ---- X2 without CMFB: vgp fixed at the nominal 1.05 V
+X2   inp inn op2 on2 nom vdd tele
+
+.control
+op
+echo RESULT tc_vcm_cmfb  $&v(cm1)
+echo RESULT tc_vgp       $&v(vgp1)
+let vcm2 = (v(op2) + v(on2))/2
+echo RESULT tc_vcm_open  $&vcm2
+echo RESULT tc_gm1  $&@m.x1.m1[gm]
+echo RESULT tc_gds1 $&@m.x1.m1[gds]
+echo RESULT tc_gm3  $&@m.x1.m3[gm]
+echo RESULT tc_gds3 $&@m.x1.m3[gds]
+echo RESULT tc_gm5  $&@m.x1.m5[gm]
+echo RESULT tc_gds5 $&@m.x1.m5[gds]
+echo RESULT tc_gds7 $&@m.x1.m7[gds]
+ac lin 1 1k 1k
+let adm = real(v(op1) - v(on1))
+echo RESULT tc_adm $&adm
+* move the supply by 100 mV: the CMFB loop holds the output common mode
+alter VDD dc = 1.9
+op
+echo RESULT tc_vcm_vdd19 $&v(cm1)
+let vcm2b = (v(op2) + v(on2))/2
+echo RESULT tc_vcm_open_vdd19 $&vcm2b
+.endc
+.end

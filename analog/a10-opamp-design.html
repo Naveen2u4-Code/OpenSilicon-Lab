@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A10 · Op-amp design · OpenSilicon Lab</title>
+  <meta name="description" content="Designing op-amps to a specification: the two-stage Miller op-amp (gain, poles, the right-half-plane zero, phase margin), GBW and slew rate, telescopic and folded-cascode op-amps, fully differential amplifiers with common-mode feedback, and class A, B and AB output stages, with two live simulations and an ngspice lab with 9 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A10 · Op-amp design</h1>
+      <p class="lede">A03 used the op-amp as a black box; A05 to A09 built every piece that goes inside it. This module puts them together and designs op-amps to a specification. It starts with the two-stage Miller op-amp: where its gain, poles and zero come from, and a step-by-step procedure that turns a GBW, slew-rate and phase-margin spec into currents and transistor sizes. It then covers the single-stage cascode op-amps (telescopic and folded), fully differential amplifiers and the common-mode feedback they need, and the output stages that drive a load. The lab designs a two-stage op-amp, a folded cascode and a fully differential telescopic op-amp in ngspice and checks 9 results against hand analysis.</p>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 9 checks</span><span>Prerequisites: A07, A08, A09</span><span>Leads to: A11, A12, A18, A19</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#twostage">Two-stage Miller op-amp</a></li><li><a href="#spec">GBW, slew rate, sizing</a></li><li><a href="#cascode">Telescopic, folded cascode</a></li><li><a href="#cmfb">Fully differential, CMFB</a></li><li><a href="#output">Output stages</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="twostage">
+          <h2>1. The two-stage Miller op-amp</h2>
+          <div class="theory">
+            <div class="panel"><h4>Structure</h4>
+<figure class="schem wide" data-fig="a10/two_stage"><img src="../assets/figs/a10/two_stage.svg" width="546" height="376" alt="Two-stage Miller op-amp: first stage is a five-transistor OTA (NMOS pair M1 and M2, PMOS mirror M3 and M4, tail M5); its output node drives the gate of the PMOS common-source transistor M6, loaded by the NMOS current sink M7. A resistor Rz in series with the Miller capacitor Cc connects the first-stage output to the op-amp output, which drives the load capacitor CL." loading="lazy"><figcaption>The two-stage Miller op-amp: a 5-transistor OTA (gain g<sub>m1</sub>(r<sub>o2</sub> ‖ r<sub>o4</sub>)), a common-source second stage M<sub>6</sub>/M<sub>7</sub> (gain g<sub>m6</sub>(r<sub>o6</sub> ‖ r<sub>o7</sub>)), and R<sub>z</sub>-C<sub>c</sub> across the second stage.</figcaption></figure>
+              <p>One stage cannot give both high gain and a wide output swing: cascodes raise the gain but eat headroom. The two-stage op-amp splits the jobs. The first stage, the 5-transistor OTA of A07, provides the gain and the differential-to-single-ended conversion. The second stage, a common-source PMOS M<sub>6</sub> with a current-source load M<sub>7</sub>, adds more gain and swings to within one overdrive of each rail. C<sub>c</sub> across the second stage is the Miller compensation of A09.</p></div>
+            <div class="panel"><h4>DC gain</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>A</mi><mn>0</mn></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><mo stretchy="false">(</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo stretchy="false">‖</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>4</mn></mrow></msub><mo stretchy="false">)</mo><mspace width="0.17em"/><mo>·</mo><mspace width="0.17em"/><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><mo stretchy="false">(</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>6</mn></mrow></msub><mo stretchy="false">‖</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>7</mn></mrow></msub><mo stretchy="false">)</mo></math><p class='eqnote'>with g<sub>ds</sub> = λI<sub>D</sub> and g<sub>m</sub> = 2I<sub>D</sub>/V<sub>ov</sub>:</p><math display="block" class="eq"><msub><mi>A</mi><mn>0</mn></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><mi>λ</mi><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>1</mn></mrow></msub></mrow></mfrac><mspace width="0.17em"/><mo>·</mo><mspace width="0.17em"/><mfrac><mn>1</mn><mrow><mi>λ</mi><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>6</mn></mrow></msub></mrow></mfrac></math></div>
+              <p>Each stage gives one intrinsic gain g<sub>m</sub>r<sub>o</sub>/2. A low overdrive gives more gain per stage. The lab design (V<sub>ov1</sub> ≈ 0.16 V, V<sub>ov6</sub> = 0.35 V, λ = 0.1 V<sup>−1</sup>) predicts 63 × 29 ≈ 65 dB; ngspice gives 67 dB.</p></div>
+            <div class="panel"><h4>Poles and unity-gain frequency</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>p</mi><mn>1</mn></mrow></msub><mo>≈</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><msub><mi>R</mi><mn>1</mn></msub><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><msub><mi>R</mi><mn>2</mn></msub><msub><mi>C</mi><mi>c</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>L</mi></msub></mrow></mfrac></math><math display="block" class="eq"><mtext>GBW</mtext><mo>=</mo><msub><mi>A</mi><mn>0</mn></msub><msub><mi>f</mi><mrow><mi>p</mi><mn>1</mn></mrow></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>c</mi></msub></mrow></mfrac></math><p class='eqnote'>R<sub>1</sub>, R<sub>2</sub>: resistance at the first-stage output and at the output; f<sub>p2</sub> assumes C<sub>1</sub> ≪ C<sub>c</sub>, C<sub>L</sub>.</p></div>
+              <p>Miller multiplication puts the dominant pole at the high-resistance first-stage output; the GBW depends only on g<sub>m1</sub> and C<sub>c</sub>. The output pole sits at g<sub>m6</sub>/C<sub>L</sub>: the second stage's g<sub>m</sub> must be large enough to push it well above the unity-gain frequency.</p></div>
+            <div class="panel"><h4>The right-half-plane zero</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mi>z</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>c</mi></msub><mo stretchy="false">(</mo><mn>1</mn><mo>/</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><mo>−</mo><msub><mi>R</mi><mi>z</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></math><p class='eqnote'>R<sub>z</sub> = 0: RHP zero at g<sub>m6</sub>/(2πC<sub>c</sub>). R<sub>z</sub> = 1/g<sub>m6</sub>: zero at infinity. R<sub>z</sub> &gt; 1/g<sub>m6</sub>: LHP zero that adds phase.</p></div>
+              <p>C<sub>c</sub> passes the signal forward from the gate of M<sub>6</sub> to the output. At g<sub>m6</sub>/C<sub>c</sub> this feed-forward current equals M<sub>6</sub>'s own, and above it the gain stops falling while the phase keeps falling: a zero in the right half-plane. Since C<sub>c</sub> is usually a large fraction of C<sub>L</sub>, this zero is close to f<sub>p2</sub> and costs real phase margin. A nulling resistor R<sub>z</sub> in series with C<sub>c</sub> moves it.</p></div>
+            <div class="panel"><h4>Phase margin</h4>
+<div class="eqblock"><math display="block" class="eq"><mtext>PM</mtext><mo>≈</mo><mn>90</mn><mo>°</mo><mo>−</mo><mi>arctan</mi><mo>&#x2061;</mo><mfrac><msub><mi>f</mi><mi>u</mi></msub><msub><mi>f</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub></mfrac><mo>−</mo><mi>arctan</mi><mo>&#x2061;</mo><mfrac><msub><mi>f</mi><mi>u</mi></msub><msub><mi>f</mi><mi>z</mi></msub></mfrac></math><p class='eqnote'>zero cancelled, PM = 60° needs</p><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>p</mi><mn>2</mn></mrow></msub><mo>≥</mo><mn>1.73</mn><mspace width="0.17em"/><msub><mi>f</mi><mi>u</mi></msub><mspace width="1.5em"/><mo>⇔</mo><mspace width="1.5em"/><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><msub><mi>C</mi><mi>L</mi></msub></mfrac><mo>≥</mo><mn>1.73</mn><mspace width="0.17em"/><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><msub><mi>C</mi><mi>c</mi></msub></mfrac></math></div>
+              <p>In the lab, R<sub>z</sub> = 0 gives a phase margin of 58.5°, R<sub>z</sub> = 1/g<sub>m6</sub> gives 70.4° and R<sub>z</sub> = 2/g<sub>m6</sub> gives 81.4°. The same op-amp with half the C<sub>c</sub> is twice as fast but drops to 57.5°, or 47° without R<sub>z</sub>.</p></div>
+            <div class="panel"><h4>Systematic offset</h4>
+<div class="eqblock"><math display="block" class="eq"><mfrac><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>6</mn></msub></mrow><mrow><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><msub><mo stretchy="false">)</mo><mn>4</mn></msub></mrow></mfrac><mo>=</mo><mfrac><mrow><mn>2</mn><msub><mi>I</mi><mn>6</mn></msub></mrow><msub><mi>I</mi><mn>5</mn></msub></mfrac></math></div>
+              <p>With zero input, M<sub>3</sub> and M<sub>4</sub> have the same V<sub>SG</sub>, so the first-stage output sits at V<sub>DD</sub> − V<sub>SG3</sub>. That is also V<sub>SG6</sub>. M<sub>6</sub> then carries exactly the current M<sub>7</sub> sinks only if its current density matches M<sub>4</sub>'s. Otherwise an input offset is needed to balance the currents, even with perfectly matched devices. Size M<sub>6</sub> by this ratio and give M<sub>4</sub> and M<sub>6</sub> the same overdrive.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="spec">
+          <h2>2. GBW, slew rate and the design procedure</h2>
+          <div class="theory">
+            <div class="panel"><h4>Slew rate</h4>
+<div class="eqblock"><math display="block" class="eq"><msup><mtext>SR</mtext><mo>+</mo></msup><mo>=</mo><mfrac><msub><mi>I</mi><mn>5</mn></msub><msub><mi>C</mi><mi>c</mi></msub></mfrac></math><math display="block" class="eq"><msup><mtext>SR</mtext><mo>−</mo></msup><mo>≈</mo><mi>min</mi><mo>&#x2061;</mo><mo stretchy="false">(</mo><mfrac><msub><mi>I</mi><mn>5</mn></msub><msub><mi>C</mi><mi>c</mi></msub></mfrac><mo>,</mo><mspace width="0.17em"/><mfrac><mrow><msub><mi>I</mi><mn>7</mn></msub><mo>−</mo><msub><mi>I</mi><mn>5</mn></msub></mrow><msub><mi>C</mi><mi>L</mi></msub></mfrac><mo stretchy="false">)</mo></math></div>
+              <p>A large input step steers all of the tail current I<sub>5</sub> to one side of the pair. The first stage then charges C<sub>c</sub> with a constant current, and the output ramps at I<sub>5</sub>/C<sub>c</sub> regardless of the input size. On a falling edge M<sub>7</sub> must also discharge C<sub>L</sub>, so it needs I<sub>7</sub> well above I<sub>5</sub>. Slewing is non-linear: small-signal analysis predicts none of it.</p></div>
+            <div class="panel"><h4>SR and GBW fix the input overdrive</h4>
+<div class="eqblock"><math display="block" class="eq"><mfrac><mtext>SR</mtext><mrow><mn>2</mn><mi>π</mi><mspace width="0.17em"/><mtext>GBW</mtext></mrow></mfrac><mo>=</mo><mfrac><mrow><msub><mi>I</mi><mn>5</mn></msub><mo>/</mo><msub><mi>C</mi><mi>c</mi></msub></mrow><mrow><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><mo>/</mo><msub><mi>C</mi><mi>c</mi></msub></mrow></mfrac><mo>=</mo><mfrac><msub><mi>I</mi><mn>5</mn></msub><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub></mfrac><mo>=</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>1</mn></mrow></msub></math><p class='eqnote'>lab: 20 V/µs and 20 MHz give</p><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>1</mn></mrow></msub><mo>=</mo><mn>0.16</mn><mspace width="0.17em"/><mtext>V</mtext></math></div>
+              <p>Once the slew rate and GBW are specified, the input pair's overdrive is fixed, whatever C<sub>c</sub> is. A fast-slewing op-amp with a moderate GBW needs a large V<sub>ov1</sub> (or source degeneration); a high-GBW op-amp with a modest SR wants a small V<sub>ov1</sub>, close to weak inversion. C<sub>c</sub> only scales all the currents, and the power, together.</p></div>
+            <div class="panel"><h4>Design procedure</h4>
+              <ol style="text-align:left">
+                <li>Choose C<sub>c</sub> (0.2 to 0.6 × C<sub>L</sub>; larger C<sub>c</sub> eases stability but costs current).</li>
+                <li>Tail current from the slew rate: I<sub>5</sub> = SR · C<sub>c</sub>.</li>
+                <li>Input pair from the GBW: g<sub>m1</sub> = 2π·GBW·C<sub>c</sub>, then W/L<sub>1</sub> = g<sub>m1</sub>²/(2KP<sub>n</sub>·I<sub>5</sub>/2).</li>
+                <li>Second-stage g<sub>m6</sub> from the phase margin: f<sub>p2</sub> = GBW·tan(PM), g<sub>m6</sub> = 2πf<sub>p2</sub>C<sub>L</sub>.</li>
+                <li>Pick V<sub>ov6</sub> (swing vs size): I<sub>6</sub> = g<sub>m6</sub>V<sub>ov6</sub>/2, then W/L<sub>6</sub>; check (I<sub>6</sub> − I<sub>5</sub>)/C<sub>L</sub> ≥ SR.</li>
+                <li>W/L<sub>4</sub> from the systematic-offset ratio; W/L<sub>5</sub>, W/L<sub>7</sub> from their currents.</li>
+                <li>R<sub>z</sub> ≥ 1/g<sub>m6</sub>. Check gain, input range, swing and power; simulate; iterate.</li>
+              </ol></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Lab op-amp (C<sub>L</sub> = 2 pF, V<sub>DD</sub> = 1.8 V)</th><th>Spec</th><th>Design value</th><th>ngspice</th></tr>
+            <tr><td>DC gain A<sub>0</sub></td><td>≥ 60 dB</td><td>65 dB (1/(λV<sub>ov</sub>) per stage)</td><td>67.1 dB</td></tr>
+            <tr><td>Unity-gain frequency f<sub>u</sub></td><td>≥ 15 MHz</td><td>GBW = g<sub>m1</sub>/(2πC<sub>c</sub>) = 20 MHz</td><td>18.2 MHz</td></tr>
+            <tr><td>Phase margin (R<sub>z</sub> = 1/g<sub>m6</sub>)</td><td>≥ 60°</td><td>65° target</td><td>70.4°</td></tr>
+            <tr><td>Slew rate</td><td>≥ 20 V/µs</td><td>I<sub>5</sub>/C<sub>c</sub> = 20 µA / 1 pF</td><td>19.4 V/µs</td></tr>
+            <tr><td>Currents, C<sub>c</sub></td><td></td><td>I<sub>5</sub> = 20 µA, I<sub>6</sub> = 100 µA, C<sub>c</sub> = 1 pF</td><td>19.2 µA, 102 µA</td></tr>
+            <tr><td>Sizes (L = 1 µm)</td><td></td><td colspan="2">W/L: M<sub>1,2</sub> 4, M<sub>3,4</sub> 2, M<sub>5,8</sub> 8, M<sub>6</sub> 20, M<sub>7</sub> 40; R<sub>z</sub> = 1.77 kΩ</td></tr>
+          </table></div>
+          <p>The unity-gain frequency lands below the GBW because the second pole is only about 2.3 times higher: |A| is already reduced by that pole at f<sub>u</sub>. Designing GBW with a margin over the f<sub>u</sub> spec covers this. The slew rate is 3 % short of the 20 V/µs target because λ makes the tail carry 19.2 µA rather than 20: real design closes such gaps by simulating and iterating.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: two-stage op-amp design to spec</h3><span class="live">LIVE</span></div>
+            <div data-sim="opampdesign"></div>
+          </div>
+          <p class="simnote">The starting point is the lab spec. Switch R<sub>z</sub> to 0 and watch the right-half-plane zero bend the phase down. Raise the slew rate with GBW fixed: V<sub>ov1</sub> grows and the first-stage gain falls. Push GBW to 100 MHz with C<sub>L</sub> = 2 pF: I<sub>6</sub> grows five-fold to almost half a milliamp to keep the second pole ahead. The calculator uses the same square-law numbers as the lab and ignores device capacitances, so treat its output as a starting point for simulation.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cascode">
+          <h2>3. Single-stage cascode op-amps</h2>
+          <div class="theory">
+            <div class="panel"><h4>Telescopic cascode</h4>
+<figure class="schem wide" data-fig="a10/telescopic"><img src="../assets/figs/a10/telescopic.svg" width="481" height="483" alt="Fully differential telescopic cascode op-amp: on each side, from the supply down, a PMOS current source (M7, M8) with gate at VCMFB, a PMOS cascode (M5, M6) at Vb2, the output node, an NMOS cascode (M3, M4) at Vb1 and the input transistor (M1, M2); the two input transistors share the tail M0." loading="lazy"><figcaption>Telescopic cascode: five devices stacked between the rails on each side. Very high gain and only one non-dominant pole, but a small output swing and a narrow input range.</figcaption></figure>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>≈</mo><mo stretchy="false">(</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>3</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>3</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mspace width="0.17em"/><mo stretchy="false">‖</mo><mspace width="0.17em"/><mo stretchy="false">(</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>5</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>5</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>7</mn></mrow></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>A</mi><mrow><mi>d</mi><mi>m</mi></mrow></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><msub><mi>R</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>∼</mo><mo stretchy="false">(</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>r</mi><mi>o</mi></msub><msup><mo stretchy="false">)</mo><mn>2</mn></msup></math><p class='eqnote'>output swing, each side:</p><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub><mo>−</mo><mo stretchy="false">(</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>0</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>1</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>3</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>5</mn></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi><mn>7</mn></mrow></msub><mo stretchy="false">)</mo></math></div>
+              <p>Cascoding both the input devices and the loads gives an output resistance of order g<sub>m</sub>r<sub>o</sub>², so one stage reaches the gain of two. There is only one high-impedance node, the output, so the load capacitance itself compensates it and the only non-dominant poles are at the cascode sources (g<sub>m</sub>/C, very high). It is the fastest and lowest-power op-amp per unit gain. The price is headroom: five overdrives are stacked, the output swing is small and the input common-mode range is narrow. A unity-gain buffer is nearly impossible because its input and output ranges barely overlap.</p></div>
+            <div class="panel"><h4>Folded cascode</h4>
+<figure class="schem wide" data-fig="a10/folded"><img src="../assets/figs/a10/folded.svg" width="519" height="454" alt="Folded-cascode OTA with NMOS inputs: PMOS current sources M3 and M4 at the top feed the folding nodes A and B; the input pair M1, M2 with tail M0 pulls its drain currents out of A and B; PMOS cascodes M5 and M6 carry the rest down into a wide-swing NMOS cascode mirror M7 to M10; the output is at the drains of M6 and M8." loading="lazy"><figcaption>Folded cascode: the input pair's current is folded at nodes A and B into PMOS cascodes M<sub>5</sub>/M<sub>6</sub>. One stage, gain g<sub>m1</sub>R<sub>out</sub>, wider input and output ranges than the telescopic, but more current and more noise.</figcaption></figure>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>R</mi><mrow><mi>u</mi><mi>p</mi></mrow></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>6</mn></mrow></msub><mo stretchy="false">(</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>2</mn></mrow></msub><mo stretchy="false">‖</mo><msub><mi>r</mi><mrow><mi>o</mi><mn>4</mn></mrow></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>R</mi><mrow><mi>d</mi><mi>n</mi></mrow></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>8</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>8</mn></mrow></msub><msub><mi>r</mi><mrow><mi>o</mi><mn>10</mn></mrow></msub></math><math display="block" class="eq"><msub><mi>A</mi><mn>0</mn></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub><mo stretchy="false">(</mo><msub><mi>R</mi><mrow><mi>u</mi><mi>p</mi></mrow></msub><mo stretchy="false">‖</mo><msub><mi>R</mi><mrow><mi>d</mi><mi>n</mi></mrow></msub><mo stretchy="false">)</mo></math><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>n</mi><mi>d</mi></mrow></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>p</mi></msub></mrow></mfrac></math></div>
+              <p>Instead of stacking the cascode on top of the input pair, fold it: the input pair's drain currents are pulled out of nodes A and B, which are fed by fixed PMOS currents, and the difference flows down through PMOS cascodes into the load. The output and the input pair no longer share one stack, so the output swing and input common-mode range are both wider (an NMOS-input folded cascode can take inputs up to V<sub>DD</sub>). The costs: each branch needs extra current (the top sources carry the pair current plus the cascode current), the extra transistors add noise, and the folding nodes carry more capacitance (C<sub>p</sub>), so the non-dominant pole g<sub>m6</sub>/C<sub>p</sub> is lower than in a telescopic design. The lab folded cascode reaches 69.7 dB, 19.7 MHz and 70.5° phase margin into 2 pF with 0.5 pF at each folding node.</p></div>
+            <div class="panel"><h4>Gain boosting</h4>
+              <p>When even a cascode is not enough, add an auxiliary amplifier that holds the cascode transistor's source steady by driving its gate. The output resistance is multiplied by the auxiliary gain, giving 100 dB and more from one stage. The auxiliary amplifiers add a pole-zero doublet that slows settling unless their bandwidth is set carefully.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Property</th><th>Two-stage Miller</th><th>Telescopic</th><th>Folded cascode</th></tr>
+            <tr><td>Gain</td><td>(g<sub>m</sub>r<sub>o</sub>)² / 4, medium-high</td><td>(g<sub>m</sub>r<sub>o</sub>)², high</td><td>(g<sub>m</sub>r<sub>o</sub>)², high</td></tr>
+            <tr><td>Output swing</td><td>highest: V<sub>DD</sub> − 2V<sub>ov</sub></td><td>lowest: V<sub>DD</sub> − 5V<sub>ov</sub> (per side)</td><td>medium: V<sub>DD</sub> − 4V<sub>ov</sub></td></tr>
+            <tr><td>Speed</td><td>limited by f<sub>p2</sub> and the RHP zero</td><td>highest</td><td>high (pole at folding node)</td></tr>
+            <tr><td>Compensation</td><td>Miller C<sub>c</sub> + R<sub>z</sub></td><td>load capacitance</td><td>load capacitance</td></tr>
+            <tr><td>Power per GBW</td><td>medium (second-stage current)</td><td>lowest</td><td>about 2× telescopic</td></tr>
+            <tr><td>Noise</td><td>low</td><td>lowest</td><td>higher (current sources add noise)</td></tr>
+            <tr><td>Input CM range</td><td>wide</td><td>narrow</td><td>wide, can include a rail</td></tr>
+            <tr><td>Typical use</td><td>general purpose, resistive or large loads</td><td>switched-capacitor circuits at low swing</td><td>SC circuits, ADC drivers, first stage of a two-stage op-amp</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cmfb">
+          <h2>4. Fully differential op-amps and common-mode feedback</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why fully differential</h4>
+              <p>Taking the output between two nodes doubles the swing for the same supply, which matters at 1.8 V and below. Supply noise, substrate noise and clock coupling that hit both outputs equally cancel, and even-order distortion cancels too. There is no mirror pole, since no conversion to single-ended is needed. Most ADCs, switched-capacitor filters and high-speed front ends use fully differential op-amps.</p></div>
+            <div class="panel"><h4>The common-mode problem</h4>
+              <p>In the telescopic op-amp, each output node is fed by a PMOS current source from above and an NMOS stack from below, both with very high output resistance. If the top current differs from half the tail current by even 0.1 %, the difference has nowhere to go: the output common mode moves until a transistor leaves saturation. In the lab, holding the PMOS gate 0.2 mV from the value that balances the currents puts both outputs at 0.40 V; moving V<sub>DD</sub> by 100 mV sends them to 1.73 V. Differential feedback cannot fix this, because it only sees the difference of the outputs.</p></div>
+            <div class="panel"><h4>The CMFB loop</h4>
+<figure class="schem wide" data-fig="a10/cmfb"><img src="../assets/figs/a10/cmfb.svg" width="530" height="323" alt="Common-mode feedback loop: a fully differential amplifier drives outputs Vout+ and Vout-. Two equal resistors RS from the outputs meet at a node that carries the output common mode Vcm. An error amplifier compares Vcm with a reference Vref, and its output VCMFB sets the bias of the amplifier&#x27;s current sources." loading="lazy"><figcaption>The CMFB loop: sense the output common mode (two resistors), compare it with V<sub>REF</sub>, and feed the error back to a bias that sets the output currents. The differential signal cancels at the sense node, so the loop sees only the common mode.</figcaption></figure>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>c</mi><mi>m</mi></mrow></msub><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi><mo>+</mo></mrow></msub><mo>+</mo><msub><mi>V</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi><mo>−</mo></mrow></msub></mrow><mn>2</mn></mfrac></math><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>C</mi><mi>M</mi><mi>F</mi><mi>B</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>n</mi><mi>o</mi><mi>m</mi></mrow></msub><mo>+</mo><msub><mi>A</mi><mrow><mi>c</mi><mi>m</mi></mrow></msub><mo stretchy="false">(</mo><msub><mi>V</mi><mrow><mi>c</mi><mi>m</mi></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo stretchy="false">)</mo></math></div>
+              <p>Sense the average of the two outputs, compare it with a reference, and adjust a bias current (here the PMOS sources' gate) to drive the error to zero. With CMFB the lab op-amp holds its outputs at 0.900 V, and at 0.905 V after the 100 mV supply step.</p></div>
+            <div class="panel"><h4>Sensing the common mode</h4>
+              <ul>
+                <li><b>Resistors</b>: simple and linear, but they load the high-impedance outputs. The lab's 10 MΩ sense resistors already cut the differential gain by about 3.6×. Buffer them with source followers or use very large values.</li>
+                <li><b>Switched capacitors</b>: no resistive load, linear, standard in switched-capacitor circuits where clocks are available anyway.</li>
+                <li><b>Triode transistors or differential pairs</b>: continuous-time, compact, but linear only for small swings.</li>
+              </ul></div>
+            <div class="panel"><h4>The CMFB loop must be stable too</h4>
+              <p>The common-mode path is a feedback loop of its own, with its own poles: the sense network, the error amplifier, the current source and the output node. It needs a phase margin like any other loop, and its bandwidth should be close to that of the differential loop, or fast common-mode disturbances get through. Simulate it separately: apply a common-mode step and look for ringing, and check the common-mode loop gain with a stability probe.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="output">
+          <h2>5. Output stages</h2>
+          <div class="theory">
+            <div class="panel"><h4>Class A: source follower</h4>
+<figure class="schem" data-fig="a10/class_a"><img src="../assets/figs/a10/class_a.svg" width="307" height="278" alt="Class A output stage: NMOS source follower M1 with drain at VDD, gate at Vin, source at Vout, biased by a current source I1 to VSS; the load RL connects Vout to ground." loading="lazy"><figcaption>Class A source follower: M<sub>1</sub> conducts all the time. Peak efficiency with a resistive load is 25 %, and the output cannot swing within V<sub>GS</sub> of the top rail.</figcaption></figure>
+              <p>A follower has a low output resistance (1/g<sub>m</sub>) and a gain just under one. It stays in class A: the bias current I<sub>1</sub> flows all the time. On the negative half-cycle the load can pull at most I<sub>1</sub>; beyond that M<sub>1</sub> cuts off and the output clips. The output also stays a V<sub>GS</sub> below the top rail.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>η</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>=</mo><mfrac><msub><mi>P</mi><mi>L</mi></msub><msub><mi>P</mi><mrow><mi>s</mi><mi>u</mi><mi>p</mi><mi>p</mi><mi>l</mi><mi>y</mi></mrow></msub></mfrac><mo>=</mo><mn>25</mn><mspace width="0.17em"/><mo>%</mo></math><p class='eqnote'>class B, full swing:</p><math display="block" class="eq"><msub><mi>η</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>=</mo><mfrac><mi>π</mi><mn>4</mn></mfrac><mo>=</mo><mn>78.5</mn><mspace width="0.17em"/><mo>%</mo></math></div>
+              <p>The two-stage op-amp's second stage is class A too: M<sub>7</sub> sinks a fixed current, so the op-amp can sink no more than I<sub>7</sub> from the load.</p></div>
+            <div class="panel"><h4>Class B and AB: push-pull</h4>
+<figure class="schem wide" data-fig="a10/push_pull"><img src="../assets/figs/a10/push_pull.svg" width="390" height="331" alt="Push-pull output stage: NMOS M1 from VDD and PMOS M2 to VSS, sources joined at Vout which drives RL to ground. The gates are driven from Vin through two bias sources VB/2, one adding to Vin for the NMOS gate and one subtracting for the PMOS gate." loading="lazy"><figcaption>Push-pull: M<sub>1</sub> sources current, M<sub>2</sub> sinks it. With V<sub>B</sub> = 0 (class B) there is a dead zone of ±V<sub>TH</sub> around zero; V<sub>B</sub> ≈ 2V<sub>TH</sub> (class AB) keeps both slightly on and removes it.</figcaption></figure>
+              <p>An NMOS follower sources current and a PMOS follower sinks it, each conducting for half the cycle. No signal, no current: efficiency reaches π/4 for a full-swing sine. Without bias (class B) neither transistor conducts while |V<sub>in</sub>| &lt; V<sub>TH</sub>: the output stalls near zero on each crossing. This <b>crossover distortion</b> is worst for small signals. Biasing the gates about 2V<sub>TH</sub> apart (class AB) keeps a small quiescent current flowing so one device takes over smoothly as the other turns off.</p></div>
+            <div class="panel"><h4>Output stages in CMOS op-amps</h4>
+              <p>On-chip op-amps driving only capacitors (switched-capacitor circuits, ADC inputs) need no output stage: the load is part of the compensation. Driving resistors or off-chip loads needs a low output resistance and a large peak current: either a class AB common-source pair (both M<sub>6</sub> and M<sub>7</sub> driven by the signal, with a translinear or floating-current-source loop setting the idle current) or a follower stage with feedback. The extra stage adds poles, so compensation is revisited for the full three-stage amplifier.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: class A, B and AB output stages</h3><span class="live">LIVE</span></div>
+            <div data-sim="outstage"></div>
+          </div>
+          <p class="simnote">Both transistors have K = 100 mA/V² and V<sub>TH</sub> = 0.5 V on ±1.5 V supplies, driving R<sub>L</sub> = 500 Ω. In <i>Class B</i>, lower the amplitude from 1 V: the THD climbs from 40 %, and below 0.5 V the output vanishes because the whole sine sits inside the dead zone. Switch to <i>Class AB</i> and sweep V<sub>B</sub> from 0 to 1.2 V: the THD falls below 1 % just above V<sub>B</sub> = 2V<sub>TH</sub>, where a quiescent current starts to flow (125 µA at 1.1 V, 0.5 mA at 1.2 V). In <i>Class A</i>, set I<sub>1</sub> = 1 mA and raise the amplitude past 0.5 V: the load then needs more than I<sub>1</sub> on the negative half-cycle and the output clips.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: three op-amps designed and checked in ngspice</h2>
+          <p><b>Goal.</b> Design (1) a two-stage Miller op-amp to the spec in section 2, (2) a folded-cascode OTA and (3) a fully differential telescopic OTA with common-mode feedback, using the square-law models of A05 to A09 (KP<sub>n</sub> = 200 µA/V², KP<sub>p</sub> = 80 µA/V², V<sub>TH</sub> = 0.5 V, λ = 0.1 V<sup>−1</sup>). Each netlist prints the operating-point g<sub>m</sub> and g<sub>ds</sub> of the key transistors. The check script puts them into the formulas of this module and compares with the simulated gain, unity-gain frequency, phase margin, slew rate and common-mode level.</p>
+          <p>Two simulation tricks are used. The open-loop AC response of a high-gain amplifier is measured with the loop closed at DC by a 1 GH inductor (and a 1 F capacitor at the inverting input), which sets the bias point but opens the loop above a few µHz. The level-1 models carry no capacitances, so the only capacitors are the ones written in the netlist: C<sub>c</sub>, C<sub>L</sub> and the folding-node C<sub>p</sub>.</p>
+<p><b>Files</b> (<a href="../labs/a10/a10_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a10/spice/two_stage.spice" download><code>spice/two_stage.spice</code></a>: two-stage Miller op-amp: open-loop AC, operating point and slew rate</li><li><a href="../labs/a10/spice/folded.spice" download><code>spice/folded.spice</code></a>: folded-cascode OTA: gain, unity-gain frequency, phase margin</li><li><a href="../labs/a10/spice/telescopic_cmfb.spice" download><code>spice/telescopic_cmfb.spice</code></a>: fully differential telescopic OTA with and without CMFB</li><li><a href="../labs/a10/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a10/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba10" role="tablist"><button type="button" data-tab="t0" role="tab">two_stage.spice</button><button type="button" data-tab="t1" role="tab">folded.spice</button><button type="button" data-tab="t2" role="tab">telescopic_cmfb.spice</button><button type="button" data-tab="t3" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba10" data-tab="t0"><pre data-copy>* A10 lab, part 1: two-stage Miller op-amp designed to a spec
+*   spec: CL = 2 pF, fu &gt;= 15 MHz, PM &gt;= 60 deg, SR &gt;= 20 V/us, A0 &gt;= 60 dB, VDD = 1.8 V
+*   targets: GBW = gm1/(2 pi Cc) = 20 MHz (margin for the second pole), PM = 65 deg
+*   design: Cc = 1 pF, I5 = 20 uA (SR = I5/Cc), gm1 = 2 pi GBW Cc, gm6 = 2.2 gm1 CL/Cc,
+*           Rz = 1/gm6 cancels the right-half-plane zero
+*   first stage: M1/M2 NMOS pair, M3/M4 PMOS mirror, M5 tail; second stage: M6 CS, M7 sink
+*   square-law models without capacitances: the only capacitors are Cc and CL
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param CC=1p CL=2p RZ=1.77k
+
+.subckt opamp inp inn out vdd
+Ib  vdd b 20u
+M8  b b 0 0 NL W=8u L=1u
+M5  t b 0 0 NL W=8u L=1u
+M1  x inn t 0 NL W=4u L=1u
+M2  o1 inp t 0 NL W=4u L=1u
+M3  x x vdd vdd PL W=2u L=1u
+M4  o1 x vdd vdd PL W=2u L=1u
+M6  out o1 vdd vdd PL W=20u L=1u
+M7  out b 0 0 NL W=40u L=1u
+Rz  o1 z {RZ}
+Cc  z out {CC}
+.ends
+
+VDD vdd 0 1.8
+* ---- open loop for AC: a 1 GH inductor closes the loop at DC only (sets the bias), open above ~1 Hz
+Vin  inp 0 DC 0.9 AC 1
+X1   inp inn out vdd opamp
+Lfb  out inn 1G
+Cfb  inn 0 1
+CL1  out 0 {CL}
+* ---- unity-gain buffer for the slew-rate test: 0.85 V to 1.4 V step (large enough to slew)
+Vst  sp 0 PULSE(0.85 1.4 100n 1n 1n 1u 2u)
+X2   sp out2 out2 vdd opamp
+CL2  out2 0 {CL}
+
+.control
+op
+echo RESULT ts_vout  $&amp;v(out)
+echo RESULT ts_id5   $&amp;@m.x1.m5[id]
+echo RESULT ts_id6   $&amp;@m.x1.m6[id]
+echo RESULT ts_gm1   $&amp;@m.x1.m2[gm]
+echo RESULT ts_gds2  $&amp;@m.x1.m2[gds]
+echo RESULT ts_gds4  $&amp;@m.x1.m4[gds]
+echo RESULT ts_gm6   $&amp;@m.x1.m6[gm]
+echo RESULT ts_gds6  $&amp;@m.x1.m6[gds]
+echo RESULT ts_gds7  $&amp;@m.x1.m7[gds]
+ac dec 100 1 10g
+let g = vdb(out)
+let ph = 180/pi*cph(out)
+meas ac a0db find g at=1
+let g3 = g[0] - 3.0103
+meas ac f3 when g = g3 fall=1
+meas ac fu when g = 0 fall=1
+meas ac phu find ph at=fu
+let pm = 180 + phu
+echo RESULT ts_a0db $&amp;a0db
+echo RESULT ts_f3   $&amp;f3
+echo RESULT ts_fu   $&amp;fu
+echo RESULT ts_pm   $&amp;pm
+tran 0.2n 1.2u
+let dv = deriv(v(out2))
+meas tran sr max dv from=90n to=600n
+echo RESULT ts_sr $&amp;sr
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba10" data-tab="t1" hidden><pre data-copy>* A10 lab, part 2: folded-cascode OTA (NMOS input pair, single-ended output)
+*   tail M0 = 40 uA, input pair M1/M2 20 uA each, top PMOS sources M3/M4 40 uA each,
+*   PMOS cascodes M5/M6 (20 uA each) fold the signal down into a wide-swing NMOS cascode mirror M7-M10
+*   bias voltages are ideal sources so that only the signal path is studied
+*   level-1 models carry no capacitance: Cp (0.5 pF) stands for the folding-node parasitics
+*   hand: A0 = Gm (Rup || Rdn), GBW = Gm/(2 pi CL), non-dominant pole ~ gm6/(2 pi Cp)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param CL=2p CP=0.5p
+
+.subckt fcota inp inn out vdd
+Vbt  bt 0 0.65
+Vbp1 bp1 0 1.05
+Vbp2 bp2 0 0.70
+Vbn  bn 0 1.074
+M0   t bt 0 0 NL W=18u L=1u
+M1   fa inp t 0 NL W=8u L=1u
+M2   fb inn t 0 NL W=8u L=1u
+M3   fa bp1 vdd vdd PL W=16u L=1u
+M4   fb bp1 vdd vdd PL W=16u L=1u
+M5   g9 bp2 fa vdd PL W=8u L=1u
+M6   out bp2 fb vdd PL W=8u L=1u
+M7   g9 bn sa 0 NL W=4u L=1u
+M8   out bn sb 0 NL W=4u L=1u
+M9   sa g9 0 0 NL W=4u L=1u
+M10  sb g9 0 0 NL W=4u L=1u
+Cpa  fa 0 {CP}
+Cpb  fb 0 {CP}
+.ends
+
+VDD vdd 0 1.8
+* open loop for AC, loop closed at DC by a 1 GH inductor (sets the output at the input common mode)
+Vin  inp 0 DC 0.9 AC 1
+X1   inp inn out vdd fcota
+Lfb  out inn 1G
+Cfb  inn 0 1
+CL1  out 0 {CL}
+
+.control
+op
+echo RESULT fc_vout $&amp;v(out)
+echo RESULT fc_vfa  $&amp;v(x1.fa)
+echo RESULT fc_id1  $&amp;@m.x1.m1[id]
+echo RESULT fc_id6  $&amp;@m.x1.m6[id]
+echo RESULT fc_gm1  $&amp;@m.x1.m1[gm]
+echo RESULT fc_gds2 $&amp;@m.x1.m2[gds]
+echo RESULT fc_gds4 $&amp;@m.x1.m4[gds]
+echo RESULT fc_gm6  $&amp;@m.x1.m6[gm]
+echo RESULT fc_gds6 $&amp;@m.x1.m6[gds]
+echo RESULT fc_gm8  $&amp;@m.x1.m8[gm]
+echo RESULT fc_gds8 $&amp;@m.x1.m8[gds]
+echo RESULT fc_gds10 $&amp;@m.x1.m10[gds]
+ac dec 100 1 10g
+let g = vdb(out)
+let ph = 180/pi*cph(out)
+meas ac a0db find g at=1
+meas ac fu when g = 0 fall=1
+meas ac phu find ph at=fu
+let pm = 180 + phu
+echo RESULT fc_a0db $&amp;a0db
+echo RESULT fc_fu   $&amp;fu
+echo RESULT fc_pm   $&amp;pm
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba10" data-tab="t2" hidden><pre data-copy>* A10 lab, part 3: fully differential telescopic OTA, with and without common-mode feedback
+*   M0 tail 40 uA, M1/M2 input pair, M3/M4 NMOS cascodes, M5/M6 PMOS cascodes, M7/M8 PMOS sources
+*   the PMOS sources' gate voltage vgp sets how much current they push into the outputs
+*   X1: vgp from a CMFB loop. Two resistors RS sense the output common mode vcm; an error amplifier
+*       (ideal, gain ACM) drives vgp so that vcm = VREF
+*   X2: the same OTA with vgp held at its nominal value (1.05 V) and no CMFB
+*   hand: Adm = gm1 (Rup || Rdn || RS) per side, Rup/Rdn as in the folded cascode
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param RS=10meg ACM=20 VREF=0.9
+
+.subckt tele inp inn outp outn vgp vdd
+Vbt  bt 0 0.65
+Vbn  bn 0 1.11
+Vbp2 bp2 0 0.70
+M0   t bt 0 0 NL W=18u L=1u
+M1   d1 inp t 0 NL W=8u L=1u
+M2   d2 inn t 0 NL W=8u L=1u
+M3   outn bn d1 0 NL W=8u L=1u
+M4   outp bn d2 0 NL W=8u L=1u
+M5   outn bp2 p1 vdd PL W=8u L=1u
+M6   outp bp2 p2 vdd PL W=8u L=1u
+M7   p1 vgp vdd vdd PL W=8u L=1u
+M8   p2 vgp vdd vdd PL W=8u L=1u
+.ends
+
+VDD vdd 0 1.8
+Vcm  icm 0 0.9
+Vdp  inp icm DC 0 AC 0.5
+Edn  inn icm inp icm -1
+* ---- X1 with CMFB
+X1   inp inn op1 on1 vgp1 vdd tele
+Rs1  op1 cm1 {RS}
+Rs2  on1 cm1 {RS}
+Vnom nom 0 1.05
+Ecm  vgp1 nom cm1 ref {ACM}
+Vref ref 0 {VREF}
+* ---- X2 without CMFB: vgp fixed at the nominal 1.05 V
+X2   inp inn op2 on2 nom vdd tele
+
+.control
+op
+echo RESULT tc_vcm_cmfb  $&amp;v(cm1)
+echo RESULT tc_vgp       $&amp;v(vgp1)
+let vcm2 = (v(op2) + v(on2))/2
+echo RESULT tc_vcm_open  $&amp;vcm2
+echo RESULT tc_gm1  $&amp;@m.x1.m1[gm]
+echo RESULT tc_gds1 $&amp;@m.x1.m1[gds]
+echo RESULT tc_gm3  $&amp;@m.x1.m3[gm]
+echo RESULT tc_gds3 $&amp;@m.x1.m3[gds]
+echo RESULT tc_gm5  $&amp;@m.x1.m5[gm]
+echo RESULT tc_gds5 $&amp;@m.x1.m5[gds]
+echo RESULT tc_gds7 $&amp;@m.x1.m7[gds]
+ac lin 1 1k 1k
+let adm = real(v(op1) - v(on1))
+echo RESULT tc_adm $&amp;adm
+* move the supply by 100 mV: the CMFB loop holds the output common mode
+alter VDD dc = 1.9
+op
+echo RESULT tc_vcm_vdd19 $&amp;v(cm1)
+let vcm2b = (v(op2) + v(on2))/2
+echo RESULT tc_vcm_open_vdd19 $&amp;vcm2b
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba10" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+"""A10 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value", including the small-signal
+parameters (gm, gds) of the transistors at their operating point. This script puts those
+into the hand formulas of the module, prints simulated vs hand value and the error, and
+exits 0 only if every check is inside its tolerance.
+"""
+import argparse, cmath, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ["two_stage.spice", "folded.spice", "telescopic_cmfb.spice"]
+
+
+def par(*r):
+    """Parallel combination of resistances."""
+    return 1.0 / sum(1.0 / x for x in r)
+
+
+def solve(f, lo, hi):
+    """Bisection on a log scale for f(x) = 0 on [lo, hi]."""
+    for _ in range(200):
+        mid = math.sqrt(lo * hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return math.sqrt(lo * hi)
+
+
+def two_stage_model(s, f, Cc=1e-12, CL=2e-12, Rz=1.77e3):
+    """Small-signal model of the two-stage op-amp: node 1 (first-stage output),
+    node z (between Rz and Cc) and the output. Returns vout/vin at frequency f."""
+    jw = 2j * math.pi * f
+    g1 = s["ts_gds2"] + s["ts_gds4"]
+    g2 = s["ts_gds6"] + s["ts_gds7"]
+    gm1, gm6 = s["ts_gm1"], s["ts_gm6"]
+    # nodal equations Y v = i, solved by Cramer's rule (3 x 3)
+    Y = [[g1 + 1 / Rz, -1 / Rz, 0],
+         [-1 / Rz, 1 / Rz + jw * Cc, -jw * Cc],
+         [gm6, -jw * Cc, g2 + jw * (CL + Cc)]]
+    i = [-gm1, 0, 0]
+
+    def det(m):
+        return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+    m3 = [row[:2] + [i[k]] for k, row in enumerate(Y)]
+    return det(m3) / det(Y)
+
+
+def hand(s):
+    exp = {}
+    # ---- part 1: two-stage Miller op-amp
+    if "ts_gm1" in s:
+        a1 = s["ts_gm1"] / (s["ts_gds2"] + s["ts_gds4"])
+        a2 = s["ts_gm6"] / (s["ts_gds6"] + s["ts_gds7"])
+        exp["ts_a0db"] = (20 * math.log10(a1 * a2), 0.005, "gm1/(gds2+gds4) . gm6/(gds6+gds7)")
+        H = lambda f: two_stage_model(s, f)
+        fu = solve(lambda f: abs(H(f)) - 1, 1e5, 1e10)
+        exp["ts_fu"] = (fu, 0.02, "|A| = 1 in the small-signal model")
+        exp["ts_pm"] = (180 + math.degrees(cmath.phase(H(fu))), 0.02, "180 + angle A(fu), same model")
+        exp["ts_sr"] = (s["ts_id5"] / 1e-12, 0.03, "I5 / Cc")
+    # ---- part 2: folded cascode
+    if "fc_gm1" in s:
+        rof = 1 / (s["fc_gds2"] + s["fc_gds4"])          # resistance at the folding node
+        ro6, ro8, ro10 = 1 / s["fc_gds6"], 1 / s["fc_gds8"], 1 / s["fc_gds10"]
+        rup = ro6 + rof + s["fc_gm6"] * ro6 * rof
+        rdn = ro8 + ro10 + s["fc_gm8"] * ro8 * ro10
+        gm_eff = s["fc_gm1"] * s["fc_gm6"] * rof / (1 + s["fc_gm6"] * rof)
+        exp["fc_a0db"] = (20 * math.log10(gm_eff * par(rup, rdn)), 0.005, "Gm (Rup || Rdn)")
+        gbw = gm_eff / (2 * math.pi * 2e-12)
+        fnd = (s["fc_gm6"] + s["fc_gds6"] + 1 / rof) / (2 * math.pi * 0.5e-12)
+        fu = solve(lambda f: gbw / f / math.sqrt(1 + (f / fnd) ** 2) - 1, 1e5, 1e10)
+        exp["fc_fu"] = (fu, 0.02, "GBW = Gm/(2 pi CL), pole gm6/(2 pi Cp)")
+        exp["fc_pm"] = (90 - math.degrees(math.atan(fu / fnd)), 0.02, "90 - atan(fu / fnd)")
+    # ---- part 3: telescopic with CMFB
+    if "tc_gm1" in s:
+        ro1, ro3, ro5, ro7 = (1 / s[k] for k in ("tc_gds1", "tc_gds3", "tc_gds5", "tc_gds7"))
+        rdn = ro1 + ro3 + s["tc_gm3"] * ro3 * ro1
+        rup = ro5 + ro7 + s["tc_gm5"] * ro5 * ro7
+        exp["tc_adm"] = (s["tc_gm1"] * par(rup, rdn, 10e6), 0.02, "gm1 (Rup || Rdn || RS)")
+        exp["tc_vcm_cmfb"] = (0.9, 0.005, "CMFB holds vcm at VREF")
+    return exp
+
+
+INFO = [("ts_f3", "two-stage -3 dB frequency (Hz)"), ("ts_id6", "two-stage I6 (A)"),
+        ("tc_vgp", "CMFB-chosen PMOS gate voltage (V)"), ("tc_vcm_open", "output CM without CMFB (V)"),
+        ("tc_vcm_vdd19", "with CMFB, VDD = 1.9 V (V)"), ("tc_vcm_open_vdd19", "without CMFB, VDD = 1.9 V (V)")]
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    print()
+    for name, text in INFO:
+        if name in sim:
+            print(f"  {name:18s} {sim[name]:12.5g}  {text}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a10-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a10_lab.zip -d a10 &amp;&amp; cd a10
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+ts_a0db              67.122       67.185    0.09%  gm1/(gds2+gds4) . gm6/(gds6+gds7)
+ts_fu            1.8168e+07   1.8406e+07    1.30%  |A| = 1 in the small-signal model
+ts_pm                70.425        70.19    0.33%  180 + angle A(fu), same model
+ts_sr            1.9388e+07   1.9243e+07    0.75%  I5 / Cc
+fc_a0db              69.719       69.717    0.00%  Gm (Rup || Rdn)
+fc_fu            1.9721e+07    1.976e+07    0.19%  GBW = Gm/(2 pi CL), pole gm6/(2 pi Cp)
+fc_pm                70.534       70.453    0.11%  90 - atan(fu / fnd)
+tc_adm                 1871       1885.4    0.76%  gm1 (Rup || Rdn || RS)
+tc_vcm_cmfb         0.89999          0.9    0.00%  CMFB holds vcm at VREF
+9 of 9 checks pass
+
+  ts_f3                    8527.8  two-stage -3 dB frequency (Hz)
+  ts_id6               0.00010232  two-stage I6 (A)
+  tc_vgp                   1.0498  CMFB-chosen PMOS gate voltage (V)
+  tc_vcm_open             0.39626  output CM without CMFB (V)
+  tc_vcm_vdd19            0.90505  with CMFB, VDD = 1.9 V (V)
+  tc_vcm_open_vdd19        1.7344  without CMFB, VDD = 1.9 V (V)</pre>
+            <p>The two-stage op-amp meets its spec. Its unity-gain frequency, 18.2 MHz, is below the 20 MHz GBW because of the second pole, as predicted. Without CMFB, the telescopic op-amp's outputs sit at 0.40 V and move to 1.73 V when V<sub>DD</sub> rises by 100 mV; with CMFB they stay at 0.900 V and 0.905 V. The CMFB loop settled on a PMOS gate voltage only 0.2 mV from the nominal 1.05 V: no hand calculation is that accurate, which is why the loop is needed.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a10-s2"><label for="s2">The right-half-plane zero</label></div>
+          <div class="step-body">
+            <p>In <code>two_stage.spice</code> set <code>RZ=0</code> and run <code>make two_stage</code>: the phase margin falls from 70.4° to 58.5°. Try <code>RZ=3.5k</code> (about 2/g<sub>m6</sub>): the zero moves into the left half-plane and the margin rises to 81.4°. Then halve C<sub>c</sub> to 0.5 pF: f<sub>u</sub> rises to 32 MHz and the slew rate to 38 V/µs, but the margin drops to 57.5° (47° with R<sub>z</sub> = 0). Plot <code>vdb(out)</code> and <code>ph</code> for each case.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a10-s3"><label for="s3">Watch it slew</label></div>
+          <div class="step-body">
+            <p>Plot <code>v(out2)</code> and <code>v(sp)</code> from the transient: the output of the unity-gain buffer ramps at a constant 19 V/µs, then settles exponentially once the error is small enough for the input pair to leave saturation (about √2·V<sub>ov1</sub>). Shrink the step to 50 mV: the ramp disappears and the response becomes the small-signal one.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Redesign the two-stage op-amp for C<sub>L</sub> = 5 pF, f<sub>u</sub> ≥ 30 MHz, PM ≥ 60°, SR ≥ 30 V/µs with the procedure of section 2. Report the sizes and currents, then simulate and iterate until every spec is met. Compare the power with the lab design.</li>
+            <li>Add explicit parasitic capacitances (0.1 pF at the first-stage output, 0.05 pF at the mirror node) to the two-stage netlist. How much phase margin is lost? Restore it by changing R<sub>z</sub> or C<sub>c</sub>.</li>
+            <li>Measure the folded cascode's output swing: close it as an inverting amplifier with a gain of 1 and sweep the input. Compare the linear range with V<sub>b2</sub> + |V<sub>TH</sub>| at the top and V<sub>b3</sub> − V<sub>TH</sub> at the bottom.</li>
+            <li>Replace the ideal CMFB error amplifier with a transistor-level differential pair. Apply a 10 mV common-mode step at the input and measure the common-mode loop's settling and overshoot.</li>
+            <li>Add a class AB push-pull follower to the two-stage op-amp and drive a 1 kΩ load with a 1 kHz, 1 V peak-to-peak sine in a gain-of-2 configuration. Measure the THD with and without the bias (V<sub>B</sub> = 0 vs ≈ 2V<sub>TH</sub>).</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. Why use two stages instead of one high-gain cascode stage?</summary><p>The two-stage op-amp separates gain and swing: the first stage supplies gain, the second a rail-to-rail-minus-two-overdrives output. A single cascode stage gives similar gain but a much smaller output swing, which matters at low supply voltages.</p></details>
+          <details><summary>2. An op-amp has g<sub>m1</sub> = 200 µS and C<sub>c</sub> = 2 pF. What is its GBW? What tail current gives SR = 10 V/µs?</summary><p>GBW = 200 µS/(2π · 2 pF) ≈ 15.9 MHz. I<sub>5</sub> = SR · C<sub>c</sub> = 10 V/µs × 2 pF = 20 µA.</p></details>
+          <details><summary>3. Show that SR/(2π·GBW) equals the input pair's overdrive.</summary><p>SR = I<sub>5</sub>/C<sub>c</sub>, 2π·GBW = g<sub>m1</sub>/C<sub>c</sub>, so the ratio is I<sub>5</sub>/g<sub>m1</sub>. With g<sub>m1</sub> = 2(I<sub>5</sub>/2)/V<sub>ov1</sub> = I<sub>5</sub>/V<sub>ov1</sub>, the ratio is V<sub>ov1</sub>.</p></details>
+          <details><summary>4. Where is the zero of a Miller-compensated two-stage op-amp, and why is it a problem?</summary><p>At +g<sub>m6</sub>/C<sub>c</sub>, in the right half-plane. It flattens the magnitude while subtracting phase like a pole, so it reduces the phase margin. With C<sub>c</sub> a sizeable fraction of C<sub>L</sub> it sits close to f<sub>p2</sub>.</p></details>
+          <details><summary>5. What value of R<sub>z</sub> cancels the zero? What does a larger value do?</summary><p>R<sub>z</sub> = 1/g<sub>m6</sub> moves the zero to infinity. A larger R<sub>z</sub> puts it in the left half-plane, where it adds phase; placed near f<sub>p2</sub> it can cancel the second pole. Too large a value creates a new low-frequency pole-zero pair, so it is not unlimited.</p></details>
+          <details><summary>6. For PM = 60° with the zero cancelled, how far above GBW must the second pole be? What does that mean for g<sub>m6</sub>?</summary><p>f<sub>p2</sub> ≈ 1.73 GBW, so g<sub>m6</sub>/C<sub>L</sub> ≥ 1.73 g<sub>m1</sub>/C<sub>c</sub>. With C<sub>c</sub> = C<sub>L</sub>/2, g<sub>m6</sub> ≈ 3.5 g<sub>m1</sub>: the second stage needs several times the first stage's transconductance, and so more current.</p></details>
+          <details><summary>7. What is systematic offset in the two-stage op-amp, and how is it avoided?</summary><p>An input offset that appears even with perfect matching, because M<sub>6</sub>'s V<sub>SG</sub> (set by the mirror) does not make it carry exactly I<sub>7</sub>. Avoid it by sizing (W/L)<sub>6</sub>/(W/L)<sub>4</sub> = 2I<sub>6</sub>/I<sub>5</sub>, so M<sub>4</sub> and M<sub>6</sub> have the same current density.</p></details>
+          <details><summary>8. Give two advantages and two drawbacks of a telescopic op-amp compared with a folded cascode.</summary><p>Advantages: lower power for the same g<sub>m</sub>, less noise, higher non-dominant poles (faster). Drawbacks: smaller output swing and a narrow input common-mode range (almost unusable as a unity-gain buffer).</p></details>
+          <details><summary>9. Why does the folded cascode have a lower non-dominant pole than the telescopic?</summary><p>Its folding node collects the drain capacitances of the input transistor and the PMOS current source plus the cascode's source capacitance, and the PMOS cascode has a lower g<sub>m</sub> than an NMOS one. Pole ≈ g<sub>m,cascode</sub>/C<sub>p</sub>.</p></details>
+          <details><summary>10. A fully differential op-amp works in simulation without CMFB with ideal bias sources. Will it work on silicon?</summary><p>No. The output common mode depends on matching two high-impedance currents perfectly; any mismatch, temperature or supply change drives the outputs to a rail (the lab shows a 0.2 mV bias error moving them 0.5 V). It works in simulation only because the bias voltage was tuned exactly.</p></details>
+          <details><summary>11. Why can resistive CMFB sensing reduce the differential gain?</summary><p>For differential signals the midpoint of the two sense resistors is an AC ground, so each output sees R<sub>S</sub> in parallel with its R<sub>out</sub>. With R<sub>out</sub> in the tens of MΩ, even 10 MΩ resistors cut the gain several times.</p></details>
+          <details><summary>12. What is crossover distortion, and how does class AB remove it?</summary><p>In a class B push-pull stage neither device conducts for |V<sub>in</sub>| &lt; V<sub>TH</sub>, so the output stalls around zero. Biasing the gates about 2V<sub>TH</sub> apart keeps a small quiescent current flowing in both, so the handover is smooth.</p></details>
+          <details><summary>13. Why is the maximum efficiency of a class A stage 25 % with a resistive load?</summary><p>The supply delivers the bias current continuously, whether or not there is a signal. At full swing the load receives at most a quarter of the supply power; the rest is dissipated in the transistor and the bias source.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a09-feedback-stability.html"><small>← Previous</small>A09 · Feedback and stability</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A11 · References (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A10 · Op-amp design · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a10/opampdesign.js"></script>
+</body>
+</html>

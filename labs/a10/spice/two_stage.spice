@@ -1,0 +1,67 @@
+* A10 lab, part 1: two-stage Miller op-amp designed to a spec
+*   spec: CL = 2 pF, fu >= 15 MHz, PM >= 60 deg, SR >= 20 V/us, A0 >= 60 dB, VDD = 1.8 V
+*   targets: GBW = gm1/(2 pi Cc) = 20 MHz (margin for the second pole), PM = 65 deg
+*   design: Cc = 1 pF, I5 = 20 uA (SR = I5/Cc), gm1 = 2 pi GBW Cc, gm6 = 2.2 gm1 CL/Cc,
+*           Rz = 1/gm6 cancels the right-half-plane zero
+*   first stage: M1/M2 NMOS pair, M3/M4 PMOS mirror, M5 tail; second stage: M6 CS, M7 sink
+*   square-law models without capacitances: the only capacitors are Cc and CL
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param CC=1p CL=2p RZ=1.77k
+
+.subckt opamp inp inn out vdd
+Ib  vdd b 20u
+M8  b b 0 0 NL W=8u L=1u
+M5  t b 0 0 NL W=8u L=1u
+M1  x inn t 0 NL W=4u L=1u
+M2  o1 inp t 0 NL W=4u L=1u
+M3  x x vdd vdd PL W=2u L=1u
+M4  o1 x vdd vdd PL W=2u L=1u
+M6  out o1 vdd vdd PL W=20u L=1u
+M7  out b 0 0 NL W=40u L=1u
+Rz  o1 z {RZ}
+Cc  z out {CC}
+.ends
+
+VDD vdd 0 1.8
+* ---- open loop for AC: a 1 GH inductor closes the loop at DC only (sets the bias), open above ~1 Hz
+Vin  inp 0 DC 0.9 AC 1
+X1   inp inn out vdd opamp
+Lfb  out inn 1G
+Cfb  inn 0 1
+CL1  out 0 {CL}
+* ---- unity-gain buffer for the slew-rate test: 0.85 V to 1.4 V step (large enough to slew)
+Vst  sp 0 PULSE(0.85 1.4 100n 1n 1n 1u 2u)
+X2   sp out2 out2 vdd opamp
+CL2  out2 0 {CL}
+
+.control
+op
+echo RESULT ts_vout  $&v(out)
+echo RESULT ts_id5   $&@m.x1.m5[id]
+echo RESULT ts_id6   $&@m.x1.m6[id]
+echo RESULT ts_gm1   $&@m.x1.m2[gm]
+echo RESULT ts_gds2  $&@m.x1.m2[gds]
+echo RESULT ts_gds4  $&@m.x1.m4[gds]
+echo RESULT ts_gm6   $&@m.x1.m6[gm]
+echo RESULT ts_gds6  $&@m.x1.m6[gds]
+echo RESULT ts_gds7  $&@m.x1.m7[gds]
+ac dec 100 1 10g
+let g = vdb(out)
+let ph = 180/pi*cph(out)
+meas ac a0db find g at=1
+let g3 = g[0] - 3.0103
+meas ac f3 when g = g3 fall=1
+meas ac fu when g = 0 fall=1
+meas ac phu find ph at=fu
+let pm = 180 + phu
+echo RESULT ts_a0db $&a0db
+echo RESULT ts_f3   $&f3
+echo RESULT ts_fu   $&fu
+echo RESULT ts_pm   $&pm
+tran 0.2n 1.2u
+let dv = deriv(v(out2))
+meas tran sr max dv from=90n to=600n
+echo RESULT ts_sr $&sr
+.endc
+.end

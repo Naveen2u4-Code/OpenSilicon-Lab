@@ -1,0 +1,64 @@
+* A10 lab, part 2: folded-cascode OTA (NMOS input pair, single-ended output)
+*   tail M0 = 40 uA, input pair M1/M2 20 uA each, top PMOS sources M3/M4 40 uA each,
+*   PMOS cascodes M5/M6 (20 uA each) fold the signal down into a wide-swing NMOS cascode mirror M7-M10
+*   bias voltages are ideal sources so that only the signal path is studied
+*   level-1 models carry no capacitance: Cp (0.5 pF) stands for the folding-node parasitics
+*   hand: A0 = Gm (Rup || Rdn), GBW = Gm/(2 pi CL), non-dominant pole ~ gm6/(2 pi Cp)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param CL=2p CP=0.5p
+
+.subckt fcota inp inn out vdd
+Vbt  bt 0 0.65
+Vbp1 bp1 0 1.05
+Vbp2 bp2 0 0.70
+Vbn  bn 0 1.074
+M0   t bt 0 0 NL W=18u L=1u
+M1   fa inp t 0 NL W=8u L=1u
+M2   fb inn t 0 NL W=8u L=1u
+M3   fa bp1 vdd vdd PL W=16u L=1u
+M4   fb bp1 vdd vdd PL W=16u L=1u
+M5   g9 bp2 fa vdd PL W=8u L=1u
+M6   out bp2 fb vdd PL W=8u L=1u
+M7   g9 bn sa 0 NL W=4u L=1u
+M8   out bn sb 0 NL W=4u L=1u
+M9   sa g9 0 0 NL W=4u L=1u
+M10  sb g9 0 0 NL W=4u L=1u
+Cpa  fa 0 {CP}
+Cpb  fb 0 {CP}
+.ends
+
+VDD vdd 0 1.8
+* open loop for AC, loop closed at DC by a 1 GH inductor (sets the output at the input common mode)
+Vin  inp 0 DC 0.9 AC 1
+X1   inp inn out vdd fcota
+Lfb  out inn 1G
+Cfb  inn 0 1
+CL1  out 0 {CL}
+
+.control
+op
+echo RESULT fc_vout $&v(out)
+echo RESULT fc_vfa  $&v(x1.fa)
+echo RESULT fc_id1  $&@m.x1.m1[id]
+echo RESULT fc_id6  $&@m.x1.m6[id]
+echo RESULT fc_gm1  $&@m.x1.m1[gm]
+echo RESULT fc_gds2 $&@m.x1.m2[gds]
+echo RESULT fc_gds4 $&@m.x1.m4[gds]
+echo RESULT fc_gm6  $&@m.x1.m6[gm]
+echo RESULT fc_gds6 $&@m.x1.m6[gds]
+echo RESULT fc_gm8  $&@m.x1.m8[gm]
+echo RESULT fc_gds8 $&@m.x1.m8[gds]
+echo RESULT fc_gds10 $&@m.x1.m10[gds]
+ac dec 100 1 10g
+let g = vdb(out)
+let ph = 180/pi*cph(out)
+meas ac a0db find g at=1
+meas ac fu when g = 0 fall=1
+meas ac phu find ph at=fu
+let pm = 180 + phu
+echo RESULT fc_a0db $&a0db
+echo RESULT fc_fu   $&fu
+echo RESULT fc_pm   $&pm
+.endc
+.end
