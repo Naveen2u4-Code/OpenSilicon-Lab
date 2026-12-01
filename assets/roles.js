@@ -123,7 +123,7 @@ window.ROLES = {
     },
     {
       id: "analog", title: "Analog VLSI roles", short: "Analog", track: "analog",
-      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach. The specialist blocks follow in A10–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
+      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach, and A10 puts it together into op-amp design. The specialist blocks follow in A11–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
       roles: [
         {
           id: "acd", title: "Analog / mixed-signal circuit design engineer",
@@ -139,10 +139,10 @@ window.ROLES = {
             ["Frequency response and noise", "y", "{A08}: Miller effect, poles by inspection, thermal and flicker noise, noise figure"],
             ["Feedback, stability and compensation", "y", "{A09}: loop gain, phase margin, Miller compensation, pole splitting, RHP zero"],
             ["Op-amp specifications (GBW, slew, PSRR, CMRR, offset)", "y", "{A03}: measured in ngspice"],
-            ["Op-amp design to a spec: two-stage, folded cascode, CMFB", "n", "{A10}; projects A2 and A3"],
+            ["Op-amp design to a spec: two-stage, folded cascode, CMFB", "y", "{A10}: design-to-spec procedure, two-stage Miller, telescopic and folded cascode, CMFB, output stages; projects A2 and A3"],
             ["Bandgap references", "n", "{A11}: -40 to 125 °C sweep and PSRR"],
             ["Comparators and switched capacitors", "n", "{A13}: StrongARM latch, bootstrapped sample-and-hold"],
-            ["SPICE simulation (ngspice; Spectre/HSPICE in industry)", "p", "ngspice in every lab {A01}–{A09}; mapping to Spectre and HSPICE in {A19}"],
+            ["SPICE simulation (ngspice; Spectre/HSPICE in industry)", "p", "ngspice in every lab {A01}–{A10}; mapping to Spectre and HSPICE in {A19}"],
             ["Schematic entry (Xschem; Virtuoso in industry)", "p", "Xschem test bench in {A01}; Virtuoso equivalents in {A19}"],
             ["PVT corners and Monte Carlo mismatch", "p", "Mismatch and offset introduced in {A04} and {A07}; full corner and Monte Carlo runs in {A19}"],
             ["Simulation scripting (Python; SKILL/OCEAN in industry)", "p", "{A04}: Python script generates and runs a 10-netlist sweep; OCEAN/SKILL beside Python in {A19}"],
@@ -176,7 +176,7 @@ window.ROLES = {
           skills: [
             ["Switches, charge injection, non-overlapping clocks", "y", "{A04}"],
             ["Latches and digital logic for converters", "p", "{A04} (latches, inverter as amplifier), {D01}; SAR logic in {A14}"],
-            ["OTAs for switched-capacitor circuits", "p", "{A07} (5-transistor OTA); {A10} (folded cascode, CMFB)"],
+            ["OTAs for switched-capacitor circuits", "y", "{A07} (5-transistor OTA); {A10} (telescopic and folded cascode, fully differential with CMFB)"],
             ["Noise analysis", "y", "{A08}: thermal, flicker and input-referred noise"],
             ["Comparators: StrongARM latch, offset, kickback", "n", "{A13}"],
             ["Sampling, kT/C noise, bootstrapped switches", "n", "{A13}"],
@@ -211,7 +211,7 @@ window.ROLES = {
             ["Diodes and rectifiers", "y", "{A02}: diode models, rectifiers, limiters, doublers"],
             ["Biasing and current references", "y", "{A06}: beta-multiplier and cascode sources"],
             ["Loop stability and compensation", "y", "{A09}"],
-            ["Error amplifiers", "p", "{A03} (op-amp specs), {A07} (OTA); full op-amp design in {A10}"],
+            ["Error amplifiers", "y", "{A03} (op-amp specs), {A07} (OTA); full op-amp design in {A10}"],
             ["Bandgap references", "n", "{A11}; project A4"],
             ["LDO: line/load regulation, PSRR, dropout", "n", "{A12}: LDO load-step and PSRR test bench; project A5"],
             ["DC-DC (buck) converter basics", "n", "{A12}"],
@@ -224,8 +224,8 @@ window.ROLES = {
           does: "Checks that analog blocks meet their specifications across corners and mismatch, automates large simulation sets, verifies analog and digital together, and on silicon measures the real chip against simulation.",
           start: ["A01", "A03", "A04"],
           skills: [
-            ["SPICE test benches with automated pass/fail checks", "y", "Every lab {A01}–{A09} ends with a script that checks results against hand analysis"],
-            ["Measuring op-amp and amplifier specifications", "y", "{A03} (gain error, bandwidth, offset, slew), {A05}–{A09}"],
+            ["SPICE test benches with automated pass/fail checks", "y", "Every lab {A01}–{A10} ends with a script that checks results against hand analysis"],
+            ["Measuring op-amp and amplifier specifications", "y", "{A03} (gain error, bandwidth, offset, slew), {A05}–{A10}"],
             ["Simulation automation in Python", "p", "{A04}: 10-netlist sweep generated and run from Python; automated characterisation in {A19}"],
             ["PVT corners and Monte Carlo", "n", "{A19}: extracted op-amp across five corners"],
             ["Schematic vs post-layout comparison", "n", "{A19}"],
