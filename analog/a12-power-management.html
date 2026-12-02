@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A12 · Power management · OpenSilicon Lab</title>
+  <meta name="description" content="Low-dropout regulators: architecture, output accuracy, line and load regulation, loop stability with a load-dependent output pole and ESR zero, load transients, PSRR and dropout; buck converter basics: duty cycle, ripple, CCM and DCM, efficiency. Two live simulations and an ngspice lab with 12 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
+      <h1>A12 · Power management</h1>
+      <p class="lede">A chip gets one or two supplies from the board; its blocks need several clean, regulated ones. Linear regulators (LDOs) give a quiet output from a slightly higher input; switching converters (bucks) step a voltage down with high efficiency but with ripple. This module designs an LDO from the A10 and A11 pieces (an error amplifier and a reference), works through its accuracy, regulation, stability, transient response, PSRR and dropout, and then covers the basics of the buck converter. The lab builds both in ngspice and checks 12 results against hand analysis.</p>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 12 checks</span><span>Prerequisites: A09, A10, A11</span><span>Leads to: A14, A16, A19</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#ldo">The LDO</a></li><li><a href="#regulation">Accuracy and regulation</a></li><li><a href="#stability">Loop stability</a></li><li><a href="#transient">Transients, PSRR, dropout</a></li><li><a href="#buck">Buck converter basics</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="ldo">
+          <h2>1. The low-dropout regulator</h2>
+          <div class="theory">
+            <div class="panel"><h4>LDO architecture</h4>
+<figure class="schem wide" data-fig="a12/ldo"><img src="../assets/figs/a12/ldo.svg" width="698" height="364" alt="Low-dropout regulator: a PMOS pass transistor Mp from VIN to VOUT; a resistive divider R1, R2 feeds a fraction of VOUT back to the error amplifier, which compares it with VREF and drives the pass-transistor gate through a buffer. The output has a capacitor CL with series resistance ESR and the load current ILOAD." loading="lazy"><figcaption>The LDO: an error amplifier compares βV<sub>OUT</sub> with V<sub>REF</sub> and drives the gate of the PMOS pass device through a buffer. V<sub>OUT</sub> = V<sub>REF</sub>(1 + R<sub>1</sub>/R<sub>2</sub>).</figcaption></figure>
+              <p>A <b>pass device</b> sits between the input and the output and acts as a variable resistor. A divider feeds a fraction β of the output back to an <b>error amplifier</b>, which compares it with a reference (A11) and adjusts the pass device until they match. A <b>buffer</b> drives the pass device's large gate capacitance. The output capacitor C<sub>L</sub> supplies fast load steps before the loop can react.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>=</mo><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mo stretchy="false">(</mo><mn>1</mn><mo>+</mo><mfrac><msub><mi>R</mi><mn>1</mn></msub><msub><mi>R</mi><mn>2</mn></msub></mfrac><mo stretchy="false">)</mo></math><math display="block" class="eq"><mi>β</mi><mo>=</mo><mfrac><msub><mi>R</mi><mn>2</mn></msub><mrow><msub><mi>R</mi><mn>1</mn></msub><mo>+</mo><msub><mi>R</mi><mn>2</mn></msub></mrow></mfrac></math></div></div>
+            <div class="panel"><h4>PMOS or NMOS pass device</h4>
+              <p>A <b>PMOS</b> pass device (common source) can pull the output to within one saturation voltage of the input: a low dropout, hence the name. Its output resistance is high, so the output node is a high-impedance node with a low-frequency pole. An <b>NMOS</b> pass device is a source follower: low output impedance, easier stability, better PSRR, but its gate must sit a V<sub>GS</sub> above the output, which needs a higher rail or a charge pump.</p></div>
+            <div class="panel"><h4>Efficiency</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>η</mi><mo>=</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></mrow><mrow><msub><mi>V</mi><mrow><mi>I</mi><mi>N</mi></mrow></msub><mo stretchy="false">(</mo><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>+</mo><msub><mi>I</mi><mi>Q</mi></msub><mo stretchy="false">)</mo></mrow></mfrac><mo>≈</mo><mfrac><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><msub><mi>V</mi><mrow><mi>I</mi><mi>N</mi></mrow></msub></mfrac></math></div>
+              <p>An LDO burns the headroom as heat: 1.8 V to 1.2 V is at best 67 % efficient, 3.3 V to 1.2 V only 36 %. That is why LDOs follow a switching converter: the buck does the big step efficiently, the LDO removes its ripple. The lab LDO dissipates (1.8 − 1.2) V × 10 mA = 6 mW in the pass device.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="regulation">
+          <h2>2. Accuracy, line and load regulation</h2>
+          <div class="theory">
+            <div class="panel"><h4>Output accuracy</h4>
+              <p>Every error at the amplifier input is multiplied by 1/β = 1 + R<sub>1</sub>/R<sub>2</sub>: the reference's error, the amplifier's offset, and the finite loop gain. Divider mismatch adds directly. A 1 % reference, a 3 mV offset and a 0.5 % resistor ratio easily add up to 2 %. In the lab, the amplifier's systematic offset makes the 1.2 V output 1.202 V at 0.1 mA and 1.197 V at 10 mA.</p></div>
+            <div class="panel"><h4>Load regulation</h4>
+<div class="eqblock"><math display="block" class="eq"><mfrac><mrow><mi>Δ</mi><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></mrow><mrow><mi>Δ</mi><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></mrow></mfrac><mo>=</mo><mfrac><msub><mi>R</mi><mi>o</mi></msub><mrow><mn>1</mn><mo>+</mo><msub><mi>T</mi><mn>0</mn></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>R</mi><mi>o</mi></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>o</mi><mi>p</mi></mrow></msub><mo stretchy="false">‖</mo><mo stretchy="false">(</mo><msub><mi>R</mi><mn>1</mn></msub><mo>+</mo><msub><mi>R</mi><mn>2</mn></msub><mo stretchy="false">)</mo></math></div>
+              <p>Feedback divides the open-loop output resistance by 1 + T<sub>0</sub>. In the lab at 10 mA, R<sub>o</sub> = 1.05 kΩ and T<sub>0</sub> = 72 dB give 0.26 Ω; ngspice measures 0.26 Ω. Over the full 0.1 to 10 mA range the static change is 4.7 mV (0.47 Ω), more than the small-signal value because the loop gain changes with the load.</p></div>
+            <div class="panel"><h4>Line regulation</h4>
+<div class="eqblock"><math display="block" class="eq"><mtext>linereg.</mtext><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></mrow><mrow><mi>Δ</mi><msub><mi>V</mi><mrow><mi>I</mi><mi>N</mi></mrow></msub></mrow></mfrac></math></div>
+              <p>The DC part of PSRR. The input reaches the output through the pass device's r<sub>o</sub> and through the error amplifier's own supply rejection; the loop divides both by the loop gain.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="stability">
+          <h2>3. Loop stability</h2>
+          <div class="theory">
+            <div class="panel"><h4>Loop gain and its poles</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>T</mi><mn>0</mn></msub><mo>=</mo><msub><mi>A</mi><mn>1</mn></msub><mspace width="0.17em"/><msub><mi>g</mi><mrow><mi>m</mi><mi>p</mi></mrow></msub><msub><mi>R</mi><mi>o</mi></msub><mspace width="0.17em"/><mi>β</mi></math><p class='eqnote'>lab at 10 mA: 76 × 108 × 0.5 ≈ 4100 (72 dB)</p><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><msub><mi>R</mi><mi>o</mi></msub><msub><mi>C</mi><mi>L</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>g</mi><mi>a</mi><mi>t</mi><mi>e</mi></mrow></msub><mo>=</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mi>f</mi></mrow></msub><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>G</mi></msub></mrow></mfrac></math></div>
+              <p>Three poles: the output node (R<sub>o</sub> with C<sub>L</sub>), the error amplifier's output, and the pass-device gate (the buffer's 1/g<sub>m</sub> with C<sub>G</sub>). With a 1 µF output capacitor, the output pole is far lower than the others and becomes the dominant pole: this is an <b>externally compensated</b> LDO.</p></div>
+            <div class="panel"><h4>The output pole moves with load</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mi>u</mi></msub><mo>≈</mo><msub><mi>T</mi><mn>0</mn></msub><msub><mi>f</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi>β</mi><msub><mi>A</mi><mn>1</mn></msub><msub><mi>g</mi><mrow><mi>m</mi><mi>p</mi></mrow></msub></mrow><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>L</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>g</mi><mrow><mi>m</mi><mi>p</mi></mrow></msub><mi>∝</mi><msqrt><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></msqrt></math></div>
+              <p>R<sub>o</sub> falls as 1/I and g<sub>mp</sub> rises as √I, so the output pole moves up and the unity-gain frequency rises with the load. Stability is hardest at <b>full load</b>. In the lab, f<sub>u</sub> is 63 kHz with 87° of phase margin at 0.1 mA, and 571 kHz with 64° at 10 mA. Shrink C<sub>L</sub> to 100 nF and f<sub>u</sub> rises tenfold, close to the amplifier pole: the margin at full load falls to 5°.</p></div>
+            <div class="panel"><h4>Why the gate needs a buffer</h4>
+              <p>The pass device is huge (W/L = 6250 in the lab) and its gate capacitance is tens of picofarads. Driven directly by the error amplifier's 1 MΩ output resistance, 10 pF makes a pole at about 16 kHz, far below the 571 kHz crossover. A source-follower buffer drives it from 1/g<sub>mf</sub> ≈ 2.6 kΩ, moving that pole to about 6 MHz. Without the buffer the lab LDO's phase margin drops from 64° to 34°.</p></div>
+            <div class="panel"><h4>The ESR zero</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mrow><mi>E</mi><mi>S</mi><mi>R</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi><mspace width="0.17em"/><mtext>ESR</mtext><mspace width="0.17em"/><msub><mi>C</mi><mi>L</mi></msub></mrow></mfrac></math></div>
+              <p>The capacitor's series resistance adds a left-half-plane zero that gives back phase near crossover. Older LDOs depended on it and specified an "ESR window"; with ceramic capacitors (milliohms) it is gone, and the poles must be placed by design. With 0.5 Ω the lab LDO's margin rises from 64° to 95°, but the ESR also adds I·ESR steps to every load transient.</p></div>
+            <div class="panel"><h4>Capacitor-less LDOs</h4>
+              <p>On-chip LDOs cannot use microfarads. With only a few hundred picofarads at the output, the output pole is no longer dominant: the error amplifier's pole is made dominant instead (Miller compensation across the pass device, as in the two-stage op-amp of A10), and the load transient depends on the loop's speed rather than on a big capacitor.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="transient">
+          <h2>4. Load transients, PSRR and dropout</h2>
+          <div class="theory">
+            <div class="panel"><h4>Load-step undershoot</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>Δ</mi><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>≈</mo><mfrac><mrow><mi>Δ</mi><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></mrow><mrow><mn>2</mn><mi>π</mi><msub><mi>f</mi><mi>u</mi></msub><msub><mi>C</mi><mi>L</mi></msub></mrow></mfrac><mo>+</mo><mi>Δ</mi><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mspace width="0.17em"/><mtext>ESR</mtext></math></div>
+              <p>When the load jumps, C<sub>L</sub> supplies the extra current until the loop turns the pass device up, roughly one loop time constant 1/(2πf<sub>u</sub>) later. Because f<sub>u</sub> ∝ 1/C<sub>L</sub> in an externally compensated LDO, the product f<sub>u</sub>C<sub>L</sub> and so the undershoot hardly depend on C<sub>L</sub>: in the lab, 1 µF and 10 µF both give about 4.7 mV for a 0.1 → 10 mA step. The formula gives 2.8 mV with the full-load f<sub>u</sub>; the step starts at light load, where the loop is ten times slower, so the real dip is deeper.</p></div>
+            <div class="panel"><h4>PSRR</h4>
+              <p>At low frequency the loop gain suppresses supply ripple. Above f<sub>u</sub> the loop gives up, and the output capacitor takes over as a divider against the pass device's impedance. In between there is usually a PSRR minimum. The lab LDO gives 31.5 dB at 100 Hz and 33 dB at 1 MHz: the error amplifier's own supply rejection limits it. Better LDOs (60 to 80 dB) use cascoded amplifiers powered from a pre-regulated rail and an NMOS pass device or a replica-based feed-forward path.</p></div>
+            <div class="panel"><h4>Dropout</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>D</mi><mi>O</mi></mrow></msub><mo>≈</mo><msub><mi>V</mi><mrow><mi>S</mi><mi>D</mi><mo>,</mo><mi>s</mi><mi>a</mi><mi>t</mi></mrow></msub><mo>=</mo><msqrt><mfrac><mrow><mn>2</mn><msub><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub></mrow><mrow><mi>K</mi><mi>P</mi><mspace width="0.17em"/><mo stretchy="false">(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo stretchy="false">)</mo></mrow></mfrac></msqrt></math></div>
+              <p>As V<sub>IN</sub> falls towards V<sub>OUT</sub>, the pass device is driven harder until it leaves saturation; then the loop gain collapses and V<sub>OUT</sub> follows V<sub>IN</sub>. The dropout is about the pass device's saturation voltage, 0.19 V in the lab at 10 mA: ngspice shows the output collapsing once V<sub>IN</sub> − V<sub>OUT</sub> falls below about 0.2 V. By the usual definition (V<sub>OUT</sub> 1 % below 1.2 V) the lab reads 0.25 V, because its weak line regulation has already pulled the output 8 mV low at V<sub>IN</sub> = 1.5 V. Bigger pass devices lower the dropout but add gate capacitance, and the gate driver must be able to swing the gate low enough.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: LDO loop gain and load-step response</h3><span class="live">LIVE</span></div>
+            <div data-sim="ldo"></div>
+          </div>
+          <p class="simnote">This is the lab LDO's small-signal model at the chosen load current. Start at <i>Lab: 10 mA, 1 µF</i> and drag the load current down to 100 µA: the output pole falls with it and the response slows, but the margin grows. Try <i>CL = 100 nF</i>: the loop rings. Then switch to <i>no buffer</i>: the gate capacitance now loads the amplifier and the margin falls to 34°, as in the lab. <i>ESR 0.5 Ω</i> rescues phase but adds a step of I·ESR. The step response here is linear, so it underestimates the lab's large-signal dip.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="buck">
+          <h2>5. Buck converter basics</h2>
+          <div class="theory">
+            <div class="panel"><h4>The buck converter</h4>
+<figure class="schem wide" data-fig="a12/buck"><img src="../assets/figs/a12/buck.svg" width="499" height="208" alt="Synchronous buck converter: input source VIN, a high-side switch from VIN to the switch node, a low-side switch from the switch node to ground, an inductor L from the switch node to the output, output capacitor C and load resistor R." loading="lazy"><figcaption>The buck power stage: the switch node toggles between V<sub>IN</sub> and ground; the LC filter passes its average, D·V<sub>IN</sub>. In an asynchronous buck the low-side switch is a diode.</figcaption></figure>
+              <p>A switch connects the switch node to V<sub>IN</sub> for a fraction D of each period and to ground for the rest. The inductor and capacitor form a low-pass filter that passes only the average of this square wave. Ideal switches dissipate nothing, so efficiency of 85 to 95 % is normal, whatever the voltage ratio.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>=</mo><mi>D</mi><mspace width="0.17em"/><msub><mi>V</mi><mrow><mi>I</mi><mi>N</mi></mrow></msub></math><p class='eqnote'>with switch resistance:</p><math display="block" class="eq"><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>=</mo><mi>D</mi><mspace width="0.17em"/><msub><mi>V</mi><mrow><mi>I</mi><mi>N</mi></mrow></msub><mfrac><mi>R</mi><mrow><mi>R</mi><mo>+</mo><msub><mi>R</mi><mrow><mi>O</mi><mi>N</mi></mrow></msub></mrow></mfrac></math></div></div>
+            <div class="panel"><h4>Ripple</h4>
+<div class="eqblock"><math display="block" class="eq"><mi>Δ</mi><msub><mi>I</mi><mi>L</mi></msub><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><msub><mi>V</mi><mrow><mi>I</mi><mi>N</mi></mrow></msub><mo>−</mo><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo stretchy="false">)</mo><mi>D</mi></mrow><mrow><mi>L</mi><mi>f</mi></mrow></mfrac></math><math display="block" class="eq"><mi>Δ</mi><msub><mi>V</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi>Δ</mi><msub><mi>I</mi><mi>L</mi></msub></mrow><mrow><mn>8</mn><mi>C</mi><mi>f</mi></mrow></mfrac></math></div>
+              <p>The inductor sees V<sub>IN</sub> − V<sub>OUT</sub> while the switch is on and −V<sub>OUT</sub> while it is off, so its current is a triangle. The capacitor absorbs the AC part of it. The lab converter (3.3 V, D = 0.4, 1 MHz, 2.2 µH, 10 µF) has 0.36 A of ripple current and 4.5 mV of output ripple. Higher frequency shrinks L and C but increases switching losses.</p></div>
+            <div class="panel"><h4>CCM, DCM and efficiency</h4>
+              <p>If the load current is smaller than half the ripple, a diode-based (asynchronous) buck stops conducting before the period ends: <b>discontinuous conduction mode</b>, where V<sub>OUT</sub> rises above D·V<sub>IN</sub> and the loop must compensate. A synchronous buck lets the current go negative instead. Losses: conduction (I<sub>rms</sub>²R<sub>ON</sub>), switching (charging the switch-node capacitance and the overlap of V and I at each edge), gate drive, and inductor losses. The lab counts only conduction losses: 96.3 %.</p>
+<div class="eqblock"><math display="block" class="eq"><msubsup><mi>I</mi><mrow><mi>r</mi><mi>m</mi><mi>s</mi></mrow><mn>2</mn></msubsup><mo>=</mo><msubsup><mi>I</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow><mn>2</mn></msubsup><mo>+</mo><mfrac><mrow><mi>Δ</mi><msubsup><mi>I</mi><mi>L</mi><mn>2</mn></msubsup></mrow><mn>12</mn></mfrac></math><math display="block" class="eq"><mi>η</mi><mo>=</mo><mfrac><msub><mi>P</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mrow><msub><mi>P</mi><mrow><mi>O</mi><mi>U</mi><mi>T</mi></mrow></msub><mo>+</mo><msubsup><mi>I</mi><mrow><mi>r</mi><mi>m</mi><mi>s</mi></mrow><mn>2</mn></msubsup><msub><mi>R</mi><mrow><mi>O</mi><mi>N</mi></mrow></msub></mrow></mfrac></math></div></div>
+            <div class="panel"><h4>Closing the loop</h4>
+              <p>Real converters regulate V<sub>OUT</sub> by adjusting D. <b>Voltage-mode</b> control compares the error amplifier's output with a sawtooth to set D; the LC filter's double pole must be compensated (type-III network). <b>Current-mode</b> control adds an inner loop on the inductor current, turning the LC filter into roughly a single pole and making compensation easier; above D = 0.5 it needs slope compensation. At light load, converters skip pulses (PFM) to save switching losses.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th></th><th>LDO</th><th>Buck converter</th></tr>
+            <tr><td>Efficiency</td><td>≈ V<sub>OUT</sub>/V<sub>IN</sub></td><td>85 to 95 %, nearly independent of the ratio</td></tr>
+            <tr><td>Output noise and ripple</td><td>very low; high PSRR at low frequency</td><td>switching ripple (mV) and spurs at f and harmonics</td></tr>
+            <tr><td>Components</td><td>pass device, small or no capacitor</td><td>inductor, capacitors, two power switches</td></tr>
+            <tr><td>Area and cost</td><td>small, fully integrated</td><td>large; the inductor is usually off-chip</td></tr>
+            <tr><td>Transient response</td><td>fast</td><td>limited by the LC filter and loop</td></tr>
+            <tr><td>Typical use</td><td>analog, RF and PLL supplies; after a buck</td><td>main core and I/O rails from a battery or 3.3/5/12 V</td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: buck converter waveforms</h3><span class="live">LIVE</span></div>
+            <div data-sim="buck"></div>
+          </div>
+          <p class="simnote">The defaults are the lab converter. Raise R<sub>LOAD</sub> to 20 Ω: with the synchronous switch the inductor current goes negative each cycle; switch to <i>diode</i> and the converter enters DCM, and V<sub>OUT</sub> climbs above D·V<sub>IN</sub>. Lower L or f and watch both ripples grow.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>6. Lab: an LDO and a buck converter in ngspice</h2>
+          <p><b>Goal.</b> (1) Build a 1.8 V to 1.2 V PMOS LDO for 0 to 10 mA with a 1 µF output capacitor: a PMOS-input OTA as error amplifier, a PMOS source follower as gate buffer, and a W/L = 6250 pass device. Measure the output voltage, loop gain, unity-gain frequency and phase margin at 0.1 and 10 mA, the output impedance, the load-step undershoot, PSRR and dropout. (2) Simulate a 3.3 V, 1 MHz synchronous buck converter in open loop and measure its output voltage, ripple current, ripple voltage and efficiency. The checker puts each transistor's operating-point g<sub>m</sub> and g<sub>ds</sub> into the formulas of this module.</p>
+          <p>The loop gain is measured with the method of A10: a 1 GH inductor closes the loop at DC and a test signal is injected at the error amplifier's input through 1 F, so T = −v(fb)/v(inp). Level-1 models have no capacitance, so the amplifier output (0.1 pF), the pass-device gate (10 pF) and the output capacitor are written explicitly.</p>
+<p><b>Files</b> (<a href="../labs/a12/a12_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a12/spice/ldo.spice" download><code>spice/ldo.spice</code></a>: PMOS LDO: loop gain at 0.1 and 10 mA, output impedance, PSRR, load step, dropout</li><li><a href="../labs/a12/spice/buck.spice" download><code>spice/buck.spice</code></a>: synchronous buck converter, open loop: output voltage, ripple, efficiency</li><li><a href="../labs/a12/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a12/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba12" role="tablist"><button type="button" data-tab="t0" role="tab">ldo.spice</button><button type="button" data-tab="t1" role="tab">buck.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba12" data-tab="t0"><pre data-copy>* A12 lab, part 1: PMOS-pass LDO, 1.8 V in, 1.2 V out, 0 to 10 mA, 1 uF output capacitor
+*   error amplifier: PMOS-input 5-transistor OTA (inputs at 0.6 V), tail 10 uA
+*   gate driver: PMOS source follower Mf (20 uA) so the large pass-gate capacitance sees a low resistance
+*   pass device Mp: W/L = 6250 (Vov ~ 0.2 V at 10 mA); Cg = 10 pF stands for its gate capacitance
+*   feedback: R1 = R2 = 100 k, VOUT = VREF (1 + R1/R2) = 1.2 V
+*   level-1 models carry no capacitance: Co (0.1 pF at the OTA output), Cg and CL are the only capacitors
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param CL=1u RESR=1m IL=10m
+
+* ports: vin, vref, vout, fb (divider tap), inp (OTA input that should see fb)
+.subckt ldo vin vref vout fb inp
+Vbt vin bt 0.7
+Mt  t bt vin vin PL W=6u L=1u
+M1  x inp t vin PL W=6u L=1u
+M2  o vref t vin PL W=6u L=1u
+M3  x x 0 0 NL W=5u L=1u
+M4  o x 0 0 NL W=5u L=1u
+Co  o 0 0.1p
+Mb  g bt vin vin PL W=12u L=1u
+Mf  0 o g vin PL W=40u L=1u
+Cg  g vin 10p
+Mp  vout g vin vin PL W=6250u L=1u
+R1  vout fb 100k
+R2  fb 0 100k
+.ends
+
+VIN  vin 0 1.8
+VREF vref 0 0.6
+
+* ---- X1: loop gain at full load. The 1 GH inductor closes the loop at DC; the test signal enters the
+*      OTA input through 1 F. Loop gain T = -v(fb1)/v(inp1).
+X1   vin vref out1 fb1 inp1 ldo
+Lb1  fb1 inp1 1G
+Cb1  inp1 tst 1
+Vt1  tst 0 DC 0 AC 1
+CL1  out1 e1 {CL}
+Re1  e1 0 {RESR}
+Il1  out1 0 {IL}
+* ---- X2: the same at light load (0.1 mA)
+X2   vin vref out2 fb2 inp2 ldo
+Lb2  fb2 inp2 1G
+Cb2  inp2 tst 1
+CL2  out2 e2 {CL}
+Re2  e2 0 {RESR}
+Il2  out2 0 0.1m
+* ---- X3: closed loop at full load, AC current into the output for the output impedance
+X3   vin vref out3 fb3 fb3 ldo
+CL3  out3 e3 {CL}
+Re3  e3 0 {RESR}
+Il3  out3 0 DC {IL} AC 1
+* ---- X4: closed loop, its own supply with an AC ripple for PSRR, full load
+VIN4 vin4 0 DC 1.8 AC 1
+X4   vin4 vref out4 fb4 fb4 ldo
+CL4  out4 e4 {CL}
+Re4  e4 0 {RESR}
+Il4  out4 0 {IL}
+* ---- X5: load step 0.1 mA -&gt; 10 mA in 100 ns at 20 us
+X5   vin vref out5 fb5 fb5 ldo
+CL5  out5 e5 {CL}
+Re5  e5 0 {RESR}
+Il5  out5 0 PWL(0 0.1m 20u 0.1m 20.1u 10m)
+
+.control
+op
+echo RESULT ldo_vout_10m  $&amp;v(out3)
+echo RESULT ldo_vout_01m  $&amp;v(out2)
+echo RESULT ldo_gm1   $&amp;@m.x1.m2[gm]
+echo RESULT ldo_gds2  $&amp;@m.x1.m2[gds]
+echo RESULT ldo_gds4  $&amp;@m.x1.m4[gds]
+echo RESULT ldo_gmf   $&amp;@m.x1.mf[gm]
+echo RESULT ldo_gdsb  $&amp;@m.x1.mb[gds]
+echo RESULT ldo_gmp   $&amp;@m.x1.mp[gm]
+echo RESULT ldo_gdsp  $&amp;@m.x1.mp[gds]
+echo RESULT ldo_gmp_l $&amp;@m.x2.mp[gm]
+echo RESULT ldo_gdsp_l $&amp;@m.x2.mp[gds]
+echo RESULT ldo_gmf_l $&amp;@m.x2.mf[gm]
+echo RESULT ldo_vg    $&amp;v(x1.g)
+ac dec 50 1 100meg
+let t1 = -v(fb1)/v(inp1)
+let t2 = -v(fb2)/v(inp2)
+let m1 = db(t1)
+let m2 = db(t2)
+let p1 = 180/pi*cph(t1)
+let p2 = 180/pi*cph(t2)
+meas ac t0 find m1 at=1
+meas ac fu1 when m1 = 0 fall=1
+meas ac ph1 find p1 at=fu1
+meas ac fu2 when m2 = 0 fall=1
+meas ac ph2 find p2 at=fu2
+let pm1 = 180 + ph1
+let pm2 = 180 + ph2
+echo RESULT ldo_t0db $&amp;t0
+echo RESULT ldo_fu_10m $&amp;fu1
+echo RESULT ldo_pm_10m $&amp;pm1
+echo RESULT ldo_fu_01m $&amp;fu2
+echo RESULT ldo_pm_01m $&amp;pm2
+let zo = mag(v(out3))
+meas ac zo_dc find zo at=1
+echo RESULT ldo_zout $&amp;zo_dc
+let ps = -db(v(out4))
+meas ac psrr_100 find ps at=100
+meas ac psrr_1m find ps at=1meg
+echo RESULT ldo_psrr_100 $&amp;psrr_100
+echo RESULT ldo_psrr_1m  $&amp;psrr_1m
+tran 10n 60u
+meas tran vpre find v(out5) at=19u
+meas tran vmin min v(out5) from=20u to=60u
+meas tran vpost find v(out5) at=59u
+let under = vpre - vmin
+let ldreg = (vpre - vpost)/9.9m
+echo RESULT ldo_under $&amp;under
+echo RESULT ldo_loadreg $&amp;ldreg
+* dropout: lower VIN at full load and find where VOUT has fallen 1 % (12 mV)
+dc VIN 1.0 1.8 1m
+meas dc vin_do when v(out3) = 1.188 rise=1
+let dropout = vin_do - 1.188
+echo RESULT ldo_dropout $&amp;dropout
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba12" data-tab="t1" hidden><pre data-copy>* A12 lab, part 2: synchronous buck converter, open loop
+*   VIN = 3.3 V, duty D = 0.4, f = 1 MHz, L = 2.2 uH, C = 10 uF, load 1.32 ohm (about 1 A)
+*   high-side and low-side switches: 50 mOhm each, driven in antiphase (dead time ignored)
+*   hand: VOUT = D VIN RL/(RL + RON), dIL = (VIN - VOUT) D / (L f), dV = dIL / (8 C f)
+.param VIN=3.3 D=0.4 F=1meg L=2.2u C=10u RL=1.32 RON=50m
+.model SWM SW(RON={RON} ROFF=10meg VT=0.5 VH=0)
+
+VIN vin 0 {VIN}
+VPH ph 0 PULSE(0 1 0 1n 1n {D/F - 1n} {1/F})
+VPL pl 0 PULSE(1 0 0 1n 1n {D/F - 1n} {1/F})
+SH  vin sw ph 0 SWM
+SL  sw 0 pl 0 SWM
+L1  sw out {L} IC=0.96
+C1  out 0 {C} IC=1.27
+RL  out 0 {RL}
+
+.control
+tran 2n 400u 0 2n uic
+* steady state: average over the last 20 cycles
+meas tran vavg avg v(out) from=380u to=400u
+meas tran ilmax max i(L1) from=390u to=400u
+meas tran ilmin min i(L1) from=390u to=400u
+meas tran vmax max v(out) from=390u to=400u
+meas tran vmin min v(out) from=390u to=400u
+let pin = -v(vin)*i(VIN)
+let pout = v(out)*v(out)/1.32
+meas tran pinavg avg pin from=380u to=400u
+meas tran poutavg avg pout from=380u to=400u
+let dil = ilmax - ilmin
+let dv = vmax - vmin
+let eff = poutavg/pinavg
+echo RESULT bk_vout $&amp;vavg
+echo RESULT bk_dil  $&amp;dil
+echo RESULT bk_dv   $&amp;dv
+echo RESULT bk_eff  $&amp;eff
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba12" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""A12 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Each netlist's .control block echoes "RESULT name value", including the small-signal
+parameters of the LDO's transistors. This script puts them into the formulas of the module,
+prints simulated vs hand value and the error, and exits 0 only if every check is inside
+its tolerance.
+"""
+import argparse, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ["ldo.spice", "buck.spice"]
+
+# LDO
+VREF, BETA, RDIV, CL, CO, CG = 0.6, 0.5, 200e3, 1e-6, 0.1e-12, 10e-12
+# buck
+VIN, D, F, L, C, RL, RON = 3.3, 0.4, 1e6, 2.2e-6, 10e-6, 1.32, 0.05
+
+
+def solve(f, lo, hi):
+    """Bisection on a log scale for f(x) = 0."""
+    for _ in range(200):
+        mid = math.sqrt(lo * hi)
+        if (f(lo) &lt; 0) == (f(mid) &lt; 0):
+            lo = mid
+        else:
+            hi = mid
+    return math.sqrt(lo * hi)
+
+
+def loop(s, gmp, gdsp, gmf):
+    """LDO loop gain T(f): OTA (A1, pole at its output), follower (pole at the pass gate),
+    pass device into the output node (Ro, CL), divider beta."""
+    g1 = s["ldo_gds2"] + s["ldo_gds4"]
+    a1 = s["ldo_gm1"] / g1
+    ro = 1 / (gdsp + 1 / RDIV)
+    t0 = a1 * gmp * ro * BETA
+    p_ota = g1 / (2 * math.pi * CO)
+    p_gate = (gmf + s["ldo_gdsb"]) / (2 * math.pi * CG)
+    p_out = 1 / (2 * math.pi * ro * CL)
+
+    def T(f):
+        return t0 / ((1 + 1j * f / p_out) * (1 + 1j * f / p_ota) * (1 + 1j * f / p_gate))
+    return t0, ro, T
+
+
+def hand(s):
+    exp = {}
+    if "ldo_gm1" in s:
+        exp["ldo_vout_10m"] = (VREF / BETA, 0.005, "VREF (1 + R1/R2), 10 mA")
+        exp["ldo_vout_01m"] = (VREF / BETA, 0.005, "VREF (1 + R1/R2), 0.1 mA")
+        t0, ro, T = loop(s, s["ldo_gmp"], s["ldo_gdsp"], s["ldo_gmf"])
+        exp["ldo_t0db"] = (20 * math.log10(t0), 0.005, "A1 . gmp Ro . beta")
+        fu = solve(lambda f: abs(T(f)) - 1, 1, 1e9)
+        exp["ldo_fu_10m"] = (fu, 0.03, "|T| = 1, poles: output, OTA, gate (10 mA)")
+        pm = 180 - sum(math.degrees(math.atan(fu / p)) for p in poles(s, s["ldo_gmp"], s["ldo_gdsp"], s["ldo_gmf"]))
+        exp["ldo_pm_10m"] = (pm, 0.03, "180 - sum of atan(fu/p)")
+        exp["ldo_zout"] = (ro / (1 + t0), 0.03, "Ro / (1 + T0)")
+        t0l, rol, Tl = loop(s, s["ldo_gmp_l"], s["ldo_gdsp_l"], s["ldo_gmf_l"])
+        ful = solve(lambda f: abs(Tl(f)) - 1, 1, 1e9)
+        exp["ldo_fu_01m"] = (ful, 0.03, "|T| = 1 (0.1 mA): output pole drops")
+        exp["ldo_pm_01m"] = (180 - sum(math.degrees(math.atan(ful / p)) for p in poles(s, s["ldo_gmp_l"], s["ldo_gdsp_l"], s["ldo_gmf_l"])), 0.03, "180 - sum of atan(fu/p)")
+    if "bk_vout" in s:
+        vo = D * VIN * RL / (RL + RON)
+        io = vo / RL
+        dil = (VIN - io * RON - vo) * D / (L * F)
+        exp["bk_vout"] = (vo, 0.005, "D VIN RL/(RL + RON)")
+        exp["bk_dil"] = (dil, 0.02, "(VIN - I RON - VOUT) D / (L f)")
+        exp["bk_dv"] = (dil / (8 * C * F), 0.03, "dIL / (8 C f)")
+        irms2 = io ** 2 + dil ** 2 / 12
+        exp["bk_eff"] = (io ** 2 * RL / (io ** 2 * RL + irms2 * RON), 0.005, "Pout / (Pout + Irms^2 RON)")
+    return exp
+
+
+def poles(s, gmp, gdsp, gmf):
+    g1 = s["ldo_gds2"] + s["ldo_gds4"]
+    ro = 1 / (gdsp + 1 / RDIV)
+    return (1 / (2 * math.pi * ro * CL), g1 / (2 * math.pi * CO), (gmf + s["ldo_gdsb"]) / (2 * math.pi * CG))
+
+
+INFO = [("ldo_loadreg", "load regulation 0.1 -&gt; 10 mA (V/A, i.e. ohm)"), ("ldo_under", "undershoot for a 0.1 -&gt; 10 mA step in 100 ns (V)"),
+        ("ldo_dropout", "dropout at 10 mA: VIN - VOUT when VOUT is 1 % low (V)"),
+        ("ldo_psrr_100", "PSRR at 100 Hz (dB)"), ("ldo_psrr_1m", "PSRR at 1 MHz (dB)"), ("ldo_vg", "pass-device gate at 10 mA (V)")]
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    for n in NETS:
+        r = run(a.ngspice, n)
+        if not r:
+            print(f"no RESULT lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+    exp = hand(sim)
+    bad = 0
+    print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        s = sim.get(name)
+        if s is None:
+            print(f"{name:14s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(s - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:14s} {s:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    print()
+    for name, text in INFO:
+        if name in sim:
+            print(f"  {name:13s} {sim[name]:12.5g}  {text}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a12-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a12_lab.zip -d a12 &amp;&amp; cd a12
+make check</pre>
+<pre class="mini">check               ngspice         hand    error  formula
+ldo_vout_10m         1.1974          1.2    0.22%  VREF (1 + R1/R2), 10 mA
+ldo_vout_01m          1.202          1.2    0.17%  VREF (1 + R1/R2), 0.1 mA
+ldo_t0db             72.171       72.299    0.18%  A1 . gmp Ro . beta
+ldo_fu_10m       5.7088e+05   5.7852e+05    1.32%  |T| = 1, poles: output, OTA, gate (10 mA)
+ldo_pm_10m           64.143       63.673    0.74%  180 - sum of atan(fu/p)
+ldo_zout            0.25953      0.25574    1.48%  Ro / (1 + T0)
+ldo_fu_01m            62576        63965    2.17%  |T| = 1 (0.1 mA): output pole drops
+ldo_pm_01m           87.089        86.98    0.12%  180 - sum of atan(fu/p)
+bk_vout              1.2721       1.2718    0.02%  D VIN RL/(RL + RON)
+bk_dil              0.36026         0.36    0.07%  (VIN - I RON - VOUT) D / (L f)
+bk_dv              0.004506       0.0045    0.13%  dIL / (8 C f)
+bk_eff              0.96309      0.96309    0.00%  Pout / (Pout + Irms^2 RON)
+12 of 12 checks pass
+
+  ldo_loadreg        0.47242  load regulation 0.1 -&gt; 10 mA (V/A, i.e. ohm)
+  ldo_under         0.004801  undershoot for a 0.1 -&gt; 10 mA step in 100 ns (V)
+  ldo_dropout        0.25164  dropout at 10 mA: VIN - VOUT when VOUT is 1 % low (V)
+  ldo_psrr_100        31.503  PSRR at 100 Hz (dB)
+  ldo_psrr_1m         33.423  PSRR at 1 MHz (dB)
+  ldo_vg              1.1057  pass-device gate at 10 mA (V)</pre>
+            <p>Small-signal quantities match the three-pole model within 2.2 %. The info lines are large-signal: the load regulation over 0.1 to 10 mA (0.47 Ω, compared with 0.26 Ω small-signal), the 4.8 mV undershoot, the 0.25 V dropout and 31.5 dB of PSRR.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a12-s2"><label for="s2">Take the buffer away</label></div>
+          <div class="step-body">
+            <p>In <code>ldo.spice</code>, delete <code>Mb</code> and <code>Mf</code>, connect <code>o</code> to <code>g</code> with a 1 Ω resistor, and remove the three echo lines that print <code>mf</code> and <code>mb</code>. Run <code>make ldo</code>: the phase margin at 10 mA falls to 34° and the load-step undershoot grows from 4.8 mV to 176 mV, because the amplifier now has to slew the 10 pF gate through its own 1 MΩ.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a12-s3"><label for="s3">Change the output capacitor</label></div>
+          <div class="step-body">
+            <p>Set <code>CL=100n</code>: f<sub>u</sub> at full load rises to 2.7 MHz and the phase margin falls to 5°. Set <code>CL=10u</code>: 87°, but the undershoot stays at 4.7 mV. Finally set <code>RESR=0.5</code> with 1 µF: the ESR zero at 318 kHz lifts the margin to 95°. Compare each with the LDO simulation above.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Replace the ideal V<sub>REF</sub> with the A11 bandgap (X1 from <code>bandgap.spice</code>, scaled to 0.6 V with a divider) and measure the LDO output from −40 to 125 °C.</li>
+            <li>Make the LDO capacitor-less: C<sub>L</sub> = 100 pF. Add Miller compensation from the output to the error amplifier's output and find the capacitor that gives 45° of margin from 0.1 to 10 mA.</li>
+            <li>Plot the LDO's PSRR from 1 Hz to 100 MHz and explain each region. Then power the error amplifier from a separate clean 1.8 V source and see what changes.</li>
+            <li>Close the buck converter's loop: a voltage-mode controller (error amplifier, type-II compensation, comparator against a 1 MHz sawtooth) that holds 1.2 V while the load steps from 0.2 to 1 A.</li>
+            <li>Add 1 nF of switch-node capacitance and 10 ns edges to the buck and estimate the switching loss; compare the total efficiency at 1 MHz and 5 MHz.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. V<sub>REF</sub> = 0.6 V and the LDO output must be 1.8 V. What divider ratio is needed?</summary><p>1 + R<sub>1</sub>/R<sub>2</sub> = 3, so R<sub>1</sub> = 2R<sub>2</sub> (β = 1/3).</p></details>
+          <details><summary>2. Why is an LDO a poor choice for 5 V to 1 V at 1 A?</summary><p>Efficiency is at best 20 %; the pass device dissipates 4 W. A buck converter (possibly followed by a small LDO) is the right choice.</p></details>
+          <details><summary>3. The error amplifier has a 2 mV offset and β = 0.5. What output error does it cause?</summary><p>2 mV × 1/β = 4 mV.</p></details>
+          <details><summary>4. Open-loop output resistance 1 kΩ, loop gain 1000. What is the load regulation?</summary><p>About 1 kΩ/1001 ≈ 1 Ω, i.e. 1 mV per mA.</p></details>
+          <details><summary>5. Why is an externally compensated LDO hardest to stabilise at full load?</summary><p>The output pole 1/(2πR<sub>o</sub>C<sub>L</sub>) and the unity-gain frequency both rise with the load current (R<sub>o</sub> ∝ 1/I, g<sub>mp</sub> ∝ √I), so at full load f<sub>u</sub> comes closest to the error amplifier's and the gate's poles.</p></details>
+          <details><summary>6. What does the pass-device gate buffer buy you?</summary><p>It moves the pole formed by the huge gate capacitance from the amplifier's MΩ output resistance to the buffer's 1/g<sub>m</sub> (kΩ), from kHz to MHz, and it lets the gate swing fast during load transients.</p></details>
+          <details><summary>7. Where is the ESR zero for 1 µF with 0.2 Ω ESR, and how does it affect stability?</summary><p>1/(2π × 0.2 × 1 µF) ≈ 800 kHz. Near the crossover it adds phase and improves the margin; it also adds 0.2 Ω × ΔI to each load step.</p></details>
+          <details><summary>8. Why does a larger output capacitor not reduce the undershoot of an externally compensated LDO much?</summary><p>The undershoot is about ΔI/(2πf<sub>u</sub>C<sub>L</sub>), and f<sub>u</sub> ∝ 1/C<sub>L</sub>, so the product stays roughly constant. A larger capacitor slows the recovery instead.</p></details>
+          <details><summary>9. Define dropout and say what sets it.</summary><p>The smallest V<sub>IN</sub> − V<sub>OUT</sub> at which the LDO still regulates (for example, V<sub>OUT</sub> within 1 %). It is set by the pass device's saturation voltage at the load current, and by how far the gate driver can push the gate.</p></details>
+          <details><summary>10. A buck converter runs from 5 V at D = 0.36. What is V<sub>OUT</sub>?</summary><p>D·V<sub>IN</sub> = 1.8 V, ignoring losses.</p></details>
+          <details><summary>11. With V<sub>IN</sub> = 5 V, V<sub>OUT</sub> = 1.8 V, f = 2 MHz and L = 1 µH, what is the ripple current?</summary><p>(5 − 1.8) × 0.36 / (1 µH × 2 MHz) = 0.58 A.</p></details>
+          <details><summary>12. What happens to an asynchronous buck when the load current falls below half the ripple?</summary><p>It enters discontinuous conduction: the inductor current reaches zero before the period ends, the diode turns off, and V<sub>OUT</sub> rises above D·V<sub>IN</sub>. The loop must reduce D.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a11-references.html"><small>← Previous</small>A11 · References</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A13 · Comparators and switched capacitors (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A12 · Power management · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a12/power.js"></script>
+</body>
+</html>

@@ -123,7 +123,7 @@ window.ROLES = {
     },
     {
       id: "analog", title: "Analog VLSI roles", short: "Analog", track: "analog",
-      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach; A10 puts it together into op-amp design and A11 into references. The specialist blocks follow in A12–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
+      intro: "Analog and mixed-signal teams at TI, ADI, Qualcomm, Infineon, NXP, Renesas, Microchip, onsemi, Micron and Samsung, and at design-services firms, hire into the six roles below. Every role needs the same core (devices, amplifiers, mirrors, differential pairs, frequency response, feedback), which is what the open modules A01–A09 teach; A10 to A12 put it together into op-amps, references and regulators. The specialist blocks follow in A13–A16, layout and sign-off in A17–A20, and behavioural modelling and mixed-signal verification in A21.",
       roles: [
         {
           id: "acd", title: "Analog / mixed-signal circuit design engineer",
@@ -213,8 +213,8 @@ window.ROLES = {
             ["Loop stability and compensation", "y", "{A09}"],
             ["Error amplifiers", "y", "{A03} (op-amp specs), {A07} (OTA); full op-amp design in {A10}"],
             ["Bandgap references", "y", "{A11}; project A4"],
-            ["LDO: line/load regulation, PSRR, dropout", "n", "{A12}: LDO load-step and PSRR test bench; project A5"],
-            ["DC-DC (buck) converter basics", "n", "{A12}"],
+            ["LDO: line/load regulation, PSRR, dropout", "y", "{A12}: PMOS LDO with loop stability, load step, PSRR and dropout in ngspice; project A5"],
+            ["DC-DC (buck) converter basics", "y", "{A12}: duty cycle, ripple, CCM/DCM, conduction losses"],
             ["Reliability: electromigration, ESD, latch-up", "n", "{A18}"]
           ]
         },

@@ -1,0 +1,120 @@
+* A12 lab, part 1: PMOS-pass LDO, 1.8 V in, 1.2 V out, 0 to 10 mA, 1 uF output capacitor
+*   error amplifier: PMOS-input 5-transistor OTA (inputs at 0.6 V), tail 10 uA
+*   gate driver: PMOS source follower Mf (20 uA) so the large pass-gate capacitance sees a low resistance
+*   pass device Mp: W/L = 6250 (Vov ~ 0.2 V at 10 mA); Cg = 10 pF stands for its gate capacitance
+*   feedback: R1 = R2 = 100 k, VOUT = VREF (1 + R1/R2) = 1.2 V
+*   level-1 models carry no capacitance: Co (0.1 pF at the OTA output), Cg and CL are the only capacitors
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.param CL=1u RESR=1m IL=10m
+
+* ports: vin, vref, vout, fb (divider tap), inp (OTA input that should see fb)
+.subckt ldo vin vref vout fb inp
+Vbt vin bt 0.7
+Mt  t bt vin vin PL W=6u L=1u
+M1  x inp t vin PL W=6u L=1u
+M2  o vref t vin PL W=6u L=1u
+M3  x x 0 0 NL W=5u L=1u
+M4  o x 0 0 NL W=5u L=1u
+Co  o 0 0.1p
+Mb  g bt vin vin PL W=12u L=1u
+Mf  0 o g vin PL W=40u L=1u
+Cg  g vin 10p
+Mp  vout g vin vin PL W=6250u L=1u
+R1  vout fb 100k
+R2  fb 0 100k
+.ends
+
+VIN  vin 0 1.8
+VREF vref 0 0.6
+
+* ---- X1: loop gain at full load. The 1 GH inductor closes the loop at DC; the test signal enters the
+*      OTA input through 1 F. Loop gain T = -v(fb1)/v(inp1).
+X1   vin vref out1 fb1 inp1 ldo
+Lb1  fb1 inp1 1G
+Cb1  inp1 tst 1
+Vt1  tst 0 DC 0 AC 1
+CL1  out1 e1 {CL}
+Re1  e1 0 {RESR}
+Il1  out1 0 {IL}
+* ---- X2: the same at light load (0.1 mA)
+X2   vin vref out2 fb2 inp2 ldo
+Lb2  fb2 inp2 1G
+Cb2  inp2 tst 1
+CL2  out2 e2 {CL}
+Re2  e2 0 {RESR}
+Il2  out2 0 0.1m
+* ---- X3: closed loop at full load, AC current into the output for the output impedance
+X3   vin vref out3 fb3 fb3 ldo
+CL3  out3 e3 {CL}
+Re3  e3 0 {RESR}
+Il3  out3 0 DC {IL} AC 1
+* ---- X4: closed loop, its own supply with an AC ripple for PSRR, full load
+VIN4 vin4 0 DC 1.8 AC 1
+X4   vin4 vref out4 fb4 fb4 ldo
+CL4  out4 e4 {CL}
+Re4  e4 0 {RESR}
+Il4  out4 0 {IL}
+* ---- X5: load step 0.1 mA -> 10 mA in 100 ns at 20 us
+X5   vin vref out5 fb5 fb5 ldo
+CL5  out5 e5 {CL}
+Re5  e5 0 {RESR}
+Il5  out5 0 PWL(0 0.1m 20u 0.1m 20.1u 10m)
+
+.control
+op
+echo RESULT ldo_vout_10m  $&v(out3)
+echo RESULT ldo_vout_01m  $&v(out2)
+echo RESULT ldo_gm1   $&@m.x1.m2[gm]
+echo RESULT ldo_gds2  $&@m.x1.m2[gds]
+echo RESULT ldo_gds4  $&@m.x1.m4[gds]
+echo RESULT ldo_gmf   $&@m.x1.mf[gm]
+echo RESULT ldo_gdsb  $&@m.x1.mb[gds]
+echo RESULT ldo_gmp   $&@m.x1.mp[gm]
+echo RESULT ldo_gdsp  $&@m.x1.mp[gds]
+echo RESULT ldo_gmp_l $&@m.x2.mp[gm]
+echo RESULT ldo_gdsp_l $&@m.x2.mp[gds]
+echo RESULT ldo_gmf_l $&@m.x2.mf[gm]
+echo RESULT ldo_vg    $&v(x1.g)
+ac dec 50 1 100meg
+let t1 = -v(fb1)/v(inp1)
+let t2 = -v(fb2)/v(inp2)
+let m1 = db(t1)
+let m2 = db(t2)
+let p1 = 180/pi*cph(t1)
+let p2 = 180/pi*cph(t2)
+meas ac t0 find m1 at=1
+meas ac fu1 when m1 = 0 fall=1
+meas ac ph1 find p1 at=fu1
+meas ac fu2 when m2 = 0 fall=1
+meas ac ph2 find p2 at=fu2
+let pm1 = 180 + ph1
+let pm2 = 180 + ph2
+echo RESULT ldo_t0db $&t0
+echo RESULT ldo_fu_10m $&fu1
+echo RESULT ldo_pm_10m $&pm1
+echo RESULT ldo_fu_01m $&fu2
+echo RESULT ldo_pm_01m $&pm2
+let zo = mag(v(out3))
+meas ac zo_dc find zo at=1
+echo RESULT ldo_zout $&zo_dc
+let ps = -db(v(out4))
+meas ac psrr_100 find ps at=100
+meas ac psrr_1m find ps at=1meg
+echo RESULT ldo_psrr_100 $&psrr_100
+echo RESULT ldo_psrr_1m  $&psrr_1m
+tran 10n 60u
+meas tran vpre find v(out5) at=19u
+meas tran vmin min v(out5) from=20u to=60u
+meas tran vpost find v(out5) at=59u
+let under = vpre - vmin
+let ldreg = (vpre - vpost)/9.9m
+echo RESULT ldo_under $&under
+echo RESULT ldo_loadreg $&ldreg
+* dropout: lower VIN at full load and find where VOUT has fallen 1 % (12 mV)
+dc VIN 1.0 1.8 1m
+meas dc vin_do when v(out3) = 1.188 rise=1
+let dropout = vin_do - 1.188
+echo RESULT ldo_dropout $&dropout
+.endc
+.end

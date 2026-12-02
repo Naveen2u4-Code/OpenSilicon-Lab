@@ -1,0 +1,37 @@
+* A12 lab, part 2: synchronous buck converter, open loop
+*   VIN = 3.3 V, duty D = 0.4, f = 1 MHz, L = 2.2 uH, C = 10 uF, load 1.32 ohm (about 1 A)
+*   high-side and low-side switches: 50 mOhm each, driven in antiphase (dead time ignored)
+*   hand: VOUT = D VIN RL/(RL + RON), dIL = (VIN - VOUT) D / (L f), dV = dIL / (8 C f)
+.param VIN=3.3 D=0.4 F=1meg L=2.2u C=10u RL=1.32 RON=50m
+.model SWM SW(RON={RON} ROFF=10meg VT=0.5 VH=0)
+
+VIN vin 0 {VIN}
+VPH ph 0 PULSE(0 1 0 1n 1n {D/F - 1n} {1/F})
+VPL pl 0 PULSE(1 0 0 1n 1n {D/F - 1n} {1/F})
+SH  vin sw ph 0 SWM
+SL  sw 0 pl 0 SWM
+L1  sw out {L} IC=0.96
+C1  out 0 {C} IC=1.27
+RL  out 0 {RL}
+
+.control
+tran 2n 400u 0 2n uic
+* steady state: average over the last 20 cycles
+meas tran vavg avg v(out) from=380u to=400u
+meas tran ilmax max i(L1) from=390u to=400u
+meas tran ilmin min i(L1) from=390u to=400u
+meas tran vmax max v(out) from=390u to=400u
+meas tran vmin min v(out) from=390u to=400u
+let pin = -v(vin)*i(VIN)
+let pout = v(out)*v(out)/1.32
+meas tran pinavg avg pin from=380u to=400u
+meas tran poutavg avg pout from=380u to=400u
+let dil = ilmax - ilmin
+let dv = vmax - vmin
+let eff = poutavg/pinavg
+echo RESULT bk_vout $&vavg
+echo RESULT bk_dil  $&dil
+echo RESULT bk_dv   $&dv
+echo RESULT bk_eff  $&eff
+.endc
+.end
