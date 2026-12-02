@@ -1,0 +1,1498 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D09 · Peripherals, SoC integration, FPGA · OpenSilicon Lab</title>
+  <meta name="description" content="UART with 16x oversampling, SPI modes, I2C with ACK, clock stretching and arbitration, GPIO, timers and interrupts, memory maps and boot ROMs, DDR controllers, the open-source FPGA flow with constraints, and OpenOCD debug, with live simulations and a lab: UART, SPI and GPIO/timer peripherals on APB, run on an iCE40 FPGA.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Architecture and SoC</div>
+      <h1>D09 · Peripherals, SoC integration, FPGA</h1>
+      <p class="lede">D07 built a processor and D08 the buses around it. A chip becomes useful when it talks to the world: a UART for the console, SPI for flash and sensors, I2C for configuration chips, GPIO pins, timers and the interrupts that let them get the CPU's attention. This module explains each of them at the level of bits and clock edges, then the system around them: the memory map, the boot ROM that starts the chip, and the DDR controller that makes external memory usable. The last part takes a design onto real hardware with the open-source FPGA flow, pin and clock constraints, and OpenOCD, the debugger that reaches inside a running core. The lab builds a UART, a SPI master and a GPIO/timer block on APB, drives them from a small boot-ROM bus master, checks everything in simulation, and builds a bitstream for an iCE40 board that reads its own flash chip's ID and prints it over USB.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Icarus + Verilator + Yosys + nextpnr</span><span>Prerequisites: D04, D06, D08</span><span>Leads to: D10, F04, F05</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#uart">UART</a></li>
+          <li><a href="#spi">SPI</a></li>
+          <li><a href="#i2c">I2C</a></li>
+          <li><a href="#gpio">GPIO, timers, interrupts</a></li>
+          <li><a href="#boot">Memory map and boot ROM</a></li>
+          <li><a href="#ddr">Memory controllers and DDR</a></li>
+          <li><a href="#fpga">FPGA flow and constraints</a></li>
+          <li><a href="#debug">OpenOCD debug</a></li>
+          <li><a href="#lab">Lab: UART + SPI on an iCE40</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="uart">
+          <h2>1. UART: frame, baud generator, oversampling</h2>
+          <div class="theory">
+            <div class="panel"><h4>The frame</h4>
+              <p>A UART (universal asynchronous receiver-transmitter) sends bytes over one wire with no clock. The line idles high. Each byte is a <b>frame</b>: a <b>start bit</b> (0), 5 to 8 data bits <b>LSB first</b>, an optional parity bit, and 1 or 2 <b>stop bits</b> (1). "115200 8N1" means 115200 bits per second, 8 data bits, no parity, 1 stop bit: 10 bits per byte, so 11520 bytes per second at most.</p>
+              <p>The falling edge of the start bit is the only timing reference the receiver gets, and the stop bit guarantees an idle-to-start edge for the next frame.</p></div>
+            <div class="panel"><h4>Baud generator</h4>
+              <p>Both ends must agree on the bit time without sharing a clock. The UART derives it from its own system clock. An integer divider gives only f<sub>clk</sub>/N, which can be far from the wanted rate: 12 MHz cannot make 16 × 115200 Hz with an integer (6.51). A <b>fractional</b> generator adds an increment to a phase accumulator every clock and ticks on each overflow:</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>f</mi><mtext>tick</mtext></msub><mo>=</mo><msub><mi>f</mi><mtext>clk</mtext></msub><mo>·</mo><mfrac><mtext>INC</mtext><msup><mn>2</mn><mn>16</mn></msup></mfrac></math><p class='eqnote'>INC = 16·115200·65536/12 MHz = 10066 gives 115197 baud: 0.003 % off.</p></div></div>
+            <div class="panel"><h4>16× oversampling</h4>
+              <p>The receiver runs a tick 16 times per bit. In idle it watches for the line to go low on a tick; then it counts 8 ticks to reach the middle of the start bit, checks that it is still low (otherwise it was a glitch), and samples every later bit 16 ticks apart, near its middle. The lab's receiver takes three samples (ticks 7, 8, 9) and votes 2 of 3, which rejects a short noise spike.</p>
+              <p>Sampling at the middle leaves half a bit of margin, which the clock mismatch eats up over the frame.</p></div>
+            <div class="panel"><h4>How far can the clocks differ?</h4>
+              <p>The last sample (the stop bit) is taken about 9.5 bit times after the start edge. If the transmitter's bit is longer or shorter by a fraction e, that sample moves by 9.5e bits; it must stay within the bit, less the start-detection uncertainty of one tick:</p>
+              <div class="eqblock"><math display="block" class="eq"><mn>9.5</mn><mspace width="0.17em"/><msub><mi>e</mi><mi>max</mi><mo>&#x2061;</mo></msub><mo>&lt;</mo><mn>0.5</mn><mo>−</mo><mfrac><mn>1</mn><mn>16</mn></mfrac></math><p class='eqnote'>so the mismatch must stay below about 4.6 %, shared between both ends. The lab measures this: correct bytes at ±5 %, errors at ±6 %.</p></div>
+              <p><b>Errors</b> a UART reports: <b>framing</b> (stop bit sampled low), <b>parity</b>, and <b>overrun</b> (a new byte arrived before software read the last one).</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: baud generators and clock mismatch</h3><span class="live">LIVE</span></div>
+            <div data-sim="baud"></div>
+          </div>
+          <p class="simnote">With 12 MHz and 115200 baud, the integer divider is 7 % off and would fail; the accumulator is within 0.01 %. Below, move the transmitter's error: at +4 % the stop-bit sample is near the end of the bit, at +6 % it falls into the next start bit and the byte is wrong. Try byte 0x00 and 0xFF too: the pattern changes which errors show.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="spi">
+          <h2>2. SPI: four wires, four modes</h2>
+          <div class="theory">
+            <div class="panel"><h4>Signals</h4>
+              <p>SPI (serial peripheral interface) is synchronous: the master drives the clock <b>SCK</b>, data goes out on <b>MOSI</b> (master out, slave in; also COPI or SDO) and comes back on <b>MISO</b> (CIPO, SDI), and an active-low <b>chip select CS_n</b> (SS) picks one slave. Each SCK cycle moves one bit in each direction at the same time: SPI is full duplex, and a "read" is really an exchange in which the master sends a dummy byte.</p>
+              <p>There is no addressing and no acknowledge: one CS line per slave, and whatever the slave sends is trusted. Speeds run to tens of MHz.</p></div>
+            <div class="panel"><h4>CPOL and CPHA</h4>
+              <p>Two bits choose the <b>mode</b>. <b>CPOL</b> is the idle level of SCK. <b>CPHA</b> chooses which edge samples: with CPHA = 0, data must be on the wire before the first edge, both sides sample on the first (leading) edge of each bit and change on the second; with CPHA = 1 they change on the leading edge and sample on the trailing one.</p>
+              <p>Master and slave must use the same mode. Mode 0 (and mode 3) are the most common; the data sheet of each slave says which it supports.</p></div>
+            <div class="panel"><h4>Commands on a SPI flash</h4>
+              <p>A serial flash is controlled with command bytes inside one CS frame: <code>0x9F</code> JEDEC ID returns manufacturer, type and capacity (EF 40 18 for a Winbond W25Q128, the chip on the iCEBreaker board that the lab reads); <code>0x03</code> READ takes a 24-bit address and streams data for as long as CS stays low; <code>0x06</code> write enable, <code>0x02</code> page program and <code>0x20</code> sector erase change it.</p>
+              <p><b>Dual and quad SPI</b> use 2 or 4 data lines for the data phase, which is how FPGAs and microcontrollers execute code straight from flash (XIP).</p></div>
+          </div>
+          <div class="table-scroll"><table class="tt">
+            <tr><th>mode</th><th>CPOL</th><th>CPHA</th><th>SCK idles</th><th>data sampled on</th><th>data changes on</th></tr>
+            <tr><td>0</td><td>0</td><td>0</td><td>low</td><td>rising edge</td><td>falling edge</td></tr>
+            <tr><td>1</td><td>0</td><td>1</td><td>low</td><td>falling edge</td><td>rising edge</td></tr>
+            <tr><td>2</td><td>1</td><td>0</td><td>high</td><td>falling edge</td><td>rising edge</td></tr>
+            <tr><td>3</td><td>1</td><td>1</td><td>high</td><td>rising edge</td><td>falling edge</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="i2c">
+          <h2>3. I2C: two wires, addresses and acknowledges</h2>
+          <div class="theory">
+            <div class="panel"><h4>Open drain</h4>
+              <p>I2C (inter-integrated circuit) uses two lines, <b>SCL</b> (clock) and <b>SDA</b> (data), shared by every device. Devices never drive a line high: they either pull it low or let go, and a <b>pull-up resistor</b> brings it high. The line is therefore a <b>wired AND</b>: it is high only if nobody pulls it low. This makes acknowledges, clock stretching and arbitration possible, and it limits speed: the pull-up and the bus capacitance set the rise time (100 kHz standard, 400 kHz fast, 1 MHz fast-mode plus).</p></div>
+            <div class="panel"><h4>START, address, ACK, STOP</h4>
+              <p>SDA may change only while SCL is low, except for two conditions: <b>START</b> is SDA falling while SCL is high, <b>STOP</b> is SDA rising while SCL is high. After START, the master sends a 7-bit <b>address</b> and a <b>R/W</b> bit, MSB first. In the 9th clock it releases SDA and the addressed slave pulls it low: <b>ACK</b>. No device at that address leaves SDA high: <b>NACK</b>. Data bytes follow, each with its acknowledge; when reading, the master NACKs the last byte to tell the slave to stop. A <b>repeated START</b> (START without STOP) turns a write of a register address into a read without letting another master in.</p></div>
+            <div class="panel"><h4>Clock stretching</h4>
+              <p>A slow slave may hold SCL low after the master releases it, until it is ready. The master must watch SCL and wait: it is not allowed to assume its own clock reached the wire. Controllers that ignore stretching read garbage from such slaves.</p></div>
+            <div class="panel"><h4>Multi-master arbitration</h4>
+              <p>Two masters may start at the same moment. Each one checks every bit it sends: a master that sends a 1 but reads a 0 has lost, because someone else is pulling SDA low. It stops driving at once and becomes a listener. The winner never notices: the bits on the wire were its own. Because a 0 always wins, the lower address wins, and no data is corrupted.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: UART, SPI and I2C waveforms</h3><span class="live">LIVE</span></div>
+            <div data-sim="serial"></div>
+          </div>
+          <p class="simnote">UART: type a character and add parity; count the bits of the frame. SPI: send 0x9F (the JEDEC command) in each mode and watch where the "sample" marks fall relative to SCK. I2C: untick "slave ACKs" for the NACK and early STOP, tick "clock stretching" to see SCL held low before D7, then tick "second master": both start together, and the one sending a 1 where the other sends 0 backs off.</p>
+          <div class="table-scroll"><table class="tt">
+            <tr><th></th><th>UART</th><th>SPI</th><th>I2C</th></tr>
+            <tr><td>wires</td><td>TX, RX (+ ground)</td><td>SCK, MOSI, MISO, CS_n per slave</td><td>SCL, SDA</td></tr>
+            <tr><td>clock</td><td>none: agreed baud rate</td><td>from the master</td><td>from the master, may be stretched</td></tr>
+            <tr><td>duplex</td><td>full</td><td>full</td><td>half</td></tr>
+            <tr><td>devices</td><td>point to point</td><td>one master, slaves by CS</td><td>multi-master, 7-bit addresses</td></tr>
+            <tr><td>acknowledge</td><td>no</td><td>no</td><td>every byte</td></tr>
+            <tr><td>typical speed</td><td>9600 to 3 Mbaud</td><td>1 to 100 MHz</td><td>100 kHz to 1 MHz</td></tr>
+            <tr><td>typical use</td><td>console, GPS, Bluetooth modules</td><td>flash, ADCs, displays, SD cards</td><td>sensors, EEPROMs, PMICs, clock chips</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gpio">
+          <h2>4. GPIO, timers and interrupts</h2>
+          <div class="theory">
+            <div class="panel"><h4>GPIO</h4>
+              <p>General-purpose I/O pins have an output register, a direction (output-enable) register and an input register. Inputs come from outside the clock domain, so they pass through a <b>two-flop synchroniser</b> (D06) before anything uses them. An <b>edge detector</b> compares the synchronised value with its previous value to flag a press. A mechanical button also bounces for milliseconds; debouncing (a counter or a timer) filters that.</p></div>
+            <div class="panel"><h4>Timers</h4>
+              <p>A <b>prescaler</b> divides the clock; a counter counts the prescaled ticks up to a <b>compare</b> value, wraps, and sets a flag:</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>T</mi><mo>=</mo><mo stretchy="false">(</mo><mtext>PRESCALE</mtext><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mtext>COMPARE</mtext><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mspace width="0.17em"/><msub><mi>T</mi><mtext>clk</mtext></msub></math><p class='eqnote'>The lab: 12000 × 250 clocks at 12 MHz = 250 ms.</p></div>
+              <p>The same counter with a second compare register makes <b>PWM</b> (output high while count &lt; duty). A <b>watchdog</b> is a timer that resets the chip unless software restarts it in time.</p></div>
+            <div class="panel"><h4>Status, enable, clear</h4>
+              <p>Each event sets a bit in a <b>status</b> register (pending). An <b>enable</b> register chooses which events drive the interrupt line: IRQ = OR(status AND enable). Software clears a bit by writing 1 to it (<b>write-one-to-clear</b>, W1C), so clearing one event cannot disturb another, and a hardware event in the same cycle wins over the clear.</p>
+              <p>Forgetting to clear a level-sensitive interrupt is the classic bug: the handler returns and is entered again immediately.</p></div>
+            <div class="panel"><h4>Interrupt controllers</h4>
+              <p>A RISC-V system has a <b>CLINT</b> (core-local timer and software interrupts) and a <b>PLIC</b> for peripheral interrupts: per-source priority and enable, a threshold, and a <b>claim/complete</b> register pair. The core takes the interrupt, saves the PC in mepc, jumps to mtvec, claims the source ID, runs its handler, clears the peripheral's flag and completes. Arm cores use the NVIC or the GIC. <b>Interrupt latency</b> is the time from the event to the first handler instruction.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: a timer interrupt, cycle by cycle</h3><span class="live">LIVE</span></div>
+            <div data-sim="irq"></div>
+          </div>
+          <p class="simnote">The default shows the handler entering after the latency, writing 1 to clear STATUS, and returning. Untick "handler clears the flag" for an interrupt storm. Switch to polling and make the poll interval longer than the timer period: events merge and are lost, which is why interrupts exist.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="boot">
+          <h2>5. Memory map and boot ROM</h2>
+          <div class="theory">
+            <div class="panel"><h4>The memory map</h4>
+              <p>Every memory and peripheral register sits at a fixed address range, decided by the SoC architect and implemented by the address decoders (D08). The map is a contract between hardware and software: drivers, the linker script and the device tree all use it. Ranges are aligned to their size, peripherals get at least 4 KB each so the MMU can protect them separately, and unused space is answered by the default slave with an error.</p></div>
+            <div class="panel"><h4>Reset vector and boot ROM</h4>
+              <p>At reset the PC is loaded with a fixed address, the <b>reset vector</b>, which the decoder maps to an on-chip <b>boot ROM</b> (a mask ROM written at fabrication, so it cannot be erased by a bug). Its code must work with nothing initialised: it uses on-chip SRAM for the stack, sets up a console, reads boot-mode pins, and loads the next stage.</p></div>
+            <div class="panel"><h4>Boot stages</h4>
+              <p>Typical chain: <b>boot ROM</b> → first-stage loader in SRAM (initialises clocks and DDR) → second-stage loader in DDR (U-Boot, or an application) → operating system. Each stage verifies the next one (checksum, or a signature for <b>secure boot</b>). Microcontrollers often skip stages and <b>execute in place</b> from flash.</p></div>
+            <div class="panel"><h4>The linker script</h4>
+              <p>The program must be linked for the addresses where it will run: <code>.text</code> in ROM or flash, <code>.data</code> and <code>.bss</code> in RAM, the stack at the top of RAM. The linker script (<code>MEMORY { ROM (rx) : ORIGIN = 0x0, LENGTH = 16K ... }</code>) encodes the memory map for the toolchain; the start-up code copies .data from ROM to RAM and zeroes .bss before main().</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: booting a small RISC-V SoC</h3><span class="live">LIVE</span></div>
+            <div data-sim="boot"></div>
+          </div>
+          <p class="simnote">Step through the boot (keys N and B work too). Notice when DDR becomes usable: only after its controller is initialised in step 6, which is why the early steps run from ROM and SRAM. The lab's sequencer plays the boot ROM's role on a small scale: its ROM program sets up the peripherals, prints a banner and reads the flash ID.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ddr">
+          <h2>6. Memory controllers and DDR basics</h2>
+          <div class="theory">
+            <div class="panel"><h4>Inside a DRAM</h4>
+              <p>A DRAM bit is one transistor and one capacitor, so DRAM is dense and cheap but leaks and must be <b>refreshed</b> (every row within 64 ms). A chip is split into <b>banks</b> (8 or 16), each an array of <b>rows</b> (pages of a few kilobytes) and <b>columns</b>. Reading a row is destructive: the whole row is copied into the bank's <b>row buffer</b> (sense amplifiers), and columns are read from there.</p></div>
+            <div class="panel"><h4>Commands and timing</h4>
+              <p><b>ACTIVATE</b> opens a row (wait <b>tRCD</b>), <b>READ</b>/<b>WRITE</b> access columns of the open row (data after the CAS latency <b>CL</b>), <b>PRECHARGE</b> closes the row (wait <b>tRP</b> before the next ACTIVATE), and a row must stay open at least <b>tRAS</b>. A read to the open row is a <b>row hit</b> (CL), to a closed bank a <b>miss</b> (tRCD + CL), to a different open row a <b>conflict</b> (tRP + tRCD + CL).</p>
+              <p>DDR3-1600 CL11 at 800 MHz: CL = tRCD = tRP = 13.75 ns.</p></div>
+            <div class="panel"><h4>Double data rate</h4>
+              <p>Data moves on both clock edges; each READ returns a <b>burst</b> of 8 words (BL8) in 4 clocks, fetched internally in one wide access (8n prefetch). DDR4 and DDR5 add bank groups; LPDDR saves power for phones. The <b>PHY</b> sits between controller and pins and must be <b>trained</b> at boot: write levelling and read-strobe (DQS) centring compensate for board delays.</p></div>
+            <div class="panel"><h4>The controller</h4>
+              <p>A DDR controller turns AXI reads and writes into commands. It <b>maps addresses</b> to bank, row and column (putting bank bits low spreads sequential traffic over banks), keeps track of open rows, chooses an <b>open-page</b> or <b>close-page</b> policy, reorders requests to favour row hits (FR-FCFS), and inserts refreshes. Efficiency, the fraction of clocks the data bus is busy, ranges from over 90 % for streaming to well under 50 % for random access.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: scheduling DRAM reads</h3><span class="live">LIVE</span></div>
+            <div data-sim="ddr"></div>
+          </div>
+          <p class="simnote">"Sequential" hits one open row: after one ACTIVATE the bursts follow each other. "Two rows, same bank" needs PRECHARGE and ACTIVATE for every read, and the data bus sits idle. "Spread over 4 banks" activates the banks in parallel. Switch the conflict pattern to close page: every access becomes a miss, slower than hits but faster than conflicts.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fpga">
+          <h2>7. FPGA flow and constraints</h2>
+          <div class="theory">
+            <div class="panel"><h4>What an FPGA is made of</h4>
+              <p>An iCE40 UP5K has 5280 <b>logic cells</b>, each a 4-input LUT, a flip-flop and a carry cell; 30 <b>block RAMs</b> of 4 kbit; 4 large single-port RAMs; 8 <b>DSP</b> multipliers; a <b>PLL</b>; global clock buffers; and programmable I/O. Larger FPGAs (Xilinx 7-series, Lattice ECP5) use 6-input LUTs and add high-speed transceivers. F01 covers the architecture in depth.</p></div>
+            <div class="panel"><h4>The flow</h4>
+              <p><b>Synthesis</b> (Yosys <code>synth_ice40</code>) maps the RTL onto LUTs, carries, flip-flops and RAMs. <b>Place and route</b> (nextpnr) puts each cell on a site and connects them through the routing fabric, then reports timing. <b>Bitstream</b> generation (icepack) writes the configuration file, and a <b>programmer</b> (openFPGALoader, iceprog) loads it into the FPGA's SRAM or the board's flash. At power-up the FPGA reads its configuration from that SPI flash, the same chip the lab's design reads afterwards.</p></div>
+            <div class="panel"><h4>Constraints</h4>
+              <p>The tools cannot guess how the board is wired or how fast it runs. <b>Pin constraints</b> map top-level ports to package pins (<code>set_io tx 9</code> in a .pcf file, LOC in Xilinx XDC); they also set I/O standards and pull-ups. <b>Timing constraints</b> give the clock period (<code>--freq 12</code>, or <code>create_clock -period</code> in SDC/XDC) so place and route knows its target and can report slack. Without them a design may build and still fail on the board.</p></div>
+            <div class="panel"><h4>Reading the reports</h4>
+              <p>Utilisation shows how full the device is. Timing shows the achieved F<sub>max</sub> against the target and the critical path, split into logic and routing delay; on FPGAs routing is often the larger part. The lab's SoC uses 602 of 5280 logic cells (11.4 %) and 2 block RAMs, and closes at 43.1 MHz against the 12 MHz board clock: 23.2 ns on its slowest path, 15.6 ns of it routing.</p></div>
+          </div>
+          <div class="table-scroll"><table class="tt">
+            <tr><th>step</th><th>open-source tool</th><th>input</th><th>output</th><th>vendor equivalent</th></tr>
+            <tr><td>simulate</td><td>Icarus, Verilator</td><td>RTL, testbench</td><td>pass/fail, VCD</td><td>Vivado xsim, Questa</td></tr>
+            <tr><td>synthesise</td><td>Yosys synth_ice40 / synth_ecp5 / synth_xilinx</td><td>RTL</td><td>netlist (JSON)</td><td>Vivado synth, Quartus, Radiant</td></tr>
+            <tr><td>place and route</td><td>nextpnr-ice40 / -ecp5</td><td>netlist, .pcf, clock</td><td>placed design, timing report</td><td>Vivado impl, Quartus fitter</td></tr>
+            <tr><td>bitstream</td><td>icepack / ecppack</td><td>placed design</td><td>.bin</td><td>write_bitstream</td></tr>
+            <tr><td>program</td><td>openFPGALoader, iceprog</td><td>.bin</td><td>configured FPGA or flash</td><td>Hardware Manager</td></tr>
+            <tr><td>debug</td><td>OpenOCD + GDB</td><td>running design</td><td>halt, step, memory access</td><td>Vitis debugger, ILA</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="debug">
+          <h2>8. OpenOCD debug</h2>
+          <div class="theory">
+            <div class="panel"><h4>JTAG</h4>
+              <p>JTAG (IEEE 1149.1) is a four-wire serial port into a chip: <b>TCK</b> clock, <b>TMS</b> mode select, <b>TDI</b> in, <b>TDO</b> out. TMS walks a 16-state controller (the TAP) that shifts bits into an <b>instruction register</b> (IR), which selects one of several <b>data registers</b> (DR): IDCODE, boundary scan, or a debug port. Chips on a board are daisy-chained TDO to TDI.</p></div>
+            <div class="panel"><h4>RISC-V debug</h4>
+              <p>The RISC-V debug specification puts a <b>Debug Module</b> next to the core. The JTAG <b>DTM</b> (debug transport module) gives the debugger access to the Debug Module Interface (DMI). Through it the debugger can halt and resume harts, read and write registers with abstract commands, run instructions from a small program buffer (for memory access), and set hardware breakpoints with trigger registers. Arm's equivalent is CoreSight with JTAG or two-wire SWD.</p></div>
+            <div class="panel"><h4>OpenOCD and GDB</h4>
+              <p><b>OpenOCD</b> drives the cable (an FTDI chip, a J-Link, a CMSIS-DAP probe), runs the JTAG state machine, speaks the debug module's protocol, and opens a <b>GDB server</b> on port 3333. GDB connects with <code>target extended-remote :3333</code>, loads the ELF, and you debug the core in the FPGA (or chip) as if it were a program on your PC: breakpoints, single step, variables, memory.</p></div>
+            <div class="panel"><h4>A configuration file</h4>
+              <p>An OpenOCD script names the <b>adapter</b> (<code>adapter driver ftdi</code>, its USB IDs, channel and pin layout), the <b>speed</b>, the <b>TAPs</b> on the chain (<code>jtag newtap riscv cpu -irlen 5</code>) and the <b>target</b> (<code>target create riscv.cpu riscv</code>). The lab includes one for a RISC-V soft core behind an FT2232H, and a dry-run script that works without a board.</p></div>
+          </div>
+          <p>Without a cable, the dry run (<code>make openocd-dry</code>, OpenOCD 0.12.0 with its "dummy" adapter) shows what a missing or miswired JTAG chain looks like: the scan returns all ones, so the IDCODE is invalid and the IR capture fails. OpenOCD still starts its GDB server. On real hardware these lines show the core's IDCODE and "Examined RISC-V core".</p>
+<pre class="mini">Info : TAP riscv.cpu does not have valid IDCODE (idcode=0x0)
+...
+Error: double-check your JTAG setup (interface, speed, ...)
+Error: riscv.cpu: IR capture error; saw 0x1f not 0x01
+Warn : target riscv.cpu examination failed
+Info : starting gdb server for riscv.cpu on 3333
+Info : Listening on port 3333 for gdb connections</pre>
+          <p>The lab's own SoC has no CPU and so no debug module. Debugging a soft core over JTAG on the board is done in F04 with a LiteX/VexRiscv system.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: UART, SPI and GPIO on APB, on an iCE40 FPGA</h2>
+          <p><b>Goal.</b> Build three APB peripherals, connect them through a decoder, drive them from a boot-ROM bus master, prove every block with a self-checking testbench, and build the whole SoC for an iCEBreaker board (iCE40UP5K). On the board, the design prints <code>D09 SoC</code>, reads the JEDEC ID of the board's SPI flash and prints it, echoes what you type, blinks the green LED at 2 Hz from the timer, and prints <code>!</code> when you press button 1.</p>
+          <p><b>Why a sequencer and not a CPU?</b> A CPU adds a compiler, a linker script and a few thousand logic cells, and hides the bus traffic behind software. <code>seq_master</code> is a small APB master that executes a ROM program of bus operations (write, poll, read, branch, toggle), written in <code>boot.s</code> and assembled by <code>scripts/asm.py</code>. It does exactly what boot code does, register by register, and every transfer is visible on the waveform. Replacing it with the D07 core is a task below.</p>
+          <p><b>Files</b> (<a href="../labs/d09/d09_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d09/rtl/uart.sv" download><code>rtl/uart.sv</code></a>: fractional baud generator, transmitter, receiver with 16× oversampling and 2-of-3 voting</li>
+            <li><a href="../labs/d09/rtl/apb_uart.sv" download><code>rtl/apb_uart.sv</code></a>, <a href="../labs/d09/rtl/apb_spi.sv" download><code>rtl/apb_spi.sv</code></a>, <a href="../labs/d09/rtl/apb_gpio_timer.sv" download><code>rtl/apb_gpio_timer.sv</code></a>: the three APB peripherals; register maps in each file's header</li>
+            <li><a href="../labs/d09/rtl/apb_soc.sv" download><code>rtl/apb_soc.sv</code></a>: the APB decoder and memory map; <a href="../labs/d09/rtl/seq_master.sv" download><code>rtl/seq_master.sv</code></a>: the boot-ROM bus master; <a href="../labs/d09/rtl/soc.sv" download><code>rtl/soc.sv</code></a>: the SoC and the iCEBreaker top level</li>
+            <li><a href="../labs/d09/boot.s" download><code>boot.s</code></a> and <a href="../labs/d09/scripts/asm.py" download><code>scripts/asm.py</code></a>: the boot program and its assembler</li>
+            <li><a href="../labs/d09/tb/tb_uart.sv" download><code>tb/tb_uart.sv</code></a>, <a href="../labs/d09/tb/tb_spi.sv" download><code>tb/tb_spi.sv</code></a>, <a href="../labs/d09/tb/tb_gpio.sv" download><code>tb/tb_gpio.sv</code></a>, <a href="../labs/d09/tb/tb_soc.sv" download><code>tb/tb_soc.sv</code></a>, <a href="../labs/d09/tb/apb_bfm.svh" download><code>tb/apb_bfm.svh</code></a>: testbenches, with UART, SPI-slave and SPI-flash models</li>
+            <li><a href="../labs/d09/constraints/icebreaker.pcf" download><code>constraints/icebreaker.pcf</code></a>, <a href="../labs/d09/openocd/riscv-ft2232.cfg" download><code>openocd/riscv-ft2232.cfg</code></a>, <a href="../labs/d09/openocd/dry-run.cfg" download><code>openocd/dry-run.cfg</code></a>, <a href="../labs/d09/scripts/report.py" download><code>scripts/report.py</code></a>, <a href="../labs/d09/Makefile" download><code>Makefile</code></a></li>
+          </ul>
+          <div class="tabs" data-group="labfile9" role="tablist">
+            <button type="button" data-tab="uart" role="tab">uart.sv</button>
+            <button type="button" data-tab="auart" role="tab">apb_uart.sv</button>
+            <button type="button" data-tab="aspi" role="tab">apb_spi.sv</button>
+            <button type="button" data-tab="agpio" role="tab">apb_gpio_timer.sv</button>
+            <button type="button" data-tab="asoc" role="tab">apb_soc.sv</button>
+            <button type="button" data-tab="seq" role="tab">seq_master.sv</button>
+            <button type="button" data-tab="soc" role="tab">soc.sv</button>
+            <button type="button" data-tab="boot" role="tab">boot.s</button>
+            <button type="button" data-tab="asm" role="tab">asm.py</button>
+            <button type="button" data-tab="tbu" role="tab">tb_uart.sv</button>
+            <button type="button" data-tab="tbs" role="tab">tb_soc.sv</button>
+            <button type="button" data-tab="pcf" role="tab">icebreaker.pcf</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile9" data-tab="uart"><pre data-copy>// D09 lab: UART building blocks, 8 data bits, no parity, 1 stop bit (8N1).
+//
+//   baud_gen  fractional baud generator: a 16-bit phase accumulator adds INC every clock and
+//             pulses tick16 on each overflow, so tick16 runs at  f_clk * INC / 65536.
+//             For 16x oversampling at 115200 baud from 12 MHz:
+//             INC = 16 * 115200 * 65536 / 12e6 = 10066.3 -&gt; 10066 (error 0.003 %).
+//             A plain integer divider would need 12e6 / (16*115200) = 6.51: 7 is 7.0 % slow,
+//             6 is 8.5 % fast, and either is too far off for a reliable link.
+//   uart_tx   shifts {stop, data, start} out LSB first, 16 ticks per bit.
+//   uart_rx   two-flop synchroniser, start-bit detection, then votes 2 of 3 samples taken at
+//             ticks 7, 8 and 9 of each bit (the middle). A start bit that is not low at its
+//             middle is treated as a glitch. A low stop bit is a framing error.
+`default_nettype none
+
+module baud_gen (
+  input  logic        clk,
+  input  logic        rst_n,
+  input  logic [15:0] inc,
+  output logic        tick16
+);
+  logic [15:0] acc;
+  logic [16:0] sum;
+  assign sum = {1'b0, acc} + {1'b0, inc};
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin acc &lt;= '0; tick16 &lt;= 1'b0; end
+    else        begin acc &lt;= sum[15:0]; tick16 &lt;= sum[16]; end
+endmodule
+
+module uart_tx (
+  input  logic       clk,
+  input  logic       rst_n,
+  input  logic       tick16,
+  input  logic       start,     // pulse with data; ignored while busy
+  input  logic [7:0] data,
+  output logic       tx,
+  output logic       busy
+);
+  logic [9:0] sh;               // {stop, d7..d0, start}; bit 0 is on the line
+  logic [3:0] bitn, sub;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      sh &lt;= 10'h3FF; bitn &lt;= '0; sub &lt;= '0; busy &lt;= 1'b0;
+    end else if (start &amp;&amp; !busy) begin
+      sh &lt;= {1'b1, data, 1'b0}; bitn &lt;= '0; sub &lt;= '0; busy &lt;= 1'b1;
+    end else if (busy &amp;&amp; tick16) begin
+      if (sub == 4'd15) begin
+        sub &lt;= '0;
+        sh  &lt;= {1'b1, sh[9:1]};
+        if (bitn == 4'd9) busy &lt;= 1'b0;
+        else              bitn &lt;= bitn + 4'd1;
+      end else sub &lt;= sub + 4'd1;
+    end
+  end
+  assign tx = busy ? sh[0] : 1'b1;
+endmodule
+
+module uart_rx (
+  input  logic       clk,
+  input  logic       rst_n,
+  input  logic       tick16,
+  input  logic       rx,         // asynchronous line
+  output logic [7:0] data,
+  output logic       valid,      // one-clock pulse: a byte with a good stop bit
+  output logic       ferr        // one-clock pulse: stop bit was low
+);
+  localparam logic [1:0] IDLE = 2'd0, START = 2'd1, DATA = 2'd2, STOP = 2'd3;
+  logic [1:0] st;
+  logic [1:0] sync;
+  logic [3:0] sub, bitn;
+  logic [1:0] votes;
+  logic [7:0] sh;
+  wire rxs = sync[1];
+  wire bitval = (votes + (rxs ? 2'd1 : 2'd0)) &gt;= 2'd2;   // majority once the third vote is in
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      sync &lt;= 2'b11; st &lt;= IDLE; sub &lt;= '0; bitn &lt;= '0; votes &lt;= '0; sh &lt;= '0;
+      data &lt;= '0; valid &lt;= 1'b0; ferr &lt;= 1'b0;
+    end else begin
+      sync  &lt;= {sync[0], rx};
+      valid &lt;= 1'b0; ferr &lt;= 1'b0;
+      if (tick16) begin
+        if (st == IDLE) begin
+          if (!rxs) begin st &lt;= START; sub &lt;= 4'd1; votes &lt;= '0; end
+        end else begin
+          if (sub == 4'd7 || sub == 4'd8) votes &lt;= votes + (rxs ? 2'd1 : 2'd0);
+          if (sub == 4'd9) begin                       // decide this bit
+            case (st)
+              START: if (bitval) st &lt;= IDLE;           // high at the middle: a glitch
+                     else begin st &lt;= DATA; bitn &lt;= '0; end
+              DATA:  begin
+                       sh &lt;= {bitval, sh[7:1]};        // LSB first
+                       if (bitn == 4'd7) st &lt;= STOP; else bitn &lt;= bitn + 4'd1;
+                     end
+              default: begin                           // STOP: finish at the middle of the stop bit
+                       st &lt;= IDLE;
+                       if (bitval) begin data &lt;= sh; valid &lt;= 1'b1; end
+                       else ferr &lt;= 1'b1;
+                     end
+            endcase
+            votes &lt;= '0;
+          end
+          sub &lt;= (sub == 4'd15 || (st == STOP &amp;&amp; sub == 4'd9)) ? 4'd0 : sub + 4'd1;
+        end
+      end
+    end
+  end
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="auart"><pre data-copy>// D09 lab: APB UART (8N1, 16x oversampling, fractional baud generator).
+//
+//   offset  name    access  bits
+//   0x00    DATA    W       write: send a byte (ignored while TX is busy; poll STATUS.tx_busy)
+//                   R       read : the last received byte; reading clears STATUS.rx_valid
+//   0x04    STATUS  R/W1C   [0] tx_busy  [1] rx_valid  [2] overrun (sticky)  [3] frame_err (sticky)
+//                           write 1 to bit 2 or 3 to clear it
+//   0x08    BAUD    RW      [15:0] phase increment INC: tick16 = f_clk * INC / 65536
+//   0x0C    IE      RW      [0] interrupt when rx_valid   [1] interrupt when TX is idle
+//   other   -       -       PSLVERR
+// No wait states: PREADY is 1 in every ACCESS cycle.
+`default_nettype none
+
+module apb_uart #(
+  parameter logic [15:0] BAUD_RESET = 16'd10066      // 115200 baud from 12 MHz
+) (
+  input  logic        pclk,
+  input  logic        presetn,
+  input  logic        psel,
+  input  logic        penable,
+  input  logic        pwrite,
+  input  logic [11:0] paddr,
+  input  logic [31:0] pwdata,
+  output logic [31:0] prdata,
+  output logic        pready,
+  output logic        pslverr,
+  output logic        tx,
+  input  logic        rx,
+  output logic        irq
+);
+  logic [15:0] inc;
+  logic [1:0]  ie;
+  logic        tick16, tx_busy, rx_v, rx_valid, overrun, ferr_p, ferr;
+  logic [7:0]  rx_byte, rx_data;
+
+  wire access = psel &amp;&amp; penable;
+  wire [9:0] idx = paddr[11:2];
+  wire bad   = idx &gt; 10'd3;
+  assign pready  = 1'b1;
+  assign pslverr = access &amp;&amp; bad;
+  wire wr = access &amp;&amp; pwrite &amp;&amp; !bad;
+  wire rd = access &amp;&amp; !pwrite &amp;&amp; !bad;
+
+  baud_gen u_baud (.clk(pclk), .rst_n(presetn), .inc(inc), .tick16(tick16));
+  uart_tx  u_tx   (.clk(pclk), .rst_n(presetn), .tick16(tick16), .start(wr &amp;&amp; idx == 10'd0),
+                   .data(pwdata[7:0]), .tx(tx), .busy(tx_busy));
+  uart_rx  u_rx   (.clk(pclk), .rst_n(presetn), .tick16(tick16), .rx(rx),
+                   .data(rx_byte), .valid(rx_v), .ferr(ferr_p));
+
+  always_ff @(posedge pclk or negedge presetn) begin
+    if (!presetn) begin
+      inc &lt;= BAUD_RESET; ie &lt;= '0; rx_valid &lt;= 1'b0; overrun &lt;= 1'b0; ferr &lt;= 1'b0; rx_data &lt;= '0;
+    end else begin
+      if (wr &amp;&amp; idx == 10'd2) inc &lt;= pwdata[15:0];
+      if (wr &amp;&amp; idx == 10'd3) ie  &lt;= pwdata[1:0];
+      if (wr &amp;&amp; idx == 10'd1) begin
+        if (pwdata[2]) overrun &lt;= 1'b0;
+        if (pwdata[3]) ferr    &lt;= 1'b0;
+      end
+      if (rd &amp;&amp; idx == 10'd0) rx_valid &lt;= 1'b0;          // read clears
+      if (rx_v) begin                                    // a new byte wins over the clear
+        if (rx_valid &amp;&amp; !(rd &amp;&amp; idx == 10'd0)) overrun &lt;= 1'b1;
+        rx_data &lt;= rx_byte; rx_valid &lt;= 1'b1;
+      end
+      if (ferr_p) ferr &lt;= 1'b1;
+    end
+  end
+
+  always_comb begin
+    case (idx)
+      10'd0:   prdata = {24'h0, rx_data};
+      10'd1:   prdata = {28'h0, ferr, overrun, rx_valid, tx_busy};
+      10'd2:   prdata = {16'h0, inc};
+      10'd3:   prdata = {30'h0, ie};
+      default: prdata = 32'h0;
+    endcase
+  end
+
+  assign irq = (ie[0] &amp;&amp; rx_valid) || (ie[1] &amp;&amp; !tx_busy);
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="aspi"><pre data-copy>// D09 lab: APB SPI master, one byte per transfer, all four modes.
+//
+//   offset  name    access  bits
+//   0x00    DATA    W       write: start an 8-bit transfer, MSB first (ignored while busy)
+//                   R       the byte received in the last transfer
+//   0x04    STATUS  R       [0] busy
+//   0x08    CTRL    RW      [0] CPOL  [1] CPHA  [15:8] DIV: each SCK half-period is DIV+1 clocks
+//   0x0C    CS      RW      [0] 1 = chip select active (cs_n low). Software frames a command:
+//                           CS=1, write bytes, CS=0.
+//   other   -       -       PSLVERR
+//
+// SPI mode = {CPOL, CPHA}. SCK idles at CPOL. The "leading" edge is the first edge of each bit
+// period, the "trailing" edge the second.
+//   CPHA = 0: data is set up before the first edge; both sides sample on leading edges and
+//             change their output on trailing edges.
+//   CPHA = 1: outputs change on leading edges; both sides sample on trailing edges.
+`default_nettype none
+
+module apb_spi (
+  input  logic        pclk,
+  input  logic        presetn,
+  input  logic        psel,
+  input  logic        penable,
+  input  logic        pwrite,
+  input  logic [11:0] paddr,
+  input  logic [31:0] pwdata,
+  output logic [31:0] prdata,
+  output logic        pready,
+  output logic        pslverr,
+  output logic        sck,
+  output logic        mosi,
+  input  logic        miso,
+  output logic        cs_n
+);
+  logic       cpol, cpha, cs, busy;
+  logic [7:0] div, cnt, txsh, rxsh, rx_data;
+  logic [4:0] edgen;                       // 16 SCK edges per byte
+
+  wire access = psel &amp;&amp; penable;
+  wire [9:0] idx = paddr[11:2];
+  wire bad   = idx &gt; 10'd3;
+  assign pready  = 1'b1;
+  assign pslverr = access &amp;&amp; bad;
+  wire wr = access &amp;&amp; pwrite &amp;&amp; !bad;
+  wire leading = !edgen[0];               // edges 0, 2, 4, ... start a bit period
+
+  always_ff @(posedge pclk or negedge presetn) begin
+    if (!presetn) begin
+      cpol &lt;= 1'b0; cpha &lt;= 1'b0; div &lt;= 8'd2; cs &lt;= 1'b0; busy &lt;= 1'b0;
+      cnt &lt;= '0; edgen &lt;= '0; txsh &lt;= '0; rxsh &lt;= '0; rx_data &lt;= '0; sck &lt;= 1'b0; mosi &lt;= 1'b0;
+    end else begin
+      if (wr &amp;&amp; idx == 10'd2 &amp;&amp; !busy) begin cpol &lt;= pwdata[0]; cpha &lt;= pwdata[1]; div &lt;= pwdata[15:8]; sck &lt;= pwdata[0]; end
+      if (wr &amp;&amp; idx == 10'd3) cs &lt;= pwdata[0];
+      if (wr &amp;&amp; idx == 10'd0 &amp;&amp; !busy) begin
+        busy &lt;= 1'b1; cnt &lt;= '0; edgen &lt;= '0; txsh &lt;= pwdata[7:0];
+        if (!cpha) mosi &lt;= pwdata[7];      // CPHA 0: first bit is on the line before any edge
+      end else if (busy) begin
+        if (cnt == div) begin
+          cnt &lt;= '0;
+          sck &lt;= ~sck;
+          if (leading ^ cpha) rxsh &lt;= {rxsh[6:0], miso};            // sample edge
+          else begin                                                // shift edge
+            if (cpha) begin mosi &lt;= txsh[7]; txsh &lt;= {txsh[6:0], 1'b0}; end
+            else      begin mosi &lt;= txsh[6]; txsh &lt;= {txsh[6:0], 1'b0}; end
+          end
+          if (edgen == 5'd15) begin
+            busy &lt;= 1'b0;
+            rx_data &lt;= (cpha) ? {rxsh[6:0], miso} : rxsh;           // CPHA 1 samples on the last edge
+          end
+          edgen &lt;= edgen + 5'd1;
+        end else cnt &lt;= cnt + 8'd1;
+      end
+    end
+  end
+  assign cs_n = ~cs;
+
+  always_comb begin
+    case (idx)
+      10'd0:   prdata = {24'h0, rx_data};
+      10'd1:   prdata = {31'h0, busy};
+      10'd2:   prdata = {16'h0, div, 6'h0, cpha, cpol};
+      10'd3:   prdata = {31'h0, cs};
+      default: prdata = 32'h0;
+    endcase
+  end
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="agpio"><pre data-copy>// D09 lab: APB GPIO, a timer and an interrupt status/enable pair.
+//
+//   offset  name        access  bits
+//   0x00    GPIO_OUT    RW      [7:0] output pins
+//   0x04    GPIO_IN     R       [7:0] input pins, after a two-flop synchroniser
+//   0x08    PRESCALE    RW      [15:0] the timer counts once every PRESCALE+1 clocks
+//   0x0C    COMPARE     RW      [15:0] the counter runs 0..COMPARE, then wraps and sets STATUS.match
+//   0x10    COUNT       R       [15:0] current count
+//   0x14    IRQ_STATUS  R/W1C   [0] timer match  [1] falling edge on GPIO_IN[0] (a button press)
+//                               set by hardware, cleared by writing 1 (write-one-to-clear)
+//   0x18    IRQ_ENABLE  RW      [1:0] which STATUS bits drive the irq output
+//   other   -           -       PSLVERR
+// Timer period = (PRESCALE+1) * (COMPARE+1) clocks.
+`default_nettype none
+
+module apb_gpio_timer (
+  input  logic        pclk,
+  input  logic        presetn,
+  input  logic        psel,
+  input  logic        penable,
+  input  logic        pwrite,
+  input  logic [11:0] paddr,
+  input  logic [31:0] pwdata,
+  output logic [31:0] prdata,
+  output logic        pready,
+  output logic        pslverr,
+  output logic [7:0]  gpio_out,
+  input  logic [7:0]  gpio_in,
+  output logic        irq
+);
+  logic [7:0]  s1, s2, s3;                // synchroniser and the previous value for edge detect
+  logic [15:0] pre, cmp, pcnt, count;
+  logic [1:0]  status, en;
+
+  wire access = psel &amp;&amp; penable;
+  wire [9:0] idx = paddr[11:2];
+  wire bad   = idx &gt; 10'd6;
+  assign pready  = 1'b1;
+  assign pslverr = access &amp;&amp; bad;
+  wire wr = access &amp;&amp; pwrite &amp;&amp; !bad;
+
+  wire tick  = (pcnt == pre);
+  wire match = tick &amp;&amp; (count == cmp);
+  wire fall  = s3[0] &amp;&amp; !s2[0];
+
+  always_ff @(posedge pclk or negedge presetn) begin
+    if (!presetn) begin
+      s1 &lt;= '0; s2 &lt;= '0; s3 &lt;= '0; gpio_out &lt;= '0;
+      pre &lt;= '0; cmp &lt;= 16'hFFFF; pcnt &lt;= '0; count &lt;= '0; status &lt;= '0; en &lt;= '0;
+    end else begin
+      s1 &lt;= gpio_in; s2 &lt;= s1; s3 &lt;= s2;
+      pcnt  &lt;= tick ? 16'd0 : pcnt + 16'd1;
+      if (tick) count &lt;= match ? 16'd0 : count + 16'd1;
+      if (wr &amp;&amp; idx == 10'd0) gpio_out &lt;= pwdata[7:0];
+      if (wr &amp;&amp; idx == 10'd2) begin pre &lt;= pwdata[15:0]; pcnt &lt;= '0; end
+      if (wr &amp;&amp; idx == 10'd3) begin cmp &lt;= pwdata[15:0]; count &lt;= '0; end
+      if (wr &amp;&amp; idx == 10'd6) en &lt;= pwdata[1:0];
+      // hardware set wins over a software clear in the same cycle
+      status[0] &lt;= match || (status[0] &amp;&amp; !(wr &amp;&amp; idx == 10'd5 &amp;&amp; pwdata[0]));
+      status[1] &lt;= fall  || (status[1] &amp;&amp; !(wr &amp;&amp; idx == 10'd5 &amp;&amp; pwdata[1]));
+    end
+  end
+
+  always_comb begin
+    case (idx)
+      10'd0:   prdata = {24'h0, gpio_out};
+      10'd1:   prdata = {24'h0, s2};
+      10'd2:   prdata = {16'h0, pre};
+      10'd3:   prdata = {16'h0, cmp};
+      10'd4:   prdata = {16'h0, count};
+      10'd5:   prdata = {30'h0, status};
+      10'd6:   prdata = {30'h0, en};
+      default: prdata = 32'h0;
+    endcase
+  end
+
+  assign irq = |(status &amp; en);
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="asoc"><pre data-copy>// D09 lab: the peripheral subsystem. One APB slave port in, three peripherals out.
+//
+//   memory map (APB address, 16 bits)
+//   0x0000 - 0x0FFF   UART
+//   0x1000 - 0x1FFF   SPI master
+//   0x2000 - 0x2FFF   GPIO, timer, interrupt status
+//   0x3000 - 0xFFFF   unmapped: the default slave answers with PSLVERR
+//
+// The decoder turns PSEL into one select per peripheral from PADDR[15:12] and returns the
+// selected slave's PRDATA/PREADY/PSLVERR (D08: two-level decoding, default slave).
+`default_nettype none
+
+module apb_soc #(
+  parameter logic [15:0] BAUD_RESET = 16'd10066
+) (
+  input  logic        pclk,
+  input  logic        presetn,
+  // APB slave port (from the bus master)
+  input  logic        psel,
+  input  logic        penable,
+  input  logic        pwrite,
+  input  logic [15:0] paddr,
+  input  logic [31:0] pwdata,
+  output logic [31:0] prdata,
+  output logic        pready,
+  output logic        pslverr,
+  // pins
+  output logic        uart_tx,
+  input  logic        uart_rx,
+  output logic        spi_sck,
+  output logic        spi_mosi,
+  input  logic        spi_miso,
+  output logic        spi_cs_n,
+  output logic [7:0]  gpio_out,
+  input  logic [7:0]  gpio_in,
+  output logic [2:0]  irq          // {gpio/timer, spi (none), uart}
+);
+  wire [3:0] page = paddr[15:12];
+  wire sel_u = psel &amp;&amp; page == 4'h0;
+  wire sel_s = psel &amp;&amp; page == 4'h1;
+  wire sel_g = psel &amp;&amp; page == 4'h2;
+  wire sel_d = psel &amp;&amp; page &gt; 4'h2;
+
+  logic [31:0] rd_u, rd_s, rd_g;
+  logic        rdy_u, rdy_s, rdy_g, err_u, err_s, err_g;
+
+  apb_uart #(.BAUD_RESET(BAUD_RESET)) u_uart (
+    .pclk(pclk), .presetn(presetn), .psel(sel_u), .penable(penable), .pwrite(pwrite), .paddr(paddr[11:0]), .pwdata(pwdata),
+    .prdata(rd_u), .pready(rdy_u), .pslverr(err_u), .tx(uart_tx), .rx(uart_rx), .irq(irq[0]));
+
+  apb_spi u_spi (
+    .pclk(pclk), .presetn(presetn), .psel(sel_s), .penable(penable), .pwrite(pwrite), .paddr(paddr[11:0]), .pwdata(pwdata),
+    .prdata(rd_s), .pready(rdy_s), .pslverr(err_s), .sck(spi_sck), .mosi(spi_mosi), .miso(spi_miso), .cs_n(spi_cs_n));
+  assign irq[1] = 1'b0;
+
+  apb_gpio_timer u_gpio (
+    .pclk(pclk), .presetn(presetn), .psel(sel_g), .penable(penable), .pwrite(pwrite), .paddr(paddr[11:0]), .pwdata(pwdata),
+    .prdata(rd_g), .pready(rdy_g), .pslverr(err_g), .gpio_out(gpio_out), .gpio_in(gpio_in), .irq(irq[2]));
+
+  always_comb begin
+    prdata = 32'h0; pready = 1'b1; pslverr = 1'b0;
+    if (sel_u)      begin prdata = rd_u; pready = rdy_u; pslverr = err_u; end
+    else if (sel_s) begin prdata = rd_s; pready = rdy_s; pslverr = err_s; end
+    else if (sel_g) begin prdata = rd_g; pready = rdy_g; pslverr = err_g; end
+    else if (sel_d) pslverr = penable;          // default slave: error in the ACCESS cycle
+  end
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="seq"><pre data-copy>// D09 lab: a boot-ROM sequencer, the APB master of the lab SoC.
+//
+// A real SoC's CPU runs boot code from a ROM at the reset vector. To keep the FPGA build small
+// and the bus traffic easy to follow, this lab replaces the CPU with a tiny programmable bus
+// master: after reset it fetches 64-bit instructions from a ROM (loaded from a .hex file made by
+// scripts/asm.py from boot.s) and turns each into APB transfers.
+//
+//   word = {op[63:60], addr[59:44], a[43:28], b[27:12], target[11:0]}
+//   op  name  action
+//   0   HALT  stop
+//   1   WR    write a to addr
+//   2   POLL  read addr until (data &amp; a) == b
+//   3   RD    read addr; B &lt;= data[7:0]                (B is the one data register)
+//   4   BEQ   read addr; if (data &amp; a) == b jump to target
+//   5   JMP   jump to target
+//   6   TXH   write the ASCII hex digit of B[7:4] to addr
+//   7   TXL   write the ASCII hex digit of B[3:0] to addr
+//   8   TXB   write B to addr
+//   9   XOR   read addr, write (data ^ a) back       (read-modify-write, e.g. toggle an LED)
+// err goes high (and stays) if any transfer gets PSLVERR.
+`default_nettype none
+
+module seq_master #(
+  parameter ROMFILE = "build/boot.hex",
+  parameter int DEPTH = 256
+) (
+  input  logic        clk,
+  input  logic        rst_n,
+  output logic        psel,
+  output logic        penable,
+  output logic        pwrite,
+  output logic [15:0] paddr,
+  output logic [31:0] pwdata,
+  input  logic [31:0] prdata,
+  input  logic        pready,
+  input  logic        pslverr,
+  output logic        halted,
+  output logic        err
+);
+  localparam logic [3:0] HALT = 4'd0, WR = 4'd1, POLL = 4'd2, RD = 4'd3, BEQ = 4'd4, JMP = 4'd5,
+                         TXH = 4'd6, TXL = 4'd7, TXB = 4'd8, XOR = 4'd9;
+  localparam logic [2:0] S_FETCH = 3'd0, S_DECODE = 3'd1, S_SETUP = 3'd2, S_ACCESS = 3'd3,
+                         S_EXEC = 3'd4, S_HALT = 3'd5;
+
+  logic [63:0] rom [0:DEPTH-1];
+  initial $readmemh(ROMFILE, rom);
+
+  logic [63:0] q;
+  logic [7:0]  pc, breg;
+  logic [2:0]  st;
+  logic [31:0] rdata;
+  logic        phase;                 // XOR: 0 = read done, 1 = write done
+
+  wire [3:0]  op   = q[63:60];
+  wire [15:0] addr = q[59:44];
+  wire [15:0] a    = q[43:28];
+  wire [15:0] b    = q[27:12];
+  wire [7:0]  tgt  = q[7:0];
+  wire        hit  = ((rdata[15:0] &amp; a) == b);
+
+  function automatic logic [7:0] hexc(input logic [3:0] n);
+    hexc = (n &lt; 4'd10) ? (8'h30 + {4'h0, n}) : (8'h37 + {4'h0, n});   // '0'..'9', 'A'..'F'
+  endfunction
+
+  always_ff @(posedge clk) q &lt;= rom[pc];   // synchronous ROM read: maps onto block RAM
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      st &lt;= S_FETCH; pc &lt;= '0; breg &lt;= '0; rdata &lt;= '0; phase &lt;= 1'b0; err &lt;= 1'b0;
+      psel &lt;= 1'b0; penable &lt;= 1'b0; pwrite &lt;= 1'b0; paddr &lt;= '0; pwdata &lt;= '0;
+    end else begin
+      case (st)
+        S_FETCH: st &lt;= S_DECODE;                       // q is valid one cycle after pc
+        S_DECODE: begin
+          paddr &lt;= addr;
+          case (op)
+            HALT: st &lt;= S_HALT;
+            JMP:  begin pc &lt;= tgt; st &lt;= S_FETCH; end
+            WR:   begin pwrite &lt;= 1'b1; pwdata &lt;= {16'h0, a};         st &lt;= S_SETUP; end
+            TXH:  begin pwrite &lt;= 1'b1; pwdata &lt;= {24'h0, hexc(breg[7:4])}; st &lt;= S_SETUP; end
+            TXL:  begin pwrite &lt;= 1'b1; pwdata &lt;= {24'h0, hexc(breg[3:0])}; st &lt;= S_SETUP; end
+            TXB:  begin pwrite &lt;= 1'b1; pwdata &lt;= {24'h0, breg};      st &lt;= S_SETUP; end
+            default: begin pwrite &lt;= 1'b0; st &lt;= S_SETUP; end         // POLL, RD, BEQ, XOR read
+          endcase
+        end
+        S_SETUP:  begin psel &lt;= 1'b1; penable &lt;= 1'b0; st &lt;= S_ACCESS; end
+        S_ACCESS: begin
+          penable &lt;= 1'b1;
+          if (penable &amp;&amp; pready) begin                 // the ACCESS cycle completes
+            psel &lt;= 1'b0; penable &lt;= 1'b0;
+            rdata &lt;= prdata;
+            if (pslverr) err &lt;= 1'b1;
+            st &lt;= S_EXEC;
+          end
+        end
+        S_EXEC: begin
+          st &lt;= S_FETCH;
+          case (op)
+            POLL: if (hit) pc &lt;= pc + 8'd1;            // otherwise fetch the same POLL again
+            RD:   begin breg &lt;= rdata[7:0]; pc &lt;= pc + 8'd1; end
+            BEQ:  pc &lt;= hit ? tgt : pc + 8'd1;
+            XOR:  if (!phase) begin                    // now write the modified value back
+                    phase &lt;= 1'b1; pwrite &lt;= 1'b1; pwdata &lt;= rdata ^ {16'h0, a}; st &lt;= S_SETUP;
+                  end else begin phase &lt;= 1'b0; pc &lt;= pc + 8'd1; end
+            default: pc &lt;= pc + 8'd1;
+          endcase
+        end
+        default: st &lt;= S_HALT;
+      endcase
+    end
+  end
+  assign halted = (st == S_HALT);
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="soc"><pre data-copy>// D09 lab: the whole SoC (boot-ROM sequencer + APB peripherals) and the iCEBreaker top level.
+`default_nettype none
+
+module soc #(
+  parameter ROMFILE = "build/boot.hex",
+  parameter logic [15:0] BAUD_RESET = 16'd10066
+) (
+  input  logic       clk,
+  input  logic       rst_n,
+  output logic       uart_tx,
+  input  logic       uart_rx,
+  output logic       spi_sck,
+  output logic       spi_mosi,
+  input  logic       spi_miso,
+  output logic       spi_cs_n,
+  output logic [7:0] gpio_out,
+  input  logic [7:0] gpio_in,
+  output logic [2:0] irq,
+  output logic       halted,
+  output logic       err
+);
+  logic        psel, penable, pwrite, pready, pslverr;
+  logic [15:0] paddr;
+  logic [31:0] pwdata, prdata;
+
+  seq_master #(.ROMFILE(ROMFILE)) u_master (
+    .clk(clk), .rst_n(rst_n), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr),
+    .pwdata(pwdata), .prdata(prdata), .pready(pready), .pslverr(pslverr), .halted(halted), .err(err));
+
+  apb_soc #(.BAUD_RESET(BAUD_RESET)) u_periph (
+    .pclk(clk), .presetn(rst_n), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr),
+    .pwdata(pwdata), .prdata(prdata), .pready(pready), .pslverr(pslverr),
+    .uart_tx(uart_tx), .uart_rx(uart_rx), .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_miso(spi_miso),
+    .spi_cs_n(spi_cs_n), .gpio_out(gpio_out), .gpio_in(gpio_in), .irq(irq));
+endmodule
+
+// iCEBreaker (iCE40UP5K-SG48) top level; pins in constraints/icebreaker.pcf.
+// The SPI master drives the board's configuration flash, which the FPGA may use freely once
+// it has loaded its bitstream; the program reads the flash's JEDEC ID.
+module top (
+  input  logic clk,          // 12 MHz
+  input  logic btn_n,        // user button, active low: reset
+  output logic tx,           // to the FTDI chip (second USB serial port)
+  input  logic rx,
+  output logic flash_sck,
+  output logic flash_ssb,
+  output logic flash_io0,    // MOSI
+  input  logic flash_io1,    // MISO
+  input  logic btn1,         // break-off board button 1 (GPIO_IN[0])
+  output logic ledg_n,       // green: GPIO_OUT[0], toggled by the timer loop
+  output logic ledr_n        // red: a bus error (PSLVERR) happened
+);
+  // reset: asynchronous assert from the button, synchronous release (D04)
+  logic [1:0] rsync;
+  always_ff @(posedge clk or negedge btn_n)
+    if (!btn_n) rsync &lt;= 2'b00; else rsync &lt;= {rsync[0], 1'b1};
+
+  logic [7:0] gout;
+  logic       err, halted;
+  logic [2:0] irq;
+  soc #(.ROMFILE("build/boot.hex")) u_soc (
+    .clk(clk), .rst_n(rsync[1]), .uart_tx(tx), .uart_rx(rx),
+    .spi_sck(flash_sck), .spi_mosi(flash_io0), .spi_miso(flash_io1), .spi_cs_n(flash_ssb),
+    .gpio_out(gout), .gpio_in({7'h0, ~btn1}), .irq(irq), .halted(halted), .err(err));
+  assign ledg_n = ~gout[0];
+  assign ledr_n = ~err;
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="boot"><pre data-copy>; D09 lab: the boot program, run by the sequencer in rtl/seq_master.sv.
+; Assemble: python3 scripts/asm.py boot.s -o build/boot.hex        (FPGA)
+;           python3 scripts/asm.py boot.s -o build/boot_sim.hex -D SIM   (fast simulation)
+
+.equ UART   0x0000          ; peripheral bases (the memory map in rtl/apb_soc.sv)
+.equ SPI    0x1000
+.equ GPIO   0x2000
+
+.ifdef SIM
+.equ BAUDINC 16384          ; tick16 every 4 clocks: one bit = 64 clocks
+.equ SPIDIV  1              ; SCK half-period 2 clocks
+.equ PRESC   9              ; timer tick every 10 clocks
+.equ TCMP    49             ; match every 500 clocks
+.else
+.equ BAUDINC 10066          ; 115200 baud from 12 MHz: 16 * 115200 * 65536 / 12e6
+.equ SPIDIV  2              ; SCK = 12 MHz / (2 * 3) = 2 MHz
+.equ PRESC   11999          ; 1 kHz timer tick
+.equ TCMP    249            ; match every 250 ms: the LED toggles at 2 Hz
+.endif
+
+        WR   UART+0x08, BAUDINC         ; baud rate
+        WR   SPI+0x08, SPIDIV&lt;&lt;8        ; SPI mode 0 (CPOL 0, CPHA 0), clock divider
+        WR   GPIO+0x08, PRESC           ; timer prescaler
+        WR   GPIO+0x0C, TCMP            ; timer compare
+        WR   GPIO+0x18, 3               ; IRQ_ENABLE: timer match and button
+        PUTS UART, "D09 SoC\r\n"
+
+; read the SPI flash JEDEC ID: CS low, command 0x9F, then three bytes come back
+        WR   SPI+0x0C, 1                ; CS active
+        WR   SPI+0x00, 0x9F             ; command
+        POLL SPI+0x04, 1, 0             ; wait while busy
+        PUTS UART, "JEDEC "
+        WR   SPI+0x00, 0x00             ; dummy byte clocks out the manufacturer ID
+        POLL SPI+0x04, 1, 0
+        RD   SPI+0x00
+        PUTHEX UART
+        WR   SPI+0x00, 0x00             ; memory type
+        POLL SPI+0x04, 1, 0
+        RD   SPI+0x00
+        PUTHEX UART
+        WR   SPI+0x00, 0x00             ; capacity
+        POLL SPI+0x04, 1, 0
+        RD   SPI+0x00
+        PUTHEX UART
+        WR   SPI+0x0C, 0                ; CS inactive
+        PUTS UART, "\r\n"
+
+; main loop: echo received characters, toggle the LED on every timer match,
+; print '!' when the button is pressed
+loop:   BEQ  UART+0x04, 2, 2, echo      ; STATUS.rx_valid
+        BEQ  GPIO+0x14, 1, 1, blink     ; IRQ_STATUS.timer
+        BEQ  GPIO+0x14, 2, 2, button    ; IRQ_STATUS.button
+        JMP  loop
+echo:   RD   UART+0x00                  ; reading DATA clears rx_valid
+        POLL UART+0x04, 1, 0
+        TXB  UART+0x00
+        JMP  loop
+blink:  XOR  GPIO+0x00, 1               ; toggle GPIO_OUT[0] (green LED)
+        WR   GPIO+0x14, 1               ; clear the timer flag (write 1 to clear)
+        JMP  loop
+button: WR   GPIO+0x14, 2
+        PUTS UART, "!"
+        JMP  loop</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="asm"><pre data-copy>#!/usr/bin/env python3
+"""D09 lab: assembler for the boot-ROM sequencer (rtl/seq_master.sv).
+
+    asm.py boot.s -o build/boot.hex [-D SIM] [--list]
+
+Source format, one instruction per line, ';' starts a comment:
+    .equ NAME value            constant (expressions may use + - * &lt;&lt; | and earlier names)
+    .ifdef NAME / .else / .endif
+    label:
+    WR   addr, value           POLL addr, mask, value      RD  addr
+    BEQ  addr, mask, value, label                          JMP label
+    TXH  addr   TXL addr   TXB addr   XOR addr, mask       HALT
+Macros:
+    PUTS   uart, "text"        for each character: POLL uart+4,1,0 then WR uart,char
+    PUTHEX uart                print B as two hex digits
+Output: one 64-bit word per line in hex, padded with HALT to 256 words.
+"""
+import re, sys, argparse
+
+OPS = {"HALT": 0, "WR": 1, "POLL": 2, "RD": 3, "BEQ": 4, "JMP": 5, "TXH": 6, "TXL": 7, "TXB": 8, "XOR": 9}
+
+def word(op, addr=0, a=0, b=0, tgt=0):
+    for v, w in ((addr, 16), (a, 16), (b, 16), (tgt, 12)):
+        if not 0 &lt;= v &lt; (1 &lt;&lt; w):
+            raise ValueError(f"field value {v:#x} does not fit in {w} bits")
+    return (OPS[op] &lt;&lt; 60) | (addr &lt;&lt; 44) | (a &lt;&lt; 28) | (b &lt;&lt; 12) | tgt
+
+def split_args(s):
+    out, cur, q = [], "", False
+    for ch in s:
+        if ch == '"': q = not q
+        if ch == "," and not q: out.append(cur.strip()); cur = ""
+        else: cur += ch
+    if cur.strip(): out.append(cur.strip())
+    return out
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("src"); ap.add_argument("-o", required=True)
+    ap.add_argument("-D", action="append", default=[]); ap.add_argument("--list", action="store_true")
+    args = ap.parse_args()
+    env, defs = {}, set(args.D)
+
+    def ev(e):
+        e = e.strip()
+        if e.startswith("'") and e.endswith("'"): return ord(e[1:-1])
+        return int(eval(re.sub(r"[A-Za-z_]\w*", lambda m: str(env[m.group(0)]) if m.group(0) in env else m.group(0), e), {"__builtins__": {}}))
+
+    # pass 1: conditionals, constants, macro expansion, labels
+    prog, labels, stack = [], {}, []
+    for n, raw in enumerate(open(args.src, encoding="utf-8"), 1):
+        line = raw.split(";", 1)[0].rstrip() if '"' not in raw else raw.rstrip()
+        if '"' in line:                                   # keep ';' inside strings
+            m = re.match(r'([^"]*"[^"]*")\s*(;.*)?$', line); line = m.group(1) if m else line
+        s = line.strip()
+        if not s: continue
+        if s.startswith(".ifdef"): stack.append(s.split()[1] in defs); continue
+        if s == ".else": stack[-1] = not stack[-1]; continue
+        if s == ".endif": stack.pop(); continue
+        if not all(stack): continue
+        if s.startswith(".equ"):
+            _, name, val = s.split(None, 2); env[name] = ev(val); continue
+        m = re.match(r"(\w+):\s*(.*)$", s)
+        if m:
+            labels[m.group(1)] = len(prog); s = m.group(2).strip()
+            if not s: continue
+        op, _, rest = s.partition(" ")
+        op = op.upper(); a = split_args(rest)
+        if op == "PUTS":
+            uart = ev(a[0]); text = bytes(a[1].strip('"'), "utf-8").decode("unicode_escape")
+            for ch in text:
+                prog.append((n, "POLL", [str(uart + 4), "1", "0"], "PUTS: wait for TX idle")); prog.append((n, "WR", [str(uart), str(ord(ch))], "PUTS: " + repr(ch)))
+        elif op == "PUTHEX":
+            uart = ev(a[0])
+            for o in ("TXH", "TXL"):
+                prog.append((n, "POLL", [str(uart + 4), "1", "0"], "PUTHEX: wait for TX idle")); prog.append((n, o, [str(uart)], "PUTHEX: one hex digit of B"))
+        elif op in OPS: prog.append((n, op, a, ""))
+        else: sys.exit(f"{args.src}:{n}: unknown instruction {op}")
+
+    # pass 2: encode
+    words, listing = [], []
+    for i, (n, op, a, note) in enumerate(prog):
+        try:
+            if op == "HALT": w = word(op)
+            elif op == "JMP": w = word(op, tgt=labels[a[0]])
+            elif op == "WR": w = word(op, ev(a[0]), ev(a[1]))
+            elif op == "POLL": w = word(op, ev(a[0]), ev(a[1]), ev(a[2]))
+            elif op == "BEQ": w = word(op, ev(a[0]), ev(a[1]), ev(a[2]), labels[a[3]])
+            elif op == "XOR": w = word(op, ev(a[0]), ev(a[1]))
+            else: w = word(op, ev(a[0]))                  # RD, TXH, TXL, TXB
+        except Exception as e:
+            sys.exit(f"{args.src}:{n}: {e}")
+        words.append(w); listing.append((f"{i:3d}  {w:016x}  {op:5s} {', '.join(a):28s}" + (f" ; {note}" if note else "")).rstrip())
+    if len(words) &gt; 256: sys.exit(f"program is {len(words)} words; the ROM holds 256")
+    with open(args.o, "w", newline="\n") as f:
+        for w in words + [0] * (256 - len(words)): f.write(f"{w:016x}\n")
+    print(f"{args.o}: {len(words)} instructions, {256 - len(words)} words free" + (f" (defines: {', '.join(sorted(defs))})" if defs else ""))
+    if args.list: print("\n".join(listing))
+
+if __name__ == "__main__":
+    main()</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="tbu"><pre data-copy>// D09 lab: self-checking testbench for apb_uart.
+//   1. loopback: every byte value 0..255 out of TX and back in through RX
+//   2. baud-rate tolerance: the testbench sends to RX with its bit time off by -6 % .. +6 %
+//   3. a framing error, an overrun and a glitch on the idle line
+//   4. the receive interrupt
+`timescale 1ns/1ps
+`default_nettype none
+
+module tb_uart;
+  localparam real TCLK = 10.0;               // 100 MHz
+  localparam int  INC  = 16384;              // tick16 every 4 clocks: 1 bit = 64 clocks = 640 ns
+  localparam real TBIT = 64 * TCLK;
+
+  logic clk = 0, rst_n = 0;
+  always #(TCLK / 2) clk = ~clk;
+  logic psel = 0, penable = 0, pwrite = 0, pready, pslverr, irq, tx, rx, loop = 1, rx_drv = 1;
+  logic [11:0] paddr = 0;
+  logic [31:0] pwdata = 0, prdata, d;
+  int errors = 0;
+
+  assign rx = loop ? tx : rx_drv;
+  apb_uart #(.BAUD_RESET(16'(INC))) dut (.pclk(clk), .presetn(rst_n), .psel(psel), .penable(penable),
+    .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata), .prdata(prdata), .pready(pready), .pslverr(pslverr),
+    .tx(tx), .rx(rx), .irq(irq));
+
+  `include "apb_bfm.svh"
+
+  // drive one 8N1 frame onto RX with a given bit time (and stop-bit value)
+  task automatic send(input logic [7:0] b, input real tbit, input logic stopbit);
+    rx_drv = 0; #(tbit);
+    for (int i = 0; i &lt; 8; i++) begin rx_drv = b[i]; #(tbit); end
+    rx_drv = stopbit; #(tbit);
+    rx_drv = 1;
+  endtask
+
+  task automatic wait_rx(output logic ok);
+    ok = 0;
+    for (int t = 0; t &lt; 400 &amp;&amp; !ok; t++) begin apb_read(12'h004, d); if (d[1]) ok = 1; end
+  endtask
+
+  initial begin
+    logic ok;
+    logic [7:0] b;
+    int good, total;
+    real e;
+    if ($test$plusargs("vcd")) begin $dumpfile("tb_uart.vcd"); $dumpvars(0, tb_uart); end
+    #(5 * TCLK) rst_n = 1;
+
+    // ---- 1. loopback, all 256 byte values
+    for (int v = 0; v &lt; 256; v++) begin
+      do apb_read(12'h004, d); while (d[0]);            // wait until TX is idle: writes while busy are ignored
+      apb_write(12'h000, v);
+      wait_rx(ok);
+      apb_read(12'h000, d);
+      if (!ok) begin errors++; if (errors &lt;= 5) $display("  FAIL loopback %02h: nothing received", v); end
+      else expect_eq("loopback byte", d[7:0], v[7:0]);
+    end
+    $display("loopback: 256 bytes sent and received, %0d errors", errors);
+
+    // ---- 2. baud-rate tolerance (RX driven by the testbench)
+    loop = 0;
+    $display("baud error   bytes correct");
+    for (int k = -6; k &lt;= 6; k += 1) begin
+      e = k / 100.0; good = 0; total = 32;
+      for (int n = 0; n &lt; total; n++) begin
+        b = $urandom;
+        fork send(b, TBIT * (1.0 + e), 1'b1); join_none
+        wait_rx(ok);
+        apb_read(12'h000, d);
+        if (ok &amp;&amp; d[7:0] == b) good++;
+        apb_write(12'h004, 32'hC);                       // clear sticky error bits
+        #(3 * TBIT);
+      end
+      $display("  %s%0d %%       %2d / %0d%s", (k &lt; 0) ? "-" : "+", (k &lt; 0) ? -k : k, good, total, (k &gt;= -3 &amp;&amp; k &lt;= 3) ? "   (must be 32)" : "");
+      if (k &gt;= -3 &amp;&amp; k &lt;= 3 &amp;&amp; good != total) begin errors++; $display("  FAIL: errors at %0d %% baud error", k); end
+    end
+
+    // ---- 3a. framing error: stop bit 0
+    send(8'h55, TBIT, 1'b0); #(2 * TBIT);
+    apb_read(12'h004, d); expect_eq("frame_err set", d[3], 1'b1); expect_eq("no rx_valid on frame error", d[1], 1'b0);
+    apb_write(12'h004, 32'h8); apb_read(12'h004, d); expect_eq("frame_err cleared by W1C", d[3], 1'b0);
+    // ---- 3b. overrun: two bytes without reading DATA
+    send(8'h11, TBIT, 1'b1); send(8'h22, TBIT, 1'b1); #(TBIT);
+    apb_read(12'h004, d); expect_eq("overrun set", d[2], 1'b1);
+    apb_read(12'h000, d); expect_eq("newest byte kept", d[7:0], 8'h22);
+    apb_write(12'h004, 32'h4);
+    // ---- 3c. a 300 ns glitch on the idle line is not a start bit
+    rx_drv = 0; #300; rx_drv = 1; #(12 * TBIT);
+    apb_read(12'h004, d); expect_eq("glitch ignored", d[1], 1'b0);
+    // ---- 4. receive interrupt
+    apb_write(12'h00C, 32'h1); expect_eq("irq low with nothing received", irq, 1'b0);
+    send(8'hA5, TBIT, 1'b1); #(TBIT);
+    expect_eq("irq on rx_valid", irq, 1'b1);
+    apb_read(12'h000, d); @(posedge clk); expect_eq("irq cleared by reading DATA", irq, 1'b0);
+    // ---- unmapped register
+    apb_read(12'h010, d); // PSLVERR is checked by watching the bus below
+
+    if (errors == 0) $display("PASS tb_uart");
+    else             $display("FAIL tb_uart: %0d errors", errors);
+    $finish;
+  end
+
+  // PSLVERR must appear for the unmapped offset 0x10 and nowhere else
+  always @(posedge clk) if (psel &amp;&amp; penable &amp;&amp; pready &amp;&amp; (pslverr !== (paddr == 12'h010))) begin
+    errors++; $display("  FAIL PSLVERR=%b at offset %h", pslverr, paddr);
+  end
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="tbs"><pre data-copy>// D09 lab: the whole SoC running the boot program (build/boot_sim.hex, assembled with -D SIM).
+// Models on the pins: a UART receiver and transmitter (a terminal), a SPI flash that answers
+// the JEDEC ID command 0x9F with EF 40 18 (a Winbond W25Q128, as on the iCEBreaker), and a button.
+// Checks: the printed text, the echo, the button message, the LED blink period, no bus errors.
+`timescale 1ns/1ps
+`default_nettype none
+
+module tb_soc;
+  localparam real TCLK = 10.0;
+  localparam real TBIT = 64 * TCLK;            // BAUD 16384 -&gt; 64 clocks per bit
+  logic clk = 0, rst_n = 0;
+  always #(TCLK / 2) clk = ~clk;
+
+  logic tx, rx = 1, sck, mosi, miso = 0, cs_n, halted, err;
+  logic [7:0] gout, gin = 8'h01;
+  logic [2:0] irq;
+  int errors = 0;
+
+  soc #(.ROMFILE("build/boot_sim.hex"), .BAUD_RESET(16'd16384)) dut (
+    .clk(clk), .rst_n(rst_n), .uart_tx(tx), .uart_rx(rx), .spi_sck(sck), .spi_mosi(mosi), .spi_miso(miso),
+    .spi_cs_n(cs_n), .gpio_out(gout), .gpio_in(gin), .irq(irq), .halted(halted), .err(err));
+
+  // ---------------- terminal: UART receiver model ----------------
+  byte text [$];
+  initial forever begin
+    logic [7:0] ch;
+    @(negedge tx);
+    #(TBIT / 2);
+    if (tx == 0) begin
+      for (int i = 0; i &lt; 8; i++) begin #(TBIT); ch[i] = tx; end
+      #(TBIT);
+      if (tx !== 1) begin errors++; $display("  FAIL framing error from the SoC"); end
+      text.push_back(ch);
+      if (ch == 8'h0A) $write("\n"); else if (ch != 8'h0D) $write("%c", ch);
+    end
+  end
+  task automatic send(input logic [7:0] b);
+    rx = 0; #(TBIT);
+    for (int i = 0; i &lt; 8; i++) begin rx = b[i]; #(TBIT); end
+    rx = 1; #(TBIT);
+  endtask
+
+  // ---------------- SPI flash model (mode 0) ----------------
+  logic [7:0] cmd;
+  int nbit;
+  logic [23:0] id = 24'hEF4018;
+  always @(negedge cs_n) begin nbit = 0; cmd = 0; end
+  always @(posedge sck) if (!cs_n) begin if (nbit &lt; 8) cmd = {cmd[6:0], mosi}; nbit++; end
+  always @(negedge sck) if (!cs_n &amp;&amp; nbit &gt;= 8)
+    miso = (cmd == 8'h9F &amp;&amp; nbit &lt; 32) ? id[23 - (nbit - 8)] : 1'b0;
+
+  // ---------------- LED period ----------------
+  int cyc = 0, t_prev = -1, n_toggle = 0, pmin = 1 &lt;&lt; 30, pmax = 0;
+  logic led_q = 0;
+  always @(posedge clk) begin
+    cyc++;
+    if (gout[0] != led_q) begin
+      if (t_prev &gt;= 0) begin pmin = (cyc - t_prev) &lt; pmin ? cyc - t_prev : pmin; pmax = (cyc - t_prev) &gt; pmax ? cyc - t_prev : pmax; end
+      t_prev = cyc; n_toggle++;
+    end
+    led_q &lt;= gout[0];
+  end
+
+  // compare the received characters with a packed string (Icarus 12 mishandles string indexing)
+  function automatic bit text_is(input logic [8*32-1:0] s, input int n);
+    text_is = (text.size() == n);
+    for (int i = 0; i &lt; n; i++) if (text_is &amp;&amp; text[i] != s[8*(n-1-i) +: 8]) text_is = 0;
+  endfunction
+
+  initial begin
+    if ($test$plusargs("vcd")) begin $dumpfile("tb_soc.vcd"); $dumpvars(0, tb_soc); end
+    #(5 * TCLK) rst_n = 1;
+    while (text.size() &lt; 23) #(TBIT);         // (Icarus does not re-evaluate wait() on a queue size)
+    #(20 * TBIT);
+    if (!text_is("D09 SoC\015\012JEDEC EF4018\015\012", 23)) begin errors++; $display("  FAIL boot text (%0d characters)", text.size()); end
+    else $display("boot text OK");
+    // echo
+    text.delete();
+    send("A"); send("z");
+    #(25 * TBIT);
+    if (!text_is("Az", 2)) begin errors++; $display("  FAIL echo: %0d characters back", text.size()); end
+    else $display("\necho OK");
+    // button: falling edge on GPIO_IN[0]
+    text.delete();
+    gin[0] = 0; #(20 * TBIT); gin[0] = 1; #(20 * TBIT);
+    if (!text_is("!", 1)) begin errors++; $display("  FAIL button message"); end
+    else $display("\nbutton OK");
+    // LED: PRESCALE 9, COMPARE 49 -&gt; a timer match, and so a toggle, every 500 clocks.
+    // Measure in a quiet window (no UART traffic delaying the loop).
+    n_toggle = 0; t_prev = -1; pmin = 1 &lt;&lt; 30; pmax = 0;
+    #(6000 * TCLK);
+    $display("LED toggled %0d times, period %0d..%0d clocks (timer: 500)", n_toggle, pmin, pmax);
+    if (n_toggle &lt; 10 || pmin &lt; 480 || pmax &gt; 520) begin errors++; $display("  FAIL LED period"); end
+    if (err) begin errors++; $display("  FAIL a bus transfer got PSLVERR"); end
+    if (halted) begin errors++; $display("  FAIL the sequencer halted"); end
+    if (errors == 0) $display("PASS tb_soc");
+    else             $display("FAIL tb_soc: %0d errors", errors);
+    $finish;
+  end
+  initial begin #(5ms); $display("FAIL tb_soc: timeout"); $finish; end
+endmodule
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="pcf"><pre data-copy># D09 lab: pin constraints for the iCEBreaker board (iCE40UP5K-SG48).
+# set_io &lt;port in rtl/soc.sv module top&gt; &lt;package pin&gt;
+set_io clk        35   # 12 MHz oscillator
+set_io btn_n      10   # user button (reset), active low
+set_io tx          9   # UART TX -&gt; FTDI, the board's second USB serial port
+set_io rx          6   # UART RX &lt;- FTDI
+set_io flash_sck  15   # SPI flash: the same chip the FPGA configures from
+set_io flash_ssb  16   #   chip select, active low
+set_io flash_io0  14   #   MOSI (flash IO0 / DI)
+set_io flash_io1  17   #   MISO (flash IO1 / DO)
+set_io btn1       20   # break-off board button 1, active high
+set_io ledg_n     37   # green LED, active low
+set_io ledr_n     11   # red LED, active low</pre></div>
+          <div class="tabpanel" data-group="labfile9" data-tab="mk"><pre data-copy># D09 lab: UART + SPI + GPIO/timer on APB, driven by a boot-ROM sequencer, built for an
+# iCE40 UP5K (iCEBreaker board) with the open-source flow.
+#
+#   make            all four testbenches in Icarus, then the bitstream and its report
+#   make sim        tb_uart, tb_spi, tb_gpio, tb_soc (each must print PASS)
+#   make SIM=verilator sim     the same testbenches in Verilator (--timing)
+#   make asm        assemble boot.s -&gt; build/boot.hex (FPGA) and build/boot_sim.hex (-D SIM)
+#   make synth      Yosys synth_ice40     -&gt; build/top.json, build/synth.log
+#   make pnr        nextpnr-ice40         -&gt; build/top.asc, build/report.json
+#   make bit        icepack               -&gt; build/top.bin
+#   make report     utilisation and Fmax
+#   make prog       program the iCEBreaker (openFPGALoader; iceprog also works)
+#   make term       open the board's serial port at 115200 baud (picocom)
+#   make openocd-dry  OpenOCD without hardware: parses openocd/dry-run.cfg, starts the GDB server
+#   make wave T=tb_soc   simulate one testbench with a VCD and open GTKWave
+#   make clean
+SIM      ?= icarus
+IVERILOG ?= iverilog -g2012
+VERILATOR?= verilator
+YOSYS    ?= yosys
+NEXTPNR  ?= nextpnr-ice40
+ICEPACK  ?= icepack
+PYTHON   ?= python3
+LOADER   ?= openFPGALoader
+OPENOCD  ?= openocd
+TTY      ?= /dev/ttyUSB1
+DEVICE   := --up5k --package sg48
+PCF      := constraints/icebreaker.pcf
+FREQ     ?= 12
+BUILD    := build
+RTL      := rtl/uart.sv rtl/apb_uart.sv rtl/apb_spi.sv rtl/apb_gpio_timer.sv rtl/apb_soc.sv rtl/seq_master.sv rtl/soc.sv
+TBS      := tb_uart tb_spi tb_gpio tb_soc
+
+all: sim bit report
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+asm: $(BUILD)/boot.hex $(BUILD)/boot_sim.hex
+$(BUILD)/boot.hex: boot.s scripts/asm.py | $(BUILD)
+	$(PYTHON) scripts/asm.py boot.s -o $@
+$(BUILD)/boot_sim.hex: boot.s scripts/asm.py | $(BUILD)
+	$(PYTHON) scripts/asm.py boot.s -o $@ -D SIM
+
+sim: $(BUILD)/boot_sim.hex
+	@for t in $(TBS); do echo "== $$t ($(SIM))"; $(MAKE) -s run T=$$t || exit 1; done
+
+run: | $(BUILD)
+ifeq ($(SIM),verilator)
+	@$(VERILATOR) --binary --timing -Wno-fatal -Wno-lint -Wno-style --timescale 1ns/1ps -Itb \
+	  --top-module $(T) -o $(T) --Mdir $(BUILD)/obj_$(T) $(RTL) tb/$(T).sv &gt; $(BUILD)/$(T).build.log 2&gt;&amp;1 \
+	  || (tail -20 $(BUILD)/$(T).build.log; exit 1)
+	@$(BUILD)/obj_$(T)/$(T) $(ARGS) | tee $(BUILD)/$(T).log; grep -q '^PASS' $(BUILD)/$(T).log
+else
+	@$(IVERILOG) -Itb -o $(BUILD)/$(T).vvp $(RTL) tb/$(T).sv
+	@vvp -n $(BUILD)/$(T).vvp $(ARGS) | grep -v VCD | tee $(BUILD)/$(T).log; grep -q '^PASS' $(BUILD)/$(T).log
+endif
+
+wave: $(BUILD)/boot_sim.hex
+	$(MAKE) run T=$(T) SIM=icarus ARGS=+vcd
+	gtkwave $(T).vcd &amp;
+
+synth: $(BUILD)/top.json
+$(BUILD)/top.json: $(RTL) $(BUILD)/boot.hex
+	$(YOSYS) -q -l $(BUILD)/synth.log -p "read_verilog -sv $(RTL); synth_ice40 -top top -json $@; stat"
+
+pnr: $(BUILD)/top.asc
+$(BUILD)/top.asc: $(BUILD)/top.json $(PCF)
+	$(NEXTPNR) $(DEVICE) --json $&lt; --pcf $(PCF) --freq $(FREQ) --asc $@ --report $(BUILD)/report.json -q -l $(BUILD)/pnr.log
+
+bit: $(BUILD)/top.bin
+$(BUILD)/top.bin: $(BUILD)/top.asc
+	$(ICEPACK) $&lt; $@
+	@ls -l $@ | awk '{print "bitstream: " $$5 " bytes"}'
+
+report: $(BUILD)/top.asc
+	@$(PYTHON) scripts/report.py $(BUILD)/report.json $(BUILD)/pnr.log
+
+prog: $(BUILD)/top.bin
+	$(LOADER) -b ice40_generic $&lt;
+
+term:
+	picocom -b 115200 $(TTY)
+
+openocd-dry:
+	-timeout 20 $(OPENOCD) -f openocd/dry-run.cfg -c "init; shutdown"
+
+clean:
+	rm -rf $(BUILD) *.vcd
+
+.PHONY: all asm sim run wave synth pnr bit report prog term openocd-dry clean</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d09-s1"><label for="s1">Run the four testbenches</label></div>
+          <div class="step-body">
+<pre data-copy>unzip d09_lab.zip -d d09 &amp;&amp; cd d09
+git init &amp;&amp; printf 'build/\n*.vcd\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D09 lab: starting point"
+make sim</pre>
+<pre class="mini">== tb_uart (icarus)
+loopback: 256 bytes sent and received, 0 errors
+baud error   bytes correct
+  -6 %       13 / 32
+  -5 %       32 / 32
+  ...
+  +5 %       32 / 32
+  +6 %       17 / 32
+PASS tb_uart
+== tb_spi (icarus)
+mode CPOL CPHA  DIV  SCK period   bytes ok
+  0    0    0    0      20 ns      16 / 16
+  ...
+  3    1    1    3      80 ns      16 / 16
+PASS tb_spi
+== tb_gpio (icarus)
+timer: PRESCALE=3 COMPARE=9 -> match every 40 clocks (expected 40)
+PASS tb_gpio
+== tb_soc (icarus)
+D09 SoC
+JEDEC EF4018
+boot text OK
+Az
+echo OK
+!
+button OK
+LED toggled 12 times, period 490..510 clocks (timer: 500)
+PASS tb_soc</pre>
+            <p><code>tb_uart</code> loops TX back into RX for all 256 byte values, then drives RX from the testbench with its bit time off by −6 % to +6 %: every byte arrives correctly up to ±5 %, and errors appear at ±6 %, as section 1 predicts. It also checks a framing error, an overrun, a 300 ns glitch and the receive interrupt. <code>tb_spi</code> exchanges random bytes with a behavioural slave in all four modes and four clock dividers. <code>tb_soc</code> runs the boot program (assembled with <code>-D SIM</code> for a fast baud rate and timer) against a terminal model and a SPI-flash model.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d09-s2"><label for="s2">Run them on a second simulator</label></div>
+          <div class="step-body">
+<pre data-copy>make sim SIM=verilator</pre>
+            <p>All four pass in Verilator 5 too. The counts at ±6 % differ (17 and 24 of 32 instead of 13 and 17) because the random bytes differ: which bytes survive a marginal baud rate depends on their bit patterns. The ±5 % rows are 32/32 in both.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d09-s3"><label for="s3">Read the boot program</label></div>
+          <div class="step-body">
+<pre data-copy>python3 scripts/asm.py boot.s -o build/boot.hex --list | less</pre>
+<pre class="mini">build/boot.hex: 79 instructions, 177 words free
+  0  1000827520000000  WR    UART+0x08, BAUDINC
+  1  1100802000000000  WR    SPI+0x08, SPIDIV&lt;&lt;8
+  ...
+ 23  1100c00010000000  WR    SPI+0x0C, 1
+ 24  11000009f0000000  WR    SPI+0x00, 0x9F
+ 25  2100400010000000  POLL  SPI+0x04, 1, 0
+ ...
+ 64  4000400020002044  BEQ   UART+0x04, 2, 2, echo
+ 65  4201400010001048  BEQ   GPIO+0x14, 1, 1, blink
+ 66  420140002000204b  BEQ   GPIO+0x14, 2, 2, button
+ 67  5000000000000040  JMP   loop</pre>
+            <p>Each line is one 64-bit ROM word: opcode, APB address, two 16-bit operands and a jump target. Find the JEDEC read (CS active, send 0x9F, three dummy bytes, CS inactive) and the main loop, which polls three status bits. Then run <code>make wave T=tb_soc</code> and find the same transfers on PSEL, PENABLE and PADDR: two cycles each, SETUP then ACCESS.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d09-s4"><label for="s4">Build the bitstream</label></div>
+          <div class="step-body">
+<pre data-copy>make bit report</pre>
+<pre class="mini">bitstream: 104090 bytes
+== utilisation (used / available)
+    602 /  5280   11.4 %  logic cells (LUT4 + flip-flop + carry)
+      2 /    30    6.7 %  block RAM (SB_RAM40_4K, 4 kbit)
+     11 /    96   11.5 %  I/O pins
+      7 /     8   87.5 %  global clock/reset buffers
+== timing
+  clk$SB_IO_IN_$glb_clk: 43.1 MHz achieved, 12.0 MHz target  PASS
+  critical path: 7.60 ns in logic + 15.60 ns in routing = 23.20 ns</pre>
+            <p>Synthesis (<code>build/synth.log</code>) reports 452 LUT4s, 291 flip-flops, 75 carry cells and 2 block RAMs: the boot ROM. The three peripherals and the sequencer use about a ninth of the smallest common iCE40, and the design meets timing with a 3.6× margin. Open <code>constraints/icebreaker.pcf</code>: every top-level port has a pin, including the four flash pins.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d09-s5"><label for="s5">Run it on the board (if you have an iCEBreaker)</label></div>
+          <div class="step-body">
+<pre data-copy>make prog        # openFPGALoader -b ice40_generic build/top.bin  (or: iceprog build/top.bin)
+make term        # picocom -b 115200 /dev/ttyUSB1; press the board's reset button</pre>
+            <p>Expected: <code>D09 SoC</code> and <code>JEDEC EF4018</code> (another flash chip gives a different ID), the green LED blinking twice a second, your keystrokes echoed, and <code>!</code> for button 1. The red LED lights if a bus transfer ever gets PSLVERR. <b>This step was not run for this course page:</b> the bitstream was built and the design simulated, but no board was attached. openFPGALoader 0.12.0 was checked to list the <code>ice40_generic</code> board for the iCEBreaker's FT2232H.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d09-s6"><label for="s6">OpenOCD dry run</label></div>
+          <div class="step-body">
+<pre data-copy>make openocd-dry</pre>
+            <p>The output is the one shown in section 8. Read <code>openocd/riscv-ft2232.cfg</code> line by line: adapter, channel, speed, TAP, target, work area.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Add <b>even parity</b> to the UART: a CTRL bit that enables it, a parity bit in TX, and a sticky parity-error flag in STATUS. Extend <code>tb_uart</code> to check that a flipped bit is caught.</li>
+            <li>Change the receiver to sample only at tick 8 (no vote). Inject short noise pulses in the middle of data bits in <code>tb_uart</code> and show which version survives.</li>
+            <li>Add a <b>READ</b> to <code>boot.s</code>: command 0x03 and address 0x000000 (where the FPGA's own bitstream starts), and print the first 8 bytes. The lab's <code>build/top.bin</code> begins FF 00 00 FF 7E AA 99 7E (a comment field, then the iCE40 sync word); extend the flash model in <code>tb_soc</code> to return those bytes and check the printout.</li>
+            <li>Add a <b>PWM</b> output to the timer (DUTY register; output high while COUNT &lt; DUTY) and drive the red LED with it. Report the logic-cell count before and after.</li>
+            <li>Add the irq lines to the sequencer as a WAIT instruction (wait until any enabled irq is high), and replace the polling loop with it. Measure, in <code>tb_soc</code>, the clocks from a timer match to the LED toggle in both versions.</li>
+            <li>(Stretch) Replace <code>seq_master</code> with the D07 RV32I core and a small instruction ROM, write the boot program in C, and print the JEDEC ID from software. Report the size and F<sub>max</sub> of the result.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. A UART sends 'A' (0x41) as 8N1. Write the bits on the line, in order.</summary><p>Start 0, then data LSB first: 1 0 0 0 0 0 1 0, then stop 1. Ten bits: 0 1000 0010 1.</p></details>
+          <details><summary>2. Why does a UART receiver sample in the middle of each bit, and why with a 16× clock?</summary><p>The middle is as far as possible from both edges, which leaves room for clock mismatch and edge jitter. The 16× tick lets the receiver find the start edge to within 1/16 of a bit and then count to the middle of each bit; a 1× clock could land anywhere in the bit.</p></details>
+          <details><summary>3. A 50 MHz clock and 921600 baud with 16× oversampling: what does an integer divider give, and what is the error?</summary><p>50e6 / (16 × 921600) = 3.39, so 3: 50e6 / 48 = 1,041,667 baud, 13 % fast: unusable. A fractional generator (or a 4× or 8× oversampling receiver with a better ratio) is needed.</p></details>
+          <details><summary>4. A SPI slave samples on the falling edge and its SCK idles high. Which mode is it?</summary><p>CPOL = 1 (idle high). With SCK idling high the first edge is falling, so sampling on it means CPHA = 0: mode 2.</p></details>
+          <details><summary>5. Why must the master send a byte to read one from a SPI slave?</summary><p>SPI moves one bit in each direction per SCK cycle, and only the master makes SCK. To clock 8 bits out of the slave it must clock 8 bits out of itself: a dummy byte (often 0x00 or 0xFF).</p></details>
+          <details><summary>6. On I2C, how does the master know that a device exists at address 0x50?</summary><p>It sends START and 0x50 with R/W, then releases SDA in the 9th clock. A device at 0x50 pulls SDA low (ACK). If SDA stays high (NACK), nobody answered, and the master sends STOP. Bus scanners try every address this way.</p></details>
+          <details><summary>7. Two I2C masters start at once, addressing 0x48 and 0x40. Who wins, and is any data lost?</summary><p>0x48 = 1001000, 0x40 = 1000000: they differ in the fourth bit, where the first sends 1 and the second 0. The wire is the AND, 0, so the first master reads 0 while sending 1, loses and stops. The second never notices; its transfer continues intact. No data is lost.</p></details>
+          <details><summary>8. Why do status registers use write-one-to-clear instead of read-modify-write?</summary><p>A read-modify-write takes several cycles; an event arriving in between would be written back as 0 and lost. With W1C, software writes 1 only to the bits it has handled; other bits are untouched, and hardware gives a new event priority over a clear in the same cycle.</p></details>
+          <details><summary>9. Why does a boot ROM use on-chip SRAM for its stack instead of DDR?</summary><p>DDR does not work until its controller is configured and the PHY trained, which is itself a job for the boot code. On-chip SRAM works from reset.</p></details>
+          <details><summary>10. With tRCD = tRP = CL = 14 ns, how long is a DRAM read that is a row hit, a miss and a conflict?</summary><p>Hit: CL = 14 ns. Miss (bank closed): tRCD + CL = 28 ns. Conflict (another row open): tRP + tRCD + CL = 42 ns, plus the burst time in each case. Controllers reorder requests to get hits.</p></details>
+          <details><summary>11. A design simulates correctly but does nothing on the FPGA board. Name three constraint problems to check.</summary><p>Ports on the wrong pins (or a port with no pin, which the tools may assign or remove), the wrong clock frequency or no timing constraint (so the design may not meet the real clock), and wrong I/O standards or polarity (active-low LEDs and buttons). Also reset: a design held in reset by an inverted button.</p></details>
+          <details><summary>12. What do OpenOCD and GDB each do when you debug a RISC-V core on an FPGA?</summary><p>OpenOCD drives the JTAG cable and talks to the core's Debug Module through the DTM: halt, resume, read registers and memory, set triggers. It offers that as a GDB server on port 3333. GDB knows the program: it reads the ELF and its symbols, sets breakpoints by line, and shows variables, using OpenOCD for every access to the hardware.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d08-on-chip-buses.html"><small>← Previous</small>D08 · On-chip buses</a>
+            <a class="panel" href="../index.html#track-digital" style="text-align:right"><small>Next →</small>D10 · Verification fundamentals (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D09 · Peripherals, SoC integration, FPGA · Lab verified with Icarus Verilog 12, Verilator 5.050, Yosys 0.33, nextpnr-ice40 0.6, icepack, OpenOCD 0.12.0 and openFPGALoader 0.12.0 (board programming not run).</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d09/baud.js"></script>
+  <script src="../assets/sims/d09/serial.js"></script>
+  <script src="../assets/sims/d09/irq.js"></script>
+  <script src="../assets/sims/d09/boot.js"></script>
+  <script src="../assets/sims/d09/ddr.js"></script>
+</body>
+</html>

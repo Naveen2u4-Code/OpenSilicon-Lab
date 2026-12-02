@@ -23,7 +23,7 @@ window.ROLES = {
             ["Memories, FIFOs and clock domain crossing", "y", "{D06}: SRAM and register files, async FIFO with Gray pointers, 2-flop, pulse and req/ack synchronizers"],
             ["Computer architecture, RISC-V", "y", "{D07}: RV32I core running C programs, hazards, forwarding, caches"],
             ["AMBA buses: AXI, AHB, APB", "y", "{D08}: APB, AHB-Lite, AXI4 and AXI4-Lite; lab: AXI4-Lite register block, AHB-to-APB bridge, round-robin arbiter"],
-            ["SoC integration: UART, SPI, I2C, interrupts, memory map", "p", "UART transmitter in {F01}; full peripherals, boot ROM and memory map in {D09}"],
+            ["SoC integration: UART, SPI, I2C, interrupts, memory map", "y", "{D09}: UART, SPI and GPIO/timer with interrupts on APB, memory map, boot ROM, I2C protocol; UART transmitter in {F01}"],
             ["Synthesis awareness: area, timing and power trade-offs", "p", "{D05} compares adder and multiplier area/delay in Yosys; full synthesis with Liberty and SDC in {D15}"],
             ["Low-power RTL: clock gating, power intent (UPF)", "n", "{D21}: clock gating, multi-Vt, power gating, UPF concepts"],
             ["Linux, Git, Python and Tcl scripting", "y", "{D02}: Linux, Git, Make, Python, Tcl and Perl basics; regression runner lab"],
@@ -112,9 +112,9 @@ window.ROLES = {
             ["Linux, Make, Git", "y", "{D02}"],
             ["Python, Tcl and Perl automation", "y", "{D02}; {F01} report and map scripts"],
             ["Regression infrastructure", "p", "{D02} regression runner; regression in CI in {F10}"],
-            ["Board bring-up, JTAG debug", "p", "Clock, reset and UART bring-up order in {F01}; OpenOCD in {D09}; JTAG and debug cores in {F04}"],
+            ["Board bring-up, JTAG debug", "p", "Clock, reset and UART bring-up order in {F01}; JTAG, RISC-V debug and an OpenOCD configuration in {D09}; debug cores on a board in {F04}"],
             ["Register programming and embedded C", "p", "{D07} runs C on a RISC-V core; soft-processor systems in {F06}"],
-            ["Serial protocols: UART, SPI, I2C", "p", "UART in {F01}; SPI and I2C in {D09} and {F05}"],
+            ["Serial protocols: UART, SPI, I2C", "y", "{D09}: UART and SPI built and tested, I2C with ACK, stretching and arbitration; UART in {F01}; I2C IP in {F05}"],
             ["Oscilloscope and logic-analyzer debug", "n", "{F04}"],
             ["Knowledge of the full EDA flow", "p", "Open flow end to end in {F01}; ASIC flow in {D15}–{D20}"]
           ]
