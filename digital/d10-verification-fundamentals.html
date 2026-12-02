@@ -1,0 +1,1362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D10 · Verification fundamentals · OpenSilicon Lab</title>
+  <meta name="description" content="IP, subsystem and SoC-level verification, the verification plan, DUT and testbench, Verilog testbench basics (stimulus, self-checking, tasks, file I/O), directed vs random tests, the layered testbench (generator, driver, monitor, scoreboard) and reference models, with live simulations and a lab: a layered testbench for a FIFO in SystemVerilog and in cocotb that hunts four injected bugs.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Verification</div>
+      <h1>D10 · Verification fundamentals</h1>
+      <p class="lede">Every module so far ended with a testbench that printed PASS. This module explains how such testbenches are planned and built, because in a chip project the testbench is often bigger than the design, and more engineers verify than design. It starts with the levels at which a chip is verified and the plan that says what "done" means, then builds testbenches step by step: a plain Verilog testbench with tasks, self-checking and vector files; directed and random stimulus; the layered testbench with generator, driver, monitor and scoreboard; and the reference model that decides what is correct. The lab verifies the D06 FIFO three ways, in SystemVerilog and in Python with cocotb, and measures which tests find four bugs that have been planted in it.</p>
+      <div class="tagline">
+        <span>4 live simulations</span><span>Lab: Icarus + Verilator + cocotb</span><span>Prerequisites: D03, D04, D06</span><span>Leads to: D11, D12, D13</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#levels">IP, subsystem, SoC</a></li>
+          <li><a href="#plan">The verification plan</a></li>
+          <li><a href="#dut">DUT and testbench</a></li>
+          <li><a href="#basics">Testbench basics</a></li>
+          <li><a href="#random">Directed vs random</a></li>
+          <li><a href="#layered">The layered testbench</a></li>
+          <li><a href="#model">Reference models</a></li>
+          <li><a href="#cocotb">Testbenches in Python</a></li>
+          <li><a href="#lab">Lab: verifying the FIFO</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="levels">
+          <h2>1. IP, subsystem and SoC-level verification</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why verification is a job of its own</h4>
+              <p>A respin (a second fabrication run because of a bug) costs months and, at advanced nodes, millions of dollars in masks. Industry surveys show that most ASIC projects need at least one, with logic and functional bugs the most common cause. Verification is the work of finding those bugs before tape-out, and in most chip teams it takes more engineers and more time than writing the RTL.</p>
+              <p>Testing (D17) is a different job: it checks that each manufactured chip was built correctly. Verification checks that the design is correct.</p></div>
+            <div class="panel"><h4>IP (block) level</h4>
+              <p>One block (a FIFO, a UART, an AXI interconnect) is simulated alone. The testbench drives every port directly, so it can create any input sequence, including ones the rest of the chip would never send. This is where most bugs should be found: the simulation is small and fast, and a failure points at a few hundred lines of RTL. The goal is to cover the block's whole specification.</p></div>
+            <div class="panel"><h4>Subsystem level</h4>
+              <p>A few verified IPs are joined (a UART with its FIFOs, register block and interrupt logic) and driven through their external interfaces by <b>verification IP</b> (VIP): ready-made bus agents that play an APB master or the far end of a serial line. The internal ports are no longer reachable. The bugs found here are integration bugs: wrong connections, register addresses, reset and interrupt wiring, two blocks that read the specification differently.</p></div>
+            <div class="panel"><h4>SoC level</h4>
+              <p>The whole chip runs, and most stimulus is <b>software</b>: C test programs compiled for the chip's own CPU, with pin-level models of the board (flash, DDR, a UART terminal). Tests report their own result through a mailbox register, a GPIO or the UART. The questions are about use cases: does it boot, can software reach every peripheral, do interrupts and DMA work end to end. RTL simulation of a large SoC runs only hundreds of cycles per second, so long tests move to <b>emulators</b> and <b>FPGA prototypes</b>.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: what is real, what is modelled, at each level</h3><span class="live">LIVE</span></div>
+            <div data-sim="levels"></div>
+          </div>
+          <p class="simnote">Switch between the levels and compare what the testbench can reach. Then move the test length: a test that takes seconds at IP level takes hours or days on a full SoC in simulation. The IP-level speed is measured on this module's lab; the subsystem and SoC numbers are typical orders of magnitude for commercial designs.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="plan">
+          <h2>2. The verification plan</h2>
+          <div class="theory">
+            <div class="panel"><h4>What "done" means</h4>
+              <p>A design is never proven bug-free by simulation; it is verified <i>enough</i>. The <b>verification plan</b> (vplan, test plan) is the document that says what enough is, written before the testbench and agreed with the designers and architects. Without it, verification ends when the schedule runs out, and nobody can say what was left unchecked.</p></div>
+            <div class="panel"><h4>Features and checks</h4>
+              <p>The plan starts from the <b>specification</b>, not from the RTL: every feature, every mode, every corner case gets a row. "Push while full is ignored." "Push and pop together while empty." For each row it says <b>how it is checked</b> (scoreboard, assertion, a directed test's expected value) and <b>which test</b> exercises it. Reading the RTL to write the plan copies the designer's assumptions, including the wrong ones.</p></div>
+            <div class="panel"><h4>Coverage and sign-off</h4>
+              <p>Each row becomes a <b>coverage item</b>: a counter that proves the situation actually happened in simulation. A test that passes without reaching a corner case has not checked it. The plan ends with <b>sign-off criteria</b>: all tests pass on many seeds, functional coverage at 100 % (or every hole explained), code coverage reviewed, no open bugs above a severity. D11 automates coverage with covergroups.</p></div>
+            <div class="panel"><h4>A living document</h4>
+              <p>The plan is updated as the specification changes and as bugs are found: every bug that escaped a test is a missing row. Teams track it in a spreadsheet or a tool linked to the coverage database, and review it at milestones. The lab's plan is <code>docs/vplan.md</code>: ten features, six tests, eight coverage items.</p></div>
+          </div>
+          <div class="table-scroll"><table class="tt">
+            <tr><th>ID</th><th style="text-align:left">feature (from the specification)</th><th style="text-align:left">check</th><th style="text-align:left">covered by</th></tr>
+            <tr><td>F1</td><td style="text-align:left">full is 1 exactly when 8 entries are stored</td><td style="text-align:left">scoreboard, every cycle</td><td style="text-align:left">all tests</td></tr>
+            <tr><td>F3</td><td style="text-align:left">push while full is ignored</td><td style="text-align:left">later data and count match the model</td><td style="text-align:left">directed, random</td></tr>
+            <tr><td>F5</td><td style="text-align:left">push + pop while full: pop accepted, push ignored</td><td style="text-align:left">count goes 8 → 7</td><td style="text-align:left">random, biased</td></tr>
+            <tr><td>F6</td><td style="text-align:left">push + pop while empty: push accepted, pop ignored</td><td style="text-align:left">count goes 0 → 1</td><td style="text-align:left">random, biased</td></tr>
+            <tr><td>F8</td><td style="text-align:left">data in order across pointer wrap-around</td><td style="text-align:left">every popped value against the model</td><td style="text-align:left">all tests</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="dut">
+          <h2>3. The DUT and the testbench</h2>
+          <div class="theory">
+            <div class="panel"><h4>DUT</h4>
+              <p>The <b>design under test</b> (DUT, also DUV) is the RTL being verified, instantiated unchanged inside the testbench. Its ports are the only way in: the testbench must not reach into its internals to make a test pass, although it may <i>observe</i> internal signals for debugging or for white-box checks.</p></div>
+            <div class="panel"><h4>The testbench module</h4>
+              <p>A testbench is a top module <b>with no ports</b>. It declares a signal for every DUT port, instantiates the DUT (<code>sync_fifo dut (.*);</code> connects ports to signals of the same name), generates the clock (<code>always #5 clk = ~clk;</code>), applies reset, runs the test in an <code>initial</code> block and ends with <code>$finish</code>. It is never synthesised, so it may use delays, files, classes, queues and strings freely.</p></div>
+            <div class="panel"><h4>Avoiding races</h4>
+              <p>If the testbench changes an input at the same rising edge where the DUT samples it, the result depends on which process the simulator runs first, and may differ between simulators. Drive inputs <b>away from the active edge</b> (at the falling edge, or with non-blocking assignments, or through a SystemVerilog clocking block), and sample outputs where they are stable. The lab's testbenches drive at the falling edge and release reset 2 ns after it.</p></div>
+            <div class="panel"><h4>What a testbench contains</h4>
+              <p>Stimulus (what goes in), checking (what must come out), coverage (what was exercised) and reporting (PASS or FAIL, a log, a waveform). The rest of this module builds each part twice: first by hand in one module, then split into layers.</p></div>
+          </div>
+<pre class="mini">`timescale 1ns/1ps
+module tb_basic;                              // no ports
+  logic clk = 0, rst_n = 0, push = 0, pop = 0;
+  logic [7:0] wdata = 0, rdata;
+  logic full, empty;
+  logic [3:0] count;
+  always #5 clk = ~clk;                       // 100 MHz clock
+  sync_fifo #(.DW(8), .AW(3)) dut (.*);       // the DUT, unchanged
+  initial begin
+    ...                                       // reset, stimulus, checks
+    $finish;
+  end
+endmodule</pre>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="basics">
+          <h2>4. Verilog testbench basics: stimulus, self-checking, tasks, file I/O</h2>
+          <div class="theory">
+            <div class="panel"><h4>Stimulus</h4>
+              <p>Stimulus is a sequence of input values with their timing. The simplest testbench writes them out one statement at a time; that quickly becomes thousands of lines. Loops, tasks, vector files and random generators produce long sequences from short code. Every test starts with a defined <b>reset</b>, and the first check is that the outputs have their reset values.</p></div>
+            <div class="panel"><h4>Self-checking</h4>
+              <p>A testbench that prints values with <code>$monitor</code> or dumps a waveform leaves the judgement to a person, who will miss a wrong value in line 4000 and cannot rerun the judgement after every RTL change. A <b>self-checking</b> testbench compares every output with an expected value, counts errors, prints the failures, and ends with <b>PASS</b> or <b>FAIL</b>. That one word is what a regression collects. Use <code>!==</code> so that an X output fails the check instead of passing it.</p></div>
+            <div class="panel"><h4>Tasks</h4>
+              <p>A <code>task</code> wraps a repeated sequence that consumes time: <code>reset_dut()</code>, <code>apply(push, pop, data)</code>, <code>check(name, got, expected)</code>. The test reads like a list of operations, and a fix to the pin-level timing is made in one place. Functions are for computations that take no time. Declare them <code>automatic</code> so that concurrent calls get their own variables.</p></div>
+            <div class="panel"><h4>File I/O</h4>
+              <p>Test vectors and expected results can come from a file written by another program, often a model in Python or C. <code>$fopen</code>, <code>$fscanf</code> or <code>$fgets</code> read it line by line, <code>$readmemh</code> loads a whole array, and <code>$fdisplay</code> writes a log. <code>$value$plusargs("VEC=%s", f)</code> takes the file name from the command line, so one compiled testbench runs many tests.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: printing vs self-checking, one vector at a time</h3><span class="live">LIVE</span></div>
+            <div data-sim="selfcheck"></div>
+          </div>
+          <p class="simnote">Pick BUG_1 and the print-only testbench, step through the vectors (keys N and B) and try to spot the wrong line yourself. Then switch to self-checking: it stops you at vector 8, where full rises one entry early. Now pick BUG_3: the directed file passes, and the 60 random vectors (seed 18) fail at vector 5. Move the seed to find one where the bug slips through. Both testbenches check everything they see; neither can check what the stimulus never does.</p>
+          <div class="table-scroll"><table class="tt">
+            <tr><th style="text-align:left">system task</th><th style="text-align:left">use in a testbench</th></tr>
+            <tr><td style="text-align:left">$display, $write, $monitor, $strobe</td><td style="text-align:left">print once; print without newline; print on every change; print at the end of the time step</td></tr>
+            <tr><td style="text-align:left">$fopen, $fclose, $fdisplay, $fwrite</td><td style="text-align:left">open a file, write a log or a results file</td></tr>
+            <tr><td style="text-align:left">$fgetc, $fgets, $fscanf, $sscanf, $feof</td><td style="text-align:left">read vectors and expected values from a file</td></tr>
+            <tr><td style="text-align:left">$readmemh, $readmemb</td><td style="text-align:left">load a memory array (a ROM image, a table of vectors)</td></tr>
+            <tr><td style="text-align:left">$value$plusargs, $test$plusargs</td><td style="text-align:left">read +NAME=value options from the simulator command line</td></tr>
+            <tr><td style="text-align:left">$random, $urandom, $urandom_range</td><td style="text-align:left">random numbers (streams differ between simulators)</td></tr>
+            <tr><td style="text-align:left">$time, $realtime, $finish, $stop</td><td style="text-align:left">current time; end the simulation; pause it</td></tr>
+            <tr><td style="text-align:left">$dumpfile, $dumpvars</td><td style="text-align:left">write a VCD waveform</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="random">
+          <h2>5. Directed vs random tests</h2>
+          <div class="theory">
+            <div class="panel"><h4>Directed tests</h4>
+              <p>A <b>directed test</b> is a sequence written by hand for one feature: fill the FIFO, push once more, drain it. It reaches exactly the situations its author thought of, quickly, and its expected result is easy to read. It cannot reach the situations nobody thought of, and those are where the remaining bugs are. Directed tests are still the right tool for reset, bring-up ("does anything work?") and for specific bugs, as regression tests.</p></div>
+            <div class="panel"><h4>Random tests</h4>
+              <p>A <b>random test</b> lets a generator choose the inputs, within legal limits, for thousands of cycles. It produces combinations nobody listed, such as a push and a pop in the same cycle while the FIFO is empty. Random stimulus is only useful with a <b>self-checking</b> testbench that knows the right answer for any input, which in practice means a reference model.</p></div>
+            <div class="panel"><h4>Seeds and reproducibility</h4>
+              <p>Random numbers come from a pseudo-random generator started from a <b>seed</b>. The same seed must give the same test, or a failure cannot be debugged. A regression runs many seeds; every failure is logged with its seed and rerun exactly. Simulators produce different <code>$urandom</code> streams, which is why the lab's testbench has its own small generator (xorshift) and gives the same cycles in Icarus, in Verilator and in this page's simulation.</p></div>
+            <div class="panel"><h4>Bias and the chance of missing a case</h4>
+              <p>If a situation happens with probability p per cycle, a random test of N cycles misses it with probability</p>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>P</mi><mtext>miss</mtext></msub><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><msup><mo stretchy="false">)</mo><mi>N</mi></msup></math><p class='eqnote'>and needs about N₉₅ cycles to hit it with 95 % confidence:</p></div>
+              <div class="eqblock"><math display="block" class="eq"><msub><mi>N</mi><mn>95</mn></msub><mo>=</mo><mfrac><mrow><mi>ln</mi><mo>&#x2061;</mo><mn>0.05</mn></mrow><mrow><mi>ln</mi><mo>&#x2061;</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false">)</mo></mrow></mfrac><mo>≈</mo><mfrac><mn>3</mn><mi>p</mi></mfrac></math><p class='eqnote'>A rare case (p = 10⁻⁶) needs millions of cycles, so generators are <b>biased</b> towards corners, and coverage measures whether they got there.</p></div></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: hunting four bugs with directed and random tests</h3><span class="live">LIVE</span></div>
+            <div data-sim="bughunt"></div>
+          </div>
+          <p class="simnote">This is the lab's FIFO and the lab's generators, with the same random numbers: seed 1 gives the lab's cycle numbers. Start with BUG_3 and the directed test: PASS, with F6 missed. Random 50/50 catches it at cycle 188. Now try "random 30/70": the FIFO almost never fills, so F1, F3 and F5 are missed, and BUG_1, BUG_2 and BUG_4 all escape. Run 100 seeds to see how much the detection cycle varies.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="layered">
+          <h2>6. The layered testbench</h2>
+          <div class="theory">
+            <div class="panel"><h4>Transactions</h4>
+              <p>A <b>transaction</b> is one operation at a higher level than pins: "push 0x13", "APB write 0x55 to address 0x08", "UART byte 'A'". Tests are written in transactions; only one layer knows how a transaction becomes pin values over clock cycles. In SystemVerilog a transaction is a struct or a class, in cocotb a Python object.</p></div>
+            <div class="panel"><h4>Generator and driver</h4>
+              <p>The <b>generator</b> decides <i>what</i> to test: it creates transactions (a directed list, random ones, biased ones) and puts them in a queue. It never touches a pin. The <b>driver</b> decides <i>how</i>: it takes each transaction and wiggles the DUT's pins according to the interface protocol (here: set push, pop and wdata at the falling edge for one cycle; for AXI: valid/ready handshakes).</p></div>
+            <div class="panel"><h4>Monitor and scoreboard</h4>
+              <p>The <b>monitor</b> watches the pins and turns what it sees back into transactions: "push accepted, value 0x13", "full = 1". It is passive and judges nothing, so it can be reused anywhere the interface appears, even inside a bigger system where nothing drives it. The <b>scoreboard</b> receives the monitor's transactions, asks the reference model what should have happened, compares, and counts coverage.</p></div>
+            <div class="panel"><h4>Why layers</h4>
+              <p>Each layer changes for a different reason. A new test is a new generator; the driver, monitor and scoreboard stay. A new interface (AXI instead of push/pop) needs a new driver and monitor; the tests stay. A driver and monitor for one interface form an <b>agent</b>, and agents plus scoreboards form an <b>environment</b>: the structure that D11 builds with classes and mailboxes, and D12 with UVM.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: transactions flowing through a layered testbench</h3><span class="live">LIVE</span></div>
+            <div data-sim="flow"></div>
+          </div>
+          <p class="simnote">Step through one cycle in five phases (key N). Watch the token change from a stimulus transaction (blue) to pin values and then to an observation (orange). Select BUG_4 with the random test and press "run to first mismatch": in cycle 49 a push and a pop arrive while the FIFO is full; the model takes only the pop, the DUT takes both. The scoreboard sees the difference in cycle 50: full = 1 and count = 8 from the DUT, 7 entries in the model. The bug happened one cycle before it was detected, which is normal: debugging starts at the first mismatch and works backwards.</p>
+<pre class="mini">    generator ──gen_q──▶ driver ──pins──▶ DUT ──pins──▶ monitor ──mon_q──▶ scoreboard
+    (what to test)       (how to drive)                 (what happened)    (was it right?)
+                                                                                │
+                                                                         reference model</pre>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="model">
+          <h2>7. Reference models</h2>
+          <div class="theory">
+            <div class="panel"><h4>What a reference model is</h4>
+              <p>A <b>reference model</b> (golden model, predictor) computes the correct output for any input, from the <b>specification</b>. It is written at a higher level than the RTL: the lab's model of the FIFO is a Python <code>deque</code> or a SystemVerilog queue, with no pointers and no lap bits. That is the point: it is simple enough to be obviously right, and different enough from the RTL not to share its bugs.</p></div>
+            <div class="panel"><h4>Independence</h4>
+              <p>A model written by reading the RTL, or by the same person who wrote the RTL from the same misunderstanding, makes the same mistake and the comparison passes. Models are written from the specification, ideally by someone else. When the DUT and the model disagree, either may be wrong, and sometimes it is the specification: every mismatch is investigated, not "fixed" by changing the model to match.</p></div>
+            <div class="panel"><h4>Timing</h4>
+              <p>Most models are <b>untimed</b> or <b>transaction-level</b>: they say what comes out, not in which cycle. The scoreboard then compares in order (a FIFO), out of order (by ID, for AXI), or after a latency window. A <b>cycle-accurate</b> model, like the lab's, can check flags every cycle, but it costs more to write and must change whenever the RTL's timing changes.</p></div>
+            <div class="panel"><h4>Kinds of model</h4>
+              <p>A queue or a lookup table in the testbench; a C or C++ model called through <b>DPI</b> (SystemVerilog's direct programming interface); an instruction-set simulator (Spike, QEMU) for a CPU, compared instruction by instruction as in D07; a Python model in cocotb; or precomputed vectors from MATLAB or Python, read from a file as in section 4.</p></div>
+          </div>
+          <div class="table-scroll"><table class="tt">
+            <tr><th style="text-align:left">checking method</th><th style="text-align:left">expected values from</th><th style="text-align:left">good for</th><th style="text-align:left">weakness</th></tr>
+            <tr><td style="text-align:left">expected values in the test</td><td style="text-align:left">the test's author</td><td style="text-align:left">directed tests, reset values</td><td style="text-align:left">does not scale to random stimulus</td></tr>
+            <tr><td style="text-align:left">vector file (golden vectors)</td><td style="text-align:left">a model run beforehand</td><td style="text-align:left">DSP, arithmetic, algorithm blocks</td><td style="text-align:left">fixed stimulus; cannot react to the DUT</td></tr>
+            <tr><td style="text-align:left">scoreboard + model</td><td style="text-align:left">a model running beside the DUT</td><td style="text-align:left">random tests, protocols, data paths</td><td style="text-align:left">the model is code too, and can be wrong</td></tr>
+            <tr><td style="text-align:left">assertions (SVA)</td><td style="text-align:left">rules about signals over time</td><td style="text-align:left">protocols, invariants, control logic</td><td style="text-align:left">check properties, not data values (D11)</td></tr>
+            <tr><td style="text-align:left">trace compare with an ISS</td><td style="text-align:left">Spike, QEMU</td><td style="text-align:left">processors (D07)</td><td style="text-align:left">needs a tracing interface on the core</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cocotb">
+          <h2>8. Testbenches in Python: cocotb</h2>
+          <div class="theory">
+            <div class="panel"><h4>How cocotb works</h4>
+              <p><b>cocotb</b> runs Python next to an ordinary HDL simulator (Icarus, Verilator, Questa, Xcelium) through the simulator's VPI or VHPI interface. The DUT is the same RTL; the testbench is Python. Signals are read and written as <code>dut.push.value</code>, and time passes with <code>await RisingEdge(dut.clk)</code> or <code>await Timer(10, unit="ns")</code>.</p></div>
+            <div class="panel"><h4>Tests and coroutines</h4>
+              <p>A test is an <code>async def</code> function marked <code>@cocotb.test()</code>. Concurrent processes (a clock, a driver, a monitor) are started with <code>cocotb.start_soon()</code> and talk through <code>cocotb.queue.Queue</code>, exactly the generator, driver, monitor and scoreboard of section 6. A failed <code>assert</code> fails the test, and cocotb writes a JUnit XML file that CI systems read.</p></div>
+            <div class="panel"><h4>Why Python</h4>
+              <p>The reference model can use any Python library (NumPy for DSP, a cryptography package for AES, a CRC module), tests are short, and the same language runs the regression scripts. The costs: the Python-simulator interface is slower than a native SystemVerilog testbench, and industrial UVM VIP is written in SystemVerilog. pyuvm (D12) brings the UVM structure to cocotb.</p></div>
+            <div class="panel"><h4>Sampling in cocotb</h4>
+              <p>The lab's monitor waits for the falling edge, then <code>await ReadOnly()</code>: the read-only phase at the end of the time step, when every signal has settled and nothing may be written. Sampling there avoids the races of section 3 without knowing the order in which the simulator runs processes.</p></div>
+          </div>
+<pre class="mini">@cocotb.test()
+async def test_random(dut):
+    """Random: 50 % push, 50 % pop, every cycle independent."""
+    await run_test(dut, random_ops(N, SEED), f"random seed {SEED}")
+
+class Monitor:
+    async def run(self):
+        while True:
+            await FallingEdge(self.dut.clk)
+            await ReadOnly()                      # everything settled: sample
+            self.q.put_nowait(dict(push=int(self.dut.push.value), ...))</pre>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: verifying the FIFO three ways</h2>
+          <p><b>Goal.</b> Verify the D06 synchronous FIFO against a written plan with three testbenches: a plain Verilog testbench that reads vectors from a file, a layered SystemVerilog testbench with directed, random and biased generators, and the same layered testbench in Python with cocotb. The FIFO has four bugs that can be switched on with a define; the lab measures which tests find which bug, and why the others miss it.</p>
+          <p><b>Files</b> (<a href="../labs/d10/d10_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d10/rtl/sync_fifo.sv" download><code>rtl/sync_fifo.sv</code></a>: the DUT, with <code>BUG_1</code> to <code>BUG_4</code> described in its header</li>
+            <li><a href="../labs/d10/docs/vplan.md" download><code>docs/vplan.md</code></a>: the verification plan</li>
+            <li><a href="../labs/d10/tb/tb_basic.sv" download><code>tb/tb_basic.sv</code></a>: tasks, self-checking, vectors from a file, a log file</li>
+            <li><a href="../labs/d10/tb/tb_layered.sv" download><code>tb/tb_layered.sv</code></a>: generator, driver, monitor, scoreboard, reference model, coverage counters</li>
+            <li><a href="../labs/d10/tests/fifo_model.py" download><code>tests/fifo_model.py</code></a>: the Python reference model; <a href="../labs/d10/scripts/gen_vectors.py" download><code>scripts/gen_vectors.py</code></a> uses it to write the vector files</li>
+            <li><a href="../labs/d10/tests/test_fifo.py" download><code>tests/test_fifo.py</code></a> and <a href="../labs/d10/tests/Makefile" download><code>tests/Makefile</code></a>: the cocotb testbench</li>
+            <li><a href="../labs/d10/scripts/bug_matrix.py" download><code>scripts/bug_matrix.py</code></a>, <a href="../labs/d10/Makefile" download><code>Makefile</code></a></li>
+          </ul>
+          <div class="tabs" data-group="labfile10" role="tablist">
+            <button type="button" data-tab="dut" role="tab">sync_fifo.sv</button>
+            <button type="button" data-tab="plan" role="tab">vplan.md</button>
+            <button type="button" data-tab="basic" role="tab">tb_basic.sv</button>
+            <button type="button" data-tab="lay" role="tab">tb_layered.sv</button>
+            <button type="button" data-tab="model" role="tab">fifo_model.py</button>
+            <button type="button" data-tab="gen" role="tab">gen_vectors.py</button>
+            <button type="button" data-tab="coco" role="tab">test_fifo.py</button>
+            <button type="button" data-tab="cmk" role="tab">tests/Makefile</button>
+            <button type="button" data-tab="mat" role="tab">bug_matrix.py</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfile10" data-tab="dut"><pre data-copy>// D10 lab: the design under test (DUT). The D06 synchronous FIFO, with four bugs
+// that can be switched on, one at a time, to see which tests find them.
+//
+// Specification (the same as D06, and the one the reference models follow):
+//   - 2^AW entries of DW bits; rdata shows the oldest entry while !empty (fall-through)
+//   - push while !full stores wdata; pop while !empty removes the head
+//   - push and pop in the same cycle are both accepted if each is allowed on its own
+//   - push while full and pop while empty are ignored: nothing changes
+//   - count = number of entries, 0 .. 2^AW
+//
+// Bugs (compile with +define+BUG_1 ... BUG_4, or `make bugs`):
+//   BUG_1  full is raised one entry early (at 2^AW - 1)
+//   BUG_2  count has only AW bits, so it reads 0 when the FIFO is full
+//   BUG_3  pop while empty is accepted if a push happens in the same cycle
+//   BUG_4  push while full is accepted if a pop happens in the same cycle
+`timescale 1ns/1ps
+`default_nettype none
+
+module sync_fifo #(
+  parameter int DW = 8,
+  parameter int AW = 3              // depth = 2^AW = 8
+) (
+  input  logic          clk,
+  input  logic          rst_n,
+  input  logic          push,
+  input  logic [DW-1:0] wdata,
+  input  logic          pop,
+  output logic [DW-1:0] rdata,
+  output logic          full,
+  output logic          empty,
+  output logic [AW:0]   count
+);
+  logic [DW-1:0] mem [1 &lt;&lt; AW];
+  logic [AW:0]   wptr, rptr;
+  logic          do_push, do_pop;
+
+`ifdef BUG_4
+  assign do_push = push &amp;&amp; (!full || pop);
+`else
+  assign do_push = push &amp;&amp; !full;
+`endif
+`ifdef BUG_3
+  assign do_pop  = pop  &amp;&amp; (!empty || push);
+`else
+  assign do_pop  = pop  &amp;&amp; !empty;
+`endif
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      wptr &lt;= '0;
+      rptr &lt;= '0;
+    end else begin
+      if (do_push) wptr &lt;= wptr + 1'b1;
+      if (do_pop)  rptr &lt;= rptr + 1'b1;
+    end
+
+  always_ff @(posedge clk)
+    if (do_push) mem[wptr[AW-1:0]] &lt;= wdata;
+
+  assign rdata = mem[rptr[AW-1:0]];
+  assign empty = wptr == rptr;
+`ifdef BUG_2
+  assign count = {1'b0, wptr[AW-1:0] - rptr[AW-1:0]};
+`else
+  assign count = wptr - rptr;
+`endif
+`ifdef BUG_1
+  assign full  = count == (1 &lt;&lt; AW) - 1;
+`else
+  assign full  = (wptr ^ rptr) == {1'b1, {AW{1'b0}}};
+`endif
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="plan"><pre data-copy># Verification plan: sync_fifo (D10 lab)
+
+| | |
+|---|---|
+| DUT | `rtl/sync_fifo.sv`, parameters DW = 8, AW = 3 (8 entries) |
+| Level | IP (block) level: the FIFO on its own, all ports driven by the testbench |
+| Specification | header of `rtl/sync_fifo.sv` (behaviour), D06 section 2 (design) |
+| Reference model | `tests/fifo_model.py` (Python), `model_q` in `tb/tb_layered.sv` (SystemVerilog) |
+| Simulators | Icarus Verilog 12, Verilator 5; cocotb 2.1 on Icarus |
+| Sign-off criteria | every test passes on 10 seeds, every coverage item below is hit, 0 open bugs |
+
+## 1. Features and checks
+
+| ID | Feature (from the specification) | How it is checked | Where |
+|---|---|---|---|
+| F1 | `full` is 1 exactly when 8 entries are stored | compare with model every cycle | scoreboard |
+| F2 | `empty` is 1 exactly when 0 entries are stored | compare with model every cycle | scoreboard |
+| F3 | push while full is ignored (no entry lost or overwritten) | model refuses it; later data and count must match | scoreboard |
+| F4 | pop while empty is ignored | model refuses it; count must stay 0 | scoreboard |
+| F5 | push and pop together while full: pop accepted, push ignored | count goes 8 -&gt; 7 | scoreboard |
+| F6 | push and pop together while empty: push accepted, pop ignored | count goes 0 -&gt; 1 | scoreboard |
+| F7 | push and pop together in between: both accepted, count unchanged | count and data | scoreboard |
+| F8 | data comes out in order, unchanged, across pointer wrap-around | every popped value against the model | scoreboard |
+| F9 | `count` = number of entries, 0 to 8 | compare with model every cycle | scoreboard |
+| F10 | reset empties the FIFO | first cycle after reset: empty = 1, count = 0 | scoreboard |
+
+## 2. Tests
+
+| Test | Kind | Targets | Command |
+|---|---|---|---|
+| basic, directed vectors | directed, from a file | F1-F4, F7-F10 | `make basic` |
+| basic, random vectors | random (500 cycles, seed 1), from a file | all | `make basic VEC=vectors/random.vec` |
+| layered, directed | directed | F1-F4, F7-F10 | `make layered TEST=directed` |
+| layered, random | random, 50 % push, 50 % pop | all | `make layered TEST=random SEED=n` |
+| layered, biased | random in fill / drain / balanced phases | all, F1-F6 often | `make layered TEST=biased SEED=n` |
+| cocotb | the three layered tests in Python | all | `make cocotb` |
+
+## 3. Coverage items
+
+Each item must be hit at least once in the regression (the layered testbenches print the count).
+F1 full, F2 empty, F3 push while full, F4 pop while empty, F5 push + pop while full,
+F6 push + pop while empty, F7 push + pop in between, F8 at least one wrap-around.
+
+## 4. Status
+
+| Item | Status |
+|---|---|
+| Regression (`make regress`, 20 runs) | pass |
+| Coverage F1-F8 | all hit by random and biased; directed misses F5 and F6 |
+| Bug-injection check (`make bugs`) | all four injected bugs are caught by at least one test |</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="basic"><pre data-copy>// D10 lab, part 1: a plain Verilog-style testbench for the FIFO.
+//
+// It shows the four basics of a testbench without any classes:
+//   stimulus     the testbench drives the DUT inputs, always away from the active clock
+//                edge (at the falling edge here), so there is no race with the DUT's flops
+//   tasks        reset_dut, apply and check wrap up repeated pin wiggling and comparing
+//   self-check   every output is compared with an expected value; the test ends with
+//                PASS or FAIL and an error count, so nobody has to read waveforms
+//   file I/O     expected values come from a vector file written by a Python reference
+//                model ($fopen, $fgetc, $fscanf); every check goes to a log ($fdisplay)
+//
+// Plusargs: +VEC=&lt;file&gt; (default vectors/directed.vec)  +LOG=&lt;file&gt;  +WATCH (print every
+// cycle with $monitor, the "look at it and decide" style of testbench this one replaces)
+`timescale 1ns/1ps
+
+module tb_basic;
+  localparam int DW = 8, AW = 3;
+  logic clk = 0, rst_n = 0, push = 0, pop = 0;
+  logic [DW-1:0] wdata = 0, rdata;
+  logic full, empty;
+  logic [AW:0] count;
+  always #5 clk = ~clk;                         // 100 MHz
+
+  sync_fifo #(.DW(DW), .AW(AW)) dut (.*);
+
+  int errors = 0, checks = 0, log_fd;
+
+  // ---------------------------------------------------------------- tasks
+  task automatic reset_dut();
+    rst_n = 0; push = 0; pop = 0;
+    repeat (2) @(negedge clk);
+    rst_n = 1;
+  endtask
+
+  // compare one value; report only the first 10 failures on screen, all of them in the log
+  task automatic check(input string what, input int got, input int exp, input int line);
+    checks++;
+    if (got !== exp) begin
+      errors++;
+      if (errors &lt;= 10) $display("FAIL vector %0d (t=%0t): %s = %0d, expected %0d", line, $time, what, got, exp);
+      $fdisplay(log_fd, "FAIL vector %0d: %s = %0d, expected %0d", line, what, got, exp);
+    end
+  endtask
+
+  // drive one cycle's inputs at the falling edge; the DUT takes them at the next rising edge
+  task automatic apply(input logic p, input logic q, input logic [DW-1:0] d);
+    push = p; pop = q; wdata = d;
+    @(negedge clk);
+  endtask
+
+  // ---------------------------------------------------------------- test
+  initial begin
+    string vec, logname;
+    int fd, c, n, p, q, d, e_empty, e_full, e_count, e_rdata, done;
+    logic [15:0] tok;
+    if (!$value$plusargs("VEC=%s", vec)) vec = "vectors/directed.vec";
+    if (!$value$plusargs("LOG=%s", logname)) logname = "build/tb_basic.log";
+    if ($test$plusargs("WATCH"))
+      $monitor("%5t push=%b pop=%b wdata=%h | empty=%b full=%b count=%0d rdata=%h", $time, push, pop, wdata, empty, full, count, rdata);
+    $dumpfile("build/tb_basic.vcd");
+    $dumpvars(0, tb_basic);
+
+    n = 0;
+    fd = $fopen(vec, "r");
+    if (fd == 0) begin $display("FAIL: cannot open %s (run make vectors)", vec); $finish; end
+    log_fd = $fopen(logname, "w");
+    $fdisplay(log_fd, "tb_basic: vectors from %s", vec);
+
+    reset_dut();
+    @(negedge clk);
+    done = 0;
+    while (!done) begin
+      c = $fgetc(fd);
+      if (c == -1) done = 1;                     // end of file
+      else if (c == "#" || c == 10) begin        // comment or blank line: skip the rest of it
+        while (c != 10 &amp;&amp; c != -1) c = $fgetc(fd);
+      end else begin
+        void'($ungetc(c, fd));
+        if ($fscanf(fd, "%d %d %h | %d %d %d %s\n", p, q, d, e_empty, e_full, e_count, tok) != 7) begin
+          $display("FAIL: bad vector line after vector %0d", n); errors++; done = 1;
+        end else begin
+          n++;
+          // outputs for the state before this cycle's edge
+          check("empty", empty, e_empty, n);
+          check("full",  full,  e_full,  n);
+          check("count", count, e_count, n);
+          if (tok != "--") begin                 // rdata is only defined while not empty
+            void'($sscanf(tok, "%h", e_rdata));
+            check("rdata", rdata, e_rdata, n);
+          end
+          $fdisplay(log_fd, "%4d push=%0d pop=%0d wdata=%h | empty=%b full=%b count=%0d rdata=%h", n, p, q, d[7:0], empty, full, count, rdata);
+          apply(p[0], q[0], d[DW-1:0]);
+        end
+      end
+    end
+    $fclose(fd);
+
+    $display("%0d vectors from %s, %0d checks, %0d errors (details in %s)", n, vec, checks, errors, logname);
+    $fdisplay(log_fd, "%0d vectors, %0d checks, %0d errors", n, checks, errors);
+    $fclose(log_fd);
+    if (errors == 0) $display("PASS tb_basic");
+    else             $display("FAIL tb_basic");
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="lay"><pre data-copy>// D10 lab, part 2: a layered testbench for the FIFO, without classes.
+//
+//    generator --gen_q--&gt; driver --pins--&gt; DUT --pins--&gt; monitor --mon_q--&gt; scoreboard
+//    (what to test)       (how to wiggle)                (what happened)    (was it right?)
+//                                                                              |
+//                                                                       reference model
+//
+// Each layer is a separate process that only talks to its neighbours through a queue of
+// transactions (or, for the driver and monitor, through the DUT's pins). The generator
+// never sees a pin; the scoreboard never sees a clock edge. So a new test is a new
+// generator, and a new DUT with the same behaviour needs only a new driver and monitor.
+// D11 builds the same thing with classes and mailboxes, and D12 with UVM.
+//
+// Plusargs:
+//   +TEST=directed|random|biased   which generator (default random)
+//   +N=&lt;cycles&gt;  +SEED=&lt;n&gt;         length and seed of the random tests (default 2000, 1)
+//   +PPUSH=&lt;%&gt; +PPOP=&lt;%&gt;           push and pop probability for TEST=random (default 50, 50)
+//   +VCD                           write build/tb_layered.vcd
+`timescale 1ns/1ps
+
+module tb_layered;
+  localparam int DW = 8, AW = 3, DEPTH = 1 &lt;&lt; AW;
+  logic clk = 0, rst_n = 0, push = 0, pop = 0;
+  logic [DW-1:0] wdata = 0, rdata;
+  logic full, empty;
+  logic [AW:0] count;
+  always #5 clk = ~clk;
+
+  sync_fifo #(.DW(DW), .AW(AW)) dut (.*);
+
+  // ---------------------------------------------------------------- transactions
+  // stimulus: what the generator asks for in one cycle
+  typedef struct packed { logic push, pop; logic [DW-1:0] data; } op_t;
+  // observation: what the monitor saw on the pins at one clock edge
+  typedef struct packed {
+    logic push, pop, full, empty;
+    logic [AW:0] count;
+    logic [DW-1:0] wdata, rdata;
+  } obs_t;
+
+  // the queues hold the structs as plain bit vectors (Icarus 12 cannot queue structs)
+  logic [$bits(op_t)-1:0]  gen_q[$];
+  logic [$bits(obs_t)-1:0] mon_q[$];
+
+  string test;
+  int n_cycles, seed, ppush, ppop;
+  bit gen_done = 0;
+
+  // ---------------------------------------------------------------- generator
+  // Decides WHAT to test. Knows nothing about pins or timing.
+  function automatic op_t mk(input logic p, input logic q, input logic [DW-1:0] d);
+    op_t o; o.push = p; o.pop = q; o.data = d; return o;
+  endfunction
+
+  // Random numbers from the testbench's own xorshift generator, so a seed gives the same
+  // test in every simulator ($random and $urandom streams differ between simulators).
+  logic [31:0] rs;
+  function automatic logic [31:0] rnd();
+    rs = rs ^ (rs &lt;&lt; 13); rs = rs ^ (rs &gt;&gt; 17); rs = rs ^ (rs &lt;&lt; 5);
+    return rs;
+  endfunction
+
+  function automatic int pct(input int p);      // 1 with probability p %
+    pct = (rnd() % 100) &lt; p;
+  endfunction
+
+  initial begin : generator
+    int d, phase, pp, pq;
+    if (!$value$plusargs("TEST=%s", test)) test = "random";
+    if (!$value$plusargs("N=%d", n_cycles)) n_cycles = 2000;
+    if (!$value$plusargs("SEED=%d", seed)) seed = 1;
+    rs = 32'(seed) ^ 32'h9E3779B9;              // any seed, never the all-zero state
+    repeat (4) void'(rnd());
+    if (!$value$plusargs("PPUSH=%d", ppush)) ppush = 50;
+    if (!$value$plusargs("PPOP=%d", ppop)) ppop = 50;
+    d = 'h10;
+    if (test == "directed") begin
+      // the same list as scripts/gen_vectors.py: fill, overflow, drain, underflow,
+      // then push and pop together at level 3
+      repeat (DEPTH) begin gen_q.push_back(mk(1, 0, d)); d++; end
+      gen_q.push_back(mk(1, 0, 'hEE));
+      gen_q.push_back(mk(0, 0, 0));
+      repeat (DEPTH + 1) gen_q.push_back(mk(0, 1, 0));
+      repeat (3) begin gen_q.push_back(mk(1, 0, d)); d++; end
+      repeat (4) begin gen_q.push_back(mk(1, 1, d)); d++; end
+      repeat (3) gen_q.push_back(mk(0, 1, 0));
+    end else begin
+      for (int i = 0; i &lt; n_cycles; i++) begin
+        if (test == "biased") begin
+          // phases of 200 cycles: fill-heavy, drain-heavy, balanced
+          phase = (i / 200) % 3;
+          pp = phase == 0 ? 80 : phase == 1 ? 20 : 50;
+          pq = phase == 0 ? 20 : phase == 1 ? 80 : 50;
+        end else begin
+          pp = ppush; pq = ppop;
+        end
+        gen_q.push_back(mk(pct(pp), pct(pq), rnd()));
+      end
+    end
+    gen_done = 1;
+  end
+
+  // ---------------------------------------------------------------- driver
+  // Decides HOW: turns each transaction into pin values for one cycle, driven at the
+  // falling edge so they are stable at the rising edge where the DUT samples them.
+  int driven = 0;
+  always @(negedge clk) if (rst_n) begin
+    if (gen_q.size() &gt; 0) begin
+      op_t o;
+      o = gen_q.pop_front();
+      push &lt;= o.push; pop &lt;= o.pop; wdata &lt;= o.data;
+      driven++;
+    end else begin
+      push &lt;= 0; pop &lt;= 0;
+    end
+  end
+
+  // ---------------------------------------------------------------- monitor
+  // Watches the pins and reports what happened at each rising edge. It does not know
+  // what was intended; it only records. (At the edge, the DUT's outputs still show the
+  // state before the edge: its flops update after this process has read them.)
+  always @(posedge clk) if (rst_n) begin
+    obs_t t;
+    t.push = push; t.pop = pop; t.full = full; t.empty = empty;
+    t.count = count; t.wdata = wdata; t.rdata = rdata;
+    mon_q.push_back(t);
+  end
+
+  // ---------------------------------------------------------------- scoreboard
+  // Takes each observation, asks the reference model what should have happened, and
+  // compares. Also counts the verification-plan coverage items.
+  logic [DW-1:0] model_q[$];                     // reference model: the FIFO is a list
+  int errors = 0, checks = 0, pushes = 0, pops = 0, cycle = 0, first_fail = -1;
+  int cv_full = 0, cv_empty = 0, cv_push_full = 0, cv_pop_empty = 0;
+  int cv_pp_full = 0, cv_pp_empty = 0, cv_pp_mid = 0, cv_wraps = 0, cv_max = 0;
+
+  task automatic expect_eq(input string what, input int got, input int exp);
+    checks++;
+    if (got !== exp) begin
+      errors++;
+      if (first_fail &lt; 0) first_fail = cycle;
+      if (errors &lt;= 5) $display("FAIL cycle %0d %s: DUT %0d, model %0d", cycle, what, got, exp);
+    end
+  endtask
+
+  task automatic score(input obs_t t);
+    int occ;
+    bit m_push, m_pop;
+    cycle++;
+    occ = model_q.size();
+    // 1. the DUT's status outputs must match the model's state
+    expect_eq("empty", t.empty, occ == 0);
+    expect_eq("full",  t.full,  occ == DEPTH);
+    expect_eq("count", t.count, occ);
+    // 2. what the model does with this cycle's request (the specification)
+    m_push = t.push &amp;&amp; occ &lt; DEPTH;
+    m_pop  = t.pop  &amp;&amp; occ &gt; 0;
+    if (m_pop) begin
+      expect_eq("rdata", t.rdata, model_q[0]);   // the popped value must be the oldest
+      void'(model_q.pop_front());
+      pops++;
+    end
+    if (m_push) begin
+      model_q.push_back(t.wdata);
+      pushes++;
+      if (pushes % DEPTH == 0) cv_wraps++;
+    end
+    // 3. coverage of the verification plan's corner cases
+    if (occ == DEPTH) cv_full++;
+    if (occ == 0) cv_empty++;
+    if (t.push &amp;&amp; !t.pop &amp;&amp; occ == DEPTH) cv_push_full++;
+    if (t.pop &amp;&amp; !t.push &amp;&amp; occ == 0) cv_pop_empty++;
+    if (t.push &amp;&amp; t.pop &amp;&amp; occ == DEPTH) cv_pp_full++;
+    if (t.push &amp;&amp; t.pop &amp;&amp; occ == 0) cv_pp_empty++;
+    if (t.push &amp;&amp; t.pop &amp;&amp; occ &gt; 0 &amp;&amp; occ &lt; DEPTH) cv_pp_mid++;
+    if (occ &gt; cv_max) cv_max = occ;
+  endtask
+
+  always @(negedge clk)
+    while (mon_q.size() &gt; 0) score(mon_q.pop_front());
+
+  // ---------------------------------------------------------------- test control
+  task automatic cov(input string item, input int n);
+    $display("  %-34s %6d   %s", item, n, n &gt; 0 ? "hit" : "MISSED");
+  endtask
+
+  initial begin
+    if ($test$plusargs("VCD")) begin            // waveform only when asked: dumping slows Icarus 5x
+      $dumpfile("build/tb_layered.vcd");
+      $dumpvars(0, tb_layered);
+    end
+    repeat (2) @(negedge clk);
+    #2 rst_n = 1;                                // away from both edges: no race with the driver
+    wait (gen_done);
+    while (gen_q.size() &gt; 0) @(negedge clk);
+    repeat (3) @(negedge clk);
+    #2 while (mon_q.size() &gt; 0) score(mon_q.pop_front());   // score what is still queued
+    $display("test %s, seed %0d: %0d cycles driven, %0d pushes, %0d pops checked, %0d checks, %0d errors",
+             test, seed, driven, pushes, pops, checks, errors);
+    $display("coverage (verification plan items)    cycles");
+    cov("F1 FIFO full", cv_full);
+    cov("F2 FIFO empty", cv_empty);
+    cov("F3 push while full (ignored)", cv_push_full);
+    cov("F4 pop while empty (ignored)", cv_pop_empty);
+    cov("F5 push + pop while full", cv_pp_full);
+    cov("F6 push + pop while empty", cv_pp_empty);
+    cov("F7 push + pop in between", cv_pp_mid);
+    cov("F8 pointer wrap-arounds", cv_wraps);
+    $display("  highest fill level seen: %0d of %0d", cv_max, DEPTH);
+    if (first_fail &gt;= 0) $display("first mismatch at cycle %0d", first_fail);
+    if (errors == 0) $display("PASS tb_layered");
+    else             $display("FAIL tb_layered");
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="model"><pre data-copy>"""D10 lab: reference model of the FIFO, written from the specification, not from the RTL.
+
+It knows nothing about pointers or lap bits: a FIFO is a list. The model is used three
+ways in the lab: scripts/gen_vectors.py runs it ahead of time to write expected values
+into a vector file, the cocotb scoreboard (tests/test_fifo.py) runs it beside the DUT,
+and you can run it on its own: python3 tests/fifo_model.py
+"""
+from collections import deque
+
+
+class FifoModel:
+    def __init__(self, depth=8, width=8):
+        self.depth, self.mask = depth, (1 &lt;&lt; width) - 1
+        self.q = deque()
+
+    # outputs for the current state (what the DUT shows before the next clock edge)
+    @property
+    def empty(self):
+        return len(self.q) == 0
+
+    @property
+    def full(self):
+        return len(self.q) == self.depth
+
+    @property
+    def count(self):
+        return len(self.q)
+
+    @property
+    def head(self):
+        """rdata is only defined while the FIFO is not empty."""
+        return self.q[0] if self.q else None
+
+    def step(self, push, pop, wdata=0):
+        """One clock edge. Returns (pushed, popped_value) so callers can tell what happened.
+        Both decisions are taken from the state before the edge, as in the RTL."""
+        do_push = push and not self.full
+        do_pop = pop and not self.empty
+        popped = self.q.popleft() if do_pop else None
+        if do_push:
+            self.q.append(wdata &amp; self.mask)
+        return do_push, popped
+
+
+if __name__ == "__main__":
+    m = FifoModel(depth=4)
+    for i in range(5):
+        print(f"push {i}: accepted={m.step(1, 0, i)[0]} count={m.count} full={m.full}")
+    print("push+pop while full:", m.step(1, 1, 9), "count", m.count)
+    while not m.empty:
+        print("pop -&gt;", m.step(0, 1)[1])
+    print("pop while empty:", m.step(0, 1), "push+pop while empty:", m.step(1, 1, 7), "count", m.count)</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="gen"><pre data-copy>#!/usr/bin/env python3
+"""D10 lab: write a vector file for tb_basic. Each line is one clock cycle:
+
+    push pop wdata | exp_empty exp_full exp_count exp_rdata
+
+The inputs are applied for that cycle; the expected values are the outputs the DUT must
+show *before* that cycle's clock edge. exp_rdata is "--" when the FIFO is empty (rdata
+is undefined then, so the testbench must not compare it). The expected values come from
+the reference model in tests/fifo_model.py, so the testbench needs no model of its own.
+
+usage: gen_vectors.py [--random N] [--seed S] [--depth D] -o vectors/directed.vec
+"""
+import argparse, os, random, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests"))
+from fifo_model import FifoModel
+
+
+def directed(depth):
+    """Fill, overflow, drain, underflow, then simultaneous push/pop at three levels."""
+    ops, d = [], 0x10
+    for _ in range(depth):                      # fill: 8 pushes
+        ops.append((1, 0, d)); d += 1
+    ops.append((1, 0, 0xEE))                    # push while full: must be ignored
+    ops.append((0, 0, 0))
+    for _ in range(depth):                      # drain: 8 pops, data in order
+        ops.append((0, 1, 0))
+    ops.append((0, 1, 0))                       # pop while empty: must be ignored
+    for _ in range(3):                          # three entries in
+        ops.append((1, 0, d)); d += 1
+    for _ in range(4):                          # push and pop together at level 3
+        ops.append((1, 1, d)); d += 1
+    for _ in range(3):
+        ops.append((0, 1, 0))
+    return ops
+
+
+def rand_ops(n, seed):
+    rng = random.Random(seed)
+    return [(int(rng.random() &lt; 0.5), int(rng.random() &lt; 0.5), rng.randrange(256)) for _ in range(n)]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--random", type=int, default=0, help="N random cycles instead of the directed list")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--depth", type=int, default=8)
+    ap.add_argument("-o", "--out", required=True)
+    a = ap.parse_args()
+    ops = rand_ops(a.random, a.seed) if a.random else directed(a.depth)
+    m = FifoModel(depth=a.depth)
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    with open(a.out, "w", newline="\n") as f:
+        kind = f"random, {a.random} cycles, seed {a.seed}" if a.random else "directed"
+        f.write(f"# D10 FIFO vectors ({kind}), depth {a.depth}, from tests/fifo_model.py\n")
+        f.write("# push pop wdata | empty full count rdata\n")
+        for push, pop, wd in ops:
+            h = "--" if m.head is None else f"{m.head:02x}"
+            f.write(f"{push} {pop} {wd:02x} | {int(m.empty)} {int(m.full)} {m.count} {h}\n")
+            m.step(push, pop, wd)
+    print(f"{a.out}: {len(ops)} vectors ({kind})")
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="coco"><pre data-copy>"""D10 lab, part 3: the same layered testbench in Python with cocotb (2.x).
+
+    generator --Queue--&gt; Driver --pins--&gt; DUT --pins--&gt; Monitor --Queue--&gt; Scoreboard
+                                                                              |
+                                                                     FifoModel (fifo_model.py)
+
+cocotb runs this Python next to an ordinary simulator (Icarus here). The DUT is the same
+rtl/sync_fifo.sv; the testbench is Python, so the reference model is a deque, random
+numbers come from Python's random module, and a test is an `async def` with @cocotb.test.
+
+Run from the lab folder:  make cocotb              (all tests, clean DUT)
+                          make cocotb BUG=3        (the same tests against bug 3)
+                          make cocotb SEED=7 N=5000
+"""
+import os
+import random
+from collections import Counter
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.queue import Queue
+from cocotb.triggers import FallingEdge, ReadOnly, Timer
+
+from fifo_model import FifoModel
+
+DEPTH = 8
+
+
+class Op:
+    """Stimulus transaction: what to ask the FIFO for in one cycle."""
+    __slots__ = ("push", "pop", "data")
+
+    def __init__(self, push, pop, data=0):
+        self.push, self.pop, self.data = push, pop, data
+
+
+class Driver:
+    """Turns Op transactions into pin values, one cycle each, at the falling edge."""
+
+    def __init__(self, dut, q):
+        self.dut, self.q = dut, q
+
+    async def run(self):
+        while True:
+            await FallingEdge(self.dut.clk)
+            if self.q.empty():
+                self.dut.push.value = 0
+                self.dut.pop.value = 0
+            else:
+                op = self.q.get_nowait()
+                self.dut.push.value = op.push
+                self.dut.pop.value = op.pop
+                self.dut.wdata.value = op.data
+
+
+class Monitor:
+    """Records the pins once per cycle. It samples after the falling edge, in the
+    read-only phase: by then the driver's inputs for the next rising edge are on the
+    pins and the outputs show the state the DUT is in before that edge."""
+
+    def __init__(self, dut, q):
+        self.dut, self.q = dut, q
+
+    async def run(self):
+        d = self.dut
+        while True:
+            await FallingEdge(d.clk)
+            await ReadOnly()
+            empty = int(d.empty.value)
+            self.q.put_nowait(dict(
+                push=int(d.push.value), pop=int(d.pop.value), wdata=int(d.wdata.value),
+                empty=empty, full=int(d.full.value), count=int(d.count.value),
+                rdata=None if empty else int(d.rdata.value)))
+
+
+class Scoreboard:
+    """Compares every observation with the reference model; counts plan coverage."""
+
+    def __init__(self, dut, q):
+        self.log, self.q = dut._log, q
+        self.model = FifoModel(depth=DEPTH)
+        self.errors = self.checks = self.cycle = 0
+        self.first_fail = None
+        self.cov = Counter()
+
+    def expect(self, what, got, exp):
+        self.checks += 1
+        if got != exp:
+            self.errors += 1
+            if self.first_fail is None:
+                self.first_fail = self.cycle
+            if self.errors &lt;= 5:
+                self.log.error("cycle %d %s: DUT %s, model %s", self.cycle, what, got, exp)
+
+    def score(self, t):
+        m = self.model
+        self.cycle += 1
+        occ = m.count
+        self.expect("empty", t["empty"], int(m.empty))
+        self.expect("full", t["full"], int(m.full))
+        self.expect("count", t["count"], occ)
+        if t["pop"] and not m.empty:
+            self.expect("rdata", t["rdata"], m.head)
+        m.step(t["push"], t["pop"], t["wdata"])
+        c = self.cov
+        c["F1 FIFO full"] += occ == DEPTH
+        c["F2 FIFO empty"] += occ == 0
+        c["F3 push while full (ignored)"] += t["push"] and not t["pop"] and occ == DEPTH
+        c["F4 pop while empty (ignored)"] += t["pop"] and not t["push"] and occ == 0
+        c["F5 push + pop while full"] += t["push"] and t["pop"] and occ == DEPTH
+        c["F6 push + pop while empty"] += t["push"] and t["pop"] and occ == 0
+        c["F7 push + pop in between"] += t["push"] and t["pop"] and 0 &lt; occ &lt; DEPTH
+
+    async def run(self):
+        while True:
+            self.score(await self.q.get())
+
+    def report(self, name):
+        self.log.info("%s: %d cycles, %d checks, %d errors", name, self.cycle, self.checks, self.errors)
+        for k in sorted(self.cov):
+            self.log.info("  %-32s %6d  %s", k, self.cov[k], "hit" if self.cov[k] else "MISSED")
+        if self.first_fail is not None:
+            self.log.info("first mismatch at cycle %d", self.first_fail)
+
+
+# ---------------------------------------------------------------- generators
+def directed_ops():
+    """The same list as the Verilog testbenches: fill, overflow, drain, underflow, then
+    push and pop together at level 3."""
+    ops, d = [], 0x10
+    for _ in range(DEPTH):
+        ops.append(Op(1, 0, d)); d += 1
+    ops += [Op(1, 0, 0xEE), Op(0, 0)] + [Op(0, 1) for _ in range(DEPTH + 1)]
+    for _ in range(3):
+        ops.append(Op(1, 0, d)); d += 1
+    for _ in range(4):
+        ops.append(Op(1, 1, d)); d += 1
+    return ops + [Op(0, 1) for _ in range(3)]
+
+
+def random_ops(n, seed, ppush=0.5, ppop=0.5):
+    rng = random.Random(seed)
+    return [Op(int(rng.random() &lt; ppush), int(rng.random() &lt; ppop), rng.randrange(256)) for _ in range(n)]
+
+
+def biased_ops(n, seed):
+    """Phases of 200 cycles: fill-heavy, drain-heavy, balanced."""
+    rng, ops = random.Random(seed), []
+    for i in range(n):
+        pp, pq = [(0.8, 0.2), (0.2, 0.8), (0.5, 0.5)][(i // 200) % 3]
+        ops.append(Op(int(rng.random() &lt; pp), int(rng.random() &lt; pq), rng.randrange(256)))
+    return ops
+
+
+# ---------------------------------------------------------------- the test harness
+async def run_test(dut, ops, name):
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
+    dut.rst_n.value = 0
+    dut.push.value = 0
+    dut.pop.value = 0
+    dut.wdata.value = 0
+    gen_q, mon_q = Queue(), Queue()
+    await Timer(22, unit="ns")
+    dut.rst_n.value = 1
+    for op in ops:                      # the generator's whole test goes into the queue
+        gen_q.put_nowait(op)
+    sb = Scoreboard(dut, mon_q)
+    cocotb.start_soon(Driver(dut, gen_q).run())
+    cocotb.start_soon(Monitor(dut, mon_q).run())
+    cocotb.start_soon(sb.run())
+    while not gen_q.empty():
+        await FallingEdge(dut.clk)
+    for _ in range(3):
+        await FallingEdge(dut.clk)
+    await Timer(1, unit="ns")
+    sb.report(name)
+    assert sb.errors == 0, f"{sb.errors} mismatches, first at cycle {sb.first_fail}"
+
+
+SEED = int(os.environ.get("SEED") or 1)
+N = int(os.environ.get("N") or 2000)
+
+
+@cocotb.test()
+async def test_directed(dut):
+    """Directed: the hand-written corner list."""
+    await run_test(dut, directed_ops(), "directed")
+
+
+@cocotb.test()
+async def test_random(dut):
+    """Random: 50 % push, 50 % pop, every cycle independent."""
+    await run_test(dut, random_ops(N, SEED), f"random seed {SEED}")
+
+
+@cocotb.test()
+async def test_biased(dut):
+    """Random with phases that push the FIFO to full and to empty."""
+    await run_test(dut, biased_ops(N, SEED), f"biased seed {SEED}")</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="cmk"><pre data-copy># D10 lab: cocotb runner for tests/test_fifo.py (called by the lab Makefile: make cocotb)
+#   make            all tests against the clean FIFO, in Icarus Verilog
+#   make BUG=3      the same tests against bug 3 of rtl/sync_fifo.sv
+#   make SEED=7 N=5000
+SIM ?= icarus
+TOPLEVEL_LANG = verilog
+VERILOG_SOURCES = $(abspath ../rtl/sync_fifo.sv)
+COCOTB_TOPLEVEL = sync_fifo
+COCOTB_TEST_MODULES = test_fifo
+SIM_BUILD = ../build/cocotb$(if $(BUG),_bug$(BUG))
+ifneq ($(BUG),)
+  COMPILE_ARGS += -DBUG_$(BUG)
+endif
+COCOTB_RESULTS_FILE = $(SIM_BUILD)/results.xml
+export SEED N COCOTB_RESULTS_FILE
+
+include $(shell cocotb-config --makefiles)/Makefile.sim</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="mat"><pre data-copy>#!/usr/bin/env python3
+"""D10 lab: run every test against the clean FIFO and each of its four bugs, and print
+which test finds which bug, and after how many cycles.
+
+usage (from the lab folder): python3 scripts/bug_matrix.py [--sim icarus|verilator]
+or simply: make bugs
+"""
+import argparse, re, subprocess
+
+BUGS = {
+    "": "no bug (must all pass)",
+    "1": "full raised one entry early",
+    "2": "count reads 0 when full",
+    "3": "pop on empty accepted with a push",
+    "4": "push on full accepted with a pop",
+}
+TESTS = [
+    ("basic", "dir. vec", ["basic", "VEC=vectors/directed.vec"]),
+    ("basic", "rand. vec", ["basic", "VEC=vectors/random.vec"]),
+    ("layered", "directed", ["layered", "TEST=directed"]),
+    ("layered", "rand 50/50", ["layered", "TEST=random"]),
+    ("layered", "biased", ["layered", "TEST=biased"]),
+    ("layered", "rand 30/70", ["layered", "TEST=random", "ARGS=+PPUSH=30 +PPOP=70"]),
+]
+
+
+def run(sim, bug, args):
+    cmd = ["make", "-s", "--no-print-directory", f"SIM={sim}", f"BUG={bug}"] + args
+    out = subprocess.run(cmd, capture_output=True, text=True).stdout
+    if re.search(r"^PASS", out, re.M):
+        return "pass"
+    m = re.search(r"first mismatch at cycle (\d+)", out) or re.search(r"FAIL vector (\d+)", out)
+    return f"FAIL @{m.group(1)}" if m else "FAIL (?)"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sim", default="icarus")
+    a = ap.parse_args()
+    subprocess.run(["make", "-s", "vectors"], capture_output=True)
+    w = 12
+    print(f"bug matrix ({a.sim}): 'FAIL @n' = the test caught the bug at cycle/vector n; 'pass' = the bug escaped")
+    print(f"{'testbench':40}" + "".join(f"{t[0]:&gt;{w}}" for t in TESTS))
+    print(f"{'test':40}" + "".join(f"{t[1]:&gt;{w}}" for t in TESTS))
+    for bug, what in BUGS.items():
+        name = f"BUG_{bug} {what}" if bug else what
+        row = [run(a.sim, bug, args) for _, _, args in TESTS]
+        print(f"{name:40}" + "".join(f"{r:&gt;{w}}" for r in row), flush=True)
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+          <div class="tabpanel" data-group="labfile10" data-tab="mk"><pre data-copy># D10 lab: verifying the FIFO three ways.
+#
+#   make                  vectors, then tb_basic and the three tb_layered tests (all must PASS)
+#   make vectors          write vectors/directed.vec and vectors/random.vec from the Python model
+#   make basic            tb_basic: tasks, self-checking, vectors from a file   (VEC=vectors/random.vec)
+#   make layered          tb_layered: generator/driver/monitor/scoreboard       (TEST= SEED= N= ARGS=)
+#   make regress          tb_layered, random and biased, over SEEDS="1 2 ... 10"
+#   make bugs             every test against each of the four bugs: which ones find which bug
+#   make cocotb           the layered testbench in Python (needs cocotb: pip install cocotb)
+#   make lint             Verilator lint of the DUT
+#   make wave T=tb_layered   open a waveform in GTKWave
+#
+# Options for every simulation target:
+#   SIM=icarus|verilator  (default icarus)   BUG=1..4  (compile the DUT with that bug)
+#   e.g.  make layered TEST=directed BUG=3    make basic VEC=vectors/random.vec BUG=3
+SIM   ?= icarus
+BUG   ?=
+TEST  ?= random
+SEED  ?= 1
+N     ?= 2000
+VEC   ?= vectors/directed.vec
+ARGS  ?=
+SEEDS ?= 1 2 3 4 5 6 7 8 9 10
+T     ?= tb_layered
+PY    ?= python3
+
+DEF := $(if $(BUG),-DBUG_$(BUG))
+TAG := $(SIM)$(if $(BUG),_bug$(BUG))
+B   := build/$(TAG)
+RTL := rtl/sync_fifo.sv
+
+# $(call sim,&lt;testbench&gt;,&lt;plusargs&gt;): compile and run one testbench, print its output
+ifeq ($(SIM),verilator)
+define sim
+mkdir -p $(B) &amp;&amp; verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style $(DEF) -Mdir $(B)/vl_$(1) \
+  --top-module $(1) $(RTL) tb/$(1).sv &gt;$(B)/$(1).build.log 2&gt;&amp;1 || { tail $(B)/$(1).build.log; exit 1; }; \
+$(B)/vl_$(1)/V$(1) $(2) | grep -v '^- '
+endef
+else
+define sim
+mkdir -p $(B) &amp;&amp; iverilog -g2012 $(DEF) -o $(B)/$(1).vvp $(RTL) tb/$(1).sv &amp;&amp; vvp -n $(B)/$(1).vvp $(2) | grep -v '^VCD info'
+endef
+endif
+
+.PHONY: all vectors basic layered regress bugs cocotb lint wave clean
+all: vectors
+	@$(MAKE) --no-print-directory basic
+	@$(MAKE) --no-print-directory basic VEC=vectors/random.vec
+	@for t in directed random biased; do $(MAKE) --no-print-directory layered TEST=$$t || exit 1; done
+
+vectors:
+	@$(PY) scripts/gen_vectors.py -o vectors/directed.vec
+	@$(PY) scripts/gen_vectors.py --random 500 --seed 1 -o vectors/random.vec
+
+basic:
+	@echo "== tb_basic ($(SIM)$(if $(BUG), BUG_$(BUG))) $(VEC)"
+	@$(call sim,tb_basic,+VEC=$(VEC) $(ARGS)) | tee $(B)/basic.out; grep -q '^PASS' $(B)/basic.out
+
+layered:
+	@echo "== tb_layered ($(SIM)$(if $(BUG), BUG_$(BUG))) TEST=$(TEST)"
+	@$(call sim,tb_layered,+TEST=$(TEST) +SEED=$(SEED) +N=$(N) $(ARGS)) | tee $(B)/layered.out; grep -q '^PASS' $(B)/layered.out
+
+regress:
+	@mkdir -p $(B); pass=0; fail=0; \
+	for t in random biased; do for s in $(SEEDS); do \
+	  $(MAKE) --no-print-directory -s layered TEST=$$t SEED=$$s &gt; $(B)/regress_$${t}_$$s.log 2&gt;&amp;1 \
+	    &amp;&amp; { pass=$$((pass+1)); r=PASS; } || { fail=$$((fail+1)); r=FAIL; }; \
+	  printf '%-7s seed %-3s %s  %s\n' $$t $$s $$r "$$(grep -m1 -o 'first mismatch at cycle [0-9]*' $(B)/regress_$${t}_$$s.log)"; \
+	done; done; echo "regression: $$pass passed, $$fail failed (logs in $(B)/regress_*.log)"; [ $$fail -eq 0 ]
+
+bugs:
+	@$(PY) scripts/bug_matrix.py --sim $(SIM)
+
+cocotb:
+	@$(MAKE) --no-print-directory -C tests $(if $(BUG),BUG=$(BUG)) SEED=$(SEED) N=$(N)
+
+lint:
+	verilator --lint-only -Wall $(RTL)
+
+wave:
+	@$(MAKE) --no-print-directory $(if $(filter tb_basic,$(T)),basic,layered ARGS=+VCD) SIM=icarus N=200 &gt;/dev/null; gtkwave build/$(T).vcd &amp;
+
+clean:
+	rm -rf build tests/__pycache__ tests/results.xml</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d10-s1"><label for="s1">Read the plan, write the vectors, run the basic testbench</label></div>
+          <div class="step-body">
+<pre data-copy>unzip d10_lab.zip -d d10 &amp;&amp; cd d10
+git init &amp;&amp; printf 'build/\n__pycache__/\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D10 lab: starting point"
+make vectors
+make basic</pre>
+<pre class="mini">vectors/directed.vec: 29 vectors (directed)
+vectors/random.vec: 500 vectors (random, 500 cycles, seed 1)
+== tb_basic (icarus) vectors/directed.vec
+29 vectors from vectors/directed.vec, 113 checks, 0 errors (details in build/tb_basic.log)
+PASS tb_basic</pre>
+            <p>Read <code>docs/vplan.md</code> first, then <code>vectors/directed.vec</code>: each line is one cycle's inputs and the outputs the DUT must show before that cycle's edge, written by <code>tests/fifo_model.py</code>. <code>build/tb_basic.log</code> has one line per vector. Run <code>make basic ARGS=+WATCH</code> to see the same run as a <code>$monitor</code> printout, and decide how long it would take you to check it by eye.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d10-s2"><label for="s2">Plant a bug: the directed vectors miss it</label></div>
+          <div class="step-body">
+<pre data-copy>make basic BUG=3
+make basic BUG=3 VEC=vectors/random.vec</pre>
+<pre class="mini">== tb_basic (icarus BUG_3) vectors/directed.vec
+29 vectors from vectors/directed.vec, 113 checks, 0 errors (details in build/tb_basic.log)
+PASS tb_basic
+== tb_basic (icarus BUG_3) vectors/random.vec
+FAIL vector 9 (t=110000): empty = 1, expected 0
+FAIL vector 9 (t=110000): count = 0, expected 1
+FAIL vector 9 (t=110000): rdata = 0, expected 4
+FAIL vector 496 (t=4980000): empty = 1, expected 0
+...
+500 vectors from vectors/random.vec, 1983 checks, 17 errors (details in build/tb_basic.log)
+FAIL tb_basic</pre>
+            <p>BUG_3 accepts a pop on an empty FIFO when a push comes in the same cycle, so the pushed value is lost. The directed list never does push + pop on an empty FIFO; the random vectors do it at vector 8, and the damage shows at vector 9. Notice the gap between vector 9 and 496: once the FIFO empties again, DUT and model agree again. A bug's symptoms can disappear, which is why the first failure is the one to debug.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d10-s3"><label for="s3">Run the layered testbench: directed, random, biased</label></div>
+          <div class="step-body">
+<pre data-copy>make layered TEST=directed
+make layered TEST=random
+make layered TEST=random BUG=4</pre>
+<pre class="mini">== tb_layered (icarus) TEST=directed
+test directed, seed 1: 29 cycles driven, 15 pushes, 15 pops checked, 114 checks, 0 errors
+coverage (verification plan items)    cycles
+  F1 FIFO full                            3      hit
+  F2 FIFO empty                           7      hit
+  F3 push while full (ignored)            1      hit
+  F4 pop while empty (ignored)            1      hit
+  F5 push + pop while full                0   MISSED
+  F6 push + pop while empty               0   MISSED
+  F7 push + pop in between                4      hit
+  F8 pointer wrap-arounds                 1      hit
+  highest fill level seen: 8 of 8
+PASS tb_layered
+== tb_layered (icarus BUG_4) TEST=random
+FAIL cycle 50 full: DUT 1, model 0
+FAIL cycle 50 count: DUT 8, model 7
+...
+test random, seed 1: 2000 cycles driven, 950 pushes, 946 pops checked, 6958 checks, 565 errors
+first mismatch at cycle 50
+FAIL tb_layered</pre>
+            <p>The coverage report is the important part of a passing run: the directed test passes and also says plainly that F5 and F6 were never exercised, which is where BUG_3 and BUG_4 live. Find the generator, driver, monitor and scoreboard in <code>tb/tb_layered.sv</code>: each is one process, and they share nothing but two queues and the DUT's pins.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d10-s4"><label for="s4">The bug matrix</label></div>
+          <div class="step-body">
+<pre data-copy>make bugs</pre>
+<pre class="mini">bug matrix (icarus): 'FAIL @n' = the test caught the bug at cycle/vector n; 'pass' = the bug escaped
+testbench                                      basic       basic     layered     layered     layered     layered
+test                                        dir. vec   rand. vec    directed  rand 50/50      biased  rand 30/70
+no bug (must all pass)                          pass        pass        pass        pass        pass        pass
+BUG_1 full raised one entry early            FAIL @8    FAIL @26     FAIL @9    FAIL @27     FAIL @9        pass
+BUG_2 count reads 0 when full                FAIL @9   FAIL @119    FAIL @10    FAIL @42    FAIL @10        pass
+BUG_3 pop on empty accepted with a push         pass     FAIL @9        pass   FAIL @188   FAIL @216     FAIL @6
+BUG_4 push on full accepted with a pop          pass   FAIL @120        pass    FAIL @50    FAIL @32        pass</pre>
+            <p>Each row is one bug, each column one test. The directed tests find the bugs their author thought of (full and count) in a few cycles, and miss the two that need simultaneous events. Every random test finds every bug, except the skewed one (30 % push, 70 % pop) that never fills the FIFO: three bugs escape it. <code>make bugs SIM=verilator</code> gives the same table, because the testbench uses its own random generator.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d10-s5"><label for="s5">A regression over seeds</label></div>
+          <div class="step-body">
+<pre data-copy>make regress
+make regress BUG=3 SEEDS="1 2 3 4 5"</pre>
+<pre class="mini">random  seed 1   PASS
+random  seed 2   PASS
+...
+biased  seed 10  PASS
+regression: 20 passed, 0 failed (logs in build/icarus/regress_*.log)
+random  seed 1   FAIL  first mismatch at cycle 188
+random  seed 2   FAIL  first mismatch at cycle 58
+random  seed 3   FAIL  first mismatch at cycle 3
+...
+biased  seed 5   FAIL  first mismatch at cycle 219
+regression: 0 passed, 10 failed (logs in build/icarus_bug3/regress_*.log)</pre>
+            <p>A regression is the same tests over many seeds, with one log per run and a summary at the end. With a bug planted, every failing line names its seed and the first mismatch cycle: rerun that seed with <code>make layered SEED=n</code> to debug it. D13 builds proper regression scripts and triage.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d10-s6"><label for="s6">The same testbench in Python with cocotb</label></div>
+          <div class="step-body">
+<pre data-copy>python3 -m venv ~/cocotb-venv &amp;&amp; source ~/cocotb-venv/bin/activate
+pip install cocotb
+make cocotb
+make cocotb BUG=4</pre>
+<pre class="mini">     0.00ns INFO     cocotb.initialize    Running on Icarus Verilog version 12.0 (stable)
+   346.00ns INFO     cocotb.sync_fifo     directed: 33 cycles, 114 checks, 0 errors
+   346.00ns INFO     cocotb.sync_fifo       F5 push + pop while full              0  MISSED
+   346.00ns INFO     cocotb.sync_fifo       F6 push + pop while empty             0  MISSED
+...
+** TEST                          STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+** test_fifo.test_directed        PASS         346.00           0.00      83994.28  **
+** test_fifo.test_random          PASS       20056.00           0.19     104827.61  **
+** test_fifo.test_biased          PASS       20056.00           0.20      99307.79  **
+** TESTS=3 PASS=3 FAIL=0 SKIP=0              40458.00           0.40     101520.05  **</pre>
+            <p>cocotb 2.1 with Icarus 12. Compare <code>tests/test_fifo.py</code> with <code>tb/tb_layered.sv</code> class by class: Driver, Monitor and Scoreboard are the same layers, and the model is the same file that wrote the vectors. With <code>BUG=4</code>, test_directed passes and test_random fails at cycle 120. The SystemVerilog testbench failed at cycle 50, because Python's random numbers are a different stream from the SystemVerilog one: same distribution, different sequence.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s7" data-key="d10-s7"><label for="s7">A second simulator, and the speed difference</label></div>
+          <div class="step-body">
+<pre data-copy>make SIM=verilator
+time make layered SIM=verilator N=2000000</pre>
+            <p>Every test passes in Verilator 5 with the same numbers. Speed on the lab machine: the layered testbench ran 200,000 cycles in 7.4 s in Icarus (about 27,000 cycles/s) and 2,000,000 cycles in 1.1 s in Verilator (about 1.9 million cycles/s), 70 times faster, because Verilator compiles the design and testbench to C++. cocotb on Icarus ran about 10,000 cycles/s. Dumping a VCD slows Icarus about 2×, so <code>tb_layered</code> writes one only with <code>+VCD</code> (<code>make wave</code>).</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Add two <b>directed</b> vectors to <code>scripts/gen_vectors.py</code> (push + pop on an empty FIFO, push + pop on a full one) so that <code>make basic</code> catches BUG_3 and BUG_4. Show the new bug matrix.</li>
+            <li>Add an <b>almost_full</b> output to the FIFO (count ≥ 6), write the plan row first, then extend the model, the scoreboard and the coverage (F9: almost_full rising). Plant a bug in it and show which test catches it.</li>
+            <li>Write <b>BUG_5</b> yourself: a bug that every test in the matrix misses. Then add the test or the coverage item that would have caught it.</li>
+            <li>For the "random 30/70" test, compute p for "FIFO full" by simulation (cycles full / total) and estimate N₉₅ for F5 with the formula of section 5. Check your estimate with <code>make layered</code> and different N.</li>
+            <li>Make the monitor in <code>test_fifo.py</code> sample at the rising edge without <code>ReadOnly()</code>, run the tests, and explain what changes (or why nothing does) in Icarus.</li>
+            <li>(Stretch) Write a cocotb testbench for the D08 APB register block with an APB driver, an APB monitor and a register model as the scoreboard.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. Name one kind of bug that is best found at IP level and one that can only be found at SoC level.</summary><p>IP level: a corner case inside the block, such as push and pop together while full, which the testbench can drive directly and debug in a small design. SoC level: anything that needs the whole system, such as a boot ROM that programs the UART at the wrong address, a reset ordering problem between two clock domains, or an interrupt that is wired to the wrong PLIC input.</p></details>
+          <details><summary>2. Why is the verification plan written from the specification and not from the RTL?</summary><p>The RTL contains the designer's interpretation, including the misunderstandings. A plan derived from it checks that the RTL does what the RTL does. Written from the specification, the plan can disagree with the RTL, and each disagreement is either a bug or a question about the specification.</p></details>
+          <details><summary>3. A test passes. What else must you know before you count the feature as verified?</summary><p>That the test actually exercised the feature (coverage) and that the testbench checked the outputs while it did (a checker or scoreboard active at that point). A passing test with the scenario never reached, or with checks disabled, verifies nothing.</p></details>
+          <details><summary>4. Why does the testbench drive inputs at the falling edge of the clock?</summary><p>The DUT samples at the rising edge. If the testbench changed inputs at the same rising edge, the result would depend on the order in which the simulator runs the processes: a race, which can differ between simulators or versions. Driving half a cycle away makes the inputs stable when they are sampled.</p></details>
+          <details><summary>5. Why compare with <code>!==</code> instead of <code>!=</code> in a checker?</summary><p><code>!=</code> returns X if either side has X or Z bits, and <code>if (X)</code> takes the else branch, so an X output silently passes the check. <code>!==</code> compares X and Z literally and returns 0 or 1, so an X where a value is expected fails.</p></details>
+          <details><summary>6. Give two reasons to read test vectors from a file instead of writing them in the testbench.</summary><p>The expected values can come from a model in another language (Python, C, MATLAB) that is easier to write and check than Verilog; and one compiled testbench can run many tests by changing a plusarg, without recompiling.</p></details>
+          <details><summary>7. A random test fails with seed 4127 in last night's regression. What do you need to debug it, and what does that say about the testbench?</summary><p>The same seed, the same testbench and RTL version, and a simulator that gives the same random stream: then the failure reproduces exactly and you can add waveforms and prints. The testbench must take the seed from the command line, print it, and use it for all its random numbers.</p></details>
+          <details><summary>8. A FIFO is full on 5 % of cycles, and push and pop are each requested with probability 1/2. Roughly how many cycles does a random test need to see push + pop while full with 95 % confidence?</summary><p>p = 0.05 × 0.5 × 0.5 = 0.0125 per cycle. N₉₅ ≈ 3/p = 240 cycles (exactly ln 0.05 / ln 0.9875 ≈ 238).</p></details>
+          <details><summary>9. Which layer changes when (a) you add a new test, (b) the FIFO's push/pop interface becomes a valid/ready stream?</summary><p>(a) Only the generator (and perhaps the coverage). (b) The driver and the monitor, which know the pin protocol. The generator, scoreboard and model work with transactions and stay the same.</p></details>
+          <details><summary>10. Why must the monitor be passive and not compare anything itself?</summary><p>So that it can be reused wherever the interface appears, including inside a larger system where another block drives the pins, and so that checking lives in one place, the scoreboard. A monitor that also drove or judged would be tied to one test environment.</p></details>
+          <details><summary>11. The DUT and the reference model disagree. Who is wrong?</summary><p>Either, or the specification. The mismatch is investigated against the specification; the model is not changed to match the DUT without that. Models are written independently, ideally by someone other than the designer, so that they do not share the same misunderstanding.</p></details>
+          <details><summary>12. In the lab, BUG_3 makes tb_basic fail at vector 9, then pass for almost 500 vectors before failing again. Why?</summary><p>The lost entry makes the DUT hold one value fewer than the model. When the FIFO next drains to empty, both are empty again and agree, so the checks pass until the next push + pop on an empty FIFO triggers the bug. Bug symptoms can come and go; debug from the first failure.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d09-peripherals-soc-fpga.html"><small>← Previous</small>D09 · Peripherals, SoC integration, FPGA</a>
+            <a class="panel" href="../index.html#track-digital" style="text-align:right"><small>Next →</small>D11 · SystemVerilog verification (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D10 · Verification fundamentals · Lab verified with Icarus Verilog 12, Verilator 5.050 and cocotb 2.1.0 (Python 3.12).</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d10/fifo.js"></script>
+  <script src="../assets/sims/d10/levels.js"></script>
+  <script src="../assets/sims/d10/selfcheck.js"></script>
+  <script src="../assets/sims/d10/bughunt.js"></script>
+  <script src="../assets/sims/d10/flow.js"></script>
+</body>
+</html>
