@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>4.7 Clampers</title>
+  <meta name="description" content="Diode clamping circuits: positive and negative clampers, biased clampers, the RC time-constant condition, the clamper as the first half of a voltage doubler. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    .tbl-wrap { overflow-x: auto; margin: 0 0 14px; }
+    table.cmp { border-collapse: collapse; width: 100%; font-size: 0.92rem; min-width: 520px; }
+    table.cmp th, table.cmp td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    table.cmp thead th { background: #141b2b; color: var(--muted); font-weight: 600; }
+    table.cmp th[scope="row"] { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    table.cmp .zc { color: var(--electron); } table.cmp .ac { color: var(--hole); }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:disabled { opacity: .45; cursor: default; }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; flex-wrap: nowrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .sliders { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    .narrow { max-width: 820px; margin-left: auto; margin-right: auto; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 110px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1rem; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+    .ctr.v b { color: var(--energy); } .ctr.p b { color: #ef9a9a; } .ctr.n b { color: #90caf9; } .ctr.w b { color: var(--success); }
+    .ctr.b b { color: #ce93d8; } .ctr.q b { color: #ff8a65; }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .further { margin-top: 48px; color: var(--muted); font-size: 0.85rem; }
+    .further h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 6px; }
+    .further ul { margin: 0; padding-left: 18px; }
+    .further li { margin: 3px 0; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 32px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .pager .soon { display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; color: var(--muted); }
+    .seg-lbl { font-size: 0.8rem; color: var(--muted); margin-right: 2px; }
+    .derive { margin: 0 0 14px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; }
+    .derive summary { cursor: pointer; font-weight: 600; color: var(--electron); padding: 4px 0; }
+    .derive p.eq { background: transparent; border: 0; padding: 2px 0; margin: 0 0 6px; }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections">
+    <ul>
+      <li><a href="#s0">Positive clamper</a></li>
+      <li><a href="#s1">Negative and biased</a></li>
+      <li><a href="#s2">Time constant</a></li>
+      <li><a href="#s3">Voltage doubler</a></li>
+      <li><a href="#s4">Summary</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a> / <a href="../index.html">Unit 4</a> / 4.7
+        </nav>
+        <p class="eyebrow">TOPIC 4.7</p>
+        <h1>Clampers</h1>
+        <p class="subtitle">A diode and a capacitor shift a waveform up or down without changing its shape</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders and buttons still update the picture.</p>
+      </header>
+
+      <!-- ================= SECTION 0 ================= -->
+      <section id="s0" aria-labelledby="h0">
+        <h2 id="h0">The positive clamper</h2>
+        <div class="prose">
+          <p>A clipper changes the <strong>shape</strong> of a waveform. A <strong>CLAMPER</strong> keeps the shape and moves the whole waveform up or down, adding a DC level, so that one of its peaks sits at a chosen voltage. It is also called a <strong>DC restorer</strong>, because it puts back a DC level that a coupling capacitor has removed (the classic case is the video signal in a TV, whose black level had to be restored).</p>
+          <p>The circuit needs only a capacitor in series and a diode across the output. In the <strong>positive clamper</strong> the diode's cathode is at the output and its anode at ground. Take an ideal diode and a sine of peak V<sub>p</sub>:</p>
+          <ul>
+            <li><strong>First negative half-cycle:</strong> the output tries to go below 0 V, the diode conducts and holds it at 0 V. The capacitor charges through the diode until it holds V<sub>p</sub>, with its input-side plate negative.</li>
+            <li><strong>From then on:</strong> the capacitor cannot discharge through the diode, which is now reverse biased, and the load resistor is chosen large enough that it barely discharges in one cycle. The capacitor acts as a battery of V<sub>p</sub> in series with the input:</li>
+          </ul>
+          <p class="eq">v<sub>o</sub> = v<sub>i</sub> + V<sub>p</sub> &nbsp;⇒&nbsp; v<sub>o</sub> swings from 0 to 2V<sub>p</sub></p>
+          <p>The negative peak is "clamped" to 0 V; the waveform keeps its peak-to-peak value 2V<sub>p</sub>. With a silicon diode the capacitor charges to V<sub>p</sub> − 0.7 V, so the output runs from −0.7 V to 2V<sub>p</sub> − 0.7 V. The diode conducts only briefly at each negative peak, to replace the little charge the load took. The shape of the input does not matter: a square wave or a triangle is shifted the same way.</p>
+          <p>The animation uses a 1 kHz input from a 100 Ω source, C = 1 µF, a 5 Ω diode and R<sub>L</sub> = 100 kΩ. Press Reset to start again with the capacitor empty and watch the first cycle charge it.</p>
+        </div>
+
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset (C empty)</button>
+            <span class="seg"><button class="btn" type="button" data-w0="sine" aria-pressed="true">Sine</button><button class="btn" type="button" data-w0="square" aria-pressed="false">Square</button></span>
+            <span class="seg"><button class="btn" type="button" data-d0="ideal" aria-pressed="true">Ideal</button><button class="btn" type="button" data-d0="si" aria-pressed="false">0.7 V</button></span>
+          </div>
+          <div class="sliders">
+            <div class="slider"><label for="s0v"><span>Input peak V<sub>p</sub></span><output id="o0v"></output></label><input type="range" id="s0v" min="1" max="10" step="0.5" value="5"></div>
+          </div>
+          <div class="narrow">
+            <canvas id="cv0" style="aspect-ratio:720/470" role="img" aria-label="Top left: a positive clamper, a series capacitor with a charge gauge and a shunt diode that glows while it conducts. Top right: a bar showing the capacitor voltage, the DC shift, rising to V_p during the first negative half-cycle. Bottom: the input and output drawn as time advances from switch-on: in the first cycle the output is clipped at zero while the capacitor charges, then the output is the input shifted up by V_p, swinging from 0 to 2 V_p."></canvas>
+          </div>
+          <div class="counters narrow">
+            <div class="ctr b"><span>Capacitor voltage (shift)</span><b id="c0a"></b></div>
+            <div class="ctr v"><span>Output max</span><b id="c0b"></b></div>
+            <div class="ctr n"><span>Output min</span><b id="c0c"></b></div>
+            <div class="ctr w"><span>Diode</span><b id="c0d"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: positive clamper">
+          <h3>Key points</h3>
+          <ul>
+            <li>Series C, shunt diode (cathode to the output): the negative peak is clamped at 0 (−V<sub>γ</sub> for a real diode).</li>
+            <li>C charges to V<sub>p</sub> in the first cycle, then acts as a battery: v<sub>o</sub> = v<sub>i</sub> + V<sub>p</sub>.</li>
+            <li>Shape and peak-to-peak value are unchanged; only the DC level moves.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 1 ================= -->
+      <section id="s1" aria-labelledby="h1s">
+        <h2 id="h1s">Negative and biased clampers</h2>
+        <div class="prose">
+          <p>Reverse the diode (anode at the output) and the capacitor charges on the <strong>positive</strong> peak instead: the <strong>negative clamper</strong> pins the positive peak at 0 (+V<sub>γ</sub>) and the output swings from 0 down to −2V<sub>p</sub>.</p>
+          <p>Put a DC source V<sub>R</sub> in series with the diode and the clamping level moves to V<sub>R</sub> ± V<sub>γ</sub>: a <strong>biased clamper</strong>. The rule for any clamper: the diode conducts at one peak and sets that peak at its own level; the other peak is 2V<sub>p</sub> away.</p>
+        </div>
+        <div class="tbl-wrap">
+          <table class="cmp">
+            <thead><tr><th scope="col">Clamper</th><th scope="col">Clamped peak</th><th scope="col">Other peak</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Positive</th><td>v<sub>min</sub> = −V<sub>γ</sub></td><td>v<sub>max</sub> = 2V<sub>p</sub> − V<sub>γ</sub></td></tr>
+              <tr><th scope="row">Negative</th><td>v<sub>max</sub> = +V<sub>γ</sub></td><td>v<sub>min</sub> = −2V<sub>p</sub> + V<sub>γ</sub></td></tr>
+              <tr><th scope="row">Positive, bias V<sub>R</sub></th><td>v<sub>min</sub> = V<sub>R</sub> − V<sub>γ</sub></td><td>v<sub>max</sub> = V<sub>R</sub> − V<sub>γ</sub> + 2V<sub>p</sub></td></tr>
+              <tr><th scope="row">Negative, bias V<sub>R</sub></th><td>v<sub>max</sub> = V<sub>R</sub> + V<sub>γ</sub></td><td>v<sub>min</sub> = V<sub>R</sub> + V<sub>γ</sub> − 2V<sub>p</sub></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose">
+          <p><strong>Example.</strong> A 5 V peak sine into a positive clamper biased at V<sub>R</sub> = 2 V, silicon diode: the negative peak is clamped at 2 − 0.7 = <strong>1.3 V</strong> and the positive peak is at 1.3 + 10 = <strong>11.3 V</strong>. The capacitor holds 1.3 − (−5) = 6.3 V.</p>
+        </div>
+
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <span class="seg"><button class="btn" type="button" data-k1="pos" aria-pressed="true">Positive clamper</button><button class="btn" type="button" data-k1="neg" aria-pressed="false">Negative clamper</button></span>
+          </div>
+          <div class="sliders">
+            <div class="slider"><label for="s1r"><span>Bias V<sub>R</sub></span><output id="o1r"></output></label><input type="range" id="s1r" min="-5" max="5" step="0.5" value="2"></div>
+            <div class="slider"><label for="s1v"><span>Input peak V<sub>p</sub></span><output id="o1v"></output></label><input type="range" id="s1v" min="1" max="10" step="0.5" value="5"></div>
+          </div>
+          <div class="narrow">
+            <canvas id="cv1" style="aspect-ratio:720/470" role="img" aria-label="Top left: a biased clamper circuit, a series capacitor and a shunt diode in series with a bias battery. Top right: the steady capacitor voltage. Bottom: the input sine and the output in steady state, shifted so that one peak sits at the clamping level V_R plus or minus 0.7 volts, with both peak levels marked."></canvas>
+          </div>
+          <div class="counters narrow">
+            <div class="ctr w"><span>Clamped peak: formula / sim</span><b id="c1a"></b></div>
+            <div class="ctr v"><span>Other peak: formula / sim</span><b id="c1b"></b></div>
+            <div class="ctr b"><span>Capacitor voltage</span><b id="c1c"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: negative and biased clampers">
+          <h3>Key points</h3>
+          <ul>
+            <li>Diode direction decides which peak is clamped; the other is 2V<sub>p</sub> away.</li>
+            <li>A bias source V<sub>R</sub> sets the clamped peak at V<sub>R</sub> ∓ V<sub>γ</sub>.</li>
+            <li>The capacitor voltage equals the DC shift.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 2 ================= -->
+      <section id="s2" aria-labelledby="h2s">
+        <h2 id="h2s">The time-constant condition</h2>
+        <div class="prose">
+          <p>Between the moments when the diode conducts, the capacitor slowly discharges through R<sub>L</sub>. If it loses a noticeable part of its voltage within a cycle, the output <strong>droops</strong>: on a square wave the flat tops tilt, and the clamping level wanders. The clamper only works properly if the discharge time constant is long compared with the input period:</p>
+          <p class="eq">τ = R<sub>L</sub>C ≫ T &nbsp; (a common rule: 5τ ≥ 10T, i.e. τ ≥ 2T or more)</p>
+          <p>For a square wave of period T the tilt of each flat part is roughly ΔV ≈ V<sub>top</sub> · (T/2)/τ while τ ≫ T. The charging time constant, through the diode and source resistance, should on the other hand be short, so the capacitor recharges quickly at each peak. Slide R<sub>L</sub> down below and watch the square wave tilt as τ approaches T.</p>
+        </div>
+
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="sliders">
+            <div class="slider"><label for="s2r"><span>Load R<sub>L</sub> (C = 1 µF, 1 kHz square, 5 V)</span><output id="o2r"></output></label><input type="range" id="s2r" min="0" max="1000" step="1" value="750"></div>
+          </div>
+          <div class="narrow">
+            <canvas id="cv2" style="aspect-ratio:720/400" role="img" aria-label="A positive clamper driven by a 5 volt square wave. The input square wave (dashed) and the output over three cycles in steady state. With a large time constant the output is a clean square from about 0 to 10 volts; with a small one the flat parts tilt downward visibly and the clamped level is not held."></canvas>
+          </div>
+          <div class="counters narrow">
+            <div class="ctr w"><span>τ = R<sub>L</sub>C</span><b id="c2a"></b></div>
+            <div class="ctr b"><span>τ / T</span><b id="c2b"></b></div>
+            <div class="ctr q"><span>Tilt of the top</span><b id="c2c"></b></div>
+            <div class="ctr v"><span>Verdict</span><b id="c2d"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: time constant">
+          <h3>Key points</h3>
+          <ul>
+            <li>Discharge time constant R<sub>L</sub>C must be much longer than the period T.</li>
+            <li>Too short a τ makes the output droop: square-wave tops tilt and the level is lost.</li>
+            <li>The charging path (source and diode resistance) should be fast.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 3 ================= -->
+      <section id="s3" aria-labelledby="h3s">
+        <h2 id="h3s">From clamper to voltage doubler</h2>
+        <div class="prose">
+          <p>The positive clamper's output swings from about 0 to 2V<sub>p</sub>. Follow it with a peak rectifier (a diode D<sub>2</sub> into a capacitor C<sub>2</sub>), and C<sub>2</sub> charges to the clamper's positive peak:</p>
+          <p class="eq">V<sub>out</sub> ≈ 2V<sub>p</sub> − 2V<sub>γ</sub></p>
+          <p>This is the <strong>half-wave VOLTAGE DOUBLER</strong>. It takes a few cycles to charge up, because each cycle C<sub>1</sub> must be recharged and then share charge with C<sub>2</sub>. Chain more clamper and peak-detector stages and you get the Cockcroft–Walton multiplier used for the high voltages in X-ray tubes, photocopiers and particle accelerators. With a load, the output droops between peaks like any capacitor filter, so doublers suit small currents.</p>
+        </div>
+
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Restart (C empty)</button>
+          </div>
+          <div class="sliders">
+            <div class="slider"><label for="s3v"><span>Input peak V<sub>p</sub> (silicon diodes)</span><output id="o3v"></output></label><input type="range" id="s3v" min="2" max="10" step="0.5" value="5"></div>
+          </div>
+          <div class="narrow">
+            <canvas id="cv3" style="aspect-ratio:720/470" role="img" aria-label="Top: the half-wave voltage doubler, a clamper (C1 and D1) followed by a peak detector (D2 and C2). Bottom: from switch-on, the input sine, the clamper node, which shifts up over the first cycles, and the output on C2, which climbs in steps to nearly twice the input peak."></canvas>
+          </div>
+          <div class="counters narrow">
+            <div class="ctr v"><span>Output now</span><b id="c3a"></b></div>
+            <div class="ctr w"><span>2V<sub>p</sub> − 2V<sub>γ</sub></span><b id="c3b"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: doubler">
+          <h3>Key points</h3>
+          <ul>
+            <li>Clamper + peak detector = half-wave voltage doubler: V<sub>out</sub> ≈ 2V<sub>p</sub> − 2V<sub>γ</sub>.</li>
+            <li>It charges up over several cycles; more stages multiply further.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 4 ================= -->
+      <section id="s4" aria-labelledby="h4s">
+        <h2 id="h4s">Summary: clippers and clampers</h2>
+        <div class="tbl-wrap">
+          <table class="cmp">
+            <thead><tr><th scope="col"></th><th scope="col">Clipper</th><th scope="col">Clamper</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">What it does</th><td>removes part of the waveform</td><td>shifts the whole waveform</td></tr>
+              <tr><th scope="row">Shape</th><td>changed</td><td>unchanged</td></tr>
+              <tr><th scope="row">Peak-to-peak</th><td>reduced</td><td>unchanged (2V<sub>p</sub>)</td></tr>
+              <tr><th scope="row">DC level</th><td>changed as a side effect</td><td>changed on purpose</td></tr>
+              <tr><th scope="row">Parts</th><td>R and diode (± bias)</td><td>C and diode (± bias); R<sub>L</sub>C ≫ T</td></tr>
+              <tr><th scope="row">Uses</th><td>protection, limiting, square waves</td><td>DC restoration, level shifting, voltage multipliers</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose">
+          <p>This completes the unit. A transformer, a rectifier and a filter turn the mains into DC with a little ripple; the Zener regulator of topic 3.2, or an electronic regulator, removes the rest. Clippers and clampers use the same diode switching to shape signals. The next unit introduces the device that can amplify them: the bipolar junction transistor.</p>
+        </div>
+      </section>
+
+      <aside class="further" aria-label="Further reading">
+        <h3>Further reading</h3>
+        <ul>
+          <li><em>Electronic Devices and Circuit Theory</em>, Robert L. Boylestad and Louis Nashelsky. Chapter: “Diode Applications”, clampers and voltage-multiplier circuits.</li>
+          <li><em>Pulse, Digital and Switching Waveforms</em>, Jacob Millman and Herbert Taub. Chapter: “Clamping Circuits”.</li>
+          <li><em>Microelectronic Circuits</em> (6th ed.), Adel S. Sedra and Kenneth C. Smith. Chapter: “Diodes”, the clamped capacitor and the voltage doubler.</li>
+        </ul>
+      </aside>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../4-6-clippers/index.html"><small>← Previous</small>4.6 Clippers</a>
+        <a class="next" href="../../unit-5/5-1-bjt-structure/index.html"><small>Next →</small>5.1 BJT Structure: NPN vs PNP</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+  /* ---------- colours ---------- */
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', grid: 'rgba(255,255,255,.07)',
+    P: '#7d3a3a', N: '#2e4a7d', DEP: '#3a3f4f',
+    hole: '#ff8a65', elec: '#4fc3f7', acc: '#ef9a9a', don: '#90caf9',
+    field: '#ffd54f', diff: '#ce93d8', drift: '#81c784', rec: '#ef5350',
+    ok: '#81c784', bad: '#ef5350', axis: '#5a6478',
+    band: '#e6e9ef', volt: '#ffd54f', cur: '#81c784', metal: '#b0bec5', hot: '#ef5350'
+  };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const hash = k => { const s = Math.sin(k * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+  /* ---------- number formatting ---------- */
+  const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻' };
+  const sup = n => String(n).split('').map(ch => SUP[ch] || ch).join('');
+  function sci(v, d) {
+    if (v === 0) return '0';
+    const neg = v < 0; v = Math.abs(v);
+    let e = Math.floor(Math.log10(v)), m = v / Math.pow(10, e);
+    if (+m.toFixed(d) >= 10) { m /= 10; e += 1; }
+    return (neg ? '−' : '') + m.toFixed(d) + ' × 10' + sup(e);
+  }
+  const fUm = v => { const a = Math.abs(v); return (a >= 1 ? a.toFixed(2) : a >= 0.1 ? a.toFixed(3) : a.toFixed(4)) + ' µm'; };
+  const fNum = v => { const a = Math.abs(v); const s = a >= 10 ? a.toFixed(0) : a >= 1 ? String(+a.toFixed(1)) : a >= 0.1 ? String(+a.toFixed(2)) : String(+a.toFixed(3)); return (v < 0 ? '−' : '') + s; };
+  const fI = i => {
+    const a = Math.abs(i), s = i < 0 ? '−' : '';
+    if (a < 1e-15) return '0';
+    if (a >= 1e-3) return s + (a * 1e3).toFixed(a >= 1e-2 ? 1 : 2) + ' mA';
+    if (a >= 1e-6) return s + (a * 1e6).toFixed(a >= 1e-5 ? 1 : 2) + ' µA';
+    if (a >= 1e-9) return s + (a * 1e9).toFixed(a >= 1e-8 ? 1 : 2) + ' nA';
+    return s + sci(a, 2).replace('−', '') + ' A';
+  };
+  const fR = r => !isFinite(r) || r > 1e8 ? '> 100 MΩ' : r >= 1e6 ? (r / 1e6).toFixed(1) + ' MΩ' : r >= 1e3 ? (r / 1e3).toFixed(1) + ' kΩ' : r.toFixed(1) + ' Ω';
+  const fV = v => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + ' V';
+  function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['V','Z'],[' = 5.1 V','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    lw = lw || 3;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function darrow(c, x0, x1, y, col) {   // dimension arrow with end ticks
+    line(c, x0, y - 5, x0, y + 5, col, 1.3); line(c, x1, y - 5, x1, y + 5, col, 1.3);
+    if (x1 - x0 > 14) { arrow(c, (x0 + x1) / 2, y, x0 + 1, y, col, 1.4, 6); arrow(c, (x0 + x1) / 2, y, x1 - 1, y, col, 1.4, 6); }
+    else line(c, x0, y, x1, y, col, 1.4);
+  }
+  function rect(c, x, y, w, h, fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
+  function hatch(c, x0, y0, x1, y1) {
+    if (x1 - x0 < 0.5) return;
+    rect(c, x0, y0, x1 - x0, y1 - y0, C.DEP);
+    c.save(); c.beginPath(); c.rect(x0, y0, x1 - x0, y1 - y0); c.clip();
+    c.strokeStyle = 'rgba(255,255,255,.10)'; c.lineWidth = 1; c.beginPath();
+    for (let x = x0 - (y1 - y0); x < x1; x += 9) { c.moveTo(x, y1); c.lineTo(x + (y1 - y0), y0); }
+    c.stroke(); c.restore();
+  }
+  /* ---------- Animation registry ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+  const segBtns = (root, key, cb) => {
+    const bs = Array.from(document.querySelectorAll(root + ' [data-' + key + ']'));
+    const set = v => { bs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset[key] === v))); cb(v); };
+    bs.forEach(b => b.addEventListener('click', () => set(b.dataset[key])));
+    return set;
+  };
+
+  function res(c, x0, y0, x1, y1, col) {   // zig-zag resistor between two points
+    const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, nx = -uy, ny = ux, lead = L * 0.18, n = 6, amp = 7;
+    const pts = [[x0, y0], [x0 + ux * lead, y0 + uy * lead]];
+    for (let i = 0; i < n; i++) { const t = lead + (L - 2 * lead) * (i + 0.5) / n, s = i % 2 ? -1 : 1; pts.push([x0 + ux * t + nx * amp * s, y0 + uy * t + ny * amp * s]); }
+    pts.push([x1 - ux * lead, y1 - uy * lead], [x1, y1]);
+    pline(c, pts, col, 2.2);
+  }
+  function pathLen(p) { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; }
+  function ptAt(p, s) {
+    for (let i = 1; i < p.length; i++) {
+      const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+      if (s <= d) { const u = s / d; return [lerp(p[i - 1][0], p[i][0], u), lerp(p[i - 1][1], p[i][1], u)]; }
+      s -= d;
+    }
+    return p[p.length - 1];
+  }
+  function dots(c, p, off, I, col) {   // conventional-current dots along a path
+    if (I < 2e-4) return;
+    const L = pathLen(p), sp = 22;
+    c.save(); c.shadowColor = col; c.shadowBlur = 6; c.globalAlpha = clamp(0.4 + I * 12, 0.4, 1);
+    for (let s = ((off % sp) + sp) % sp; s < L; s += sp) { const q = ptAt(p, s); circ(c, q[0], q[1], 3, col); }
+    c.restore();
+  }
+
+
+  /* =========================================================
+     Unit 4 shared: formatting, circuit symbols, scope axes, circuit models
+     ========================================================= */
+  const fF = v => v >= 1e-3 ? (v * 1e3).toFixed(1) + ' mF' : v >= 1e-6 ? +(v * 1e6).toFixed(v >= 1e-5 ? 0 : 1) + ' µF' : +(v * 1e9).toFixed(0) + ' nF';
+  const fH = v => v >= 1 ? +v.toFixed(2) + ' H' : +(v * 1e3).toFixed(0) + ' mH';
+  const fOhm = r => r >= 1000 ? +(r / 1000).toFixed(r >= 10000 ? 1 : 2) + ' kΩ' : r.toFixed(0) + ' Ω';
+  const fmA = i => { const a = Math.abs(i); return a >= 1 ? i.toFixed(2) + ' A' : (i * 1000).toFixed(a >= 0.1 ? 0 : 1) + ' mA'; };
+  const fW = p => p >= 1 ? p.toFixed(2) + ' W' : (p * 1000).toFixed(1) + ' mW';
+  const fPct = x => (x * 100).toFixed(1) + ' %';
+  const fmV = v => Math.abs(v) >= 1 ? v.toFixed(2) + ' V' : (v * 1000).toFixed(0) + ' mV';
+  const logS = (u, a, b) => a * Math.pow(b / a, u / 1000);           // slider 0…1000 → a…b (log)
+  const unlogS = (v, a, b) => Math.round(1000 * Math.log(v / a) / Math.log(b / a));
+
+  // axis helpers: x in cycles → multiples of π; voltage axis ceiling; diode reverse ratings (1.5× margin)
+  const piL = v => { const k = Math.round(v * 2); return k === 0 ? '0' : k === 1 ? 'π' : k + 'π'; };
+  const vmCeil = v => v <= 5 ? 5 : v <= 10 ? 10 : v <= 20 ? 20 : 30;
+  const RATINGS = [[50, '1N4001'], [100, '1N4002'], [200, '1N4003'], [400, '1N4004'], [600, '1N4005'], [800, '1N4006'], [1000, '1N4007']];
+  const pickDiode = piv => RATINGS.find(r => r[0] >= 1.5 * piv) || RATINGS[RATINGS.length - 1];
+
+  /* ---------- symbols ---------- */
+  // Diode from anode (ax, ay) to cathode (kx, ky). on: true glows green, false dims.
+  function diode(c, ax, ay, kx, ky, on, lab) {
+    const L = Math.hypot(kx - ax, ky - ay), s = 11, col = on ? C.cur : on === false ? '#5a6478' : C.text;
+    c.save(); c.translate((ax + kx) / 2, (ay + ky) / 2); c.rotate(Math.atan2(ky - ay, kx - ax));
+    line(c, -L / 2, 0, -s, 0, C.metal, 2); line(c, s, 0, L / 2, 0, C.metal, 2);
+    if (on) { c.shadowColor = C.cur; c.shadowBlur = 14; }
+    c.fillStyle = col; c.beginPath(); c.moveTo(-s, -s); c.lineTo(-s, s); c.lineTo(s, 0); c.closePath(); c.fill();
+    line(c, s, -s, s, s, col, 3); c.restore();
+    if (lab) subs(c, lab.t, lab.x, lab.y, on ? C.cur : C.muted, 12, lab.a || 'center');
+  }
+  // Capacitor between two points (plates perpendicular to the lead).
+  function cap(c, x0, y0, x1, y1, col, pol) {
+    const L = Math.hypot(x1 - x0, y1 - y0), g = 5, w = 15;
+    c.save(); c.translate((x0 + x1) / 2, (y0 + y1) / 2); c.rotate(Math.atan2(y1 - y0, x1 - x0));
+    line(c, -L / 2, 0, -g, 0, C.metal, 2); line(c, g, 0, L / 2, 0, C.metal, 2);
+    line(c, -g, -w, -g, w, col || C.text, 3); line(c, g, -w, g, w, col || C.text, 3); c.restore();
+  }
+  // Inductor: humps between two points.
+  function ind(c, x0, y0, x1, y1, col) {
+    const L = Math.hypot(x1 - x0, y1 - y0), n = 4, lead = L * 0.15, r = (L - 2 * lead) / (2 * n);
+    c.save(); c.translate(x0, y0); c.rotate(Math.atan2(y1 - y0, x1 - x0));
+    line(c, 0, 0, lead, 0, C.metal, 2); line(c, L - lead, 0, L, 0, C.metal, 2);
+    c.strokeStyle = col || C.text; c.lineWidth = 2.4; c.beginPath();
+    for (let k = 0; k < n; k++) c.arc(lead + r * (2 * k + 1), 0, r, Math.PI, 0);
+    c.stroke(); c.restore();
+  }
+  function node(c, x, y) { circ(c, x, y, 3.5, C.metal); }
+  function gnd(c, x, y) { line(c, x, y, x, y + 8, C.metal, 2); line(c, x - 11, y + 8, x + 11, y + 8, C.metal, 2); line(c, x - 7, y + 13, x + 7, y + 13, C.metal, 2); line(c, x - 3, y + 18, x + 3, y + 18, C.metal, 2); }
+  // AC source with a sine inside.
+  function acsrc(c, x, y, r, col) {
+    circ(c, x, y, r, '#141b2b', col || C.volt, 2);
+    const p = []; for (let k = 0; k <= 24; k++) { const u = k / 24; p.push([x - r * 0.55 + u * r * 1.1, y - r * 0.35 * Math.sin(TAU * u)]); }
+    pline(c, p, col || C.volt, 1.8);
+  }
+  // Battery (bias source) between (x, y0) top and (x, y1) bottom. plusTop: long plate at top.
+  function batt(c, x, y0, y1, plusTop, col) {
+    const m = (y0 + y1) / 2; col = col || C.volt;
+    line(c, x, y0, x, m - 4, C.metal, 2); line(c, x, m + 4, x, y1, C.metal, 2);
+    const longY = plusTop ? m - 4 : m + 4, shortY = plusTop ? m + 4 : m - 4;
+    line(c, x - 13, longY, x + 13, longY, col, 2.6); line(c, x - 7, shortY, x + 7, shortY, col, 4);
+    txt(c, '+', x + 18, longY - 2, col, 12, 700, 'left');
+  }
+  // Coil of n bumps from (x, y0) down to (x, y1), bulging to the right (dir = 1) or left (dir = -1).
+  function coil(c, x, y0, y1, dir, n, col) {
+    const r = (y1 - y0) / (2 * n);
+    c.strokeStyle = col || C.text; c.lineWidth = 2.4; c.beginPath();
+    for (let k = 0; k < n; k++) {
+      const yc = y0 + r * (2 * k + 1);
+      if (dir > 0) c.arc(x, yc, r, -Math.PI / 2, Math.PI / 2); else c.arc(x, yc, r, -Math.PI / 2, Math.PI / 2, true);
+    }
+    c.stroke();
+  }
+  // Transformer centred at x between y0 and y1; returns the secondary terminal points.
+  function xfmr(c, x, y0, y1, ct) {
+    coil(c, x - 16, y0, y1, 1, 4, C.text); coil(c, x + 16, y0, y1, -1, 4, C.text);
+    line(c, x - 3, y0 - 4, x - 3, y1 + 4, C.metal, 2); line(c, x + 3, y0 - 4, x + 3, y1 + 4, C.metal, 2);
+    return { pt: [x - 16, y0], pb: [x - 16, y1], st: [x + 16, y0], sb: [x + 16, y1], sc: [x + 16, (y0 + y1) / 2], ct };
+  }
+
+  // A row of labels laid out by measured width, so they never overlap when the canvas text is scaled up on phones.
+  // items: [[text or subs-parts, colour, size], ...]
+  function leg(c, x, y, items) {
+    let cx = x;
+    items.forEach(([p, col, size]) => {
+      if (Array.isArray(p)) cx += subs(c, p, cx, y, col, size, 'left');
+      else { c.font = '700 ' + (size * FS).toFixed(1) + 'px ' + FONT; const w = c.measureText(p).width; txt(c, p, cx, y, col, size, 700, 'left'); cx += w; }
+      cx += 12 * FS;
+    });
+    return cx;
+  }
+
+  /* ---------- scope axes ---------- */
+  // G = {x, y, w, h}; o = {x0, x1, y0, y1, yt: [...], xt: [...], yl, xl, fy, fx}
+  function axes(c, G, o) {
+    const X = v => G.x + (v - o.x0) / (o.x1 - o.x0) * G.w, Y = v => G.y + G.h - (v - o.y0) / (o.y1 - o.y0) * G.h;
+    rect(c, G.x, G.y, G.w, G.h, 'rgba(255,255,255,.02)');
+    (o.yt || []).forEach(v => { line(c, G.x, Y(v), G.x + G.w, Y(v), v === 0 ? 'rgba(255,255,255,.22)' : C.grid, 1); txt(c, o.fy ? o.fy(v) : String(v), G.x - 6, Y(v), C.muted, 10, 500, 'right', MONO); });
+    (o.xt || []).forEach((v, k, a) => { line(c, X(v), G.y + G.h, X(v), G.y + G.h + 4, C.axis, 1); txt(c, o.fx ? o.fx(v, k === a.length - 1) : String(v), X(v), G.y + G.h + 13, C.muted, 10, 500, 'center', MONO); });
+    line(c, G.x, G.y, G.x, G.y + G.h, C.axis, 1.2); line(c, G.x, G.y + G.h, G.x + G.w, G.y + G.h, C.axis, 1.2);
+    if (o.yl) {   // axis title above the y axis; left-aligned at the canvas edge if it would not fit
+      const parts = Array.isArray(o.yl) ? o.yl : [[o.yl, '']], w = subs(c, parts, 0, -100, 'rgba(0,0,0,0)', 11, 'left');
+      if (w > G.x - 10) subs(c, parts, 4, G.y - 14, o.ylc || C.muted, 11, 'left'); else subs(c, parts, G.x - 6, G.y - 14, o.ylc || C.muted, 11, 'right');
+    }
+    if (o.xl) txt(c, o.xl, G.x + G.w / 2, G.y + G.h + 28, C.muted, 11, 600, 'center');
+    return { X, Y, G };
+  }
+  function curve(c, A, pts, col, lw, dash) {
+    c.save(); c.beginPath(); c.rect(A.G.x - 1, A.G.y - 3, A.G.w + 2, A.G.h + 6); c.clip();
+    pline(c, pts.map(p => [A.X(p[0]), A.Y(p[1])]), col, lw || 2.2, dash); c.restore();
+  }
+  // Fill between a curve and a base level (number) or a second curve (array of same length).
+  function band(c, A, pts, base, col) {
+    if (pts.length < 2) return;
+    c.save(); c.beginPath(); c.rect(A.G.x, A.G.y, A.G.w, A.G.h); c.clip();
+    c.fillStyle = col; c.beginPath();
+    pts.forEach((p, k) => k ? c.lineTo(A.X(p[0]), A.Y(p[1])) : c.moveTo(A.X(p[0]), A.Y(p[1])));
+    if (Array.isArray(base)) for (let k = base.length - 1; k >= 0; k--) c.lineTo(A.X(base[k][0]), A.Y(base[k][1]));
+    else { c.lineTo(A.X(pts[pts.length - 1][0]), A.Y(base)); c.lineTo(A.X(pts[0][0]), A.Y(base)); }
+    c.closePath(); c.fill(); c.restore();
+  }
+  function hlabel(c, A, y, parts, col, side) {   // dashed horizontal level with a label
+    line(c, A.G.x, A.Y(y), A.G.x + A.G.w, A.Y(y), col, 1.2, [5, 4]);
+    subs(c, parts, side === 'left' ? A.G.x + 6 : A.G.x + A.G.w - 6, A.Y(y) - 9, col, 11, side === 'left' ? 'left' : 'right');
+  }
+
+  /* ---------- rectifier and filter models ----------
+     Source: vs(t) = Vm sin(2π f t) (for the centre-tapped circuit, Vm is each half-winding).
+     Diode: ideal switch + Vγ + series resistance. Rs lumps the diode and winding resistance.
+     Load: RL, optionally with C across it. Backward Euler, so it is stable for any C.        */
+  const DIODE = { ideal: { Vg: 0, Rs: 0.5 }, si: { Vg: 0.7, Rs: 2 } };
+  function emf(type, vs, Vg) {   // open-circuit rectified voltage and which diodes may conduct
+    if (type === 'hw') return { e: vs - Vg, d: vs > 0 ? [1] : [] };
+    if (type === 'ct') return { e: Math.abs(vs) - Vg, d: vs > 0 ? [1] : [2] };
+    return { e: Math.abs(vs) - 2 * Vg, d: vs > 0 ? [1, 2] : [3, 4] };   // bridge
+  }
+  // Steady-state run. Returns samples over the last `show` cycles: {t (in cycles), vs, vo, iD, on}
+  function simRect(o) {
+    const Vm = o.Vm, f = o.f || 50, T = 1 / f, RL = o.RL, Cf = o.C || 0, dm = DIODE[o.diode || 'ideal'];
+    const Rs = o.Rs != null ? o.Rs : dm.Rs, Vg = dm.Vg, N = o.N || 2000, show = o.show || 2;
+    // With a capacitor, start charged to the peak: the diode tops it up every cycle, so a few cycles reach steady state.
+    const settle = o.settle != null ? o.settle : Cf ? 4 : 0;
+    const dt = T / N, out = []; let v = o.v0 != null ? o.v0 : Cf ? Math.max(0, emf(o.type, Vm, Vg).e) : 0;
+    for (let n = 0; n < (settle + show) * N; n++) {
+      const t = (n + 1) * dt + (o.t0 || 0) * T, vs = Vm * Math.sin(TAU * f * t), s = emf(o.type, vs, Vg);   // t0: start phase (cycles)
+      let i = 0;
+      if (!Cf) { i = Math.max(0, s.e) / (Rs + RL); v = i * RL; }
+      else {
+        const vn = (v + dt * s.e / (Rs * Cf)) / (1 + dt * (1 / Rs + 1 / RL) / Cf);
+        if (s.e - vn > 0) { i = (s.e - vn) / Rs; v = vn; } else v = v / (1 + dt / (RL * Cf));
+      }
+      if (n >= settle * N) out.push({ t: t / T - settle - (o.t0 || 0), vs, vo: v, iD: i, on: i > 1e-6 ? s.d : [] });
+    }
+    return out;
+  }
+  function stats(arr, key) {
+    let s = 0, s2 = 0, mn = Infinity, mx = -Infinity;
+    arr.forEach(p => { const v = p[key]; s += v; s2 += v * v; mn = Math.min(mn, v); mx = Math.max(mx, v); });
+    const m = s / arr.length, rms = Math.sqrt(s2 / arr.length);
+    return { mean: m, rms, min: mn, max: mx, pp: mx - mn, acrms: Math.sqrt(Math.max(0, rms * rms - m * m)) };
+  }
+
+
+  /* ---------- 4.7 Clampers ----------
+     Source with 100 Ω resistance, series C, shunt diode (5 Ω when on, plus Vγ and an optional bias VR), load RL.
+     vC = v(output side) − v(input side) of the capacitor, i.e. the DC shift.                                   */
+  const F = 1000, RS = 100, RD = 5;
+  const waveAt = (w, Vp, u) => w === 'square' ? (((u % 1) + 1) % 1 < 0.5 ? Vp : -Vp) : Vp * Math.sin(TAU * u);
+  function simClamp(o) {
+    const N = o.N || 2000, T = 1 / F, dt = T / N, Cc = o.C || 1e-6, RL = o.RL || 1e5, Vg = o.Vg, Vr = o.Vr || 0;
+    const pos = o.kind !== 'neg', Vcl = pos ? Vr - Vg : Vr + Vg;
+    let vC = o.vC0 != null ? o.vC0 : 0; const out = [];
+    for (let n = 0; n < o.cycles * N; n++) {
+      const u = (n + 1) / N, vi = waveAt(o.wave || 'sine', o.Vp, u);
+      let vo = (vi + vC) * RL / (RL + RS), on = false;
+      if (pos ? vo < Vcl : vo > Vcl) { vo = ((vi + vC) / RS + Vcl / RD) / (1 / RS + 1 / RD + 1 / RL); on = true; }
+      const i = (vi + vC - vo) / RS; vC -= dt * i / Cc;
+      if (n % (o.dec || 4) === 0) out.push({ t: u, vi, vo, vC, on });
+    }
+    return out;
+  }
+  function clampCircuit(c, kind, bias, st, Vp) {
+    const sx = 45, sy = 125, yt = 50, yb = 200, xo = 330, xd = 200, xr = 270;
+    pline(c, [[sx, sy - 20], [sx, yt], [90, yt]], C.metal, 2); pline(c, [[sx, sy + 20], [sx, yb], [xo, yb]], C.metal, 2);
+    acsrc(c, sx, sy, 20); subs(c, [['v', 'i']], sx + 28, sy - 6, C.hole, 13, 'left'); txt(c, fNum(st.vi) + ' V', sx + 28, sy + 12, C.hole, 10, 700, 'left', MONO);
+    cap(c, 90, yt, 150, yt, C.diff); pline(c, [[150, yt], [xo, yt]], C.metal, 2);
+    subs(c, [['v', 'C'], [' = ' + st.vC.toFixed(2) + ' V', '']], 120, yt - 26, C.diff, 11, 'center');
+    txt(c, st.vC >= 0 ? '−' : '+', 104, yt + 22, C.diff, 13, 700, 'center'); txt(c, st.vC >= 0 ? '+' : '−', 136, yt + 22, C.diff, 13, 700, 'center');
+    node(c, xd, yt); node(c, xd, yb); line(c, xd, yt, xd, 62, C.metal, 2);
+    if (kind === 'neg') diode(c, xd, 62, xd, 126, st.on); else diode(c, xd, 126, xd, 62, st.on);
+    if (bias === null) line(c, xd, 126, xd, yb, C.metal, 2);
+    else { batt(c, xd, 126, yb, bias >= 0, C.volt); subs(c, [['V', 'R'], [' = ' + fNum(bias), '']], xd - 18, 163, C.volt, 11, 'right'); }
+    node(c, xr, yt); node(c, xr, yb); line(c, xr, yt, xr, 80, C.metal, 2); res(c, xr, 80, xr, 170, C.text); line(c, xr, 170, xr, yb, C.metal, 2);
+    subs(c, [['R', 'L']], xr + 12, 125, C.text, 12, 'left');
+    circ(c, xo, yt, 4, '#141b2b', C.metal, 2); circ(c, xo, yb, 4, '#141b2b', C.metal, 2);
+    subs(c, [['v', 'o']], xo + 12, 118, C.cur, 13, 'left'); txt(c, fNum(st.vo) + ' V', xo + 12, 136, C.cur, 10, 700, 'left', MONO);
+  }
+  const ceilV = v => v <= 5 ? 5 : v <= 10 ? 10 : v <= 15 ? 15 : v <= 20 ? 20 : 25;
+
+  /* =========================================================
+     0. Positive clamper from switch-on
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 720, 470), NC = 4, GT = { x: 440, y: 24, w: 240, h: 170 }, G = { x: 70, y: 268, w: 610, h: 150 };
+    let wave = 'sine', dk = 'ideal', Vp = 5, u = 0, hold = 0, data = null, A = null;
+    const Vg = () => dk === 'si' ? 0.7 : 0;
+    const setW = segBtns('#anim0', 'w0', v => { wave = v; data = null; u = 0; sync(); }), setD = segBtns('#anim0', 'd0', v => { dk = v; data = null; u = 0; sync(); });
+    function calc() { if (!data) data = simClamp({ kind: 'pos', Vp, wave, Vg: Vg(), cycles: NC }); return data; }
+    const at = () => { const d = calc(); return d[Math.min(d.length - 1, Math.floor(u * (d.length - 1)))]; };
+    function sync() {
+      $('s0v').value = Vp; $('o0v').textContent = Vp.toFixed(1) + ' V';
+      const d = calc(), last = d.filter(p => p.t >= NC - 1), p = at();
+      $('c0a').textContent = fV(p.vC); $('c0b').textContent = fV(Math.max.apply(null, last.map(q => q.vo))); $('c0c').textContent = fV(Math.min.apply(null, last.map(q => q.vo)));
+      $('c0d').textContent = p.on ? 'ON (charging C)' : 'OFF';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const d = calc(), p = at(), vis = d.filter(q => q.t <= u * NC + 1e-9);
+      clampCircuit(c, 'pos', null, p, Vp);
+      const M = ceilV(2 * Vp);
+      const AT = axes(c, GT, { x0: 0, x1: NC, y0: 0, y1: Vp * 1.25, yt: [0, Vp], fy: v => v ? 'Vp' : '0', xt: [0, 1, 2, 3, 4], yl: [['v', 'C'], [' (shift)', '']], ylc: C.diff });
+      curve(c, AT, vis.map(q => [q.t, q.vC]), C.diff, 2.6);
+      const A2 = axes(c, G, { x0: 0, x1: NC, y0: -Vp - 1, y1: M, yt: [-Vp, 0, Vp, 2 * Vp].map(v => +v.toFixed(1)), xt: [0, 1, 2, 3, 4], fx: (v, l) => v + (l ? ' cycles' : ''), yl: 'V' });
+      curve(c, A2, vis.map(q => [q.t, q.vi]), C.hole, 1.6, [6, 4]); curve(c, A2, vis.map(q => [q.t, q.vo]), C.cur, 2.6);
+      let st = null; vis.forEach((q, k) => { if (q.on && st === null) st = q.t; if ((!q.on || k === vis.length - 1) && st !== null) { rect(c, A2.X(st), G.y, Math.max(1.5, A2.X(q.t) - A2.X(st)), G.h, 'rgba(129,199,132,.14)'); st = null; } });
+      leg(c, G.x + 8, G.y + 10, [[[['v', 'i'], [' (dashed)', '']], C.hole, 11], [[['v', 'o']], C.cur, 11], ['shaded: diode on', C.cur, 11]]);
+      const xc = A2.X(Math.min(NC, u * NC)); line(c, xc, G.y, xc, G.y + G.h, 'rgba(255,213,79,.5)', 1, [2, 3]);
+      cv.wm(c);
+    }
+    const o = { reset() { Vp = 5; u = 0; hold = 0; data = null; setW('sine'); setD('ideal'); }, step(dt) { if (u < 1) u = Math.min(1, u + dt * 0.08); else { hold += dt; if (hold > 3) { u = 0; hold = 0; } } sync(); }, draw };
+    A = new Anim('anim0', o);
+    if (RM) { u = 1; sync(); }
+    $('s0v').addEventListener('input', e => { Vp = +e.target.value; data = null; sync(); });
+  })();
+
+  /* =========================================================
+     1. Negative and biased clampers (steady state)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 720, 470), GT = { x: 440, y: 24, w: 240, h: 170 }, G = { x: 70, y: 268, w: 610, h: 150 };
+    let kind = 'pos', Vr = 2, Vp = 5, ph = 0, data = null, A = null;
+    const Vg = 0.7;
+    const setK = segBtns('#anim1', 'k1', v => { kind = v; data = null; sync(); });
+    const clampLv = () => kind === 'pos' ? Vr - Vg : Vr + Vg;
+    function calc() { if (!data) { const L = clampLv(); data = simClamp({ kind, Vp, Vr, Vg, cycles: 4, vC0: kind === 'pos' ? L + Vp : L - Vp }).filter(p => p.t > 2); } return data; }
+    function sync() {
+      $('s1r').value = Vr; $('s1v').value = Vp; $('o1r').textContent = fNum(Vr) + ' V'; $('o1v').textContent = Vp.toFixed(1) + ' V';
+      const d = calc(), mx = Math.max.apply(null, d.map(p => p.vo)), mn = Math.min.apply(null, d.map(p => p.vo)), L = clampLv();
+      if (kind === 'pos') { $('c1a').textContent = 'min ' + L.toFixed(2) + ' / ' + mn.toFixed(2) + ' V'; $('c1b').textContent = 'max ' + (L + 2 * Vp).toFixed(2) + ' / ' + mx.toFixed(2) + ' V'; }
+      else { $('c1a').textContent = 'max ' + L.toFixed(2) + ' / ' + mx.toFixed(2) + ' V'; $('c1b').textContent = 'min ' + (L - 2 * Vp).toFixed(2) + ' / ' + mn.toFixed(2) + ' V'; }
+      $('c1c').textContent = fV(stats(d, 'vC').mean);
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const d = calc(), k = Math.min(d.length - 1, Math.floor(((ph % 2) / 2) * d.length)), p = d[k], L = clampLv();
+      clampCircuit(c, kind, Vr, p, Vp);
+      const vc = stats(d, 'vC').mean, top = ceilV(Math.abs(vc) + 1);
+      const AT = axes(c, GT, { x0: 0, x1: 1, y0: -top, y1: top, yt: [-top, 0, top], xt: [], yl: [['v', 'C']], ylc: C.diff });
+      rect(c, GT.x + 70, Math.min(AT.Y(0), AT.Y(vc)), 100, Math.abs(AT.Y(vc) - AT.Y(0)), 'rgba(206,147,216,.6)');
+      txt(c, 'capacitor holds ' + vc.toFixed(2) + ' V', GT.x + GT.w / 2, vc >= 0 ? AT.Y(vc) - 12 : AT.Y(vc) + 14, C.diff, 11, 700, 'center');
+      const lo = Math.min(-Vp, L - 2 * Vp) - 1, hi = Math.max(Vp, L + 2 * Vp) + 1;
+      const M = ceilV(Math.max(Math.abs(lo), Math.abs(hi)));
+      const A2 = axes(c, G, { x0: 0, x1: 2, y0: -M, y1: M, yt: [-M, 0, M], xt: [0, 0.5, 1, 1.5, 2], fx: piL, yl: 'V', xl: 'ωt' });
+      curve(c, A2, d.map(q => [q.t - 2, q.vi]), C.hole, 1.6, [6, 4]); curve(c, A2, d.map(q => [q.t - 2, q.vo]), C.cur, 2.6);
+      hlabel(c, A2, L, [['clamped at ' + L.toFixed(1) + ' V', '']], C.volt, 'right');
+      hlabel(c, A2, kind === 'pos' ? L + 2 * Vp : L - 2 * Vp, [[(kind === 'pos' ? L + 2 * Vp : L - 2 * Vp).toFixed(1) + ' V', '']], 'rgba(154,164,184,.7)', 'right');
+      leg(c, G.x + 8, G.y + 10, [[[['v', 'i'], [' (dashed)', '']], C.hole, 11], [[['v', 'o']], C.cur, 11]]);
+      const xc = A2.X(p.t - 2); line(c, xc, G.y, xc, G.y + G.h, 'rgba(255,213,79,.5)', 1, [2, 3]);
+      cv.wm(c);
+    }
+    const o = { reset() { Vr = 2; Vp = 5; ph = 0; setK('pos'); }, step(dt) { ph += dt * 0.35; }, draw };
+    A = new Anim('anim1', o);
+    $('s1r').addEventListener('input', e => { Vr = +e.target.value; data = null; sync(); });
+    $('s1v').addEventListener('input', e => { Vp = +e.target.value; data = null; sync(); });
+  })();
+
+  /* =========================================================
+     2. Time constant and droop (square wave)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 720, 400), G = { x: 70, y: 30, w: 610, h: 320 };
+    const Vp = 5, Cc = 1e-6, Vg = 0.7;
+    let ru = 750, ph = 0, data = null, A = null;
+    const rOf = u => logS(u, 100, 1e6);
+    function calc() { if (!data) data = simClamp({ kind: 'pos', wave: 'square', Vp, Vg, RL: rOf(ru), C: Cc, cycles: 12, vC0: Vp - Vg, dec: 2 }).filter(p => p.t > 9); return data; }
+    function sync() {
+      const RL = rOf(ru), tau = RL * Cc, T = 1 / F;
+      $('s2r').value = ru; $('o2r').textContent = fOhm(RL);
+      const d = calc(), hiPart = d.filter(p => p.t > 11 && p.t < 11.5), t0 = hiPart[3], t1 = hiPart[hiPart.length - 2];
+      const tilt = t0 && t1 ? (t0.vo - t1.vo) : 0;
+      $('c2a').textContent = tau >= 1 ? tau.toFixed(2) + ' s' : (tau * 1000).toFixed(tau < 1e-3 ? 2 : 1) + ' ms'; $('c2b').textContent = (tau / T).toFixed(tau / T < 10 ? 1 : 0);
+      $('c2c').textContent = fmV(tilt) + ' (' + (100 * tilt / (2 * Vp)).toFixed(1) + ' %)';
+      $('c2d').textContent = tau / T >= 10 ? 'clamps well' : tau / T >= 2 ? 'visible droop' : 'fails: τ too short';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const d = calc();
+      const Ax = axes(c, G, { x0: 9, x1: 12, y0: -6, y1: 12, yt: [-5, 0, 5, 10], xt: [9, 10, 11, 12], fx: (v, l) => (v - 9) + (l ? ' periods' : ''), yl: 'V' });
+      curve(c, Ax, d.map(p => [p.t, p.vi]), C.hole, 1.6, [6, 4]); curve(c, Ax, d.map(p => [p.t, p.vo]), C.cur, 2.6);
+      hlabel(c, Ax, -Vg, [['clamping level −0.7 V', '']], 'rgba(255,213,79,.6)', 'right');
+      hlabel(c, Ax, 2 * Vp - Vg, [['ideal top 9.3 V', '']], 'rgba(154,164,184,.6)', 'right');
+      leg(c, G.x + 8, G.y + 10, [[[['v', 'i'], [' (dashed)', '']], C.hole, 11], [[['v', 'o']], C.cur, 11]]);
+      const xc = Ax.X(9 + (ph % 3)); line(c, xc, G.y, xc, G.y + G.h, 'rgba(255,213,79,.4)', 1, [2, 3]);
+      cv.wm(c);
+    }
+    const o = { reset() { ru = 750; ph = 0; data = null; sync(); }, step(dt) { ph += dt * 0.35; }, draw };
+    A = new Anim('anim2', o);
+    $('s2r').addEventListener('input', e => { ru = +e.target.value; data = null; sync(); });
+  })();
+
+  /* =========================================================
+     3. Half-wave voltage doubler
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 720, 470), G = { x: 70, y: 250, w: 610, h: 170 }, NC = 8;
+    let Vp = 5, u = 0, hold = 0, data = null, A = null;
+    const Vg = 0.7, C1 = 1e-6, C2 = 1e-6, RL = 1e6;
+    function calc() {
+      if (data) return data;
+      const N = 2000, dt = 1 / F / N; let v1 = 0, v2 = 0; data = [];
+      for (let n = 0; n < NC * N; n++) {
+        const t = (n + 1) / N, vi = Vp * Math.sin(TAU * t);
+        let best = null;
+        for (const d1 of [false, true]) for (const d2 of [false, true]) {
+          // KCL at the clamper node x: (vi + v1 − x)/RS + d1·(−Vg − x)/RD = d2·(x − Vg − v2)/RD
+          const a = 1 / RS + (d1 ? 1 / RD : 0) + (d2 ? 1 / RD : 0), b = (vi + v1) / RS + (d1 ? -Vg / RD : 0) + (d2 ? (Vg + v2) / RD : 0), x = b / a;
+          const ok1 = d1 ? x < -Vg : x >= -Vg, ok2 = d2 ? x > v2 + Vg : x <= v2 + Vg;
+          if (ok1 && ok2) { best = { x, d1, d2 }; break; }
+        }
+        if (!best) best = { x: (vi + v1), d1: false, d2: false };
+        const i = (vi + v1 - best.x) / RS, i2 = best.d2 ? (best.x - Vg - v2) / RD : 0;
+        v1 -= dt * i / C1; v2 += dt * (i2 - v2 / RL) / C2;
+        if (n % 8 === 0) data.push({ t, vi, x: best.x, v2, d1: best.d1, d2: best.d2 });
+      }
+      return data;
+    }
+    const at = () => { const d = calc(); return d[Math.min(d.length - 1, Math.floor(u * d.length))]; };
+    function sync() {
+      $('s3v').value = Vp; $('o3v').textContent = Vp.toFixed(1) + ' V';
+      $('c3a').textContent = fV(at().v2); $('c3b').textContent = fV(2 * Vp - 2 * Vg);
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const d = calc(), p = at(), vis = d.filter(q => q.t <= u * NC + 1e-9);
+      // circuit
+      const sx = 45, sy = 115, yt = 40, yb = 190;
+      pline(c, [[sx, sy - 20], [sx, yt], [90, yt]], C.metal, 2); pline(c, [[sx, sy + 20], [sx, yb], [560, yb]], C.metal, 2);
+      acsrc(c, sx, sy, 20); subs(c, [['v', 'i']], sx + 28, sy, C.hole, 13, 'left');
+      cap(c, 90, yt, 150, yt, C.diff); subs(c, [['C', '1']], 120, yt - 24, C.diff, 12, 'center');
+      pline(c, [[150, yt], [230, yt]], C.metal, 2); node(c, 200, yt); node(c, 200, yb);
+      line(c, 200, yt, 200, 70, C.metal, 2); diode(c, 200, 160, 200, 70, p.d1); line(c, 200, 160, 200, yb, C.metal, 2); subs(c, [['D', '1']], 220, 115, p.d1 ? C.cur : C.muted, 12, 'left');
+      diode(c, 230, yt, 340, yt, p.d2, { t: [['D', '2']], x: 285, y: yt - 24 }); pline(c, [[340, yt], [480, yt]], C.metal, 2);
+      node(c, 400, yt); node(c, 400, yb); cap(c, 400, yt + 10, 400, yb - 10, C.cur); line(c, 400, yt, 400, yt + 10, C.metal, 2); line(c, 400, yb - 10, 400, yb, C.metal, 2);
+      subs(c, [['C', '2']], 420, 115, C.cur, 12, 'left');
+      circ(c, 480, yt, 4, '#141b2b', C.metal, 2); circ(c, 480, yb, 4, '#141b2b', C.metal, 2);
+      subs(c, [['V', 'out'], [' = ' + p.v2.toFixed(2) + ' V', '']], 495, 115, C.volt, 13, 'left');
+      txt(c, 'clamper', 150, 214, C.diff, 11, 700, 'center'); txt(c, 'peak detector', 330, 214, C.cur, 11, 700, 'center');
+      // waveforms
+      const M = ceilV(2 * Vp);
+      const A2 = axes(c, G, { x0: 0, x1: NC, y0: -Vp - 1, y1: M, yt: [-Vp, 0, Vp, 2 * Vp].map(v => +v.toFixed(1)), xt: [0, 2, 4, 6, 8], fx: (v, l) => v + (l ? ' cycles' : ''), yl: 'V' });
+      curve(c, A2, vis.map(q => [q.t, q.vi]), C.hole, 1.4, [6, 4]); curve(c, A2, vis.map(q => [q.t, q.x]), C.diff, 1.8); curve(c, A2, vis.map(q => [q.t, q.v2]), C.volt, 2.8);
+      hlabel(c, A2, 2 * Vp - 2 * Vg, [['2V', 'p'], [' − 1.4 V', '']], 'rgba(255,213,79,.5)', 'left');
+      leg(c, G.x + 8, G.y + 10, [[[['v', 'i']], C.hole, 11], ['clamper node', C.diff, 11], [[['V', 'out']], C.volt, 11]]);
+      const xc = A2.X(Math.min(NC, u * NC)); line(c, xc, G.y, xc, G.y + G.h, 'rgba(255,213,79,.5)', 1, [2, 3]);
+      cv.wm(c);
+    }
+    const o = { reset() { u = 0; hold = 0; sync(); }, step(dt) { if (u < 1) u = Math.min(1, u + dt * 0.06); else { hold += dt; if (hold > 3) { u = 0; hold = 0; } } sync(); }, draw };
+    A = new Anim('anim3', o);
+    if (RM) { u = 1; sync(); }
+    $('s3v').addEventListener('input', e => { Vp = +e.target.value; data = null; sync(); });
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.o.tween && a.o.tween(dt)) a.o.draw();
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+
+})();
+</script>
+</body>
+</html>

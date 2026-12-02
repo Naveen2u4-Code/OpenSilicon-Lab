@@ -48,7 +48,7 @@
     // EDC units: keep in step with builtUnits/units in edc/index.html
     var EDC_UNITS = ["Semiconductor Fundamentals", "PN Junction Diode", "Special Purpose Diodes", "Rectifiers and Filters", "BJT",
       "Transistor Biasing and Stabilization", "Small Signal BJT Analysis", "Field Effect Transistors", "Special Devices", "Feedback Amplifiers and Oscillators"];
-    var EDC_BUILT = [1, 2, 3, 5, 6, 8];
+    var EDC_BUILT = [1, 2, 3, 4, 5, 6, 8];
     function edcMenu() {
       var items = EDC_UNITS.map(function (title, i) {
         var n = i + 1;
