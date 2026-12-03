@@ -1,0 +1,1186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D11 · SystemVerilog verification · OpenSilicon Lab</title>
+  <meta name="description" content="SystemVerilog for verification: classes, inheritance and polymorphism, mailboxes and threads, virtual interfaces and clocking blocks, constrained-random stimulus (rand, constraints, dist, solve-before), functional coverage with covergroups and crosses, code coverage, and SystemVerilog assertions (SVA), with live simulations and a Verilator lab: a constrained-random ALU testbench with covergroups and bound assertions that hunts four injected bugs.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Verification</div>
+      <h1>D11 · SystemVerilog verification</h1>
+      <p class="lede">D10 built a layered testbench out of processes and queues inside one module. Industrial testbenches build the same layers with the parts of SystemVerilog that were added for verification: <b>classes</b>, so that a transaction or a driver is an object that can be extended and reused; <b>mailboxes</b>, so that layers run as threads and hand transactions to each other; <b>constraints</b>, so that random stimulus is aimed at the corners that matter; <b>covergroups</b>, so that the testbench measures what it exercised; and <b>assertions</b>, so that interface rules are checked on every clock edge whatever the stimulus. These are also the building blocks of UVM (D12). The lab verifies a pipelined ALU with all five, in Verilator, and measures which of them finds each of four planted bugs.</p>
+      <div class="tagline">
+        <span>4 live simulations</span><span>Lab: Verilator 5 + z3</span><span>Prerequisites: D03, D04, D10</span><span>Leads to: D12, D13</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#oop">Classes and OOP</a></li>
+          <li><a href="#threads">Threads and mailboxes</a></li>
+          <li><a href="#random">Constrained random</a></li>
+          <li><a href="#fcov">Functional coverage</a></li>
+          <li><a href="#ccov">Code coverage</a></li>
+          <li><a href="#sva">Assertions (SVA)</a></li>
+          <li><a href="#lab">Lab: the ALU testbench</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="oop">
+          <h2>1. Classes, inheritance and polymorphism</h2>
+          <div class="theory">
+            <div class="panel"><h4>Classes and objects</h4>
+              <p>A <b>class</b> bundles data (properties) and the code that works on it (methods: functions and tasks). The lab's transaction is a class: <code>alu_tx</code> holds <code>a</code>, <code>b</code>, <code>op</code> and the result, and a <code>describe()</code> method that prints it. Unlike a module, a class is not elaborated into hardware: objects are created at run time with <code>new()</code>, as many as needed, and freed automatically when nothing refers to them.</p></div>
+            <div class="panel"><h4>Handles</h4>
+              <p>A class variable is a <b>handle</b> (a reference), not the object. <code>alu_tx t;</code> is null until <code>t = new();</code>. <code>t2 = t;</code> copies the handle, so both name the same object, and changing <code>t2.a</code> changes <code>t.a</code>. This is why the generator creates a <b>new</b> object for every transaction it sends: reusing one object would overwrite transactions still waiting in the mailbox.</p></div>
+            <div class="panel"><h4>Inheritance</h4>
+              <p><code>class alu_corner_tx extends alu_tx;</code> gets every property, method and constraint of <code>alu_tx</code> and adds its own. The lab's derived class adds selector variables and constraints that steer operands to corner values. <code>super.new()</code> calls the base constructor; <code>super.method()</code> calls the base version of a method the derived class overrides. Tests change the stimulus by extending the transaction, without editing the original.</p></div>
+            <div class="panel"><h4>Polymorphism</h4>
+              <p>A base-class handle can point to a derived object: <code>alu_tx t = ct;</code>. Calls to <b>virtual</b> methods then run the object's version, and <code>t.randomize()</code> solves the object's constraints, derived ones included. The generator only knows <code>alu_tx</code>, yet produces corner stimulus when given a <code>alu_corner_tx</code>. A non-virtual method runs the handle's version, and the handle's type limits which members can be named; <code>$cast</code> converts back to a derived handle, with a check.</p></div>
+          </div>
+<pre class="mini">class alu_tx;
+  rand bit [7:0] a, b;
+  rand bit [2:0] op;
+  rand int unsigned idle;
+  constraint c_idle { idle == 0; }
+  virtual function string kind(); return "alu_tx"; endfunction
+endclass
+
+class alu_corner_tx extends alu_tx;            // inherits a, b, op, idle and c_idle
+  rand bit [2:0] a_kind, b_kind;
+  constraint c_gaps { idle dist { 0 := 6, [1:3] := 2 }; }
+  function new(); super.new(); c_idle.constraint_mode(0); endfunction
+  virtual function string kind(); return "alu_corner_tx"; endfunction
+endclass
+
+alu_tx t;  alu_corner_tx ct = new();
+t = ct;                                         // base handle, derived object
+void'(t.randomize());                           // solves alu_corner_tx's constraints
+$display(t.kind());                             // "alu_corner_tx": kind() is virtual</pre>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="threads">
+          <h2>2. Threads, mailboxes and the virtual interface</h2>
+          <div class="theory">
+            <div class="panel"><h4>Threads</h4>
+              <p>Each layer of the testbench is a class with a <code>run()</code> task that loops forever. The environment starts them as parallel <b>threads</b> with <code>fork ... join_none</code> (start and continue), then runs the generator in its own thread. <code>fork ... join</code> waits for all branches, <code>join_any</code> for the first. All threads share one simulation time and advance only when they wait for a clock, an event or a mailbox.</p></div>
+            <div class="panel"><h4>Mailboxes</h4>
+              <p>A <b>mailbox</b> is a FIFO of handles between threads. <code>put()</code> adds one, <code>get()</code> removes the oldest and <b>blocks while the mailbox is empty</b>, so the driver simply waits for work. A <b>bounded</b> mailbox, <code>new(4)</code>, also blocks <code>put()</code> while full: the generator cannot run more than four transactions ahead. <code>try_get()</code>, <code>try_put()</code> and <code>num()</code> never block. The parameterised form <code>mailbox #(alu_tx)</code> checks the type at compile time.</p></div>
+            <div class="panel"><h4>Virtual interface</h4>
+              <p>A class cannot have ports, and cannot contain an interface instance. It holds a <b>virtual interface</b> instead: a handle to an interface instance in the module world. <code>tb_top</code> instantiates <code>alu_if vif (clk);</code> and passes it to the environment's constructor; the driver then writes <code>vif.cb_drv.a &lt;= t.a;</code>. The same class can drive any instance it is given.</p></div>
+            <div class="panel"><h4>Clocking blocks</h4>
+              <p>A <b>clocking block</b> in the interface fixes when the testbench samples and drives, relative to the clock. <code>default output #2</code>: the driver's assignments reach the pins 2 ns after the edge. <code>default input #1step</code>: the monitor sees the values just before the edge, as the flip-flops do. <code>@(vif.cb_drv)</code> waits for the clocking event. This removes the races of D10, section 3, without driving at the falling edge.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: polymorphism, and a generator and driver joined by a mailbox</h3><span class="live">LIVE</span></div>
+            <div data-sim="mailbox"></div>
+          </div>
+          <p class="simnote">Top: switch the object and the <code>virtual</code> keyword and see which <code>kind()</code> runs and which constraints <code>randomize()</code> solves. Bottom: the generator and the driver as two threads, cycle by cycle. Make the mailbox smaller or larger, make <code>randomize()</code> cost cycles, and watch which thread waits.</p>
+<pre class="mini">class env;
+  generator gen;  driver drv;  monitor mon;  scoreboard sb;  alu_coverage cov;
+  mailbox #(alu_tx) gen2drv, mon2sb;
+  function new(virtual alu_if vif, string test, int n);
+    gen2drv = new(4);                           // bounded: put() blocks when 4 are waiting
+    mon2sb  = new();                            // unbounded
+    cov = new();
+    gen = new(gen2drv, test, n, cov);
+    drv = new(vif, gen2drv);  mon = new(vif, mon2sb);  sb = new(mon2sb, cov);
+  endfunction
+  task run();
+    fork drv.run(); mon.run(); sb.run(); join_none   // three threads, forever
+    gen.run();                                       // returns after n transactions
+    ...                                              // drain, then return to tb_top
+  endtask
+endclass</pre>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="random">
+          <h2>3. Constrained-random stimulus</h2>
+          <div class="theory">
+            <div class="panel"><h4>rand and randomize()</h4>
+              <p>Properties declared <code>rand</code> get new values each time <code>t.randomize()</code> is called; it returns 0 if the constraints cannot all be met, so the lab stops with <code>$fatal</code> on 0. <code>randc</code> cycles through every value before repeating one. <code>t.randomize() with { op == SUB; }</code> adds constraints for one call. <code>pre_randomize()</code> and <code>post_randomize()</code> run around it.</p></div>
+            <div class="panel"><h4>Constraints</h4>
+              <p>A <code>constraint</code> block holds expressions that must all be true: ranges (<code>a inside {[1:126]}</code>), relations (<code>a &lt; b</code>), implications (<code>same -&gt; b == a</code>), <code>if/else</code> and <code>foreach</code>. They are declarative: the solver finds values satisfying all of them together, in any order. <code>constraint_mode(0)</code> switches a block off, <code>rand_mode(0)</code> freezes a variable, and <code>soft</code> constraints give way when they conflict.</p></div>
+            <div class="panel"><h4>The distribution</h4>
+              <p>The standard says every solution that satisfies the constraints is <b>equally likely</b>. That is not the same as each variable being uniform: with <code>a &lt; b</code>, a = 0 has 255 partners and a = 254 has one, so small a dominates.</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>P</mi><mo stretchy="false">(</mo><mi>a</mi><mo>&lt;</mo><mn>128</mn><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>24512</mn><mn>32640</mn></mfrac><mo>≈</mo><mn>0.75</mn></math><p class='eqnote'><code>dist</code> sets weights on values (<code>:=</code> per value, <code>:/</code> shared by a range), and <code>solve a before b</code> picks a first, uniformly, which changes the probabilities but not the set of solutions.</p></div></div>
+            <div class="panel"><h4>Aiming at corners</h4>
+              <p>Uniform 8-bit operands hit a pair like 0x80 + 0x80 with an ADD rarely:</p>
+              <div class="eqblock"><math display="block" class="eq"><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mn>8</mn></mfrac><mo>·</mo><mfrac><mn>1</mn><msup><mn>256</mn><mn>2</mn></msup></mfrac><mo>≈</mo><mn>1.9</mn><mo>·</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>6</mn></mrow></msup></math><math display="block" class="eq"><msub><mi>N</mi><mn>95</mn></msub><mo>≈</mo><mfrac><mn>3</mn><mi>p</mi></mfrac><mo>≈</mo><mn>1.6</mn><mo>·</mo><msup><mn>10</mn><mn>6</mn></msup></math><p class='eqnote'>The lab's <code>alu_corner_tx</code> picks a class of value (0x00, 0x7F, 0x80, 0xFF, positive, negative) with weights 1:1:1:1:2:2 and forces b = a one time in five:</p></div>
+              <div class="eqblock"><math display="block" class="eq"><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mn>8</mn></mfrac><mo>·</mo><mfrac><mn>1</mn><mn>8</mn></mfrac><mo stretchy="false">(</mo><mn>0.2</mn><mo>+</mo><mn>0.8</mn><mo>·</mo><mfrac><mn>1</mn><mn>8</mn></mfrac><mo stretchy="false">)</mo></math><math display="block" class="eq"><mi>p</mi><mo>≈</mo><mn>4.7</mn><mo>·</mo><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup><mo>,</mo><mspace width="1.5em"/><msub><mi>N</mi><mn>95</mn></msub><mo>≈</mo><mn>640</mn></math></div></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: what randomize() produces</h3><span class="live">LIVE</span></div>
+            <div data-sim="constraints"></div>
+          </div>
+          <p class="simnote">2000 draws of (a, b) under five constraint blocks, sampled exactly as the standard defines them. Compare <i>a &lt; b</i> with and without <code>solve a before b</code>: the scatter covers the same triangle, but the density moves. Then look at how many draws land on a corner value with the lab's <code>dist</code> constraints. The Verilator figures quoted in the notes were measured with 2000 calls of <code>randomize()</code>.</p>
+          <div class="callout"><b>Solvers differ.</b> Verilator 5.050 hands constraints to an SMT solver (z3) and meets the standard's rule only approximately: for <code>a &lt; b</code> it gave a &lt; 0x80 in 87 % of draws, not 75 %. It also fixes each <code>dist</code> choice before solving the rest, so <code>dist</code> on <code>a</code> and <code>b</code> together with <code>b == a</code> could fail; the lab puts each weighted choice on a selector variable and derives the operands from it. Always check the distribution you actually get: that is what coverage is for.</div>
+          <div class="callout"><b>Random stability.</b> A failing seed is only useful if the same seed drives the same stimulus again, also after the DUT is fixed. The standard gives every thread and every object its own random generator, so creating an object in the monitor does not change what the generator draws. Verilator 5.050 does not: a <code>new()</code> or <code>$urandom</code> anywhere moves the numbers later <code>randomize()</code> calls return, even after <code>srandom()</code>. In the lab's first version the monitor created an object for every output that had no input, which only BUG_3 produces, so BUG_3 ran on different stimulus from the clean DUT. The monitor now reuses one object for those, and every bug sees exactly the same transactions.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fcov">
+          <h2>4. Functional coverage: covergroups</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why it is needed</h4>
+              <p>A random test that passes proves nothing about the cases it never produced. <b>Functional coverage</b> counts, for each item in the verification plan, whether the stimulus reached it. It is written by the verification engineer from the plan, not generated from the RTL, so it measures what the <i>specification</i> asks for. D10 did this with hand-written counters; SystemVerilog has a construct for it.</p></div>
+            <div class="panel"><h4>Covergroups, coverpoints, bins</h4>
+              <p>A <code>covergroup</code> samples values at chosen moments (a clock event, or an explicit <code>sample()</code> call). Each <code>coverpoint</code> divides one value into <b>bins</b>: one per value by default for small types, or named ranges (<code>bins zero = {8'h00}; bins pos = {[8'h01:8'h7e]};</code>). A bin is covered when it has been hit at least once (<code>option.at_least</code> raises that).</p></div>
+            <div class="panel"><h4>Crosses</h4>
+              <p><code>cross cp_op, cp_a;</code> makes one bin for every combination: 8 ops × 6 operand classes = 48 bins. Crosses find what separate coverpoints hide: every op was seen and every operand class was seen, but never SAR of a negative number. <code>ignore_bins</code> and <code>illegal_bins</code> remove combinations that cannot or must not happen, so they do not count as holes.</p></div>
+            <div class="panel"><h4>Coverage percentage</h4>
+              <div class="eqblock"><math display="block" class="eq"><mtext>cov</mtext><mo>=</mo><mfrac><mrow><mtext>bins</mtext><mspace width="0.17em"/><mtext>hit</mtext></mrow><mtext>bins</mtext></mfrac><mo>·</mo><mn>100</mn><mspace width="0.17em"/><mo>%</mo></math><p class='eqnote'>per coverpoint and cross; a covergroup averages its items (weights by default 1), and <code>get_inst_coverage()</code> returns it. The lab averages its four covergroups. <b>Closure</b> means every bin is hit, or every remaining hole is explained.</p></div></div>
+          </div>
+<pre class="mini">covergroup cg_cross with function sample(bit [2:0] op, bit [7:0] a);
+  cp_op: coverpoint op;                                  // 8 automatic bins
+  cp_a:  coverpoint a { bins zero = {8'h00}; bins max_pos = {8'h7f}; bins min_neg = {8'h80};
+                        bins all_ones = {8'hff}; bins pos = {[8'h01:8'h7e]}; bins neg = {[8'h81:8'hfe]}; }
+  x_op_a: cross cp_op, cp_a;                             // 48 bins
+endgroup
+...
+cg_cross = new();                                        // in the coverage class's constructor
+cg_cross.sample(t.op, t.a);                              // for every checked transaction</pre>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: coverage closure</h3><span class="live">LIVE</span></div>
+            <div data-sim="closure"></div>
+          </div>
+          <p class="simnote">The lab's four covergroups filled by <code>alu_tx</code> (uniform) or <code>alu_corner_tx</code> (corner weights), seed by seed. The curve is total coverage against transactions; the dot marks 100 %. Red cells are holes. "Closure over 50 seeds" shows how much the number of transactions to close varies with the seed. With "your weights" you can make a bin unreachable and see coverage stop short of 100 % however long the test runs. The simulation uses its own random numbers, so its counts differ from Verilator's, but the shape (and the hole that uniform stimulus never fills) is the same.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ccov">
+          <h2>5. Code coverage</h2>
+          <div class="theory">
+            <div class="panel"><h4>What it measures</h4>
+              <p><b>Code coverage</b> is collected automatically by the simulator from the RTL: <b>line</b> (statement) coverage, <b>branch</b> coverage (each side of every <code>if</code> and <code>case</code>), <b>toggle</b> coverage (each bit went 0→1 and 1→0), <b>condition/expression</b> coverage (each term of a Boolean expression decided the result) and <b>FSM</b> coverage (states and transitions). Verilator collects line, branch and toggle with <code>--coverage</code>.</p></div>
+            <div class="panel"><h4>What it does not</h4>
+              <p>Code coverage shows which code ran, not whether it ran with the values that matter, and never whether its output was checked. In the lab, the plain random test reaches 99 % code coverage of the ALU while functional coverage is 80 %, and three of the four bugs pass unnoticed. The corner test reaches the same 99.1 % and catches all four. It cannot report a feature that was <b>never written</b>: missing code has no lines to miss.</p></div>
+            <div class="panel"><h4>How the two work together</h4>
+              <p>Functional coverage asks "did we test everything the specification lists?"; code coverage asks "did we run everything the designer wrote?". A hole in code coverage is either missing stimulus, dead code, or an unreachable defensive branch to be excluded with a reason. A hole in functional coverage is missing stimulus or a constraint that is too tight. Sign-off needs both.</p></div>
+            <div class="panel"><h4>Merging and reports</h4>
+              <p>Every test writes a coverage database; a regression merges them (<code>verilator_coverage --write merged.dat a.dat b.dat</code>, or the commercial UCDB/vdb tools), and the report is reviewed against the plan. <code>verilator_coverage --annotate</code> writes the sources with a hit count on every line: lines marked <code>%000000</code> never ran. The lab's <code>scripts/cov_report.py</code> prints the DUT's part.</p></div>
+          </div>
+          <div class="table-scroll"><table class="tt">
+            <tr><th style="text-align:left">test (seed 1, 500 transactions)</th><th>DUT code coverage</th><th>functional coverage</th><th>bugs caught (of 4)</th></tr>
+            <tr><td style="text-align:left">rand (<code>alu_tx</code>, uniform)</td><td>99.1 %</td><td>80.3 %</td><td>1</td></tr>
+            <tr><td style="text-align:left">corner (<code>alu_corner_tx</code>)</td><td>99.1 %</td><td>100 %</td><td>4</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sva">
+          <h2>6. SystemVerilog assertions (SVA)</h2>
+          <div class="theory">
+            <div class="panel"><h4>Immediate and concurrent</h4>
+              <p>An <b>immediate</b> assertion, <code>assert (x == y) else $error(...);</code>, is a procedural check at one moment. A <b>concurrent</b> assertion, <code>assert property (...)</code>, is evaluated at every clock edge, with values sampled just before the edge, and can describe behaviour over several cycles. Concurrent assertions run in every test, whatever the stimulus, and fail at the exact cycle where a rule breaks.</p></div>
+            <div class="panel"><h4>Sequences and implication</h4>
+              <p><code>a ##1 b</code>: a, then b one cycle later; <code>##[1:3]</code> a range; <code>b[*3]</code> three cycles of b. <code>s |-&gt; p</code>: whenever s matches, p must hold from the same cycle; <code>s |=&gt; p</code>: from the next cycle. When s does not match, the attempt passes <b>vacuously</b>: it checked nothing. <code>disable iff (!rst_n)</code> abandons attempts during reset.</p></div>
+            <div class="panel"><h4>Sampled-value functions</h4>
+              <p><code>$rose(x)</code>, <code>$fell(x)</code>, <code>$stable(x)</code> and <code>$past(x, n)</code> compare the sampled value with earlier cycles; <code>$isunknown(x)</code> catches X and Z; <code>$onehot</code> and <code>$countones</code> check encodings. The lab's <code>a_hold</code> is one line: <code>!out_valid |-&gt; $stable({y, z, n, c, v})</code>.</p></div>
+            <div class="panel"><h4>assert, assume, cover, bind</h4>
+              <p><code>assert</code> checks the design; <code>assume</code> states what the inputs do (formal tools use it to restrict the search, D14); <code>cover property</code> counts how often a scenario happened, so a vacuous pass is noticed. <code>bind alu_pipe alu_sva u_sva (.*);</code> inserts a checker module into every <code>alu_pipe</code> without editing the RTL, so designers and verifiers keep separate files.</p></div>
+          </div>
+<pre class="mini">module alu_sva (input logic clk, rst_n, in_valid, input logic [7:0] a, b, ...);
+  default clocking @(posedge clk); endclocking
+  default disable iff (!rst_n);
+  a_valid_next: assert property (in_valid |=&gt; out_valid);
+  a_no_extra:   assert property (!in_valid |=&gt; !out_valid);
+  a_hold:       assert property (!out_valid |-&gt; $stable({y, z, n, c, v}));
+  a_known:      assert property (out_valid |-&gt; !$isunknown({y, z, n, c, v}));
+  a_zn:         assert property (out_valid |-&gt; (z == (y == 8'h00)) &amp;&amp; (n == y[7]));
+  a_logic_cv:   assert property (in_valid &amp;&amp; op inside {3'b010, 3'b011, 3'b100} |=&gt; !c &amp;&amp; !v);
+  c_gap:        cover property (in_valid ##1 !in_valid ##1 in_valid);
+endmodule
+
+bind alu_pipe alu_sva u_sva (.*);              // in tb_top: no change to the RTL</pre>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: assertions on a waveform</h3><span class="live">LIVE</span></div>
+            <div data-sim="sva"></div>
+          </div>
+          <p class="simnote">The lab's <code>alu_pipe</code> under a fixed 20-cycle stimulus, with the assertions of <code>tb/alu_sva.sv</code> evaluated at every edge: ✓ pass, ✗ fail, blank = vacuous. Switch on each bug and see who catches it: the scoreboard, an assertion, or both. Assertions check the rules of the interface; only the scoreboard knows what the right answer is.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: a constrained-random ALU testbench</h2>
+          <p><b>Goal.</b> Verify a pipelined version of the D03 ALU with a class-based SystemVerilog testbench: transactions with constraints, a generator, driver, monitor and scoreboard joined by mailboxes, four covergroups taken from a written plan, and six assertions bound into the RTL. Three tests (plain random, corner-aimed random, and random until coverage closes) run against the clean ALU and against four planted bugs, and the lab measures which mechanism catches which bug: the scoreboard, the assertions, or nothing.</p>
+          <p><b>Files</b> (<a href="../labs/d11/d11_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><a href="../labs/d11/rtl/alu_pipe.sv" download><code>rtl/alu_pipe.sv</code></a>: the DUT, the D03 ALU (<a href="../labs/d11/rtl/alu8.v" download><code>rtl/alu8.v</code></a>) behind one register with valid in and out, and <code>BUG_1</code> to <code>BUG_4</code></li>
+            <li><a href="../labs/d11/docs/vplan.md" download><code>docs/vplan.md</code></a>: the verification plan: features, checks, coverage, sign-off</li>
+            <li><a href="../labs/d11/tb/alu_pkg.sv" download><code>tb/alu_pkg.sv</code></a>: the classes: transactions, coverage, generator, driver, monitor, scoreboard, environment</li>
+            <li><a href="../labs/d11/tb/alu_if.sv" download><code>tb/alu_if.sv</code></a>: the interface with its two clocking blocks</li>
+            <li><a href="../labs/d11/tb/alu_sva.sv" download><code>tb/alu_sva.sv</code></a>: assertions and cover properties; <a href="../labs/d11/tb/tb_top.sv" download><code>tb/tb_top.sv</code></a> binds them and starts the environment</li>
+            <li><a href="../labs/d11/scripts/bug_matrix.py" download><code>scripts/bug_matrix.py</code></a>, <a href="../labs/d11/scripts/cov_report.py" download><code>scripts/cov_report.py</code></a>, <a href="../labs/d11/Makefile" download><code>Makefile</code></a></li>
+          </ul>
+          <div class="tabs" data-group="labfile11" role="tablist">
+            <button type="button" data-tab="dut" role="tab">alu_pipe.sv</button>
+            <button type="button" data-tab="plan" role="tab">vplan.md</button>
+            <button type="button" data-tab="pkg" role="tab">alu_pkg.sv</button>
+            <button type="button" data-tab="if" role="tab">alu_if.sv</button>
+            <button type="button" data-tab="sva" role="tab">alu_sva.sv</button>
+            <button type="button" data-tab="top" role="tab">tb_top.sv</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+            <button type="button" data-tab="mat" role="tab">bug_matrix.py</button>
+            <button type="button" data-tab="cov" role="tab">cov_report.py</button>
+          </div>
+          <div class="tabpanel" data-group="labfile11" data-tab="dut"><pre data-copy>// D11 lab: the design under test. The D03 8-bit ALU (rtl/alu8.v) behind one pipeline
+// register, with a valid signal in and out.
+//
+// Interface contract (what the assertions in tb/alu_sva.sv check):
+//   - in_valid is sampled at each rising edge; one cycle later out_valid is 1 and
+//     y, z, n, c, v hold the result for the operands and op of that cycle
+//   - out_valid = in_valid delayed by exactly one cycle, never longer
+//   - while out_valid is 0, y and the flags keep their last value (they do not change)
+//   - after reset out_valid is 0, y and the flags are 0
+//
+// Bugs (compile with +define+BUG_1 ... BUG_4, or `make bugs`):
+//   BUG_1  SUB with a == b reports a borrow (c = 1)
+//   BUG_2  ADD of 0x80 + 0x80 (-128 + -128) misses the overflow (v = 0)
+//   BUG_3  after a SAR, out_valid stays high one cycle too long
+//   BUG_4  the result register loads every cycle, so y changes while out_valid is 0
+`timescale 1ns/1ps
+`default_nettype none
+
+module alu_pipe (
+  input  wire       clk,
+  input  wire       rst_n,
+  input  wire       in_valid,
+  input  wire [7:0] a,
+  input  wire [7:0] b,
+  input  wire [2:0] op,
+  output reg        out_valid,
+  output reg  [7:0] y,
+  output reg        z, n, c, v
+);
+  wire [7:0] y_d;
+  wire       z_d, n_d, c_d, v_d;
+  alu8 #(.WIDTH(8)) u_alu (.a(a), .b(b), .op(op), .y(y_d), .z(z_d), .n(n_d), .c(c_d), .v(v_d));
+
+  // the bugs live here, between the ALU and the register
+  wire c_bug = c_d
+`ifdef BUG_1
+               | (op == 3'b001 &amp;&amp; a == b)
+`endif
+               ;
+  wire v_bug = v_d
+`ifdef BUG_2
+               &amp; !(op == 3'b000 &amp;&amp; a == 8'h80 &amp;&amp; b == 8'h80)
+`endif
+               ;
+`ifdef BUG_4
+  wire load = 1'b1;
+`else
+  wire load = in_valid;
+`endif
+  reg  last_sar;                                  // only used by BUG_3
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      out_valid &lt;= 1'b0;
+      last_sar  &lt;= 1'b0;
+      {y, z, n, c, v} &lt;= '0;
+    end else begin
+      last_sar &lt;= in_valid &amp;&amp; op == 3'b111;
+`ifdef BUG_3
+      out_valid &lt;= in_valid || last_sar;
+`else
+      out_valid &lt;= in_valid;
+`endif
+      if (load) {y, z, n, c, v} &lt;= {y_d, z_d, n_d, c_bug, v_bug};
+    end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="plan"><pre data-copy># Verification plan: alu_pipe (D11 lab)
+
+| | |
+|---|---|
+| DUT | `rtl/alu_pipe.sv`: the D03 ALU (`rtl/alu8.v`) behind one register, with in_valid / out_valid |
+| Level | IP (block) level |
+| Specification | op table in `rtl/alu8.v`, interface contract in `rtl/alu_pipe.sv` |
+| Reference model | `scoreboard::predict()` in `tb/alu_pkg.sv` |
+| Simulator | Verilator 5 with z3 (constraint solver) |
+| Sign-off | rand, corner and closure pass on 10 seeds; functional coverage 100 %; every assertion passes; every cover property hit; DUT code coverage reviewed |
+
+## 1. Features and how each is checked
+
+| ID | Feature | Check | Coverage |
+|---|---|---|---|
+| A1 | the 8 operations compute y as in the op table | scoreboard (reference model) | cg_op, cg_cross |
+| A2 | Z and N agree with y | scoreboard, assertion a_zn | cp_zero |
+| A3 | C: carry (ADD), borrow (SUB), shifted-out bit (shifts), 0 otherwise | scoreboard, assertion a_logic_cv | cp_sub_eq |
+| A4 | V: signed overflow of ADD and SUB, 0 otherwise | scoreboard, assertion a_logic_cv | cp_add_ovf, cp_sub_ovf, cp_min_min |
+| A5 | operand corner values 0x00, 0x7F, 0x80, 0xFF | scoreboard | cg_operands, cg_cross |
+| P1 | a valid input gives a valid output one cycle later | assertion a_valid_next | cover c_back_to_back |
+| P2 | no output without an input | assertion a_no_extra, scoreboard (orphan outputs) | cover c_gap |
+| P3 | outputs hold while out_valid is 0 | assertion a_hold | cp_gap |
+| P4 | outputs are never X while valid | assertion a_known | |
+| R1 | reset clears out_valid and the outputs | assertion window after reset (disable iff) | |
+
+## 2. Tests
+
+| Test | Stimulus | Purpose |
+|---|---|---|
+| rand | `alu_tx`: uniform operands and ops, back to back | baseline; shows what unaimed random misses |
+| corner | `alu_corner_tx`: corner operand classes, a == b, idle gaps | targets A3-A5 and P2-P3 |
+| closure | `alu_corner_tx` until functional coverage is 100 % | measures how much stimulus closure needs |
+
+## 3. Status
+
+| Item | Status |
+|---|---|
+| `make` (three tests, seed 1) | pass |
+| `make seeds` (closure, 10 seeds) | 100 % in 163 to 387 transactions |
+| `make bugs` | every injected bug caught by corner and closure; rand (seed 1) misses BUG_1 to BUG_3 and catches BUG_4 only through an assertion |
+| `make codecov TEST=rand` | 99.1 % DUT code coverage while functional coverage is 80 %, the same 99.1 % as the corner test that catches all four bugs: code coverage alone is not sign-off |</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="pkg"><pre data-copy>// D11 lab: the class-based testbench. The same layers as D10's tb_layered.sv, now as
+// classes connected by mailboxes:
+//
+//   generator --mailbox--&gt; driver --vif--&gt; DUT --vif--&gt; monitor --mailbox--&gt; scoreboard
+//       |                                                                   (reference model)
+//   alu_tx / alu_corner_tx                                    coverage (covergroups)
+//
+// OOP in this file:
+//   class        alu_tx: one ALU operation with rand fields and constraints
+//   inheritance  alu_corner_tx extends alu_tx: adds constraints that aim at corners
+//   polymorphism the generator holds an alu_tx handle; randomize() and describe() run
+//                the derived class's version when the handle points to an alu_corner_tx
+`timescale 1ns/1ps
+
+package alu_pkg;
+
+  typedef enum bit [2:0] { ADD, SUB, AND, OR, XOR, SHL, SHR, SAR } op_e;
+
+  // ------------------------------------------------------------------ transaction
+  class alu_tx;
+    rand bit [7:0]    a, b;
+    rand bit [2:0]    op;                   // an op_e value; a plain bit vector because
+                                            // enum fields come out unevenly in Verilator 5.050
+    rand int unsigned idle;                 // idle cycles before this operation
+    // filled in by the monitor
+    bit [7:0] y;
+    bit       z, n, c, v;
+    bit       orphan;                       // an output with no input before it
+
+    constraint c_idle { idle == 0; }        // back to back (alu_corner_tx switches this off)
+
+    virtual function string kind(); return "alu_tx"; endfunction
+
+    function string describe();
+      op_e e = op_e'(op);
+      return $sformatf("%s %02h,%02h -&gt; y=%02h z%0d n%0d c%0d v%0d", e.name(), a, b, y, z, n, c, v);
+    endfunction
+  endclass
+
+  // inheritance: the same transaction, with extra constraints that steer it to corners.
+  // The base constraints still apply, except c_idle (idle == 0), which new() switches
+  // off with constraint_mode(0) so that c_gaps can add idle cycles. (Standard SV would
+  // also let a derived constraint with the same name replace the base one; Verilator
+  // 5.050 keeps both, and a soft base constraint upset the dist weights.)
+  //
+  // Each weighted choice is made on its own selector variable (a_kind, b_kind, same),
+  // and the operands are then constrained from the selectors. Putting dist straight on
+  // a and b together with same -&gt; b == a can be contradictory in Verilator 5.050,
+  // which fixes each dist choice before solving the rest. The dist values are written
+  // as numbers (0 = K_ZERO ... 5 = K_NEG): enum names in a dist skew the weights there.
+  typedef enum bit [2:0] { K_ZERO, K_MAX_POS, K_MIN_NEG, K_ONES, K_POS, K_NEG } kind_e;
+
+  class alu_corner_tx extends alu_tx;
+    rand bit [2:0] a_kind, b_kind;          // which class of value (a kind_e)
+    rand bit       same;                    // force b == a
+
+    constraint c_a_kind { a_kind dist { 0 := 1, 1 := 1, 2 := 1, 3 := 1, 4 := 2, 5 := 2 }; }
+    constraint c_b_kind { b_kind dist { 0 := 1, 1 := 1, 2 := 1, 3 := 1, 4 := 2, 5 := 2 }; }
+    constraint c_same  { same dist { 1 := 1, 0 := 4 }; }
+    constraint c_a { a_kind == K_ZERO    -&gt; a == 8'h00;   a_kind == K_MAX_POS -&gt; a == 8'h7f;
+                     a_kind == K_MIN_NEG -&gt; a == 8'h80;   a_kind == K_ONES    -&gt; a == 8'hff;
+                     a_kind == K_POS -&gt; a inside {[8'h01:8'h7e]};
+                     a_kind == K_NEG -&gt; a inside {[8'h81:8'hfe]}; }
+    constraint c_b { same -&gt; b == a;
+                     !same &amp;&amp; b_kind == K_ZERO    -&gt; b == 8'h00;   !same &amp;&amp; b_kind == K_MAX_POS -&gt; b == 8'h7f;
+                     !same &amp;&amp; b_kind == K_MIN_NEG -&gt; b == 8'h80;   !same &amp;&amp; b_kind == K_ONES    -&gt; b == 8'hff;
+                     !same &amp;&amp; b_kind == K_POS -&gt; b inside {[8'h01:8'h7e]};
+                     !same &amp;&amp; b_kind == K_NEG -&gt; b inside {[8'h81:8'hfe]}; }
+    constraint c_gaps { idle dist { 0 := 6, [1:3] := 2 }; }
+
+    function new();
+      super.new();
+      c_idle.constraint_mode(0);            // the base class's idle == 0 no longer applies
+    endfunction
+
+    virtual function string kind(); return "alu_corner_tx"; endfunction
+  endclass
+
+  // ------------------------------------------------------------------ coverage
+  // Separate covergroups so that each one can report its own percentage. Each one
+  // receives its values through sample(...) arguments.
+  class alu_coverage;
+
+    covergroup cg_op with function sample(bit [2:0] op);
+      cp_op: coverpoint op;                 // 8 automatic bins, one per op
+    endgroup
+
+    covergroup cg_operands with function sample(bit [7:0] a, bit [7:0] b);
+      cp_a: coverpoint a { bins zero = {8'h00}; bins max_pos = {8'h7f}; bins min_neg = {8'h80};
+                           bins all_ones = {8'hff}; bins pos = {[8'h01:8'h7e]}; bins neg = {[8'h81:8'hfe]}; }
+      cp_b: coverpoint b { bins zero = {8'h00}; bins max_pos = {8'h7f}; bins min_neg = {8'h80};
+                           bins all_ones = {8'hff}; bins pos = {[8'h01:8'h7e]}; bins neg = {[8'h81:8'hfe]}; }
+    endgroup
+
+    covergroup cg_cross with function sample(bit [2:0] op, bit [7:0] a);   // every op with every class of a
+      cp_op: coverpoint op;
+      cp_a: coverpoint a { bins zero = {8'h00}; bins max_pos = {8'h7f}; bins min_neg = {8'h80};
+                           bins all_ones = {8'hff}; bins pos = {[8'h01:8'h7e]}; bins neg = {[8'h81:8'hfe]}; }
+      x_op_a: cross cp_op, cp_a;
+    endgroup
+
+    // the verification plan's named corner cases, one bit each
+    covergroup cg_corners with function sample(bit sub_eq, bit add_ovf, bit sub_ovf, bit min_min, bit zero, bit gap);
+      cp_sub_eq:  coverpoint sub_eq  { bins hit = {1}; }   // SUB with a == b
+      cp_add_ovf: coverpoint add_ovf { bins hit = {1}; }   // ADD with signed overflow
+      cp_sub_ovf: coverpoint sub_ovf { bins hit = {1}; }   // SUB with signed overflow
+      cp_min_min: coverpoint min_min { bins hit = {1}; }   // ADD 0x80 + 0x80
+      cp_zero:    coverpoint zero    { bins hit = {1}; }   // a zero result
+      cp_gap:     coverpoint gap     { bins hit = {1}; }   // an operation after idle cycles
+    endgroup
+
+    function new();
+      cg_op = new(); cg_operands = new(); cg_cross = new(); cg_corners = new();
+    endfunction
+
+    function void sample(alu_tx t, bit after_gap);
+      cg_op.sample(t.op);
+      cg_operands.sample(t.a, t.b);
+      cg_cross.sample(t.op, t.a);
+      cg_corners.sample(t.op == SUB &amp;&amp; t.a == t.b, t.op == ADD &amp;&amp; t.v, t.op == SUB &amp;&amp; t.v,
+                        t.op == ADD &amp;&amp; t.a == 8'h80 &amp;&amp; t.b == 8'h80, t.z, after_gap);
+    endfunction
+
+    function real total();
+      return (cg_op.get_inst_coverage() + cg_operands.get_inst_coverage() +
+              cg_cross.get_inst_coverage() + cg_corners.get_inst_coverage()) / 4.0;
+    endfunction
+
+    function void report();
+      $display("functional coverage            %%");
+      $display("  cg_op       (8 ops)        %6.2f", cg_op.get_inst_coverage());
+      $display("  cg_operands (a, b classes) %6.2f", cg_operands.get_inst_coverage());
+      $display("  cg_cross    (op x a, 48)   %6.2f", cg_cross.get_inst_coverage());
+      $display("  cg_corners  (6 corners)    %6.2f", cg_corners.get_inst_coverage());
+      $display("  total                      %6.2f", total());
+    endfunction
+  endclass
+
+  // ------------------------------------------------------------------ generator
+  class generator;
+    std::mailbox #(alu_tx) gen2drv;
+    string test;
+    int    n, made;
+    alu_coverage cov;                       // read by the closure test
+
+    function new(std::mailbox #(alu_tx) m, string test, int n, alu_coverage cov);
+      gen2drv = m; this.test = test; this.n = n; this.cov = cov;
+    endfunction
+
+    // polymorphism: t is an alu_tx handle; which object it points to decides which
+    // constraints randomize() solves
+    function alu_tx create();
+      alu_tx t;
+      alu_corner_tx ct;
+      if (test == "rand") t = new();
+      else begin ct = new(); t = ct; end
+      return t;
+    endfunction
+
+    task run();
+      alu_tx t;
+      made = 0;
+      while (made &lt; n) begin
+        t = create();
+        if (!t.randomize()) $fatal(1, "randomize() failed");
+        gen2drv.put(t);
+        made++;
+        // the closure test stops as soon as every coverage bin has been hit
+        if (test == "closure" &amp;&amp; cov.total() &gt;= 100.0) break;
+      end
+    endtask
+  endclass
+
+  // ------------------------------------------------------------------ driver
+  class driver;
+    virtual alu_if vif;
+    std::mailbox #(alu_tx) gen2drv;
+    int sent;
+
+    function new(virtual alu_if vif, std::mailbox #(alu_tx) m);
+      this.vif = vif; gen2drv = m;
+    endfunction
+
+    // An idle cycle: in_valid low, and junk on the data lines. The DUT must ignore
+    // a, b and op while in_valid is 0; holding the last values there would hide a DUT
+    // that does not (BUG_4).
+    task idle_cycle();
+      vif.cb_drv.in_valid &lt;= 0;
+      vif.cb_drv.a  &lt;= 8'($urandom);
+      vif.cb_drv.b  &lt;= 8'($urandom);
+      vif.cb_drv.op &lt;= 3'($urandom);
+    endtask
+
+    task run();
+      alu_tx t;
+      idle_cycle();
+      forever begin
+        gen2drv.get(t);
+        repeat (t.idle) begin
+          @(vif.cb_drv);
+          idle_cycle();
+        end
+        @(vif.cb_drv);
+        vif.cb_drv.in_valid &lt;= 1;
+        vif.cb_drv.a  &lt;= t.a;
+        vif.cb_drv.b  &lt;= t.b;
+        vif.cb_drv.op &lt;= t.op;
+        sent++;
+        if (gen2drv.num() == 0) begin       // nothing queued: go idle after this one
+          @(vif.cb_drv);
+          idle_cycle();
+        end
+      end
+    endtask
+  endclass
+
+  // ------------------------------------------------------------------ monitor
+  // Records inputs when in_valid is sampled high, and pairs each output (out_valid)
+  // with the oldest recorded input. It judges nothing.
+  //
+  // Random stability: the monitor creates one object per *input*, which depends only on
+  // the stimulus. An output with no input (only a buggy DUT makes one) reuses the single
+  // object `orphan_tx` instead of calling new(). In Verilator 5.050 every new() and
+  // $urandom anywhere moves the random numbers that later randomize() calls get, even
+  // after srandom(); a new() that only a buggy DUT triggers would make the same seed
+  // drive different stimulus into the buggy DUT than into the clean one.
+  class monitor;
+    virtual alu_if vif;
+    std::mailbox #(alu_tx) mon2sb;
+    alu_tx pending[$];
+    alu_tx orphan_tx;                       // the scoreboard reads it before the next one
+    bit last_valid;
+
+    function new(virtual alu_if vif, std::mailbox #(alu_tx) m);
+      this.vif = vif; mon2sb = m;
+      orphan_tx = new();
+      orphan_tx.orphan = 1;
+    endfunction
+
+    task run();
+      forever begin
+        @(vif.cb_mon);
+        if (vif.cb_mon.out_valid) begin
+          alu_tx t;
+          if (pending.size() &gt; 0) t = pending.pop_front();
+          else t = orphan_tx;
+          t.y = vif.cb_mon.y; t.z = vif.cb_mon.z; t.n = vif.cb_mon.n; t.c = vif.cb_mon.c; t.v = vif.cb_mon.v;
+          mon2sb.put(t);
+        end
+        if (vif.cb_mon.in_valid) begin
+          alu_tx t = new();
+          t.a = vif.cb_mon.a; t.b = vif.cb_mon.b; t.op = vif.cb_mon.op;
+          t.idle = last_valid ? 0 : 1;      // 1 = came after a gap (for coverage)
+          pending.push_back(t);
+        end
+        last_valid = vif.cb_mon.in_valid;
+      end
+    endtask
+  endclass
+
+  // ------------------------------------------------------------------ scoreboard
+  class scoreboard;
+    std::mailbox #(alu_tx) mon2sb;
+    alu_coverage cov;
+    int checked, errors, first_fail = -1;
+
+    function new(std::mailbox #(alu_tx) m, alu_coverage cov);
+      mon2sb = m; this.cov = cov;
+    endfunction
+
+    // reference model: written from the op table in rtl/alu8.v, not from its RTL
+    function void predict(alu_tx t, output bit [7:0] y, output bit z, n, c, v);
+      int sa = $signed(t.a), sb = $signed(t.b), s;
+      c = 0; v = 0;
+      case (t.op)
+        ADD: begin y = t.a + t.b; c = (int'(t.a) + int'(t.b)) &gt; 255; s = sa + sb; v = s &gt; 127 || s &lt; -128; end
+        SUB: begin y = t.a - t.b; c = t.a &lt; t.b;                      s = sa - sb; v = s &gt; 127 || s &lt; -128; end
+        AND: y = t.a &amp; t.b;
+        OR:  y = t.a | t.b;
+        XOR: y = t.a ^ t.b;
+        SHL: begin y = t.a &lt;&lt; 1; c = t.a[7]; end
+        SHR: begin y = t.a &gt;&gt; 1; c = t.a[0]; end
+        SAR: begin y = {t.a[7], t.a[7:1]}; c = t.a[0]; end
+      endcase
+      z = y == 0; n = y[7];
+    endfunction
+
+    task run();
+      alu_tx t;
+      bit [7:0] ey; bit ez, en, ec, ev;
+      forever begin
+        mon2sb.get(t);
+        checked++;
+        if (t.orphan) begin
+          errors++;
+          if (first_fail &lt; 0) first_fail = checked;
+          if (errors &lt;= 5) $display("SCOREBOARD #%0d: output with no input (y=%02h)", checked, t.y);
+          continue;
+        end
+        predict(t, ey, ez, en, ec, ev);
+        if ({t.y, t.z, t.n, t.c, t.v} !== {ey, ez, en, ec, ev}) begin
+          errors++;
+          if (first_fail &lt; 0) first_fail = checked;
+          if (errors &lt;= 5)
+            $display("SCOREBOARD #%0d: %s, expected y=%02h z%0d n%0d c%0d v%0d", checked, t.describe(), ey, ez, en, ec, ev);
+        end
+        cov.sample(t, t.idle != 0);
+      end
+    endtask
+  endclass
+
+  // ------------------------------------------------------------------ environment
+  class env;
+    generator  gen;
+    driver     drv;
+    monitor    mon;
+    scoreboard sb;
+    alu_coverage cov;
+    std::mailbox #(alu_tx) gen2drv, mon2sb;
+
+    function new(virtual alu_if vif, string test, int n);
+      gen2drv = new(4);                     // bounded: the generator waits for the driver
+      mon2sb  = new();
+      cov = new();
+      gen = new(gen2drv, test, n, cov);
+      drv = new(vif, gen2drv);
+      mon = new(vif, mon2sb);
+      sb  = new(mon2sb, cov);
+    endfunction
+
+    task run();
+      fork
+        drv.run();
+        mon.run();
+        sb.run();
+      join_none
+      gen.run();
+      // poll once per clock: Verilator (like Icarus) does not re-evaluate
+      // wait (gen2drv.num() == 0), because num() is a method call, not a signal
+      while (gen2drv.num() != 0) @(drv.vif.cb_mon);
+      // let the last results through: until the scoreboard has seen every driven
+      // transaction, or 20 cycles have passed (a DUT that loses outputs must not hang the test)
+      for (int i = 0; i &lt; 20 &amp;&amp; sb.checked &lt; drv.sent; i++) @(drv.vif.cb_mon);
+      repeat (2) @(drv.vif.cb_mon);
+    endtask
+  endclass
+
+endpackage</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="if"><pre data-copy>// D11 lab: the interface between the class-based testbench and the DUT's pins.
+// The driver and monitor classes reach the pins through a *virtual interface*
+// (a handle to this interface), because a class cannot have ports.
+// The clocking blocks fix the timing: the driver's outputs change 2 ns after the
+// rising edge, and the monitor samples its inputs just before the edge (#1step),
+// so neither races with the DUT's flip-flops.
+`timescale 1ns/1ps
+
+interface alu_if (input logic clk);
+  logic       rst_n;
+  logic       in_valid;
+  logic [7:0] a, b;
+  logic [2:0] op;
+  logic       out_valid;
+  logic [7:0] y;
+  logic       z, n, c, v;
+
+  clocking cb_drv @(posedge clk);
+    default output #2;
+    output in_valid, a, b, op;
+  endclocking
+
+  clocking cb_mon @(posedge clk);
+    default input #1step;
+    input in_valid, a, b, op, out_valid, y, z, n, c, v;
+  endclocking
+endinterface</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="sva"><pre data-copy>// D11 lab: SystemVerilog assertions (SVA) for alu_pipe, attached without touching the
+// RTL: tb_top binds this module into every alu_pipe instance with
+//     bind alu_pipe alu_sva u_sva (.*);
+// so it sees the DUT's own ports. Each property is one rule from the interface contract
+// in rtl/alu_pipe.sv. Assertions check rules on every clock edge, whatever the stimulus;
+// cover properties count how often an interesting situation happened.
+`timescale 1ns/1ps
+
+module alu_sva (
+  input logic       clk, rst_n,
+  input logic       in_valid,
+  input logic [7:0] a, b,
+  input logic [2:0] op,
+  input logic       out_valid,
+  input logic [7:0] y,
+  input logic       z, n, c, v
+);
+  int fails = 0;                                   // read by tb_top for the final verdict
+
+  // one message per failure, at most 10 on screen
+  function automatic void fail(string name);
+    fails++;
+    if (fails &lt;= 10) $display("ASSERTION FAILED t=%0t %s", $time, name);
+  endfunction
+
+  default clocking @(posedge clk); endclocking
+  default disable iff (!rst_n);
+
+  // R1: a valid input produces a valid output exactly one cycle later ...
+  a_valid_next: assert property (in_valid |=&gt; out_valid) else fail("a_valid_next");
+  // R2: ... and nothing else does: no output without an input one cycle earlier
+  a_no_extra: assert property (!in_valid |=&gt; !out_valid) else fail("a_no_extra");
+  // R3: while out_valid is low, the result and flags hold their value
+  a_hold: assert property (!out_valid |-&gt; $stable({y, z, n, c, v})) else fail("a_hold");
+  // R4: a valid output is never X or Z
+  a_known: assert property (out_valid |-&gt; !$isunknown({y, z, n, c, v})) else fail("a_known");
+  // R5: the zero and negative flags agree with y
+  a_zn: assert property (out_valid |-&gt; (z == (y == 8'h00)) &amp;&amp; (n == y[7])) else fail("a_zn");
+  // R6: logic operations never set carry or overflow
+  a_logic_cv: assert property (in_valid &amp;&amp; op inside {3'b010, 3'b011, 3'b100} |=&gt; !c &amp;&amp; !v) else fail("a_logic_cv");
+
+  // cover properties: did the stimulus create these situations at all?
+  int n_b2b = 0, n_gap = 0, n_sub_eq = 0, n_add_ovf = 0;
+  c_back_to_back: cover property (in_valid ##1 in_valid) n_b2b++;
+  c_gap:          cover property (in_valid ##1 !in_valid ##1 in_valid) n_gap++;
+  c_sub_equal:    cover property (in_valid &amp;&amp; op == 3'b001 &amp;&amp; a == b) n_sub_eq++;
+  c_add_ovf:      cover property (in_valid &amp;&amp; op == 3'b000 ##1 v) n_add_ovf++;
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="top"><pre data-copy>// D11 lab: top level. Clock, reset, interface, DUT, the bound assertions, and the
+// class-based environment from alu_pkg.
+//
+// Plusargs:
+//   +TEST=rand      plain constrained-random: uniform operands, back to back (default)
+//   +TEST=corner    alu_corner_tx: corner values, a == b, idle gaps
+//   +TEST=closure   like corner, but stops as soon as functional coverage reaches 100 %
+//   +N=&lt;count&gt;      transactions (default 500; the closure test's upper limit)
+//   +verilator+seed+&lt;n&gt;   the random seed (Verilator's own plusarg)
+//   +VCD            write tb_top.vcd (only in a build made with --trace: make wave)
+`timescale 1ns/1ps
+
+module tb_top;
+  import alu_pkg::*;
+
+  logic clk = 0;
+  always #5 clk = ~clk;
+
+  alu_if vif (clk);
+
+  alu_pipe dut (
+    .clk(clk), .rst_n(vif.rst_n), .in_valid(vif.in_valid), .a(vif.a), .b(vif.b), .op(vif.op),
+    .out_valid(vif.out_valid), .y(vif.y), .z(vif.z), .n(vif.n), .c(vif.c), .v(vif.v)
+  );
+
+  // attach the assertions to every alu_pipe, without editing the RTL
+  bind alu_pipe alu_sva u_sva (.*);
+
+  env e;
+
+  initial begin
+    string test;
+    int n, sva_fails;
+    if (!$value$plusargs("TEST=%s", test)) test = "rand";
+    if (!$value$plusargs("N=%d", n)) n = 500;
+    if ($test$plusargs("VCD")) begin              // make wave: needs a --trace build
+      $dumpfile("tb_top.vcd");
+      $dumpvars(0, tb_top);
+    end
+    vif.rst_n = 0; vif.in_valid = 0; vif.a = 0; vif.b = 0; vif.op = 0;
+    repeat (3) @(posedge clk);
+    #2 vif.rst_n = 1;
+    e = new(vif, test, n);
+    e.run();
+
+    sva_fails = dut.u_sva.fails;
+    $display("test %s: %0d transactions generated, %0d driven, %0d checked by the scoreboard",
+             test, e.gen.made, e.drv.sent, e.sb.checked);
+    e.cov.report();
+    $display("cover properties: back-to-back %0d, gap %0d, SUB a==b %0d, ADD overflow %0d",
+             dut.u_sva.n_b2b, dut.u_sva.n_gap, dut.u_sva.n_sub_eq, dut.u_sva.n_add_ovf);
+    $display("scoreboard errors: %0d%s   assertion failures: %0d",
+             e.sb.errors, e.sb.first_fail &gt;= 0 ? $sformatf(" (first at transaction %0d)", e.sb.first_fail) : "", sva_fails);
+    if (e.sb.errors == 0 &amp;&amp; sva_fails == 0) $display("PASS tb_top");
+    else                                    $display("FAIL tb_top");
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="mk"><pre data-copy># D11 lab: constrained-random ALU test with classes, mailboxes, covergroups and assertions.
+# Simulator: Verilator 5 (needs z3 for randomize() with constraints: apt install z3).
+#
+#   make                  the three tests (rand, corner, closure) on the clean DUT: all must PASS
+#   make sim              one test                     (TEST=rand|corner|closure N=500 SEED=1)
+#   make bugs             every test against each of the four bugs: who catches what
+#   make codecov          line/branch/toggle coverage of the DUT plus cover properties
+#   make seeds            the closure test over SEEDS: transactions needed for 100 % coverage
+#   make wave             one test with a VCD (build/tb_top.vcd), opened in GTKWave
+#   make lint             Verilator lint of the RTL
+#
+# Every target takes BUG=1..4 to compile the DUT with that bug.
+TEST  ?= rand
+N     ?= 500
+SEED  ?= 1
+BUG   ?=
+SEEDS ?= 1 2 3 4 5 6 7 8 9 10
+PY    ?= python3
+
+SRC := rtl/alu8.v rtl/alu_pipe.sv tb/alu_if.sv tb/alu_pkg.sv tb/alu_sva.sv tb/tb_top.sv
+DEF := $(if $(BUG),+define+BUG_$(BUG))
+TAG := vl$(if $(BUG),_bug$(BUG))
+VFLAGS := --binary --timing --assert -Wno-fatal -Wno-lint -Wno-style --top-module tb_top
+RUN = (cd build &amp;&amp; ./$(1)/Vtb_top +TEST=$(TEST) +N=$(N) +verilator+seed+$(SEED) $(2)) | grep -v '^- '
+
+.PHONY: all sim bugs codecov seeds wave lint clean
+all:
+	@for t in rand corner closure; do $(MAKE) --no-print-directory sim TEST=$$t || exit 1; done
+
+# one executable per bug setting, rebuilt only when a source changes
+build/$(TAG)/Vtb_top: $(SRC)
+	@mkdir -p build
+	@echo "== verilator $(DEF) (first build takes a minute)"
+	@verilator $(VFLAGS) --coverage-user $(DEF) -Mdir build/$(TAG) $(SRC) &gt; build/$(TAG).log 2&gt;&amp;1 || { tail -20 build/$(TAG).log; exit 1; }
+
+sim: build/$(TAG)/Vtb_top
+	@echo "== tb_top TEST=$(TEST) N=$(N) SEED=$(SEED)$(if $(BUG), BUG_$(BUG))"
+	@$(call RUN,$(TAG)) | tee build/sim.out; grep -q '^PASS' build/sim.out
+
+bugs:
+	@$(PY) scripts/bug_matrix.py
+
+# code coverage needs its own build: --coverage-line/-toggle add counters to every block
+build/vl_cov$(if $(BUG),_bug$(BUG))/Vtb_top: $(SRC)
+	@mkdir -p build
+	@verilator $(VFLAGS) --coverage-line --coverage-toggle --coverage-user $(DEF) -Mdir build/vl_cov$(if $(BUG),_bug$(BUG)) $(SRC) &gt; build/vl_cov.log 2&gt;&amp;1 || { tail -20 build/vl_cov.log; exit 1; }
+
+codecov: build/vl_cov$(if $(BUG),_bug$(BUG))/Vtb_top
+	@rm -f build/coverage.dat
+	@$(call RUN,vl_cov$(if $(BUG),_bug$(BUG))) | grep -E '^(test|  total|PASS|FAIL)'
+	@$(PY) scripts/cov_report.py build/coverage.dat
+	@verilator_coverage --annotate build/annotated build/coverage.dat &gt; /dev/null 2&gt;&amp;1 &amp;&amp; echo "annotated sources: build/annotated/ (lines marked %000000 were never hit)"
+
+seeds: build/$(TAG)/Vtb_top
+	@for s in $(SEEDS); do \
+	  r=$$(cd build &amp;&amp; ./$(TAG)/Vtb_top +TEST=closure +N=5000 +verilator+seed+$$s | grep -E '^(test|  total)' | tr '\n' ' '); \
+	  echo "seed $$s: $$r" | sed -E 's/test closure: ([0-9]+) transactions generated.*total +([0-9.]+)/\1 transactions to reach \2 %/'; \
+	done
+
+wave:
+	@mkdir -p build
+	@verilator $(VFLAGS) --trace $(DEF) -Mdir build/vl_trace $(SRC) &gt; build/vl_trace.log 2&gt;&amp;1 || { tail -20 build/vl_trace.log; exit 1; }
+	@cd build &amp;&amp; ./vl_trace/Vtb_top +TEST=$(TEST) +N=50 +verilator+seed+$(SEED) +VCD | grep -E '^(PASS|FAIL)'
+	gtkwave build/tb_top.vcd &amp;
+
+lint:
+	verilator --lint-only -Wall -Wno-UNUSEDSIGNAL rtl/alu8.v rtl/alu_pipe.sv --top-module alu_pipe
+
+clean:
+	rm -rf build</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="mat"><pre data-copy>#!/usr/bin/env python3
+"""D11 lab: run the three tests against the clean ALU and each of its four bugs, and
+show who caught each bug: the scoreboard (wrong values), the assertions (broken
+interface rules), both, or nobody.
+
+usage (from the lab folder): python3 scripts/bug_matrix.py [--n 500] [--seed 1]
+or simply: make bugs
+"""
+import argparse, re, subprocess
+
+BUGS = {
+    "": "no bug (must all pass)",
+    "1": "SUB a == b sets borrow",
+    "2": "0x80 + 0x80 misses overflow",
+    "3": "out_valid one cycle late after SAR",
+    "4": "y changes while out_valid is 0",
+}
+TESTS = ["rand", "corner", "closure"]
+
+
+def run(bug, test, n, seed):
+    cmd = ["make", "-s", "--no-print-directory", "sim", f"BUG={bug}", f"TEST={test}", f"N={n}", f"SEED={seed}"]
+    out = subprocess.run(cmd, capture_output=True, text=True).stdout
+    if re.search(r"^PASS", out, re.M):
+        return "pass"
+    sb = re.search(r"scoreboard errors: (\d+)", out)
+    sva = re.search(r"assertion failures: (\d+)", out)
+    if not sb or not sva:
+        return "error"
+    s, a = int(sb.group(1)), int(sva.group(1))
+    return f"SB {s}, SVA {a}"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=500)
+    ap.add_argument("--seed", type=int, default=1)
+    a = ap.parse_args()
+    w = 18
+    print(f"bug matrix: N={a.n}, seed {a.seed}. 'SB n, SVA m' = n scoreboard errors, m assertion failures; 'pass' = escaped")
+    print(f"{'':42}" + "".join(f"{t:&gt;{w}}" for t in TESTS))
+    for bug, what in BUGS.items():
+        name = f"BUG_{bug} {what}" if bug else what
+        print(f"{name:42}" + "".join(f"{run(bug, t, a.n, a.seed):&gt;{w}}" for t in TESTS), flush=True)
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+          <div class="tabpanel" data-group="labfile11" data-tab="cov"><pre data-copy>#!/usr/bin/env python3
+"""D11 lab: summarise Verilator's code coverage (build/coverage.dat) for the DUT only.
+
+Verilator writes one point per line block, branch, toggling bit and cover property.
+This script keeps the points in the RTL files (rtl/), groups them by kind, prints the
+percentage covered and lists every point that was never hit, so you can see *which*
+code the tests did not exercise. Cover properties from tb/alu_sva.sv are listed too.
+
+usage: python3 scripts/cov_report.py [build/coverage.dat]
+"""
+import re, sys
+from collections import defaultdict
+
+path = sys.argv[1] if len(sys.argv) &gt; 1 else "build/coverage.dat"
+points = []
+for line in open(path, encoding="utf-8", errors="replace"):
+    m = re.match(r"C '(.*)' (\d+)\s*$", line)
+    if not m:
+        continue
+    f = dict(kv.split("\x02", 1) for kv in m.group(1).split("\x01") if "\x02" in kv)
+    f["count"] = int(m.group(2))
+    points.append(f)
+
+def kind(p):                       # v_line/..., v_branch/..., v_toggle/..., v_user/...
+    return p.get("page", "?").split("/")[0].replace("v_", "")
+
+rtl = [p for p in points if p.get("f", "").startswith("rtl/")]
+by = defaultdict(lambda: [0, 0])
+for p in rtl:
+    k = (p["f"], kind(p))
+    by[k][1] += 1
+    by[k][0] += p["count"] &gt; 0
+print("code coverage of the DUT          covered / points")
+for (f, k), (hit, tot) in sorted(by.items()):
+    print(f"  {f:18} {k:7} {hit:5} / {tot:&lt;5} {100.0 * hit / tot:6.1f} %")
+tot = sum(v[1] for v in by.values()); hit = sum(v[0] for v in by.values())
+print(f"  {'all RTL':18} {'':7} {hit:5} / {tot:&lt;5} {100.0 * hit / max(tot, 1):6.1f} %")
+
+miss = [p for p in rtl if p["count"] == 0]
+if miss:
+    print("never hit:")
+    for p in sorted(miss, key=lambda p: (p["f"], int(p.get("l", 0)))):
+        what = p.get("o", "")
+        print(f"  {p['f']}:{p.get('l', '?'):&lt;4} {kind(p):7} {what}")
+
+user = [p for p in points if kind(p) == "user" and "sva" in p.get("f", "")]
+if user:
+    print("cover properties (tb/alu_sva.sv)")
+    for p in sorted(user, key=lambda p: int(p.get("l", 0))):
+        print(f"  line {p.get('l', '?'):&lt;4} {p.get('o', ''):28} {p['count']:6} hits")</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="d11-s1"><label for="s1">Build and run the three tests</label></div>
+          <div class="step-body">
+<pre data-copy>sudo apt install z3            # Verilator's constraint solver
+unzip d11_lab.zip -d d11 &amp;&amp; cd d11
+git init &amp;&amp; printf 'build/\n' &gt; .gitignore
+git add . &amp;&amp; git commit -m "D11 lab: starting point"
+make</pre>
+<pre class="mini">== verilator  (first build takes a minute)
+== tb_top TEST=rand N=500 SEED=1
+test rand: 500 transactions generated, 500 driven, 500 checked by the scoreboard
+functional coverage            %
+  cg_op       (8 ops)        100.00
+  cg_operands (a, b classes)  91.67
+  cg_cross    (op x a, 48)    62.90
+  cg_corners  (6 corners)     66.67
+  total                       80.31
+cover properties: back-to-back 499, gap 0, SUB a==b 0, ADD overflow 15
+scoreboard errors: 0   assertion failures: 0
+PASS tb_top
+== tb_top TEST=corner N=500 SEED=1
+...
+  total                      100.00
+cover properties: back-to-back 261, gap 62, SUB a==b 8, ADD overflow 22
+PASS tb_top
+== tb_top TEST=closure N=500 SEED=1
+test closure: 163 transactions generated, 163 driven, 163 checked by the scoreboard
+...
+  total                      100.00
+PASS tb_top</pre>
+            <p>Verilator 5 compiles the classes, the constraints (through z3), the covergroups and the assertions into one C++ executable: <code>--binary --timing --assert</code>. All three tests pass, but read the coverage: the plain random test passed with a fifth of the plan unexercised. It never made an idle gap, never subtracted equal operands, and one operand bin stayed empty. The corner test reached every bin; the closure test stops as soon as it does, here after 163 transactions.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s2" data-key="d11-s2"><label for="s2">Read the testbench: classes, inheritance, mailboxes</label></div>
+          <div class="step-body">
+            <p>Open <code>tb/alu_pkg.sv</code> and find: the two transaction classes and the constraint that <code>alu_corner_tx</code> switches off in its constructor; the generator's <code>create()</code>, where a base-class handle receives a derived object; the bounded mailbox <code>gen2drv = new(4)</code>; the driver's <code>idle_cycle()</code>, which puts random junk on <code>a</code>, <code>b</code> and <code>op</code> while <code>in_valid</code> is 0; and the monitor, which pairs each output with the oldest input it recorded and judges nothing. Then run one test with a different seed and length:</p>
+<pre data-copy>make sim TEST=rand N=5000
+make sim TEST=corner SEED=7</pre>
+            <p>Ten times more uniform stimulus still leaves <code>gap</code> at 0 hits: no amount of it can create a gap, because <code>alu_tx</code> constrains <code>idle == 0</code>. That hole needs a different constraint, not more transactions.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s3" data-key="d11-s3"><label for="s3">Coverage closure over seeds</label></div>
+          <div class="step-body">
+<pre data-copy>make seeds</pre>
+<pre class="mini">seed 1: 163 transactions to reach 100.00 %
+seed 2: 184 transactions to reach 100.00 %
+seed 3: 387 transactions to reach 100.00 %
+seed 4: 195 transactions to reach 100.00 %
+seed 5: 242 transactions to reach 100.00 %
+seed 6: 220 transactions to reach 100.00 %
+seed 7: 164 transactions to reach 100.00 %
+seed 8: 211 transactions to reach 100.00 %
+seed 9: 262 transactions to reach 100.00 %
+seed 10: 170 transactions to reach 100.00 %</pre>
+            <p>The same test needs anywhere from 163 to 387 transactions to hit every bin, depending on the seed. The last bins to fill are the rare ones (0x80 + 0x80 with an ADD, SUB with a == b), and their arrival is a matter of luck. This is why regressions run many seeds, and why a coverage-driven test (stop when closed) is cheaper than a fixed, generous N.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s4" data-key="d11-s4"><label for="s4">The bug matrix: scoreboard against assertions</label></div>
+          <div class="step-body">
+<pre data-copy>make bugs</pre>
+<pre class="mini">bug matrix: N=500, seed 1. 'SB n, SVA m' = n scoreboard errors, m assertion failures; 'pass' = escaped
+                                                        rand            corner           closure
+no bug (must all pass)                                  pass              pass              pass
+BUG_1 SUB a == b sets borrow                            pass       SB 8, SVA 0       SB 3, SVA 0
+BUG_2 0x80 + 0x80 misses overflow                       pass       SB 3, SVA 0       SB 1, SVA 0
+BUG_3 out_valid one cycle late after SAR                pass     SB 28, SVA 28       SB 7, SVA 7
+BUG_4 y changes while out_valid is 0             SB 0, SVA 2     SB 0, SVA 502     SB 0, SVA 173</pre>
+            <p>Read it column by column. The plain random test passes three bugs, because it never creates their conditions: equal operands, the 0x80 + 0x80 pair, an idle cycle after a SAR. The corner and closure tests catch all four, and the counts match the coverage: 8 SUBs with a == b in the corner run, 8 BUG_1 errors. Then row by row: BUG_1 and BUG_2 are <b>wrong values</b>, and only the scoreboard, which has a reference model, can see them. BUG_3 breaks the <b>protocol</b>: the assertion <code>a_no_extra</code> and the scoreboard (an output with no input) both catch it. BUG_4 changes outputs only while they are not valid, so the scoreboard, which compares valid outputs only, is blind to it; only <code>a_hold</code> sees it. Each bug needs the stimulus to reach it <i>and</i> a checker that looks at it.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s5" data-key="d11-s5"><label for="s5">Debug from the assertion message</label></div>
+          <div class="step-body">
+<pre data-copy>make sim BUG=3 TEST=corner
+make sim BUG=4 TEST=rand</pre>
+<pre class="mini">== tb_top TEST=corner N=500 SEED=1 BUG_3
+ASSERTION FAILED t=75000 a_no_extra
+SCOREBOARD #3: output with no input (y=39)
+ASSERTION FAILED t=525000 a_no_extra
+SCOREBOARD #24: output with no input (y=ea)
+...
+scoreboard errors: 28 (first at transaction 3)   assertion failures: 28
+FAIL tb_top
+== tb_top TEST=rand N=500 SEED=1 BUG_4
+ASSERTION FAILED t=45000 a_hold
+ASSERTION FAILED t=5055000 a_hold
+...
+scoreboard errors: 0   assertion failures: 2
+FAIL tb_top</pre>
+            <p>The assertion names the rule and the time of the edge where it broke; the scoreboard can only say that an output arrived with nothing to match. Run <code>make wave BUG=3 TEST=corner</code>, open <code>build/tb_top.vcd</code> at 75 ns, and find the SAR one cycle before the extra <code>out_valid</code>. BUG_4 fails only twice in the rand test because back-to-back stimulus has just two idle stretches: before the first and after the last transaction. A testbench that held <code>a</code> and <code>b</code> steady while idle would see no change in <code>y</code> at all and miss it completely: that is why the driver drives junk.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s6" data-key="d11-s6"><label for="s6">Code coverage, and why it is not enough</label></div>
+          <div class="step-body">
+<pre data-copy>make codecov TEST=rand
+make codecov TEST=corner</pre>
+<pre class="mini">test rand: 500 transactions generated, 500 driven, 500 checked by the scoreboard
+  total                       80.31
+PASS tb_top
+code coverage of the DUT          covered / points
+  rtl/alu8.v         line        9 / 10      90.0 %
+  rtl/alu8.v         toggle     98 / 98     100.0 %
+  rtl/alu_pipe.sv    branch      4 / 4      100.0 %
+  rtl/alu_pipe.sv    line        1 / 1      100.0 %
+  rtl/alu_pipe.sv    toggle    101 / 102     99.0 %
+  all RTL                      213 / 215     99.1 %
+never hit:
+  rtl/alu8.v:71   line    case
+  rtl/alu_pipe.sv:21   toggle  rst_n:1->0
+cover properties (tb/alu_sva.sv)
+  line 44   c_back_to_back                  499 hits
+  line 45   c_gap                             0 hits
+  line 46   c_sub_equal                       0 hits
+  line 47   c_add_ovf                        15 hits
+annotated sources: build/annotated/ (lines marked %000000 were never hit)</pre>
+            <p>The plain random test runs 99.1 % of the DUT's code, with every bit toggled both ways, and the corner test gives exactly the same 99.1 %. One test misses three bugs, the other none, and code coverage cannot tell them apart: the bugs need particular <i>values</i>, not particular lines. The two holes are worth explaining in a review: line 71 of <code>alu8.v</code> is the <code>default</code> of a <code>case</code> that lists all eight ops, so it can never run; and <code>rst_n</code> starts low and is released once, so it never toggles 1 → 0 (a test that resets in the middle would cover it). Both are excluded with a reason, not "fixed" with stimulus. The cover properties, by contrast, point straight at the missing gaps and equal operands.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s7" data-key="d11-s7"><label for="s7">Lint, and the same testbench on a commercial simulator</label></div>
+          <div class="step-body">
+<pre data-copy>make lint</pre>
+            <p>The RTL lints clean with <code>-Wall</code>. The testbench uses only standard SystemVerilog, so the same files also run on the commercial simulators that EDA Playground offers (paste the six sources, pick a simulator, add <code>+TEST=corner</code> to the run options). Expect different transactions for the same seed there: random streams differ between simulators, while the bugs caught and the shape of the coverage should be the same (the seed plusarg is <code>+ntb_random_seed</code>, <code>-sv_seed</code> or similar, depending on the simulator). The page's notes on <code>dist</code>, <code>soft</code> and random stability list where Verilator 5.050 behaved differently from the standard.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Make the <b>rand</b> test catch BUG_1 without touching <code>alu_corner_tx</code>: write a class <code>alu_eq_tx extends alu_tx</code> that forces <code>b == a</code> one time in four, add <code>TEST=eq</code> to the generator's <code>create()</code>, and show the new bug matrix row.</li>
+            <li>Add a coverpoint for the carry out of ADD (<code>cp_add_carry</code>) and a cross of op with the <b>b</b> operand class. How many transactions does closure need now over 10 seeds? Which bin fills last?</li>
+            <li>Write an assertion that would catch BUG_1 without a reference model, using only the inputs and <code>c</code> (hint: for SUB, the borrow is set exactly when a &lt; b, unsigned). Show that it fires on BUG_1 and passes on the clean DUT.</li>
+            <li>Write <b>BUG_5</b> yourself: a bug that the scoreboard catches and no assertion does, or the reverse, that is not like any of the four. Explain which plan row should have caught it.</li>
+            <li>Change <code>gen2drv = new(4)</code> to <code>new()</code> (unbounded) and to <code>new(1)</code>. Does anything change in the results of the closure test? Explain with the generator's stopping rule.</li>
+            <li>Measure the <code>a &lt; b</code> distribution yourself: a class with <code>rand bit [7:0] a, b;</code> and <code>constraint { a &lt; b; }</code>, 2000 calls of <code>randomize()</code>, count a &lt; 0x80. Repeat with <code>solve a before b</code>. Compare both with the 75 % that the standard's rule predicts.</li>
+            <li>(Stretch) Rebuild the environment's monitor and scoreboard so that the testbench also works for a <b>two-stage</b> ALU pipeline (results two cycles after the input). Which assertions must change, and which classes stay the same?</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>1. What is the difference between a class variable and an object in SystemVerilog?</summary><p>The variable is a handle (a reference). It is null until <code>new()</code> creates an object and returns a handle to it. Assigning one handle to another copies the reference, so both refer to the same object; a copy of the object needs <code>new</code> with a copy, or a <code>copy()</code> method.</p></details>
+          <details><summary>2. Why must the generator create a new transaction object for every item it puts into the mailbox?</summary><p>The mailbox stores handles. If the generator randomized the same object again, every handle still waiting in the mailbox would point to the latest values, and the driver would send the same transaction several times while the earlier ones were lost.</p></details>
+          <details><summary>3. A base-class handle points to a derived object. Which version of a method runs, and which constraints does randomize() use?</summary><p>For a <code>virtual</code> method, the derived (object's) version; for a non-virtual method, the base (handle's) version. <code>randomize()</code> always uses the object's full set of constraints, base and derived, that are switched on. Only members declared in the base class can be named through the base handle.</p></details>
+          <details><summary>4. Why does a class reach the DUT through a virtual interface?</summary><p>Classes are created at run time and cannot have ports or contain interface or module instances, which exist from elaboration. A virtual interface is a handle to an interface instance that the module world created, passed to the class at run time, so the same class can drive any instance it is given.</p></details>
+          <details><summary>5. What does a bounded mailbox do that an unbounded one does not?</summary><p><code>put()</code> blocks while it is full, so the producer cannot run more than N items ahead of the consumer. That gives flow control for free and keeps memory bounded; with a stop-on-coverage generator it also limits how many transactions are made beyond the point where coverage closed.</p></details>
+          <details><summary>6. With <code>rand bit [7:0] a, b; constraint { a &lt; b; }</code>, why is a not uniform?</summary><p>The standard makes every legal (a, b) pair equally likely. a = 0 appears in 255 pairs, a = 254 in only one, so small values of a are much more likely: a &lt; 128 in about 75 % of draws. <code>solve a before b</code> picks a uniformly first and moves the skew to b.</p></details>
+          <details><summary>7. A random test passes with 100 % code coverage. Why is that not sign-off?</summary><p>Code coverage shows that lines and branches ran, not that they ran with the values that expose bugs, nor that any checker looked at the results, nor that features missing from the RTL were tested. In the lab, a test that misses three of four bugs has the same 99.1 % code coverage as one that catches all four.</p></details>
+          <details><summary>8. Every op and every operand class has been seen, but the cross op × a is at 63 %. What does that mean?</summary><p>Some combinations of an op with an operand class (an ADD of 0x7F, say) have never occurred together, even though each op and each class has appeared on its own. Crosses expose these combinations, which is where operation-specific corner cases (shifted-out bits, sign extension) live.</p></details>
+          <details><summary>9. Explain <code>in_valid |=&gt; out_valid</code> and what happens in cycles where in_valid is 0.</summary><p>Whenever in_valid is 1 at a clock edge, out_valid must be 1 at the next edge. When in_valid is 0, the attempt passes vacuously: nothing is checked. A cover property (here <code>c_back_to_back</code>) shows whether the antecedent ever happened, so an assertion that only ever passed vacuously is noticed.</p></details>
+          <details><summary>10. Which of the lab's bugs can only the scoreboard catch, which only an assertion, and why?</summary><p>BUG_1 and BUG_2 give wrong values for valid outputs: only a checker that knows the right answer (the reference model in the scoreboard) sees them. BUG_4 changes outputs only while out_valid is 0: the scoreboard ignores those cycles, and only <code>a_hold</code> checks them. BUG_3 breaks the valid protocol and is seen by both.</p></details>
+          <details><summary>11. Why does <code>bind</code> exist?</summary><p>It instantiates a checker module inside every instance of a design module without editing the RTL. Designers keep their files clean and stable, verification engineers own the assertions in separate files, and the same checker follows the block into subsystem and SoC testbenches.</p></details>
+          <details><summary>12. Closure took 163 transactions with seed 1 and 387 with seed 3. What sets that spread, and how would you reduce it?</summary><p>The rarest bins: their probability per transaction (about 0.5 % for 0x80 + 0x80 with ADD) sets how long the wait is, and the wait is random. Raising the weight on those corners, or adding a constraint aimed at the last holes once the others are full, shortens and steadies closure; running many seeds covers the luck.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="d10-verification-fundamentals.html"><small>← Previous</small>D10 · Verification fundamentals</a>
+            <a class="panel" href="../index.html#track-digital" style="text-align:right"><small>Next →</small>D12 · UVM (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">D11 · SystemVerilog verification · Lab verified with Verilator 5.050 and z3 on Ubuntu (WSL).</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d11/mailbox.js"></script>
+  <script src="../assets/sims/d11/constraints.js"></script>
+  <script src="../assets/sims/d11/closure.js"></script>
+  <script src="../assets/sims/d11/sva.js"></script>
+</body>
+</html>
