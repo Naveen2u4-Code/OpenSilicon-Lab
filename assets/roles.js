@@ -1,9 +1,14 @@
-/* ASIC and Analog VLSI job roles mapped to course modules.
-   Skills are the requirements that recur in ASIC and analog job descriptions at Indian design centres (2026).
-   status: y = covered by a module you can open now, p = partly covered now and finished by a planned module,
+/* ASIC, Analog VLSI and RF job roles mapped to course modules.
+   Skills are the requirements that recur in ASIC, analog and RF job descriptions at Indian design centres (2026).
+   status: y = covered by a module you can open now, p = partly covered now and finished by a planned module
+           (for RF: the theory is on the RF page, hands-on work still to come),
            n = in a planned module, g = gap: not in the syllabus yet.
-   {D03} style tokens become module links (or plain names for modules not yet written). */
+   {D03} style tokens become module links (or plain names for modules not yet written).
+   {R3} style tokens link to topic 3 of the RF engineering page (rf.html#r3). */
 window.ROLES = {
+  // the ten topics of rf.html, in order: keep in step with the section ids r1..r10 there
+  rfTopics: ["Electronics fundamentals", "RF fundamentals", "Impedance matching", "RF components", "RF system architecture",
+    "RF simulation", "RF PCB design", "Testing and validation", "Debugging and troubleshooting", "Industry-oriented projects"],
   tracks: [
     {
       id: "asic", title: "ASIC roles (digital chip design)", short: "ASIC", track: "digital",
@@ -231,6 +236,85 @@ window.ROLES = {
             ["Schematic vs post-layout comparison", "n", "{A19}"],
             ["Digital and scripting basics for mixed-signal checks", "y", "{A04}: CMOS logic, latches, Linux and Git"],
             ["Mixed-signal co-simulation, Verilog-A / real-number models, UVM-AMS", "n", "{A21}: SAR ADC co-simulated with its Verilog logic, UVM-AMS concepts; digital verification side in {D10}–{D13}"]
+          ]
+        }
+      ]
+    },
+    {
+      id: "rf", title: "RF engineering roles", short: "RF", track: "rf",
+      intro: "RF engineers work on everything between the antenna and the data converters: matching networks, amplifiers, filters, mixers and oscillators, and the boards and test benches around them. Chip companies (Qualcomm, MediaTek, Samsung, Intel, NXP, Infineon, Analog Devices), telecom and network firms (Ericsson, Nokia, Tejas Networks), test-equipment makers (Keysight, Rohde &amp; Schwarz) and defence and space labs (BEL, DRDO, ISRO) hire into the four roles below. The ten-step roadmap on the <a href='rf.html'>RF engineering page</a> (R1–R10) gives the theory and the open-source tools for each skill; the analog modules supply the circuit core. RF has no lab track in the syllabus yet, so skills that need RF hands-on work or bench equipment are marked as gaps.",
+      roles: [
+        {
+          id: "rfd", title: "RF design engineer",
+          aka: "RF hardware design engineer, RF circuit designer, microwave design engineer, RFIC design engineer",
+          does: "Designs the circuits between the antenna and the baseband: matching networks, low-noise and power amplifiers, filters, mixers and oscillators, on a PCB or on chip. Simulates them with S-parameters, harmonic balance and EM tools, lays them out with controlled impedance, and measures the prototype against the simulation.",
+          start: ["A01", "A08", "R2", "R3"],
+          skills: [
+            ["Circuit analysis, resonance and Q", "y", "{A01}: RLC step and AC response; resonance, Q and bandwidth recapped in {R1}"],
+            ["Transistor small-signal models and fT", "y", "{A02} (small-signal model), {A08} (high-frequency model, fT)"],
+            ["Noise and noise figure", "y", "{A08}: thermal and flicker noise, noise figure; cascaded noise figure in {R5}"],
+            ["Stability: feedback, Rollett K and μ factors", "p", "{A09}: loop gain and phase margin; amplifier stability from S-parameters in {R9}"],
+            ["Transmission lines, reflection coefficient, VSWR, S-parameters", "p", "{R2}: theory and equations; no RF lab yet"],
+            ["Smith chart and impedance matching (L, π, stub, quarter-wave)", "p", "{R3}: L-network matching simulation on a live Smith chart; bench tuning still a gap"],
+            ["LNA design: input match, gain and noise trade-off", "p", "{R4} primer; LNA on chip in {A16}, project A9 · 2.4 GHz LNA on IHP SG13G2"],
+            ["Power amplifiers: classes, P1dB, PAE, load-pull", "g", "{R4} primer only; no PA lab in the syllabus yet"],
+            ["Filters, mixers, VCOs and phase noise", "p", "{R4} primer; VCOs and phase noise in {A16}"],
+            ["Linear, harmonic-balance and EM simulation (ADS, AWR, HFSS in industry)", "p", "{R6}: Qucs-S, openEMS and scikit-rf workflow; spiral-inductor EM in {A16}"],
+            ["RF PCB layout: controlled impedance, stack-up, grounding", "p", "{R7}: microstrip calculator and layout rules; a KiCad RF board lab is still a gap"],
+            ["Measuring a prototype on a VNA", "g", "{R8} explains the method; needs a NanoVNA lab"]
+          ]
+        },
+        {
+          id: "rft", title: "RF test and validation engineer",
+          aka: "RF test engineer, RF validation engineer, RF characterisation engineer, compliance test engineer",
+          does: "Measures RF boards and chips on the bench and in production: calibrates and runs a VNA, spectrum analyser, signal generator and power meter, automates the tests with SCPI and Python, checks the results against the specification and the standard, and writes the reports that decide whether a design ships.",
+          start: ["D02", "R2", "R8"],
+          skills: [
+            ["dB, dBm and power arithmetic", "p", "{R1} and {R2}; worked numbers in the {R5} cascade simulation"],
+            ["S-parameters and Touchstone files", "p", "{R2} (S-parameters), {R6} (reading .s2p files with scikit-rf)"],
+            ["VNA calibration (SOLT) and S11/S21 measurement", "g", "{R8} explains it; a NanoVNA lab is not in the syllabus yet"],
+            ["Spectrum analyser: RBW, noise floor, harmonics, spurs, ACLR", "g", "{R8} primer only"],
+            ["Noise-figure measurement (Y-factor)", "p", "Noise figure in {A08}; the Y-factor method in {R8}"],
+            ["Modulation quality: EVM, constellation", "g", "{R8} primer; SDR receiver project in {R10}"],
+            ["Test automation: Python, SCPI, PyVISA", "p", "Python, Linux and Git in {D02}; SCPI and PyVISA in {R8}"],
+            ["Standards and compliance tests (3GPP, Wi-Fi, BLE; WPC, ETSI, FCC)", "g", "{R8} overview only"],
+            ["Systematic debugging and root cause", "p", "{R9}: a debug method and the common RF failures"],
+            ["Test reports and data analysis", "p", "Every lab ends with a README of results; Python data handling in {D02}"]
+          ]
+        },
+        {
+          id: "rfa", title: "RF application engineer",
+          aka: "Field application engineer (RF), RF product engineer, customer applications engineer",
+          does: "The technical link between an RF product company (chips, modules or test equipment) and its customers: builds reference designs and evaluation boards, helps customers tune matching networks and pass certification, debugs their boards, writes application notes and gives training.",
+          start: ["A01", "R3", "R7"],
+          skills: [
+            ["Reading RF datasheets: gain, NF, P1dB, IP3, ACLR", "p", "{R4} (component specifications), {R5} (how they combine in a chain)"],
+            ["Tuning matching networks on customer boards", "p", "{R3}: matching simulation; tuning on the bench needs a VNA ({R8})"],
+            ["RF PCB design reviews", "p", "{R7}: stack-up, controlled impedance, grounding and layout checklist"],
+            ["Antenna basics and matching", "p", "{R4} primer; patch-antenna project in {R10}"],
+            ["Bench debugging of customer boards", "p", "{R9}"],
+            ["Wireless standards: Wi-Fi, BLE, LTE/5G NR, LoRa, GNSS", "g", "{R5} overview only"],
+            ["Simulation to support customers (Qucs-S; ADS in industry)", "p", "{R6}"],
+            ["Application notes and training material", "p", "Lab README deliverables; design and test reports in {F11}"],
+            ["Customer communication and presentations", "g", "Not course content; practised by presenting an {R10} project"]
+          ]
+        },
+        {
+          id: "rfs", title: "RF systems engineer",
+          aka: "RF system architect, wireless systems engineer, radio systems engineer",
+          does: "Decides what the radio must do before anyone designs a circuit: chooses the architecture (superheterodyne, zero-IF, low-IF), plans the frequencies, writes the link budget and the gain, noise and linearity budget for every block, and checks the result against the standard (3GPP, Wi-Fi, BLE, radar or satellite links).",
+          start: ["A08", "R2", "R5"],
+          skills: [
+            ["Link budget: Friis transmission, path loss, fade margin", "p", "{R5}"],
+            ["Cascaded noise figure, gain and IIP3; sensitivity and dynamic range", "p", "{R5}: receiver cascade simulation"],
+            ["Receiver and transmitter architectures", "p", "{R5}"],
+            ["Frequency planning: images, spurs, LO leakage", "p", "{R4} (mixers), {R5} (architectures)"],
+            ["Phase noise and PLL synthesisers", "n", "{A16}: VCOs, phase noise, charge-pump PLL; project A8"],
+            ["Data converters in the radio: ADC SNR and ENOB", "n", "{A14}, {A15}"],
+            ["Digital communication: modulation, EVM, BER", "g", "Not in the syllabus yet; SDR receiver project in {R10}"],
+            ["System modelling in Python (MATLAB in industry)", "p", "Python in {D02}; scikit-rf in {R6}; the cascade model in {R5}"],
+            ["Standards: 3GPP NR, Wi-Fi, BLE, GNSS, radar", "g", "{R5} overview only"],
+            ["Requirements documents and verification plans", "p", "Verification plan in {D10}; design documents in {F11}"]
           ]
         }
       ]

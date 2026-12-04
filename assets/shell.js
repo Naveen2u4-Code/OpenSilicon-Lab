@@ -28,7 +28,8 @@
     var onIntern = isPage("internships.html");
     var onShuttle = isPage("shuttles.html");
     var onFab = isPage("fabrication.html");
-    var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle && !onFab;
+    var onRF = isPage("rf.html");
+    var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle && !onFab && !onRF;
 
     function menu(t) {
       var items = t.phases.map(function (ph) {
@@ -82,6 +83,21 @@
         "<small>The 16-mask CMOS process flow, step by step. Open the page.</small></a>" + items + "</div></div>";
     }
 
+    // RF engineering page: topics r1..r10 come from roles.js when it is loaded; keep in step with rf.html
+    var RF_TOPICS = (window.ROLES && window.ROLES.rfTopics) || ["Electronics fundamentals", "RF fundamentals", "Impedance matching", "RF components",
+      "RF system architecture", "RF simulation", "RF PCB design", "Testing and validation", "Debugging and troubleshooting", "Industry-oriented projects"];
+    function rfMenu() {
+      var items = '<div class="ac-mhead">Roadmap</div>' + RF_TOPICS.map(function (title, i) {
+        return '<a class="ac-mi" href="' + ROOT + "rf.html#r" + (i + 1) + '"><span class="ac-n open">' + (i + 1) + "</span>" + esc(title) + "</a>";
+      }).join("") +
+        '<div class="ac-mhead">Careers</div>' +
+        '<a class="ac-mi" href="' + ROOT + 'rf.html#tools"><span class="ac-n open">T</span>Open-source RF toolkit</a>' +
+        '<a class="ac-mi" href="' + ROOT + 'rf.html#roles"><span class="ac-n open">J</span>RF job roles and skills</a>';
+      return '<div class="ac-menu" style="--tc:var(--rf)"><button type="button" class="ac-link' + (onRF ? " on" : "") + '" aria-haspopup="true">RF</button>' +
+        '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'rf.html" style="display:block;text-decoration:none">RF engineering' +
+        "<small>From electronics engineer to RF engineer: topics, tools and job skills. Open the page.</small></a>" + items + "</div></div>";
+    }
+
     if (!document.querySelector('link[rel="icon"]')) {
       var ic = document.createElement("link");
       ic.rel = "icon"; ic.type = "image/svg+xml"; ic.href = ROOT + "assets/favicon.svg";
@@ -98,6 +114,7 @@
       (S ? S.tracks.map(menu).join("") : "") +
       edcMenu() +
       fabMenu() +
+      rfMenu() +
       '<a class="ac-link' + (onSkills ? " on" : "") + '" href="' + ROOT + 'skills.html">Job skills</a>' +
       '<a class="ac-link' + (onIntern ? " on" : "") + '" href="' + ROOT + 'internships.html">Internships</a>' +
       '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
