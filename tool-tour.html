@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What Each EDA Tool Does: a Screenshot Tour · OpenSilicon Lab</title>
+  <meta name="description" content="A tour of the open-source EDA tools with a real screenshot of each one at work: Icarus Verilog, GTKWave, Verilator, Verible, cocotb, GHDL, SymbiYosys, Yosys, nextpnr, RISC-V GCC and Spike, LibreLane, OpenROAD, OpenSTA, KLayout, Xschem, ngspice, Magic and Netgen.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="install.html" class="active">Install EDA tools</a>
+        <a href="index.html#track-digital">Digital VLSI</a>
+        <a href="index.html#track-analog">Analog VLSI</a>
+        <a href="edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section style="padding-bottom:1rem">
+      <div class="eyebrow">Step 0 · Setup · Tool tour</div>
+      <h1>What each EDA tool does: a screenshot tour</h1>
+      <p class="lede">The setup pages install about twenty tools with names that say little: Yosys, Magic, Netgen, OpenSTA… This page shows each one doing its real job, on two small designs, so you know what to expect when you open it. Every screenshot was taken in the <a href="install.html">IIC-OSIC-TOOLS container</a> on a Windows 11 laptop (WSL2), with the SKY130 process.</p>
+      <div class="routes">
+        <a class="panel route" href="install.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Route A</div>
+          <b>IIC-OSIC-TOOLS container →</b>
+          <p>All tools in one Docker image: the setup used for these screenshots.</p>
+        </a>
+        <a class="panel route" href="install-native.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Route B</div>
+          <b>Native install, tool by tool →</b>
+          <p>The front-end tools installed directly in Ubuntu or WSL.</p>
+        </a>
+        <a class="panel route" href="install-vscode.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Editor</div>
+          <b>VS Code + WSL →</b>
+          <p>Run the same tools from one editor window.</p>
+        </a>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>On this page</b>
+        <ol>
+          <li><a href="#map">The tools in flow order</a></li>
+          <li><a href="#frontend">Write, simulate and check the RTL</a></li><li><a href="#synth">Synthesis, FPGA and processor software</a></li><li><a href="#pd">From RTL to a chip layout (GDS)</a></li><li><a href="#analog">Analog design and layout</a></li>
+          <li><a href="#try">Run it yourself</a></li>
+          <li><a href="#missing">Not shown here</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="map">
+          <h2>1. The tools in flow order</h2>
+          <p>Two example designs run through the whole page, both from <code>/foss/examples/demo_sky130A</code> in the container:</p>
+          <ul>
+            <li><b>Digital:</b> a counter (<code>dig/counter.v</code>). The front-end tools use a 4-bit version; LibreLane builds the full 32-bit version into a layout.</li>
+            <li><b>Analog:</b> a CMOS inverter (<code>ana/</code>): schematic, testbench and hand-drawn layout.</li>
+          </ul>
+          <p>Each tool does one step and hands a file to the next: Verilog → simulation (VCD) → netlist → layout (GDS); schematic → SPICE netlist → simulation; layout → extracted netlist → LVS.</p>
+          <div class="table-scroll">
+          <table>
+            <tr><th>What you want to do</th><th>Tool on this page</th></tr>
+            <tr><td>Write and simulate RTL</td><td><a href="#iverilog">Icarus Verilog, Verilator, GHDL</a></td></tr>
+<tr><td>Look at waveforms</td><td><a href="#gtkwave">GTKWave</a></td></tr>
+<tr><td>Lint and format</td><td><a href="#verible">Verilator, Verible</a></td></tr>
+<tr><td>Testbenches in Python</td><td><a href="#cocotb">cocotb</a></td></tr>
+<tr><td>Prove properties</td><td><a href="#sby">SymbiYosys</a></td></tr>
+<tr><td>Synthesize to gates</td><td><a href="#yosys">Yosys</a></td></tr>
+<tr><td>FPGA bitstream</td><td><a href="#nextpnr">nextpnr + IceStorm</a></td></tr>
+<tr><td>Processor software</td><td><a href="#spike">RISC-V GCC + Spike</a></td></tr>
+<tr><td>RTL to GDS in one run</td><td><a href="#librelane">LibreLane</a></td></tr>
+<tr><td>Place, route, inspect</td><td><a href="#openroad">OpenROAD</a></td></tr>
+<tr><td>Timing sign-off</td><td><a href="#opensta">OpenSTA</a></td></tr>
+<tr><td>View GDS</td><td><a href="#klayout">KLayout</a></td></tr>
+<tr><td>Draw schematics</td><td><a href="#xschem">Xschem</a></td></tr>
+<tr><td>Simulate circuits</td><td><a href="#ngspice">ngspice</a></td></tr>
+<tr><td>Draw layout, DRC</td><td><a href="#magic">Magic</a></td></tr>
+<tr><td>Layout vs schematic</td><td><a href="#netgen">Netgen</a></td></tr>
+          </table>
+          </div>
+          <p>For the commercial tool each one stands in for, see the <a href="install.html#toolmap">tool map</a> on the setup page; every section below also names it.</p>
+        </section>
+
+<section id="frontend">
+<h2>2. Write, simulate and check the RTL</h2>
+<p>Every digital project starts here: describe the hardware in Verilog or VHDL, then convince yourself it works. The design is a 4-bit counter with asynchronous reset (<code>dig/counter.v</code> from the container's demo).</p>
+<div class="tool-card" id="iverilog">
+  <div class="tool-head"><h3>Icarus Verilog</h3><span class="tool-role">RTL simulation</span></div>
+  <p>Compiles Verilog into a simulation program (<code>iverilog</code>) and runs it (<code>vvp</code>). Whatever the testbench prints with <code>$display</code> or <code>$monitor</code> appears in the terminal, and <code>$dumpvars</code> writes a VCD file of every signal for a waveform viewer.</p>
+<pre data-copy><span class="p">$ </span>iverilog -o counter_tb.vvp counter_tb.v
+<span class="p">$ </span>vvp -n counter_tb.vvp | head -16</pre>
+<figure class="shot">
+  <a href="assets/img/tools/01-iverilog.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/01-iverilog.webp" width="489" height="363" loading="lazy" alt="Terminal: iverilog compiles counter_tb.v, vvp prints the counter value at each clock edge: x before reset, 0 after reset at 17 ns, then 1, 2, 3, back to 0 at the second reset at 57 ns, then counting up again."></a>
+  <figcaption>The testbench monitors the 4-bit counter. The value is <b>x</b> until the first reset at 17 ns, counts 1, 2, 3, drops to 0 at the second reset (57 ns), then counts again. The VCD file <code>counter_tb.vcd</code> is written at the same time.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Synopsys VCS, Cadence Xcelium, Siemens Questa</p>
+</div>
+<div class="tool-card" id="gtkwave">
+  <div class="tool-head"><h3>GTKWave</h3><span class="tool-role">Waveform viewer</span></div>
+  <p>Opens the VCD file from the simulation and draws every signal against time. You pick signals from the tree on the left, change the number format (binary, hex, decimal), zoom, and place markers to measure time between edges. This is how you debug when the printout is not enough.</p>
+<pre data-copy><span class="p">$ </span>gtkwave counter_tb.vcd counter.gtkw   <span class="c"># .gtkw = saved signal list and zoom</span></pre>
+<figure class="shot">
+  <a href="assets/img/tools/02-gtkwave.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/02-gtkwave.webp" width="1374" height="600" loading="lazy" alt="GTKWave showing clk, reset and value[3:0] in decimal from 0 to 268 ns. value counts 0, 1, 2, reset to 0, then 1 to 15, wraps to 0 and continues to 4."></a>
+  <figcaption><code>clk</code>, the two <code>reset</code> pulses and <code>value[3:0]</code> in decimal over the whole 268 ns run. After the second reset the counter climbs to 15 and wraps to 0: the overflow of a 4-bit register, visible at a glance.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Synopsys Verdi, Cadence SimVision</p>
+</div>
+<div class="tool-card" id="verilator">
+  <div class="tool-head"><h3>Verilator</h3><span class="tool-role">Lint and fast simulation</span></div>
+  <p>Two jobs. With <code>--lint-only -Wall</code> it reads the RTL like a strict synthesis tool and reports width mismatches, unused signals, latches and similar mistakes before you simulate. With <code>--binary</code> it turns the design and testbench into C++ and compiles a very fast simulator, often 10 to 100 times faster than an event-driven simulator on large designs.</p>
+<pre data-copy><span class="p">$ </span>verilator --lint-only -Wall counter_bug.v
+<span class="p">$ </span>verilator --binary -j 0 counter_tb.v &amp;&amp; obj_dir/Vcounter_tb</pre>
+<figure class="shot">
+  <a href="assets/img/tools/03-verilator.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/03-verilator.webp" width="1218" height="399" loading="lazy" alt="Verilator lint output: WIDTHTRUNC warning on line 10 because o_out + 5'd1 makes 5 bits for a 4-bit register, and UNUSEDSIGNAL for input i_en. Below, verilator --binary runs the testbench and prints the simulation report ending at 268 ns."></a>
+  <figcaption><code>counter_bug.v</code> has two planted mistakes. Verilator points at both with file, line and column: a 5-bit sum stored in a 4-bit register (<b>WIDTHTRUNC</b>) and an input that is never used (<b>UNUSEDSIGNAL</b>). The second command builds and runs the same testbench as Icarus; it also finishes at 268 ns.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Synopsys SpyGlass (lint); Synopsys VCS, Cadence Xcelium (simulation)</p>
+</div>
+<div class="tool-card" id="verible">
+  <div class="tool-head"><h3>Verible</h3><span class="tool-role">Style lint and formatter</span></div>
+  <p>A SystemVerilog parser from the CHIPS Alliance with two everyday tools: <code>verible-verilog-lint</code> checks a style guide (tabs, trailing spaces, naming, missing newline at the end of a file and many more rules), and <code>verible-verilog-format</code> rewrites the code in one consistent layout. Teams run both in CI so every file looks the same.</p>
+<pre data-copy><span class="p">$ </span>verible-verilog-lint counter_style.sv
+<span class="p">$ </span>verible-verilog-format counter_style.sv</pre>
+<figure class="shot">
+  <a href="assets/img/tools/04-verible.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/04-verible.webp" width="877" height="399" loading="lazy" alt="Terminal: cat -A shows tabs and trailing spaces in counter_style.sv; verible-verilog-lint reports no-tabs, no-trailing-spaces and posix-eof; verible-verilog-format prints the module with one port per line and consistent indentation."></a>
+  <figcaption>The first command makes the problems visible (tabs as arrows, line ends as <code>$</code>). The linter names each rule it broke; the formatter prints a clean version with one port per line and consistent indentation.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Synopsys SpyGlass lint rules, in-house style checkers</p>
+</div>
+<div class="tool-card" id="cocotb">
+  <div class="tool-head"><h3>cocotb</h3><span class="tool-role">Python testbenches</span></div>
+  <p>Writes the testbench in Python instead of Verilog. cocotb starts a simulator (Icarus here; Verilator, Questa, Xcelium and others also work), drives clocks and inputs from Python coroutines, and checks outputs with ordinary <code>assert</code> statements. You get Python libraries for reference models, random tests and reports.</p>
+<pre data-copy><span class="p">$ </span>cd cocotb &amp;&amp; make          <span class="c"># SIM=icarus, test_counter.py</span></pre>
+<figure class="shot">
+  <a href="assets/img/tools/05-cocotb.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/05-cocotb.webp" width="1005" height="183" loading="lazy" alt="cocotb output: running on Icarus Verilog, test counts_up passed after checking 20 cycles including wrap-around, test reset_clears passed, summary TESTS=2 PASS=2 FAIL=0."></a>
+  <figcaption>Two tests in <code>test_counter.py</code>: <code>counts_up</code> checks 20 clock cycles including the wrap from 15 to 0, <code>reset_clears</code> checks that reset in the middle of counting gives 0. The table at the end is what a regression run reports.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> SystemVerilog/UVM testbenches on VCS, Xcelium or Questa</p>
+</div>
+<div class="tool-card" id="ghdl">
+  <div class="tool-head"><h3>GHDL</h3><span class="tool-role">VHDL simulation</span></div>
+  <p>The open-source VHDL simulator. It analyses (<code>-a</code>), elaborates (<code>-e</code>) and runs (<code>-r</code>) VHDL designs, and can also write waveforms for GTKWave. Here the same counter is written in VHDL with a self-checking testbench.</p>
+<pre data-copy><span class="p">$ </span>ghdl -a --std=08 counter.vhd counter_tb.vhd
+<span class="p">$ </span>ghdl -e --std=08 counter_tb
+<span class="p">$ </span>ghdl -r --std=08 counter_tb</pre>
+<figure class="shot">
+  <a href="assets/img/tools/06-ghdl.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/06-ghdl.webp" width="852" height="129" loading="lazy" alt="GHDL analyses, elaborates and runs counter_tb; the testbench reports 18 clock edges checked, wrap-around OK, simulation finished at 186 ns."></a>
+  <figcaption>No output from the first two steps means no errors. The run prints the testbench report: 18 clock edges checked against the expected count, wrap-around included.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Siemens Questa, Cadence Xcelium (VHDL)</p>
+</div>
+<div class="tool-card" id="sby">
+  <div class="tool-head"><h3>SymbiYosys</h3><span class="tool-role">Formal verification</span></div>
+  <p>Proves properties instead of testing examples. You write <code>assert</code>, <code>assume</code> and <code>cover</code> statements; SymbiYosys hands the design to a solver that checks <i>every</i> possible input sequence. <b>prove</b> mode shows an assertion can never fail; <b>cover</b> mode finds an input trace that reaches a state you describe.</p>
+<pre data-copy><span class="p">$ </span>sby -f counter.sby        <span class="c"># tasks: prove (abc pdr), cover (smtbmc yices)</span></pre>
+<figure class="shot">
+  <a href="assets/img/tools/07-symbiyosys.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/07-symbiyosys.webp" width="1100" height="183" loading="lazy" alt="SymbiYosys summary: counter_prove engine abc pdr returned PASS, DONE (PASS); counter_cover reached the cover statement in step 17, engine smtbmc yices returned pass, DONE (PASS)."></a>
+  <figcaption><code>counter_props.sv</code> asserts "+1 on every clock unless reset" and "reset gives 0". The <b>prove</b> task passes for all input sequences, not only the ones a testbench happens to try. The <b>cover</b> task finds a trace reaching 15 in 17 steps (reset, then 15 increments) and saves it as a VCD.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Cadence JasperGold, Synopsys VC Formal</p>
+</div>
+</section>
+<section id="synth">
+<h2>3. Synthesis, FPGA and processor software</h2>
+<p>From RTL to gates: for a chip (standard cells) and for an FPGA (logic cells and a bitstream).</p>
+<div class="tool-card" id="yosys">
+  <div class="tool-head"><h3>Yosys</h3><span class="tool-role">Logic synthesis</span></div>
+  <p>Turns RTL into a netlist of gates. <code>synth</code> maps the design onto generic gates and flip-flops; given a standard-cell library (a <code>.lib</code> file) it maps onto the real cells of a process with <code>dfflibmap</code> and <code>abc</code>, and <code>stat</code> reports cell counts and area. <code>show</code> draws the netlist as a diagram.</p>
+<pre data-copy><span class="p">$ </span>yosys -q -p "read_verilog counter.v; chparam -set WIDTH 4 counter; synth -top counter;
+          dfflibmap -liberty $LIB; abc -liberty $LIB; opt_clean; tee -o stat.txt stat -liberty $LIB"
+<span class="p">$ </span>yosys -p "read_verilog counter.v; chparam -set WIDTH 4 counter; synth -top counter; show"</pre>
+<figure class="shot">
+  <a href="assets/img/tools/08-yosys-stat.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/08-yosys-stat.webp" width="1100" height="273" loading="lazy" alt="Yosys statistics for the 4-bit counter mapped to sky130_fd_sc_hd: 14 cells, among them 4 dfrtp_1 flip-flops, 5 clkinv_1, xor2, xnor2, nand3, a21oi; chip area 152.6 square micrometres."></a>
+  <figcaption>Mapped onto the SkyWater 130 nm library (<code>$LIB</code> = <code>sky130_fd_sc_hd__tt_025C_1v80.lib</code>): 14 cells and 152.6 µm². The four <b>dfrtp_1</b> cells are flip-flops with an active-low asynchronous reset, one per counter bit.</figcaption>
+</figure>
+<figure class="shot">
+  <a href="assets/img/tools/09-yosys-show.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/09-yosys-show.webp" width="1440" height="736" loading="lazy" alt="xdot window showing the Yosys netlist of the counter: inputs i_clk and i_reset, four $_DFF_PP0_ flip-flops, and the increment logic made of $_XOR_, $_XNOR_, $_AND_, $_NAND_ and $_NOT_ gates feeding back into the flip-flops."></a>
+  <figcaption><code>show</code> draws the generic netlist (opened here in xdot): four flip-flops <code>$_DFF_PP0_</code> on the right and the "+1" logic built from XOR, XNOR, AND, NAND and NOT gates. Small designs are worth looking at this way once, to see what your RTL became.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Cadence Genus, Synopsys Design Compiler</p>
+</div>
+<div class="tool-card" id="nextpnr">
+  <div class="tool-head"><h3>nextpnr + Project IceStorm</h3><span class="tool-role">FPGA place and route</span></div>
+  <p>For FPGAs the flow is Yosys (<code>synth_ice40</code>) → nextpnr (places the logic cells on the chip, routes the wires, checks timing) → <code>icepack</code> from Project IceStorm (writes the bitstream). The <code>.bin</code> file is what you load into a Lattice iCE40 board with <code>iceprog</code> or <code>openFPGALoader</code>.</p>
+<pre data-copy><span class="p">$ </span>yosys -q -p "read_verilog counter.v; chparam -set WIDTH 4 counter; synth_ice40 -top counter -json c40.json"
+<span class="p">$ </span>nextpnr-ice40 --hx1k --package tq144 --json c40.json --asc c40.asc --pcf-allow-unconstrained
+<span class="p">$ </span>icepack c40.asc c40.bin</pre>
+<figure class="shot">
+  <a href="assets/img/tools/10-nextpnr-icestorm.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/10-nextpnr-icestorm.webp" width="1076" height="201" loading="lazy" alt="nextpnr-ice40 report: 8 of 1280 logic cells, 6 of 96 IOs, 1 of 8 global buffers, max frequency 447.83 MHz, PASS at 12 MHz; icepack writes c40.bin of 32220 bytes."></a>
+  <figcaption>On an iCE40 HX1K the counter uses 8 of 1280 logic cells, 6 I/O pins and one global clock buffer. nextpnr estimates 447.8 MHz, far above the default 12 MHz target. The 32 220-byte bitstream is ready to program.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> AMD Vivado, Intel Quartus</p>
+</div>
+<div class="tool-card" id="spike">
+  <div class="tool-head"><h3>RISC-V GCC + Spike</h3><span class="tool-role">Software for your processor</span></div>
+  <p>When the hardware is a processor you also need its software tools. <code>riscv64-unknown-elf-gcc</code> compiles C for RISC-V, <code>objdump</code> shows the machine instructions, and <b>Spike</b>, the reference RISC-V instruction-set simulator, runs the program (with <code>pk</code>, a tiny kernel that handles <code>printf</code>). Spike is the golden model that RTL processors are compared against.</p>
+<pre data-copy><span class="p">$ </span>riscv64-unknown-elf-gcc -O2 -o hello.elf hello.c
+<span class="p">$ </span>spike pk hello.elf
+<span class="p">$ </span>riscv64-unknown-elf-objdump -d hello.elf</pre>
+<figure class="shot">
+  <a href="assets/img/tools/11-riscv-spike.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/11-riscv-spike.webp" width="689" height="345" loading="lazy" alt="Terminal: hello.c compiled for RISC-V, spike pk hello.elf prints the counter model values at clock 5, 10, 15 and 20 (5, 10, 15, 4) and a hello line; objdump lists the first RISC-V instructions of main such as addi sp,sp,-64 and sd s2,32(sp)."></a>
+  <figcaption>A C model of the counter runs on the simulated RISC-V core: after 20 clocks it is at 4, the same wrap-around as the hardware. The disassembly shows real RV64 instructions (<code>addi</code>, <code>sd</code>, <code>lui</code>) and their 16- or 32-bit encodings.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Vendor toolchains, Lauterbach, Imperas/Synopsys reference models</p>
+</div>
+</section>
+<section id="pd">
+<h2>4. From RTL to a chip layout (GDS)</h2>
+<p>The same counter, now 32 bits wide, taken all the way to a layout that could be sent to a foundry, in the open SkyWater 130 nm process.</p>
+<div class="tool-card" id="librelane">
+  <div class="tool-head"><h3>LibreLane (OpenLane 2)</h3><span class="tool-role">Complete RTL-to-GDS flow</span></div>
+  <p>Runs the whole chip back end with one command and one small JSON file: synthesis (Yosys), floorplan, power grid, placement, clock tree, routing (OpenROAD), parasitic extraction, timing (OpenSTA), GDS (Magic and KLayout), design-rule and layout-versus-schematic checks. The demo turns the 32-bit counter into a SkyWater 130 nm layout in about 2.5 minutes on a laptop.</p>
+<pre data-copy><span class="p">$ </span>source sak-pdk-script.sh sky130A
+<span class="p">$ </span>librelane counter.json</pre>
+<figure class="shot">
+  <a href="assets/img/tools/12-librelane-steps.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/12-librelane-steps.webp" width="1058" height="669" loading="lazy" alt="counter.json with DESIGN_NAME counter, VERILOG_FILES counter.v, CLOCK_PORT i_clk, CLOCK_PERIOD 20; the run directory lists 76 numbered steps from 01-verilator-lint and 06-yosys-synthesis through 13-openroad-floorplan, 35-openroad-cts, 44-openroad-detailedrouting, 57-magic-streamout, 64-magic-drc to 70-netgen-lvs and 76-misc-reportmanufacturability."></a>
+  <figcaption>The whole configuration is six entries: design name, Verilog file, clock pin, a 20 ns (50 MHz) clock and a pin-order file. The run folder has one directory per step, 76 of them. Reading the names in order is the best summary of a chip back end: lint, synthesis, floorplan, PDN, placement, CTS, routing, RC extraction, STA, stream-out, DRC, LVS.</figcaption>
+</figure>
+<figure class="shot">
+  <a href="assets/img/tools/13-librelane-signoff.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/13-librelane-signoff.webp" width="1010" height="309" loading="lazy" alt="Flow complete. Metrics: 253 standard cells, die area 4690.96 square micrometres, setup worst slack 13.30 ns, hold worst slack 0.13 ns, zero routing DRC errors, zero Magic and KLayout DRC errors, zero LVS errors, zero antenna violations."></a>
+  <figcaption>The sign-off numbers from <code>final/metrics.csv</code>: 253 cells on a 4691 µm² die, no setup or hold violation in any corner (worst slacks 13.30 ns and 0.13 ns), 0.16 mW total power, and <b>zero</b> DRC, LVS and antenna errors. That is the state a design must reach before it goes to a shuttle.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> In-house flows built on Cadence Innovus or Synopsys Fusion Compiler/ICC2</p>
+</div>
+<div class="tool-card" id="openroad">
+  <div class="tool-head"><h3>OpenROAD</h3><span class="tool-role">Place and route (with a GUI)</span></div>
+  <p>The engine inside LibreLane. It can also be used on its own, from Tcl scripts or interactively: <code>openroad -gui</code> opens the database of any step and shows the layout, the clock tree, congestion maps, timing paths and more.</p>
+<pre data-copy><span class="p">$ </span>openroad -gui                  <span class="c"># then in its Tcl console:</span>
+openroad&gt; read_db runs/RUN_…/final/odb/counter.odb</pre>
+<figure class="shot">
+  <a href="assets/img/tools/14-openroad.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/14-openroad.webp" width="1440" height="736" loading="lazy" alt="OpenROAD GUI showing the routed counter: standard-cell rows, metal layers li1, met1 to met5 in different colours, the power straps, and the pins along the left and right edges. The Display Control panel on the left lists the layers with visibility check boxes; a Tcl scripting console is at the bottom."></a>
+  <figcaption>The finished counter in the OpenROAD viewer: cell rows in the middle, routing in metal 1 to metal 5, power straps, and the I/O pins on the edges. Untick layers on the left to see one at a time; the <b>Timing Report</b> tab highlights critical paths on the layout.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Cadence Innovus, Synopsys IC Compiler II</p>
+</div>
+<div class="tool-card" id="opensta">
+  <div class="tool-head"><h3>OpenSTA</h3><span class="tool-role">Static timing analysis</span></div>
+  <p>Checks every path between flip-flops against the clock period, using the cell delays from the library and the wire parasitics (SPEF) extracted from the layout. No test vectors are needed: STA covers every path. LibreLane runs it after every major step; here it is run by hand on the final netlist.</p>
+<pre data-copy><span class="p">$ </span>sta sta.tcl     <span class="c"># read_liberty, read_verilog, link_design, read_sdc, read_spef, report_checks</span></pre>
+<figure class="shot">
+  <a href="assets/img/tools/15-opensta.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/15-opensta.webp" width="777" height="687" loading="lazy" alt="OpenSTA report_checks for the worst register-to-register path: start at flip-flop _235_ clock pin, through nand4, nor4, buffers, nand3, nor3, a21oi and nor2 cells to flip-flop _226_ D input; data arrival 3.32 ns, data required 20.00 ns, slack 16.68 ns MET."></a>
+  <figcaption>The slowest flip-flop-to-flip-flop path in the typical corner: the carry ripples through nine cells (three of them buffers and delay cells added by the flow) and arrives after 3.32 ns, while the next clock edge (20 ns, minus clock uncertainty and setup) requires it by 20.00 ns. <b>Slack = required − arrival = 16.68 ns</b>, positive, so the path meets timing. (LibreLane's 13.30 ns is the worst value over all corners and also includes paths to the outputs.)</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Synopsys PrimeTime, Cadence Tempus</p>
+</div>
+<div class="tool-card" id="klayout">
+  <div class="tool-head"><h3>KLayout</h3><span class="tool-role">Layout viewer and checker</span></div>
+  <p>Opens GDS and OASIS files, the format sent to the foundry, with the colours and names of the process layers. It also runs DRC and LVS decks and can be scripted in Python or Ruby. LibreLane uses it for an independent DRC and an XOR check against Magic's GDS.</p>
+<pre data-copy><span class="p">$ </span>klayout -l $PDK_ROOT/sky130A/libs.tech/klayout/tech/sky130A.lyp runs/RUN_…/final/gds/counter.gds</pre>
+<figure class="shot">
+  <a href="assets/img/tools/16-klayout.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/16-klayout.webp" width="1440" height="736" loading="lazy" alt="KLayout showing counter.gds with all hierarchy levels: the dense standard-cell area in pink and blue metal, the pins o_out 0 to 31 down the right side, i_reset and i_clk on the left, and the SKY130 layer list on the right (pwell, nwell, diff, poly, li1, met1 to met5, vias)."></a>
+  <figcaption>The final GDS with the SKY130 layer table on the right. All hierarchy levels are shown, so the inside of every standard cell is visible. The 32 outputs <code>o_out[0]</code> to <code>o_out[31]</code> line the right edge, the clock and reset come in on the left.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Siemens Calibre DESIGNrev, Cadence Virtuoso layout viewer</p>
+</div>
+</section>
+<section id="analog">
+<h2>5. Analog design and layout</h2>
+<p>A CMOS inverter in SKY130 (<code>ana/</code> in the demo) goes from schematic to simulation to layout to the check that the two agree.</p>
+<div class="tool-card" id="xschem">
+  <div class="tool-head"><h3>Xschem</h3><span class="tool-role">Schematic capture</span></div>
+  <p>Draws transistor-level circuits with the symbols of the PDK (here SKY130), writes a SPICE netlist for the simulator, and can plot simulation results directly inside the schematic. It is the analog designer's main window.</p>
+<pre data-copy><span class="p">$ </span>xschem tb_inv.sch          <span class="c"># Netlist, then Simulate, then Waves in the menu bar</span></pre>
+<figure class="shot">
+  <a href="assets/img/tools/17-xschem.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/17-xschem.webp" width="1440" height="736" loading="lazy" alt="Xschem with the inverter testbench tb_inv.sch: a 5 V supply V2, a pulse source V5 at the input, the inverter symbol x1 and a 10 fF load capacitor at the output; NGSPICE and TT_MODELS code blocks on the left; two graphs on the right show the input square wave and the inverted output between 0 and 1 microsecond."></a>
+  <figcaption>The testbench from the container's demo: a supply, a pulse source, the inverter cell <code>inv</code> (one 5 V nMOS and one pMOS from the SKY130 PDK) and a 10 fF load. The code blocks hold the model library and the ngspice commands. The graphs on the right are filled from the simulation result, so input and output appear next to the circuit.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Cadence Virtuoso Schematic Editor</p>
+</div>
+<div class="tool-card" id="ngspice">
+  <div class="tool-head"><h3>ngspice</h3><span class="tool-role">Circuit simulation</span></div>
+  <p>The SPICE simulator. It solves the circuit equations with the foundry's transistor models: operating point, DC sweeps, AC (frequency response), transient (time), noise and Monte Carlo. It runs in batch mode for scripts or interactively with its own plot window.</p>
+<pre data-copy><span class="p">$ </span>ngspice tb_inv.spice       <span class="c"># netlist written by xschem</span>
+ngspice 1 -&gt; plot in out+6 xlimit 0 0.3u</pre>
+<figure class="shot">
+  <a href="assets/img/tools/18-ngspice.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/18-ngspice.webp" width="694" height="510" loading="lazy" alt="ngspice plot window: the input in (red) switching between 0 and 5 V every 50 ns, and out+6 (blue) switching between 6 and 11 V in the opposite phase, over 0 to 300 ns."></a>
+  <figcaption>The transient result over the first 300 ns. The output is drawn 6 V higher (<code>out+6</code>) so that both traces are visible: whenever <b>in</b> goes high, <b>out</b> goes low. That is the inverter working with real SKY130 transistor models.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Cadence Spectre, Synopsys HSPICE / PrimeSim</p>
+</div>
+<div class="tool-card" id="magic">
+  <div class="tool-head"><h3>Magic</h3><span class="tool-role">Layout editor and DRC</span></div>
+  <p>Draws the physical layout: the rectangles of diffusion, polysilicon, contacts and metal that become masks. Design-rule checking runs continuously while you edit; the <b>DRC</b> button in the title bar shows the error count. Magic also extracts a netlist from the layout, with parasitics if you want them.</p>
+<pre data-copy><span class="p">$ </span>magic -rcfile $PDK_ROOT/sky130A/libs.tech/magic/sky130A.magicrc inv.mag</pre>
+<figure class="shot">
+  <a href="assets/img/tools/19-magic.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/19-magic.webp" width="830" height="1008" loading="lazy" alt="Magic layout of the inverter in sky130A: the pMOS with its n-well and two gate fingers on top, the nMOS below, the shared polysilicon gate in red down the middle, metal connections, and the title bar showing DRC=0."></a>
+  <figcaption>The inverter layout from the demo: the pMOS (two fingers, inside the n-well) at the top, the nMOS at the bottom, the poly gate (red) shared by both. The title bar reads <b>DRC=0</b>: no rule of the SKY130 process is broken.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Cadence Virtuoso Layout Suite; DRC with Siemens Calibre</p>
+</div>
+<div class="tool-card" id="netgen">
+  <div class="tool-head"><h3>Netgen</h3><span class="tool-role">Layout versus schematic (LVS)</span></div>
+  <p>Compares two netlists: the one Magic extracts from the layout and the one Xschem writes from the schematic. If every transistor, size and connection matches, the layout really is the circuit you simulated. LVS is the last check before tape-out.</p>
+<pre data-copy><span class="p">$ </span>magic -dnull -noconsole -rcfile … ext.tcl     <span class="c"># extract all; ext2spice lvs</span>
+<span class="p">$ </span>xschem -n -s -q -x --tcl "set lvs_netlist 1; set top_subckt 1" -o . inv.sch
+<span class="p">$ </span>netgen -batch lvs "inv_ext.spice inv" "inv.spice inv" $PDK_ROOT/sky130A/libs.tech/netgen/sky130A_setup.tcl</pre>
+<figure class="shot">
+  <a href="assets/img/tools/20-netgen.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/tools/20-netgen.webp" width="1370" height="344" loading="lazy" alt="Netgen LVS output: circuit inv contains 2 device instances, one sky130_fd_pr__pfet_g5v0d10v5 and one nfet_g5v0d10v5, 4 nets; circuit 1 and circuit 2 both contain 2 devices and 4 nets; Final result: Circuits match uniquely. LVS Done."></a>
+  <figcaption>Layout and schematic both contain one pMOS, one nMOS and four nets (in, out, VDD, VSS), connected the same way: <b>Circuits match uniquely</b>. A missing contact or a swapped wire would show up here as a mismatch with the net names involved.</figcaption>
+</figure>
+  <p class="equiv"><b>Industry equivalent:</b> Siemens Calibre LVS, Synopsys IC Validator</p>
+</div>
+</section>
+
+        <section id="try">
+          <h2>6. Run it yourself</h2>
+          <p>Start the container (<a href="install.html">setup page</a>), then copy the demo into your design folder and pick the process:</p>
+<pre data-copy><span class="p">$ </span>cp -r /foss/examples/demo_sky130A /foss/designs/tour &amp;&amp; cd /foss/designs/tour
+<span class="p">$ </span>source sak-pdk-script.sh sky130A
+<span class="p">$ </span>cd dig &amp;&amp; iverilog -o counter_tb.vvp counter_tb.v &amp;&amp; vvp -n counter_tb.vvp
+<span class="p">$ </span>gtkwave counter_tb.vcd &amp;
+<span class="p">$ </span>librelane counter.json         <span class="c"># about 2.5 minutes; results in runs/RUN_…/final</span>
+<span class="p">$ </span>cd ../ana &amp;&amp; xschem tb_inv.sch &amp;</pre>
+          <p>The commands under each screenshot are the ones that produced it. The extra files used for the front-end shots (the buggy counter, the cocotb test, the VHDL version, the formal properties and the RISC-V program) are short; write your own versions as an exercise, or adapt them from the <a href="install-vscode.html#demo">VS Code demo project</a>.</p>
+          <div class="callout">GUI tools open as normal windows on the Windows desktop through WSLg. If nothing appears, see the X11 entry in the <a href="install.html#trouble">setup troubleshooting</a>.</div>
+        </section>
+
+        <section id="missing">
+          <h2>7. Not shown here</h2>
+          <ul>
+            <li><b>Surfer</b>, a newer waveform viewer, is in the container but draws with the GPU, and its window stayed black under WSLg on the test laptop. GTKWave does the same job.</li>
+            <li><b>Xyce</b> (parallel SPICE), <b>OpenRAM</b> (memory compiler), <b>eqy</b> (equivalence checking), <b>Qucs-S</b> (RF) and <b>OpenVAF</b> (Verilog-A) are also in the container; they are not shown here.</li>
+            <li><b>openFPGALoader</b> and <b>iceprog</b> need a real board on USB; see the VS Code guide for passing USB into WSL.</li>
+          </ul>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">Open-source EDA tool tour · Screenshots: IIC-OSIC-TOOLS container (hpretl/iic-osic-tools), SKY130A, Windows 11 + WSL2 with WSLg, December 2026.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
