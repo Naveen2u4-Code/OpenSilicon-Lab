@@ -64,7 +64,7 @@ module ahb2apb (
       case (state)
         IDLE, ERR2: if (start) begin
           addr_q <= haddr; write_q <= hwrite;
-          state  <= mapped_n ? SETUP : ERR1;
+          if (mapped_n) state <= SETUP; else state <= ERR1;
         end else state <= IDLE;
         SETUP: begin
           wdata_q <= hwdata;                                  // AHB data phase: HWDATA is valid now
@@ -74,7 +74,7 @@ module ahb2apb (
           if (pslverr_m) state <= ERR1;
           else if (start) begin                               // pipelined: next address phase arrives now
             addr_q <= haddr; write_q <= hwrite;
-            state  <= mapped_n ? SETUP : ERR1;
+            if (mapped_n) state <= SETUP; else state <= ERR1;
           end else state <= IDLE;
         end
         ERR1: state <= ERR2;

@@ -219,6 +219,11 @@
             <li><a href="../labs/d08/Makefile" download><code>Makefile</code></a>: <code>make</code>, <code>make SIM=icarus</code>, <code>make break</code>, <code>make synth</code>, <code>make wave</code></li>
           </ul>
 
+          <div class="panel simbox vlogrun">
+            <div class="sim-head"><h3>Run it in your browser: real Icarus Verilog</h3><span class="live">ICARUS VERILOG</span></div>
+            <p class="simnote">This box runs the <b>real Icarus Verilog</b> compiler and simulator, built for WebAssembly, on the lab files below. Nothing is installed and nothing is sent to a server: <code>iverilog</code> and <code>vvp</code> run on your own computer. Pick a test, press <b>Run</b>, read the report and the waveform, then edit any file and run it again. The output is what the lab's Makefile gives with Icarus on Linux.</p>
+            <div data-vlogrun="d08"></div>
+          </div>
           <div class="tabs" data-group="labfile8" role="tablist">
             <button type="button" data-tab="axil" role="tab">axil_regs.sv</button>
             <button type="button" data-tab="apb" role="tab">apb_regs.sv</button>
@@ -479,7 +484,7 @@ module ahb2apb (
       case (state)
         IDLE, ERR2: if (start) begin
           addr_q &lt;= haddr; write_q &lt;= hwrite;
-          state  &lt;= mapped_n ? SETUP : ERR1;
+          if (mapped_n) state &lt;= SETUP; else state &lt;= ERR1;
         end else state &lt;= IDLE;
         SETUP: begin
           wdata_q &lt;= hwdata;                                  // AHB data phase: HWDATA is valid now
@@ -489,7 +494,7 @@ module ahb2apb (
           if (pslverr_m) state &lt;= ERR1;
           else if (start) begin                               // pipelined: next address phase arrives now
             addr_q &lt;= haddr; write_q &lt;= hwrite;
-            state  &lt;= mapped_n ? SETUP : ERR1;
+            if (mapped_n) state &lt;= SETUP; else state &lt;= ERR1;
           end else state &lt;= IDLE;
         end
         ERR1: state &lt;= ERR2;
@@ -1084,7 +1089,7 @@ FAIL: 3 errors</pre>
 <pre data-copy>make synth</pre>
 <pre class="mini">== axil_regs     520 cells,  192 flip-flops
 == apb_regs      356 cells,  100 flip-flops
-== ahb2apb       167 cells,   48 flip-flops
+== ahb2apb       170 cells,   48 flip-flops
 == rr_arbiter     55 cells,    2 flip-flops</pre>
             <p>The register block is mostly its registers: 3 × 32 bits of data, 16 for the write counter, and about 80 more for the AW and W holding registers and the read data. The bridge's 48 flip-flops hold the address, the write data and the state; the arbiter needs only its 2-bit pointer. Which of these blocks would you instantiate twenty times in an SoC?</p>
           </div>
@@ -1145,5 +1150,7 @@ FAIL: 3 errors</pre>
   <script src="../assets/sims/d08/burst.js"></script>
   <script src="../assets/sims/d08/addrmap.js"></script>
   <script src="../assets/sims/d08/arbiter.js"></script>
+  <script src="../assets/sims/lib/vlogrun.js"></script>
+  <script src="../assets/sims/d08/vlogrun-d08.js"></script>
 </body>
 </html>
