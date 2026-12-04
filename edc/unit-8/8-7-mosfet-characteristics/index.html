@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>8.7 MOSFET Characteristics and Regions</title>
+  <meta name="description" content="MOSFET characteristics and regions: cutoff, triode and saturation with their conditions, transfer and output characteristics, extracting VT and Kn, the region map, channel-length modulation and output resistance, subthreshold conduction, the body effect, PMOS sign conventions and assume-and-check analysis with a load line.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; flex-wrap: nowrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+    /* Topic 8.7 */
+    .bdg.r-cut { color: #d0d0d0; border-color: #9aa4b8; background: rgba(66,66,66,.4); }
+    .bdg.r-tri { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+    .pair { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
+    .pair > div { min-width: 0; }
+    .ptitle { margin: 0 0 6px; font-size: .85rem; font-weight: 700; color: var(--muted); text-align: center; }
+    .rnote { font-size: .8rem; color: var(--muted); margin: 8px 0 0; }
+    .ctr.wb b { white-space: normal; }
+    .use { font-size: .88rem; color: var(--muted); }
+    ul.checks { list-style: none; margin: 10px 0 0; padding: 0; font-size: .92rem; }
+    ul.checks li { position: relative; padding: 3px 0 3px 26px; }
+    ul.checks li::before { position: absolute; left: 4px; top: 3px; font-weight: 700; }
+    ul.checks li.ok::before { content: "✓"; color: #81c784; }
+    ul.checks li.no::before { content: "✗"; color: #ef9a9a; }
+    ul.checks b, ol.steps b { color: #fff; }
+    ol.steps { margin: 12px auto 0; padding-left: 24px; font-size: .92rem; max-width: 760px; }
+    ol.steps li { margin: 4px 0; }
+    ol.steps li.res { list-style: none; margin-left: -24px; margin-top: 8px; padding: 6px 10px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; }
+    .okc { color: #81c784; font-weight: 700; } .bad { color: #ef9a9a; font-weight: 700; }
+    .tblwrap { margin: 14px 0 0; overflow-x: auto; }
+    table.cmp { width: 100%; border-collapse: collapse; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; font-size: .9rem; }
+    table.cmp th, table.cmp td { padding: 8px 10px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+    table.cmp thead th { border-top: 0; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    table.cmp th[scope="row"] { color: var(--text); font-weight: 600; white-space: nowrap; }
+    @media (max-width: 520px) { table.cmp { font-size: .8rem; } table.cmp th, table.cmp td { padding: 6px 6px; } }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections">
+    <ul>
+      <li><a href="#s0">Three regions</a></li>
+      <li><a href="#s1">Transfer curve</a></li>
+      <li><a href="#s2">Region map</a></li>
+      <li><a href="#s3">Output resistance</a></li>
+      <li><a href="#s4">Below V<sub>T</sub> &amp; body</a></li>
+      <li><a href="#s5">PMOS</a></li>
+      <li><a href="#s6">In a circuit</a></li>
+      <li><a href="#s7">Summary</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a> / <a href="../index.html">Unit 8</a> / 8.7
+        </nav>
+        <p class="eyebrow">TOPIC 8.7</p>
+        <h1>MOSFET Characteristics and Regions</h1>
+        <p class="subtitle">Cutoff, triode and saturation: how to tell which one a transistor is in, what each region's curves look like, and the effects the simple square law leaves out</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders and dragging still update the picture.</p>
+      </header>
+
+      <!-- ================= SECTION 0 ================= -->
+      <section id="s0" aria-labelledby="h0">
+        <h2 id="h0">The three regions of operation</h2>
+        <div class="prose">
+          <p>8.5 built the n-channel enhancement MOSFET step by step. This topic puts the results together. Throughout, the transistor is the same one: <strong>V<sub>T</sub> = 1 V</strong>, <strong>K<sub>n</sub> = 0.5 mA/V²</strong>, <strong>λ = 0.01 /V</strong>, source and body grounded. Two voltages decide everything, and two comparisons sort them into three regions:</p>
+          <ul>
+            <li><strong>CUTOFF</strong>: V<sub>GS</sub> &lt; V<sub>T</sub>. No inversion layer, so no channel and I<sub>D</sub> ≈ 0.</li>
+            <li><strong>TRIODE</strong> (also called linear or ohmic): V<sub>GS</sub> &gt; V<sub>T</sub> and V<sub>DS</sub> &lt; V<sub>GS</sub> − V<sub>T</sub>. The channel reaches from source to drain, and the transistor behaves like a resistor controlled by V<sub>GS</sub>.</li>
+            <li><strong>SATURATION</strong>: V<sub>GS</sub> &gt; V<sub>T</sub> and V<sub>DS</sub> ≥ V<sub>GS</sub> − V<sub>T</sub>. The channel is pinched off at the drain end, and the current hardly depends on V<sub>DS</sub>.</li>
+          </ul>
+          <p>The quantity V<sub>OV</sub> = V<sub>GS</sub> − V<sub>T</sub> is the <strong>overdrive voltage</strong>. It is also the drain voltage at which pinch-off happens, V<sub>DS(sat)</sub> = V<sub>OV</sub>:</p>
+          <p class="eq">Triode: I<sub>D</sub> = K<sub>n</sub>[2V<sub>OV</sub>V<sub>DS</sub> − V<sub>DS</sub>²]&emsp;Saturation: I<sub>D</sub> = K<sub>n</sub>V<sub>OV</sub>²(1 + λV<sub>DS</sub>)</p>
+          <p>Move the sliders, or drag the orange point on the characteristics, and watch the channel in the cross-section change shape as the point crosses from one region to the next.</p>
+        </div>
+
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a0g"><span>Gate voltage V<sub>GS</sub></span><output id="a0go" for="a0g">3.00 V</output></label>
+              <input type="range" id="a0g" min="0" max="5" step="0.01" value="3">
+            </div>
+            <div class="slider">
+              <label for="a0d"><span>Drain voltage V<sub>DS</sub> (Play sweeps it)</span><output id="a0do" for="a0d">5.00 V</output></label>
+              <input type="range" id="a0d" min="0" max="10" step="0.01" value="5">
+            </div>
+          </div>
+          <div class="pair">
+            <div><canvas id="cv0" style="aspect-ratio:600/330" role="img" aria-label="Cross-section of the n-channel MOSFET at the chosen VGS and VDS: no channel in cutoff, a channel from source to drain in triode, and a channel pinched off before the drain in saturation."></canvas></div>
+            <div><canvas id="cv0b" class="drag" style="aspect-ratio:600/330" tabindex="0" role="img" aria-label="Output characteristics for VGS = 2, 3, 4 and 5 V with the triode region shaded blue left of the dashed pinch-off boundary and the saturation region shaded green to its right. An orange operating point can be dragged."></canvas></div>
+          </div>
+          <div class="badges"><span class="glabel">Region</span><span class="bdg r-sat" id="b0">saturation</span></div>
+          <ul class="checks" id="k0"></ul>
+          <div class="counters">
+            <div class="ctr v">V<sub>OV</sub> = V<sub>GS</sub> − V<sub>T</sub><b id="c0ov">2.00 V</b></div>
+            <div class="ctr v">V<sub>DS(sat)</sub><b id="c0s">2.00 V</b></div>
+            <div class="ctr cur">I<sub>D</sub><b id="c0i">2.10 mA</b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: three regions">
+          <h3>Key points</h3>
+          <ul>
+            <li>First test V<sub>GS</sub> against V<sub>T</sub> (channel or not), then V<sub>DS</sub> against V<sub>OV</sub> (pinched or not).</li>
+            <li>Cutoff: no channel. Triode: full channel, resistor-like. Saturation: pinched channel, nearly constant current.</li>
+            <li>The boundary V<sub>DS</sub> = V<sub>OV</sub> is the dashed parabola I<sub>D</sub> = K<sub>n</sub>V<sub>DS</sub>² on the output characteristics.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 1 ================= -->
+      <section id="s1" aria-labelledby="h1">
+        <h2 id="h1">The transfer characteristic</h2>
+        <div class="prose">
+          <p>The <strong>TRANSFER CHARACTERISTIC</strong> plots I<sub>D</sub> against V<sub>GS</sub> with V<sub>DS</sub> held fixed. It shows the input side of the transistor: how strongly the gate controls the current.</p>
+          <ul>
+            <li>Below V<sub>T</sub> the current is zero (in this model).</li>
+            <li>Just above V<sub>T</sub> the overdrive is smaller than V<sub>DS</sub>, so the transistor is in saturation and the curve is the parabola K<sub>n</sub>V<sub>OV</sub>².</li>
+            <li>Once V<sub>GS</sub> passes <strong>V<sub>T</sub> + V<sub>DS</sub></strong>, the overdrive exceeds V<sub>DS</sub> and the transistor enters triode. The curve then becomes a straight line, I<sub>D</sub> ≈ 2K<sub>n</sub>V<sub>DS</sub>·V<sub>OV</sub>. With a small V<sub>DS</sub> this happens almost at once, which is why the triode transfer curve is nearly linear.</li>
+          </ul>
+          <p>In saturation √I<sub>D</sub> = √K<sub>n</sub>·(V<sub>GS</sub> − V<sub>T</sub>), a straight line. This gives the standard way to <strong>measure V<sub>T</sub> and K<sub>n</sub></strong>: plot √I<sub>D</sub> against V<sub>GS</sub>, extend the straight part down to the axis, and read V<sub>T</sub> where it crosses. The slope squared is K<sub>n</sub>.</p>
+        </div>
+
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a1d"><span>Drain voltage V<sub>DS</sub> held fixed (Play sweeps it)</span><output id="a1do" for="a1d">10.0 V</output></label>
+              <input type="range" id="a1d" min="0.2" max="10" step="0.01" value="10">
+            </div>
+          </div>
+          <div class="pair">
+            <div><p class="ptitle">I<sub>D</sub> against V<sub>GS</sub></p><canvas id="cv1" style="aspect-ratio:600/360" role="img" aria-label="Transfer characteristic ID against VGS from 0 to 5 V at the chosen VDS: zero below VT = 1 V, a parabola in saturation, and a straight line in triode beyond VGS = VT + VDS."></canvas></div>
+            <div><p class="ptitle">√I<sub>D</sub> against V<sub>GS</sub>: finding V<sub>T</sub></p><canvas id="cv1b" style="aspect-ratio:600/360" role="img" aria-label="Square root of ID against VGS. The saturation part is a straight line; a dashed extension through two marked points crosses the axis at VT = 1 V."></canvas></div>
+          </div>
+          <div class="counters">
+            <div class="ctr v">triode starts at V<sub>GS</sub> = V<sub>T</sub> + V<sub>DS</sub><b id="c1k">11.0 V</b></div>
+            <div class="ctr gm">V<sub>T</sub> from the √I<sub>D</sub> line<b id="c1t">1.00 V</b></div>
+            <div class="ctr cur">slope² = K<sub>n</sub>(1 + λV<sub>DS</sub>)<b id="c1k2">0.550 mA/V²</b></div>
+          </div>
+          <p class="rnote" id="n1">The two points used for the √I<sub>D</sub> line are at V<sub>GS</sub> = 2 V and 4 V.</p>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: transfer characteristic">
+          <h3>Key points</h3>
+          <ul>
+            <li>Transfer curve: zero up to V<sub>T</sub>, a parabola in saturation, a straight line in triode.</li>
+            <li>The transistor leaves saturation when V<sub>GS</sub> exceeds V<sub>T</sub> + V<sub>DS</sub>.</li>
+            <li>√I<sub>D</sub> against V<sub>GS</sub> is a straight line in saturation: its intercept is V<sub>T</sub>, its slope squared is K<sub>n</sub> (times 1 + λV<sub>DS</sub>).</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 2 ================= -->
+      <section id="s2" aria-labelledby="h2">
+        <h2 id="h2">The region map, and what each region is used for</h2>
+        <div class="prose">
+          <p>The two conditions divide the V<sub>GS</sub>–V<sub>DS</sub> plane into three areas separated by two straight lines: the vertical line V<sub>GS</sub> = V<sub>T</sub> and the diagonal V<sub>DS</sub> = V<sub>GS</sub> − V<sub>T</sub>. Each region has its own job in circuits:</p>
+          <ul>
+            <li><strong>Cutoff: an open switch.</strong> Digital gates turn transistors off this way.</li>
+            <li><strong>Triode: a closed switch, or a voltage-controlled resistor.</strong> For small V<sub>DS</sub> the channel resistance is r<sub>DS</sub> = 1/(2K<sub>n</sub>V<sub>OV</sub>): 1 kΩ at V<sub>GS</sub> = 2 V, 250 Ω at 5 V. Analog switches, a logic gate's pull-down when it is on, and electronically adjustable resistors all work here.</li>
+            <li><strong>Saturation: an amplifier.</strong> The drain current is set by V<sub>GS</sub>, not by V<sub>DS</sub>, so the transistor acts as a voltage-controlled current source. Amplifiers (8.9, 8.10) and current sources are biased here.</li>
+          </ul>
+        </div>
+
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <span class="glabel">Drag the point, or Play to tour the regions</span>
+          </div>
+          <canvas id="cv2" class="narrow drag" style="aspect-ratio:600/380" tabindex="0" role="img" aria-label="Region map with VGS from 0 to 5 V horizontally and VDS from 0 to 10 V vertically. Cutoff is the grey strip left of VGS = 1 V, triode is the blue area below the diagonal VDS = VGS − 1 V and saturation is the green area above it. A draggable point shows the current operating point."></canvas>
+          <div class="badges narrow"><span class="glabel">Region</span><span class="bdg r-sat" id="b2">saturation</span><span class="use" id="u2"></span></div>
+          <div class="counters narrow">
+            <div class="ctr v">V<sub>GS</sub>, V<sub>DS</sub><b id="c2p"></b></div>
+            <div class="ctr cur">I<sub>D</sub><b id="c2i"></b></div>
+            <div class="ctr rd">channel resistance V<sub>DS</sub>/I<sub>D</sub><b id="c2r"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: region map">
+          <h3>Key points</h3>
+          <ul>
+            <li>Region boundaries: V<sub>GS</sub> = V<sub>T</sub> and V<sub>DS</sub> = V<sub>GS</sub> − V<sub>T</sub>.</li>
+            <li>Cutoff = off switch; triode = on switch or resistor, r<sub>DS</sub> = 1/(2K<sub>n</sub>V<sub>OV</sub>); saturation = amplifier and current source.</li>
+            <li>In saturation the "resistance" V<sub>DS</sub>/I<sub>D</sub> means little: the current hardly changes when V<sub>DS</sub> does.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 3 ================= -->
+      <section id="s3" aria-labelledby="h3">
+        <h2 id="h3">Channel-length modulation and output resistance</h2>
+        <div class="prose">
+          <p>In saturation, raising V<sub>DS</sub> moves the pinch-off point slightly towards the source. The effective channel gets shorter, so the current rises a little: <strong>CHANNEL-LENGTH MODULATION</strong>, the (1 + λV<sub>DS</sub>) factor. The effect is larger in short-channel transistors, where the same shortening is a bigger fraction of L.</p>
+          <p>Extend the sloped saturation lines to the left and they all meet the V<sub>DS</sub> axis near one point, <strong>V<sub>DS</sub> = −1/λ</strong>. By analogy with the BJT, V<sub>A</sub> = 1/λ is called the <strong>Early voltage</strong>. The slope of a saturation line gives the small-signal output resistance:</p>
+          <p class="eq">r<sub>o</sub> = 1 / (∂I<sub>D</sub>/∂V<sub>DS</sub>) = 1/(λK<sub>n</sub>V<sub>OV</sub>²) ≈ V<sub>A</sub>/I<sub>D</sub></p>
+          <p>r<sub>o</sub> limits the voltage gain of an amplifier. The best gain one transistor can give, its <strong>intrinsic gain</strong>, is g<sub>m</sub>r<sub>o</sub> = 2/(λV<sub>OV</sub>). The plot uses larger values of λ than the 0.01 /V elsewhere on this page, so the lines visibly meet within the frame.</p>
+        </div>
+
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <span class="glabel">λ</span>
+            <span class="seg" id="a3l" role="group" aria-label="Channel-length modulation λ">
+              <button class="btn" type="button" data-l="0.05" aria-pressed="true">0.05</button>
+              <button class="btn" type="button" data-l="0.1" aria-pressed="false">0.1</button>
+              <button class="btn" type="button" data-l="0.2" aria-pressed="false">0.2 /V</button>
+            </span>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a3g"><span>V<sub>GS</sub> for the r<sub>o</sub> readout (Play sweeps it)</span><output id="a3go" for="a3g">3.00 V</output></label>
+              <input type="range" id="a3g" min="1.5" max="5" step="0.01" value="3">
+            </div>
+          </div>
+          <canvas id="cv3" class="narrow" style="aspect-ratio:600/380" role="img" aria-label="Output characteristics for VGS = 2, 3, 4 and 5 V from VDS = −VA to 10 V. The sloped saturation lines are extended with dashed lines to the left and meet at VDS = −1/λ on the axis. The curve for the chosen VGS is highlighted with a slope triangle."></canvas>
+          <div class="counters narrow">
+            <div class="ctr v">V<sub>A</sub> = 1/λ<b id="c3a"></b></div>
+            <div class="ctr cur">I<sub>D</sub> at V<sub>DS</sub> = 5 V<b id="c3i"></b></div>
+            <div class="ctr rd">r<sub>o</sub> = 1/(λK<sub>n</sub>V<sub>OV</sub>²)<b id="c3r"></b></div>
+            <div class="ctr mu">g<sub>m</sub>r<sub>o</sub> = 2/(λV<sub>OV</sub>)<b id="c3g"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: output resistance">
+          <h3>Key points</h3>
+          <ul>
+            <li>Channel-length modulation gives the saturation curves a small upward slope.</li>
+            <li>Extended back, the saturation lines meet near V<sub>DS</sub> = −V<sub>A</sub>, with V<sub>A</sub> = 1/λ.</li>
+            <li>r<sub>o</sub> ≈ V<sub>A</sub>/I<sub>D</sub>: smaller at higher current; intrinsic gain g<sub>m</sub>r<sub>o</sub> = 2/(λV<sub>OV</sub>).</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 4 ================= -->
+      <section id="s4" aria-labelledby="h4">
+        <h2 id="h4">Below threshold, and the body effect</h2>
+        <div class="prose">
+          <p>The square law says I<sub>D</sub> = 0 below V<sub>T</sub>. A real transistor still conducts a little: a weak inversion layer carries a <strong>SUBTHRESHOLD</strong> current that grows exponentially with V<sub>GS</sub>, like the current of a BJT or a diode:</p>
+          <p class="eq">I<sub>D</sub> ∝ e<sup>(V<sub>GS</sub> − V<sub>T</sub>)/(nU<sub>T</sub>)</sup>&emsp;S = nU<sub>T</sub>·ln 10 ≈ 60 mV × n per decade</p>
+          <p>U<sub>T</sub> = kT/q ≈ 26 mV is the thermal voltage and n ≈ 1.2–1.6 depends on the oxide and depletion capacitances. The <strong>subthreshold swing</strong> S is the gate voltage needed for a tenfold change in current. With n = 1.5 it is about 90 mV/decade. This "off" current is what drains a phone battery while the chips sit idle, and it is why V<sub>T</sub> cannot be made arbitrarily small. The left plot uses a smooth model (EKV-style) that follows the exponential below V<sub>T</sub> and the square law above it.</p>
+          <p>The <strong>BODY EFFECT</strong>: so far the body has been tied to the source. If the source sits above the body (V<sub>SB</sub> &gt; 0), the depletion region under the gate widens and holds more charge, so the gate needs more voltage to invert the surface. The threshold rises:</p>
+          <p class="eq">V<sub>T</sub> = V<sub>T0</sub> + γ(√(2φ<sub>F</sub> + V<sub>SB</sub>) − √(2φ<sub>F</sub>))</p>
+          <p>With γ = 0.5 √V and 2φ<sub>F</sub> = 0.7 V, V<sub>SB</sub> = 2 V raises V<sub>T</sub> from 1 V to 1.40 V. A circuit simulator gives exactly this shift. It matters in stacked transistors, in source followers, and in every transistor whose source is not at the body voltage.</p>
+        </div>
+
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a4g"><span>V<sub>GS</sub> marker (left plot; Play sweeps it)</span><output id="a4go" for="a4g">0.80 V</output></label>
+              <input type="range" id="a4g" min="0.2" max="2.5" step="0.01" value="0.8">
+            </div>
+            <div class="slider">
+              <label for="a4s"><span>Source-to-body voltage V<sub>SB</sub> (right plot)</span><output id="a4so" for="a4s">2.00 V</output></label>
+              <input type="range" id="a4s" min="0" max="4" step="0.05" value="2">
+            </div>
+          </div>
+          <div class="pair">
+            <div><p class="ptitle">log I<sub>D</sub> against V<sub>GS</sub></p><canvas id="cv4" style="aspect-ratio:600/380" role="img" aria-label="Drain current on a logarithmic scale from 1 picoampere to 10 milliamperes against VGS from 0 to 2.5 V. The smooth model is a straight line below VT, showing about 90 mV per decade, and joins the square law above VT. The square law alone drops to zero at VT."></canvas></div>
+            <div><p class="ptitle">Body effect: transfer curves</p><canvas id="cv4b" style="aspect-ratio:600/380" role="img" aria-label="Saturation transfer curves ID against VGS for VSB = 0 and for the chosen VSB. The curve shifts to the right as the threshold rises."></canvas></div>
+          </div>
+          <div class="counters">
+            <div class="ctr cur">I<sub>D</sub> at the marker<b id="c4i"></b></div>
+            <div class="ctr v wb">subthreshold swing S<b id="c4s">89.8 mV/dec</b></div>
+            <div class="ctr gm">V<sub>T</sub> at this V<sub>SB</sub><b id="c4t"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: subthreshold and body effect">
+          <h3>Key points</h3>
+          <ul>
+            <li>Below V<sub>T</sub> the current falls exponentially, about one decade per 60n mV, instead of dropping to zero.</li>
+            <li>Raising the source above the body raises V<sub>T</sub>: V<sub>T</sub> = V<sub>T0</sub> + γ(√(2φ<sub>F</sub> + V<sub>SB</sub>) − √(2φ<sub>F</sub>)).</li>
+            <li>Both effects are absent from the simple square law; circuit simulators include them.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 5 ================= -->
+      <section id="s5" aria-labelledby="h5">
+        <h2 id="h5">The p-channel MOSFET: same regions, reversed signs</h2>
+        <div class="prose">
+          <p>A PMOS transistor has the same three regions, but every voltage and the current are reversed. Its threshold is negative (here V<sub>Tp</sub> = −1 V) and holes carry the current from source to drain. The cleanest way to avoid sign mistakes is to use the source-referred magnitudes V<sub>SG</sub>, V<sub>SD</sub> and |V<sub>Tp</sub>|. The conditions then read exactly like the NMOS ones:</p>
+        </div>
+        <div class="tblwrap">
+          <table class="cmp" aria-label="Region conditions for NMOS and PMOS">
+            <thead><tr><th scope="col">Region</th><th scope="col">NMOS</th><th scope="col">PMOS</th><th scope="col">Current</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Cutoff</th><td>V<sub>GS</sub> &lt; V<sub>T</sub></td><td>V<sub>SG</sub> &lt; |V<sub>Tp</sub>|</td><td>I<sub>D</sub> ≈ 0</td></tr>
+              <tr><th scope="row">Triode</th><td>V<sub>DS</sub> &lt; V<sub>GS</sub> − V<sub>T</sub></td><td>V<sub>SD</sub> &lt; V<sub>SG</sub> − |V<sub>Tp</sub>|</td><td>K[2V<sub>OV</sub>V − V²], V = V<sub>DS</sub> or V<sub>SD</sub></td></tr>
+              <tr><th scope="row">Saturation</th><td>V<sub>DS</sub> ≥ V<sub>GS</sub> − V<sub>T</sub></td><td>V<sub>SD</sub> ≥ V<sub>SG</sub> − |V<sub>Tp</sub>|</td><td>K V<sub>OV</sub>²(1 + λV)</td></tr>
+              <tr><th scope="row">Current direction</th><td>into the drain</td><td>out of the drain</td><td></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose">
+          <p>Plotted with signs, the PMOS characteristics are the NMOS ones turned through 180° into the third quadrant: V<sub>DS</sub> and I<sub>D</sub> both negative. For the same K and overdrive, the currents are equal. A real PMOS of the same size has a K two to three times smaller, because holes are less mobile than electrons.</p>
+        </div>
+
+        <figure class="anim" id="anim5">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <span class="glabel">Show</span>
+            <span class="seg" id="a5m" role="group" aria-label="Transistor type">
+              <button class="btn" type="button" data-m="n" aria-pressed="false">NMOS</button>
+              <button class="btn" type="button" data-m="p" aria-pressed="false">PMOS</button>
+              <button class="btn" type="button" data-m="b" aria-pressed="true">Both</button>
+            </span>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a5g"><span>Gate drive |V<sub>GS</sub>| (Play sweeps it)</span><output id="a5go" for="a5g">3.00 V</output></label>
+              <input type="range" id="a5g" min="0" max="5" step="0.01" value="3">
+            </div>
+          </div>
+          <canvas id="cv5" class="narrow" style="aspect-ratio:600/420" role="img" aria-label="Output characteristics with signs: NMOS curves in the first quadrant (positive VDS and ID), PMOS curves in the third quadrant (negative VDS and ID) for gate drives of 2 to 5 V. The curve for the chosen gate drive is highlighted in each quadrant, with an operating point at |VDS| = 5 V."></canvas>
+          <div class="counters narrow">
+            <div class="ctr v wb">NMOS: V<sub>GS</sub> = +|V<sub>GS</sub>|, V<sub>DS</sub> = +5 V<b id="c5n"></b></div>
+            <div class="ctr q wb">PMOS: V<sub>GS</sub> = −|V<sub>GS</sub>|, V<sub>DS</sub> = −5 V<b id="c5p"></b></div>
+          </div>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: PMOS">
+          <h3>Key points</h3>
+          <ul>
+            <li>PMOS: same regions with V<sub>SG</sub>, V<sub>SD</sub> and |V<sub>Tp</sub>| in place of V<sub>GS</sub>, V<sub>DS</sub> and V<sub>T</sub>.</li>
+            <li>With signs, its characteristics lie in the third quadrant; the current flows out of the drain.</li>
+            <li>For equal size, K<sub>p</sub> is about 2–3 times smaller than K<sub>n</sub> (lower hole mobility).</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 6 ================= -->
+      <section id="s6" aria-labelledby="h6">
+        <h2 id="h6">Finding the region in a circuit</h2>
+        <div class="prose">
+          <p>In a circuit you rarely know V<sub>DS</sub> in advance: it depends on the current, which depends on the region. The standard method is <strong>ASSUME AND CHECK</strong>:</p>
+          <ol>
+            <li>If V<sub>GS</sub> &lt; V<sub>T</sub>, the transistor is off: I<sub>D</sub> = 0, V<sub>DS</sub> = V<sub>DD</sub>.</li>
+            <li>Otherwise assume saturation and compute I<sub>D</sub> = K<sub>n</sub>V<sub>OV</sub>².</li>
+            <li>Find V<sub>DS</sub> from the circuit, here V<sub>DS</sub> = V<sub>DD</sub> − I<sub>D</sub>R<sub>D</sub>.</li>
+            <li>Check V<sub>DS</sub> ≥ V<sub>OV</sub>. If it holds, done.</li>
+            <li>If not, the transistor is in triode: solve the triode equation together with the circuit equation.</li>
+          </ol>
+          <p>Graphically this is the intersection of the <strong>load line</strong> I<sub>D</sub> = (V<sub>DD</sub> − V<sub>DS</sub>)/R<sub>D</sub> with the transistor's curve. As in hand analysis, λ is set to zero here. A circuit simulator gives the same operating points: V<sub>DS</sub> = 6.000 V for R<sub>D</sub> = 2 kΩ and 1.2835 V for R<sub>D</sub> = 5 kΩ (V<sub>DD</sub> = 10 V, V<sub>GS</sub> = 3 V).</p>
+        </div>
+
+        <figure class="anim" id="anim6">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a6g"><span>V<sub>GS</sub></span><output id="a6go" for="a6g">3.00 V</output></label>
+              <input type="range" id="a6g" min="0" max="5" step="0.05" value="3">
+            </div>
+            <div class="slider">
+              <label for="a6r"><span>R<sub>D</sub> (Play sweeps it)</span><output id="a6ro" for="a6r">2.00 kΩ</output></label>
+              <input type="range" id="a6r" min="0.5" max="8" step="0.01" value="2">
+            </div>
+            <div class="slider">
+              <label for="a6v"><span>V<sub>DD</sub></span><output id="a6vo" for="a6v">10.0 V</output></label>
+              <input type="range" id="a6v" min="4" max="15" step="0.5" value="10">
+            </div>
+          </div>
+          <div class="pair">
+            <div><canvas id="cv6" style="aspect-ratio:600/360" role="img" aria-label="Circuit: VDD through the drain resistor RD to the drain of an n-channel MOSFET whose source is grounded and whose gate is driven by VGS. Node voltages and the drain current are labelled."></canvas></div>
+            <div><canvas id="cv6b" style="aspect-ratio:600/360" role="img" aria-label="Output characteristic for the chosen VGS with λ = 0, the pinch-off boundary, and the load line from VDD on the VDS axis to VDD/RD on the ID axis. Their intersection is the operating point."></canvas></div>
+          </div>
+          <ol class="steps" id="st6" aria-live="polite"></ol>
+        </figure>
+
+        <aside class="keypoints" aria-label="Key points: in a circuit">
+          <h3>Key points</h3>
+          <ul>
+            <li>Assume saturation, compute I<sub>D</sub> and V<sub>DS</sub>, then check V<sub>DS</sub> ≥ V<sub>OV</sub>.</li>
+            <li>A large R<sub>D</sub> or a large V<sub>GS</sub> pulls V<sub>DS</sub> down and pushes the transistor into triode.</li>
+            <li>The operating point is where the load line crosses the transistor's characteristic.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 7 ================= -->
+      <section id="s7" aria-labelledby="h7">
+        <h2 id="h7">Summary</h2>
+        <div class="tblwrap">
+          <table class="cmp" aria-label="Summary of the three regions">
+            <thead><tr><th scope="col">Region</th><th scope="col">Conditions (NMOS)</th><th scope="col">Drain current</th><th scope="col">Behaves like</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Cutoff</th><td>V<sub>GS</sub> &lt; V<sub>T</sub></td><td>≈ 0 (subthreshold: exponential)</td><td>open switch</td></tr>
+              <tr><th scope="row">Triode</th><td>V<sub>GS</sub> &gt; V<sub>T</sub>, V<sub>DS</sub> &lt; V<sub>OV</sub></td><td>K<sub>n</sub>[2V<sub>OV</sub>V<sub>DS</sub> − V<sub>DS</sub>²]</td><td>resistor, r<sub>DS</sub> = 1/(2K<sub>n</sub>V<sub>OV</sub>)</td></tr>
+              <tr><th scope="row">Saturation</th><td>V<sub>GS</sub> &gt; V<sub>T</sub>, V<sub>DS</sub> ≥ V<sub>OV</sub></td><td>K<sub>n</sub>V<sub>OV</sub>²(1 + λV<sub>DS</sub>)</td><td>current source, r<sub>o</sub> = 1/(λI<sub>D</sub>)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="formulas" aria-label="Key formulas">
+          <h3>Key formulas</h3>
+          <ul>
+            <li>V<sub>OV</sub> = V<sub>GS</sub> − V<sub>T</sub>, V<sub>DS(sat)</sub> = V<sub>OV</sub></li>
+            <li>√I<sub>D</sub> = √K<sub>n</sub>(V<sub>GS</sub> − V<sub>T</sub>) in saturation: intercept V<sub>T</sub>, slope² K<sub>n</sub></li>
+            <li>r<sub>o</sub> = 1/(λK<sub>n</sub>V<sub>OV</sub>²) ≈ V<sub>A</sub>/I<sub>D</sub>, V<sub>A</sub> = 1/λ, g<sub>m</sub>r<sub>o</sub> = 2/(λV<sub>OV</sub>)</li>
+            <li>Subthreshold swing S = nU<sub>T</sub> ln 10 ≈ 60n mV/decade</li>
+            <li>V<sub>T</sub> = V<sub>T0</sub> + γ(√(2φ<sub>F</sub> + V<sub>SB</sub>) − √(2φ<sub>F</sub>))</li>
+          </ul>
+        </div>
+
+        <aside class="keypoints" aria-label="Key points: summary">
+          <h3>Key points</h3>
+          <ul>
+            <li>Two comparisons decide the region: V<sub>GS</sub> with V<sub>T</sub>, then V<sub>DS</sub> with V<sub>OV</sub>.</li>
+            <li>PMOS uses the same rules with V<sub>SG</sub>, V<sub>SD</sub> and |V<sub>Tp</sub>|.</li>
+            <li>In a circuit: assume saturation, then check; the load line shows the answer graphically.</li>
+            <li>8.8 uses these rules to bias FETs at a chosen point in saturation.</li>
+          </ul>
+        </aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../8-6-depletion-mosfet/index.html"><small>← Previous</small>8.6 Depletion MOSFET</a>
+        <a class="next" href="../index.html"><small>Back to →</small>Unit 8 topics</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    grid: 'rgba(255,255,255,.07)'
+  };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  const fV = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d == null ? 2 : d) + ' V';
+  const fN = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d || 0);
+  const fmA = i => (i * 1e3).toFixed(2) + ' mA';
+  const fmS = g => (g * 1e3).toFixed(2) + ' mS';
+  const fR = r => !isFinite(r) || r > 1e9 ? '∞' : r >= 1e6 ? (r / 1e6).toFixed(2) + ' MΩ' : r >= 1e3 ? (r / 1e3).toFixed(r >= 1e5 ? 0 : 1) + ' kΩ' : r.toFixed(0) + ' Ω';
+  const fMu = m => !isFinite(m) || m > 1e6 ? '∞' : m >= 100 ? m.toFixed(0) : m.toFixed(1);
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  /* =========================================================
+     n-channel enhancement MOSFET: VT = 1 V, Kn = 0.5 mA/V², λ = 0.01 /V.
+       Cutoff (VGS < VT): ID = 0
+       Triode (VDS < VGS − VT): ID = Kn·[2(VGS − VT)·VDS − VDS²]·(1 + λ·VDS)
+       Saturation:              ID = Kn·(VGS − VT)²·(1 + λ·VDS)
+       (the (1 + λ·VDS) factor is applied in triode too so the curves join at pinch-off)
+     Channel drawing (gradual channel): local thickness ∝ VGS − V(x) − VT, with
+       V(x) from 0 at the source to min(VDS, VGS − VT) at the pinch-off point.
+     ========================================================= */
+  const VT = 1, KN = 0.5e-3, LAM = 0.01;
+  function idOf(vgs, vds, kn, lam) {
+    kn = kn == null ? KN : kn; lam = lam == null ? LAM : lam;
+    const vov = vgs - VT; if (vov <= 0 || vds <= 0) return 0;
+    return (vds < vov ? kn * (2 * vov * vds - vds * vds) : kn * vov * vov) * (1 + lam * vds);
+  }
+  const regOf = (vgs, vds) => vgs < VT ? 'cut' : vds < vgs - VT ? 'tri' : 'sat';
+  const RN = { cut: ['r-cut', 'cutoff'], tri: ['r-tri', 'triode'], sat: ['r-sat', 'saturation'] };
+  function setRB(id, r) { const b = $(id); b.className = 'bdg ' + RN[r][0]; b.textContent = RN[r][1]; }
+  function prof(vgs, vds) {   // magnitudes; null when there is no channel
+    const vov = vgs - VT; if (vov <= 0) return null;
+    const vde = Math.min(Math.max(vds, 0), vov), A = 2 * vov * vde - vde * vde, pinch = vds >= vov;
+    const dl = pinch ? Math.min(0.16, 0.022 * (vds - vov)) : 0;
+    return { vov: vov, end: 1 - dl, pinch: pinch, thk: s => s > 1 - dl ? 0 : Math.sqrt(Math.max(0, vov * vov - (s / (1 - dl)) * A)) };
+  }
+  const fI = i => i >= 1e-3 ? (i * 1e3).toFixed(2) + ' mA' : i >= 1e-6 ? (i * 1e6).toFixed(0) + ' µA' : '0';
+  const fVs = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d == null ? 2 : d) + ' V';
+
+  /* ---------- colours and small helpers ---------- */
+  const NC = '#2e4a7d', PC = '#7d3a3a', DEP = '#3a3f4f', OX = '#b0bec5', GATE = '#78909c', CH = '#26c6da', EL = '#4fc3f7', HO = '#ff8a65', MET = '#90a4ae';
+  const VPAL = { 2: '#f06292', 3: '#4db6ac', 4: '#9fa8da', 5: '#ffb74d' };
+  function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+  let HATCH = null;
+  function hatch(c) {
+    if (!HATCH) { const p = document.createElement('canvas'); p.width = 10; p.height = 10; const g = p.getContext('2d'); g.fillStyle = DEP; g.fillRect(0, 0, 10, 10); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-2, 12); g.lineTo(12, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(8, 12); g.lineTo(12, 8); g.stroke(); HATCH = p; }
+    return c.createPattern(HATCH, 'repeat');
+  }
+  function ground(c, x, y, s) {
+    s = s || 1; line(c, x, y, x, y + 7 * s, C.wire, 2);
+    line(c, x - 10 * s, y + 7 * s, x + 10 * s, y + 7 * s, C.wire, 2); line(c, x - 6 * s, y + 11 * s, x + 6 * s, y + 11 * s, C.wire, 2); line(c, x - 2 * s, y + 15 * s, x + 2 * s, y + 15 * s, C.wire, 2);
+  }
+  function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // well with a flat top and rounded bottom corners
+  function well(c, x0, x1, y, d, r) {
+    r = Math.min(r, d, (x1 - x0) / 2);
+    c.beginPath(); c.moveTo(x0, y); c.lineTo(x0, y + d - r); c.quadraticCurveTo(x0, y + d, x0 + r, y + d); c.lineTo(x1 - r, y + d); c.quadraticCurveTo(x1, y + d, x1, y + d - r); c.lineTo(x1, y); c.closePath();
+  }
+  function notScale(c, x, y) { txt(c, 'not to scale', x, y, C.muted, 10, 600, 'left'); }
+
+  /* ---------- carriers ---------- */
+  function Flow(n, seed) { const r = rng(seed); this.p = []; for (let k = 0; k < n; k++) this.p.push({ s: r(), r: r() }); this.r = r; const sub = []; for (let k = 0; k < 60; k++) sub.push({ u: r(), v: r() }); this.sub = sub; }
+  Flow.prototype.step = function (dt, pr, id) {
+    if (!pr || id <= 0) return;
+    const base = 0.08 + 0.3 * Math.min(1, id / 4e-3);
+    this.p.forEach(q => { const th = pr.thk(q.s) / pr.vov, v = q.s > pr.end ? 2.6 : base / Math.max(0.3, th); q.s += v * dt; if (q.s > 1) { q.s -= 1; q.r = this.r(); } });
+  };
+
+  /* ---------- the MOSFET cross-section ----------
+     S = {x, y, w, h}; st = {vgs, vds, id, pmos}; F = Flow; o = {b (build fractions), diodes, L, bias, t} */
+  function drawMOS(c, S, st, F, o) {
+    o = o || {};
+    const b = Object.assign({ sub: 1, np: 1, ox: 1, gate: 1, cont: 1 }, o.b || {});
+    const pm = !!st.pmos, subC = pm ? NC : PC, rgC = pm ? PC : NC, car = pm ? HO : EL, maj = pm ? EL : HO;
+    const y0 = S.y + 40 + 34 * FS, sb = S.y + S.h - 22, nd = (sb - y0) * 0.3;
+    const xS0 = S.x + 0.05 * S.w, xS1 = S.x + 0.3 * S.w, xD0 = S.x + 0.7 * S.w, xD1 = S.x + 0.95 * S.w;
+    const ot = 6, gh = 14, gx0 = xS1 - 6, gx1 = xD0 + 6;
+    const vgs = Math.abs(st.vgs), vds = Math.abs(st.vds), pr = prof(vgs, vds), npd = nd * b.np;
+    const tpx = th => Math.max(1.4, 5 * th);
+    // substrate
+    c.globalAlpha = b.sub; c.fillStyle = subC; c.fillRect(S.x, y0, S.w, sb - y0);
+    // depletion regions (hatched)
+    if (b.np > 0.05) {
+      const hs = 3, hd = 3 + 10 * Math.sqrt(Math.min(1, vds / 10)) * (o.bias == null ? 1 : o.bias), dg = b.gate > 0.5 ? 15 * Math.sqrt(Math.min(1, vgs / VT)) : 0;
+      c.fillStyle = hatch(c);
+      well(c, xS0 - hs, xS1 + hs, y0, npd + hs, 12 + hs); c.fill();
+      well(c, xD0 - hd, Math.min(xD1 + hd, S.x + S.w), y0, npd + hd, 12 + hd); c.fill();
+      if (dg > 0.5) { c.beginPath(); c.moveTo(xS1, y0); c.lineTo(xS1, y0 + dg); for (let k = 0; k <= 20; k++) { const u = k / 20; c.lineTo(xS1 + u * (xD0 - xS1), y0 + dg + (hd - 3) * 0.8 * u * u); } c.lineTo(xD0, y0); c.closePath(); c.fill(); }
+    }
+    // majority carriers in the substrate (outside the depleted zone)
+    F.sub.forEach(p => { const x = S.x + 8 + p.u * (S.w - 16), y = y0 + nd + 16 + p.v * (sb - y0 - nd - 24); circ(c, x, y, 2.6, maj); });
+    // source and drain wells
+    if (b.np > 0.01) {
+      c.fillStyle = rgC; well(c, xS0, xS1, y0, npd, 12); c.fill(); well(c, xD0, xD1, y0, npd, 12); c.fill();
+      for (let k = 0; k < 8; k++) { const fx = (k % 4 + 0.6) / 4.4, fy = (Math.floor(k / 4) + 0.6) / 2.4; circ(c, xS0 + fx * (xS1 - xS0), y0 + fy * npd, 2.4, car); circ(c, xD0 + fx * (xD1 - xD0), y0 + fy * npd, 2.4, car); }
+      if (b.np > 0.6) { const lab = pm ? 'p+' : 'n+'; txt(c, lab, (xS0 + xS1) / 2, y0 + npd * 0.5, '#fff', 12, 700, 'center'); txt(c, lab, (xD0 + xD1) / 2, y0 + npd * 0.5, '#fff', 12, 700, 'center'); }
+    }
+    c.globalAlpha = 1;
+    // induced channel and moving carriers
+    if (pr && b.gate > 0.99) {
+      const X = s => xS1 + s * (xD0 - xS1), pts = [[xS1 - 2, y0]];
+      for (let k = 0; k <= 40; k++) { const s = k / 40 * pr.end; pts.push([X(s), y0 + tpx(pr.thk(s))]); }
+      pts.push([X(pr.end), y0]);
+      c.save(); c.globalAlpha = 0.45 + 0.4 * Math.min(1, pr.vov / 3); c.shadowColor = CH; c.shadowBlur = 8; poly(c, pts, CH); c.restore();
+      const nv = Math.max(3, Math.round(F.p.length * Math.min(1, pr.vov / 3)));
+      for (let k = 0; k < nv; k++) {
+        const q = F.p[k], x = X(q.s);
+        if (q.s <= pr.end) circ(c, x, y0 + 1 + q.r * Math.max(0.5, tpx(pr.thk(q.s)) - 2.5), 2.3, car);
+        else { c.globalAlpha = 0.85; line(c, x - 10, y0 + 2, x, y0 + 2, car, 2); c.globalAlpha = 1; }
+      }
+    }
+    // oxide, gate, contacts and wires
+    const gc = (gx0 + gx1) / 2, sc = (xS0 + xS1) / 2 - 4, dc = (xD0 + xD1) / 2 + 4, ty = S.y + 8 + 10 * FS;
+    if (b.ox > 0.01) { c.globalAlpha = b.ox; c.fillStyle = OX; c.fillRect(gx0, y0 - ot, gx1 - gx0, ot); c.globalAlpha = 1; }
+    if (b.gate > 0.01) { c.globalAlpha = b.gate; c.fillStyle = GATE; c.fillRect(gx0, y0 - ot - gh, gx1 - gx0, gh); c.globalAlpha = 1; }
+    if (b.cont > 0.01) {
+      c.globalAlpha = b.cont;
+      c.fillStyle = MET; c.fillRect(xS0 + 8, y0 - 6, xS1 - xS0 - 24, 6); c.fillRect(xD0 + 16, y0 - 6, xD1 - xD0 - 24, 6); c.fillRect(S.x, sb, S.w, 5);
+      line(c, sc, y0 - 6, sc, ty, C.wire, 2); line(c, gc, y0 - ot - gh, gc, ty, C.wire, 2); line(c, dc, y0 - 6, dc, ty, C.wire, 2);
+      // body tied to the source
+      const bx = S.x - 10; line(c, S.x, sb + 3, bx, sb + 3, C.wire, 2); line(c, bx, sb + 3, bx, ty + 12, C.wire, 2); line(c, bx, ty + 12, sc, ty + 12, C.wire, 2); circ(c, sc, ty + 12, 3, C.wire);
+      const tl = ty - 2 - 7 * FS; txt(c, 'S', sc, tl, C.text, 13, 700, 'center'); txt(c, 'G', gc, tl, C.text, 13, 700, 'center'); txt(c, 'D', dc, tl, C.text, 13, 700, 'center');
+      txt(c, 'B', S.x - 18, sb + 3, C.text, 12, 700, 'right');
+      if (o.volt !== false) {
+        const vy = ty + 2 + 8 * FS; subs(c, [['V', 'GS'], [' = ' + fVs(st.vgs, 1), '']], gc - 8, vy, C.v, 11, 'right');
+        const rt = dc + 8 + 92 * FS < (o.cw || 600), dx = rt ? dc + 8 : dc - 8, al = rt ? 'left' : 'right';
+        if (o.bias == null || o.bias > 0.5) subs(c, [['V', 'DS'], [' = ' + fVs(st.vds, 1), '']], dx, vy, C.v, 11, al);
+        if (o.meter !== false && (o.bias == null || o.bias > 0.5)) {
+          subs(c, [['I', 'D'], [' = ' + fI(st.id), '']], dx, ty + 4 + 22 * FS, C.cur, 11, al);
+          if (st.id > 1e-6) { const y1 = ty + 30, y2 = y0 - 10; if (pm) arrow(c, dc, y2, dc, y1, C.cur, 2.4, 8); else arrow(c, dc, y1, dc, y2, C.cur, 2.4, 8); }
+        }
+      }
+      c.globalAlpha = 1;
+    }
+    if (b.sub > 0.6) txt(c, pm ? 'n-sub' : 'p-sub', S.x + S.w / 2, sb - 12, '#fff', 12, 700, 'center');
+    if (o.L) { const y = y0 + npd + 12; arrow(c, (xS1 + xD0) / 2, y, xS1, y, C.text, 1.4, 6); arrow(c, (xS1 + xD0) / 2, y, xD0, y, C.text, 1.4, 6); txt(c, 'L', (xS1 + xD0) / 2, y + 11, C.text, 12, 700, 'center'); }
+    if (o.diodes > 0.01) {
+      c.globalAlpha = o.diodes;
+      [(xS0 + xS1) / 2, (xD0 + xD1) / 2].forEach(x => {
+        const yb = y0 + npd + 18, yt = y0 + npd - 6;
+        rrect(c, x - 13, yt - 6, 26, yb - yt + 12, 6); c.fillStyle = 'rgba(15,20,32,.85)'; c.fill();
+        line(c, x, yb + 4, x, yt - 4, '#fff', 1.6);
+        poly(c, [[x - 8, yb - 4], [x + 8, yb - 4], [x, yt + 4]], '#fff'); line(c, x - 8, yt + 3, x + 8, yt + 3, '#fff', 2);
+      });
+      c.globalAlpha = 1;
+    }
+    return { y0: y0, sb: sb, nd: nd, xS1: xS1, xD0: xD0, gx0: gx0, gx1: gx1 };
+  }
+
+  /* ---------- isometric inset showing L and W ---------- */
+  function iso(c, x, y, wf, pm, len) {
+    len = len || 80; const d = 26 * wf, dx = d * 0.87, dy = d * 0.5, T = 16;
+    const P = (u, v) => [x + u * len + v * dx, y - v * dy];   // u along L, v along W
+    poly(c, [P(0, 0), P(1, 0), [P(1, 0)[0], P(1, 0)[1] + T], [P(0, 0)[0], P(0, 0)[1] + T]], pm ? '#25406b' : '#6a3030');
+    poly(c, [P(1, 0), P(1, 1), [P(1, 1)[0], P(1, 1)[1] + T], [P(1, 0)[0], P(1, 0)[1] + T]], pm ? '#1f3659' : '#5a2828');
+    poly(c, [P(0, 0), P(1, 0), P(1, 1), P(0, 1)], pm ? NC : PC);
+    const strip = (u0, u1, col) => poly(c, [P(u0, 0), P(u1, 0), P(u1, 1), P(u0, 1)], col);
+    strip(0.02, 0.3, pm ? PC : NC); strip(0.7, 0.98, pm ? PC : NC); strip(0.34, 0.66, GATE);
+    const a = P(0.34, 0), bq = P(0.66, 0);
+    line(c, a[0], a[1] + T + 8, bq[0], bq[1] + T + 8, C.text, 1.2); txt(c, 'L', (a[0] + bq[0]) / 2, a[1] + T + 18, C.text, 11, 700, 'center');
+    const e0 = P(1, 0), e1 = P(1, 1);
+    line(c, e0[0] + 8, e0[1] + 4, e1[0] + 8, e1[1] + 4, C.text, 1.2); txt(c, 'W', (e0[0] + e1[0]) / 2 + 14, (e0[1] + e1[1]) / 2 + 4, C.text, 11, 700, 'left');
+  }
+
+  /* ---------- output characteristics ---------- */
+  function outChars(c, P, o) {
+    const kn = o.kn == null ? KN : o.kn, lam = o.lam == null ? LAM : o.lam;
+    frame(c, P, o.xs, o.ys, v => String(v), v => (v * 1e3).toFixed(o.yd || 0), [['V', 'DS'], [' (V)', '']], [['I', 'D'], [' (mA)', '']]);
+    clip(c, P);
+    if (o.bound) {
+      const bp = []; for (let v = 0; v <= P.x1 + 1e-9; v += P.x1 / 200) bp.push([P.X(v), P.Y(kn * v * v * (1 + lam * v))]);
+      pline(c, bp, 'rgba(255,213,79,.7)', 1.6, [6, 4]);
+    }
+    (o.list || []).forEach(g => {
+      const pts = []; for (let v = 0; v <= P.x1 + 1e-9; v += P.x1 / 200) pts.push([P.X(v), P.Y(idOf(g, v, kn, lam))]);
+      if (g === o.hl) gline(c, pts, VPAL[g], 3); else pline(c, pts, VPAL[g], o.hl == null ? 2.2 : 1.6);
+    });
+    c.restore();
+    (o.list || []).forEach(g => { const y = P.Y(idOf(g, P.x1, kn, lam)); if (y > P.t + 6) txt(c, g + ' V', P.r - 4, y - 9, VPAL[g], 10, 700, 'right'); });
+  }
+
+  /* ---------- MOSFET symbols ---------- */
+  function sym(c, x, y, s, o) {
+    o = o || {}; const pm = !!o.p, W = C.wire, lw = 2.2;
+    const gx = x - 8 * s;
+    line(c, gx, y - 22 * s, gx, y + 22 * s, W, lw);
+    if (o.three && pm) { circ(c, gx - 6 * s, y, 5 * s, null, W, 1.8); line(c, x - 40 * s, y, gx - 11 * s, y, W, lw); }
+    else line(c, x - 40 * s, y, gx, y, W, lw);
+    txt(c, 'G', x - 46 * s, y, C.text, 11, 700, 'right');
+    if (o.three) line(c, x, y - 26 * s, x, y + 26 * s, W, 3);
+    else [[-26, -13], [-6, 6], [13, 26]].forEach(a => { if (o.hl) { c.save(); c.shadowColor = CH; c.shadowBlur = 8; line(c, x, y + a[0] * s, x, y + a[1] * s, CH, 3.4); c.restore(); } else line(c, x, y + a[0] * s, x, y + a[1] * s, W, 3); });
+    const dy = pm ? 20 : -20, sy = -dy;   // drain on top for NMOS, source on top for PMOS
+    line(c, x, y + dy * s, x + 26 * s, y + dy * s, W, lw); line(c, x + 26 * s, y + dy * s, x + 26 * s, y + dy * 2.3 * s, W, lw);
+    line(c, x, y + sy * s, x + 26 * s, y + sy * s, W, lw); line(c, x + 26 * s, y + sy * s, x + 26 * s, y + sy * 2.3 * s, W, lw);
+    txt(c, 'D', x + 32 * s, y + dy * 2.1 * s, C.text, 11, 700, 'left'); txt(c, 'S', x + 32 * s, y + sy * 2.1 * s, C.text, 11, 700, 'left');
+    if (!o.three) {
+      line(c, x, y, x + 26 * s, y, W, lw); txt(c, 'B', x + 32 * s, y, C.text, 11, 700, 'left');
+      if (pm) arrow(c, x + 4 * s, y, x + 20 * s, y, W, 2, 8 * s); else arrow(c, x + 22 * s, y, x + 3 * s, y, W, 2, 8 * s);
+    } else if (!pm) arrow(c, x + 4 * s, y + sy * s, x + 22 * s, y + sy * s, W, 2, 8 * s);
+    if (o.lab) txt(c, o.lab, x - 6 * s, y + 66 * s, o.labc || C.muted, 11, 700, 'center');
+  }
+
+    /* =========================================================
+     Topic 8.7: same transistor as 8.5 (VT = 1 V, Kn = 0.5 mA/V², λ = 0.01 /V).
+     Values checked against ngspice level 1 (kp = 1m, W = L, so Kn = kp/2):
+       ID(3, 5) = 2.1000 mA, ID(3, 1) = 1.5150 mA, ID(0.8, 5) ≈ 0,
+       gds(3, 5) = 2e-5 S, gm(3, 5) = 2.1 mS,
+       body effect γ = 0.5, 2φF = 0.7: VSB = 2 V → ID(VGS 3, VDS 5) = 1.33854 mA (VT = 1.4033 V),
+       circuits (λ = 0): VDD 10, VGS 3: RD 2k → VDS 6.000; RD 5k → 1.2835; VGS 4, RD 3k → 1.2251,
+       PMOS (vto −1): VGS −3, VDS −5 → ID = −2.1 mA.
+     ========================================================= */
+  const REG = { cut: 'cutoff', tri: 'triode', sat: 'saturation' };
+  const regAt = (g, d) => g <= VT ? 'cut' : regOf(g, d);
+  const fOhm = r => !isFinite(r) || r > 1e9 ? '∞' : r >= 1e6 ? (r / 1e6).toFixed(2) + ' MΩ' : r >= 1e3 ? (r / 1e3).toFixed(r >= 1e5 ? 0 : 2) + ' kΩ' : r.toFixed(0) + ' Ω';
+  const fA = i => {
+    const a = Math.abs(i), s = i < 0 ? '−' : '';
+    return a >= 1e-3 ? s + (a * 1e3).toFixed(2) + ' mA' : a >= 1e-6 ? s + (a * 1e6).toFixed(a >= 1e-5 ? 1 : 2) + ' µA'
+      : a >= 1e-9 ? s + (a * 1e9).toFixed(a >= 1e-8 ? 1 : 2) + ' nA' : a >= 1e-15 ? s + (a * 1e12).toFixed(2) + ' pA' : '0';
+  };
+  function niceStep(range, n) { const r = range / (n || 5), p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+  // VGS that gives drain current id at drain voltage vds (bisection; ID rises with VGS)
+  function vgsFor(vds, id) { let a = VT, b = 8; for (let k = 0; k < 50; k++) { const m = (a + b) / 2; if (idOf(m, vds) < id) a = m; else b = m; } return (a + b) / 2; }
+  // A slider that Play sweeps back and forth; keeps its own float value so the slider step does not stall it
+  function Sweep(s, lo, hi, rate) { this.s = s; this.lo = lo; this.hi = hi; this.rate = rate; this.x = +s.value; this.dir = 1; s.addEventListener('input', () => { this.x = +s.value; }); }
+  Sweep.prototype.step = function (dt) {
+    let v = this.x + this.dir * this.rate * dt;
+    if (v >= this.hi) { v = this.hi; this.dir = -1; } else if (v <= this.lo) { v = this.lo; this.dir = 1; }
+    this.x = v; this.s.value = v;
+  };
+  Sweep.prototype.set = function (v) { this.x = v; this.s.value = v; };
+  // Arrow keys on a draggable canvas: f(dx, dy) with dx, dy in {−1, 0, 1}
+  function keyNav(el, f) {
+    el.addEventListener('keydown', e => {
+      const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (!m) return; e.preventDefault(); f(m[0], m[1]);
+    });
+  }
+  // Shade triode (above/left of the pinch-off parabola) and saturation (below/right) on output characteristics
+  function regions(c, P, kn, lam) {
+    const bp = []; for (let v = 0; v <= P.x1 + 1e-9; v += P.x1 / 200) bp.push([P.X(v), P.Y(Math.min(kn * v * v * (1 + lam * v), P.y1 * 1.3))]);
+    clip(c, P);
+    poly(c, [[P.l, P.b]].concat(bp, [[P.r, P.t - 60], [P.l, P.t - 60]]), 'rgba(79,195,247,.08)');
+    poly(c, [[P.l, P.b]].concat(bp, [[P.r, P.b]]), 'rgba(102,187,106,.08)');
+    c.restore();
+  }
+  const TRI = '#4fc3f7', SAT = '#66bb6a', CUTC = '#9aa4b8';
+
+  /* =========================================================
+     0. The three regions: cross-section + draggable operating point
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 330), cg = new Cv('cv0b', 600, 330), sG = $('a0g'), sD = $('a0d'), F = new Flow(30, 3);
+    const W = new Sweep(sD, 0, 10, 1.6);
+    const P = mkP(70, 572, 30, 268, 0, 10, 0, 10e-3);
+    let A;
+    function upd() {
+      const g = +sG.value, d = W.x, r = regAt(g, d), vov = g - VT, id = idOf(g, d);
+      $('a0go').textContent = fVs(g); $('a0do').textContent = fVs(d);
+      $('c0ov').textContent = fVs(vov); $('c0s').textContent = vov > 0 ? fVs(vov) : '— (no channel)'; $('c0i').textContent = fI(id);
+      setRB('b0', r);
+      const ok1 = g > VT, ok2 = d >= vov;
+      $('k0').innerHTML =
+        '<li class="' + (ok1 ? 'ok' : 'no') + '">V<sub>GS</sub> = ' + fVs(g) + (ok1 ? ' &gt; ' : ' ≤ ') + 'V<sub>T</sub> = 1 V: ' + (ok1 ? 'a channel forms.' : 'no channel, so <b>cutoff</b>.') + '</li>' +
+        (ok1 ? '<li class="' + (ok2 ? 'ok' : 'no') + '">V<sub>DS</sub> = ' + fVs(d) + (ok2 ? ' ≥ ' : ' &lt; ') + 'V<sub>OV</sub> = ' + fVs(vov) + ': ' +
+          (ok2 ? 'the channel is pinched off, so <b>saturation</b>.' : 'the channel reaches the drain, so <b>triode</b>.') + '</li>' : '');
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const g = +sG.value, d = W.x, id = idOf(g, d), c = cv.begin();
+      if (c) { drawMOS(c, { x: 40, y: 8, w: 520, h: 300 }, { vgs: g, vds: d, id: id }, F, {}); notScale(c, 10, 318); cv.wm(c); }
+      const e = cg.begin(); if (!e) return;
+      regions(e, P, KN, LAM);
+      const hl = [2, 3, 4, 5].indexOf(Math.round(g * 100) / 100) >= 0 ? Math.round(g) : null;
+      outChars(e, P, { xs: [0, 2, 4, 6, 8, 10], ys: ticks(0, 10e-3, 2e-3), list: [2, 3, 4, 5], bound: true, hl: hl });
+      if (hl == null && g > VT) {
+        clip(e, P); const pts = []; for (let v = 0; v <= 10.0001; v += 0.05) pts.push([P.X(v), P.Y(idOf(g, v))]); gline(e, pts, '#fff', 2.4); e.restore();
+      }
+      txt(e, 'triode', P.X(0.3), P.Y(9.2e-3), TRI, 12, 700, 'left');
+      txt(e, 'saturation', P.X(8), P.Y(1.35e-3), SAT, 12, 700, 'center');
+      const vov = g - VT;
+      if (vov > 0 && vov < 10 && idOf(g, vov) < P.y1) { const px = P.X(vov), py = P.Y(idOf(g, vov)); line(e, px, py, px, P.b, 'rgba(255,213,79,.55)', 1.2, [4, 4]); circ(e, px, py, 4.5, C.v); }
+      if (g <= VT) txt(e, 'cutoff: no current, the point sits on the axis', P.X(5), P.b - 14, CUTC, 11, 700, 'center');
+      qDot(e, P.X(d), P.Y(id), 6.5);
+      cg.wm(e);
+    }
+    function stop() { if (A) A.setPlaying(false); }
+    onDrag(cg, p => {
+      const d = clamp(P.ix(p.x), 0, 10), i = P.iy(p.y);
+      W.set(d); sG.value = i <= 0.04e-3 ? Math.min(+sG.value, 0.8) : clamp(vgsFor(d, i), 0, 5); upd();
+    }, stop);
+    keyNav(cg.el, (dx, dy) => { stop(); W.set(clamp(W.x + dx * 0.25, 0, 10)); sG.value = clamp(+sG.value + dy * 0.1, 0, 5); upd(); });
+    const o = {
+      reset() { sG.value = 3; W.set(5); W.dir = 1; upd(); },
+      step(dt) { W.step(dt); upd(); const g = +sG.value; F.step(dt, prof(g, W.x), idOf(g, W.x)); },
+      draw: draw
+    };
+    A = new Anim('anim0', o);
+    sG.addEventListener('input', upd); sD.addEventListener('input', () => { A.setPlaying(false); upd(); });
+  })();
+
+  /* =========================================================
+     1. Transfer characteristic and √ID extraction of VT and Kn
+     ========================================================= */
+  (function () {
+    const ca = new Cv('cv1', 600, 360), cb = new Cv('cv1b', 600, 360), sD = $('a1d');
+    const W = new Sweep(sD, 0.2, 10, 1.2);
+    const PA = mkP(70, 572, 30, 300, 0, 5, 0, 10e-3), PB = mkP(70, 572, 30, 300, 0, 5, 0, 3.2);
+    const G1 = 2, G2 = 4;
+    let A;
+    function ext(d) { const s1 = Math.sqrt(idOf(G1, d) * 1e3), s2 = Math.sqrt(idOf(G2, d) * 1e3), m = (s2 - s1) / (G2 - G1); return { s1: s1, s2: s2, m: m, vt: G1 - s1 / m }; }
+    function upd() {
+      const d = W.x, x = ext(d);
+      $('a1do').textContent = fVs(d, 1); $('c1k').textContent = fVs(VT + d, 1);
+      $('c1t').textContent = fVs(x.vt); $('c1k2').textContent = (x.m * x.m).toFixed(3) + ' mA/V²';
+      $('n1').innerHTML = d >= G2 - VT
+        ? 'The two points used for the √I<sub>D</sub> line are at V<sub>GS</sub> = 2 V and 4 V. Both are in saturation, so the line gives V<sub>T</sub> = 1 V exactly.'
+        : 'At this V<sub>DS</sub> the point at V<sub>GS</sub> = 4 V is in triode (saturation there needs V<sub>DS</sub> ≥ 3 V), so the √I<sub>D</sub> line no longer gives the true V<sub>T</sub>. Measure in saturation: large V<sub>DS</sub>, or the gate tied to the drain.';
+      if (A) A.dirty = true;
+    }
+    function zone(e, P, a, b, col, lab, lc) {
+      a = clamp(a, P.x0, P.x1); b = clamp(b, P.x0, P.x1); if (b <= a) return;
+      e.fillStyle = col; e.fillRect(P.X(a), P.t, P.X(b) - P.X(a), P.b - P.t);
+      if (P.X(b) - P.X(a) > 64) txt(e, lab, (P.X(a) + P.X(b)) / 2, P.t + 12, lc, 11, 700, 'center');
+    }
+    function draw() {
+      const d = W.x, k = VT + d, x = ext(d);
+      const e = ca.begin();
+      if (e) {
+        frame(e, PA, [0, 1, 2, 3, 4, 5], ticks(0, 10e-3, 2e-3), v => String(v), mAf(0), XG, YI);
+        zone(e, PA, 0, VT, 'rgba(154,164,184,.08)', 'cutoff', CUTC);
+        zone(e, PA, VT, k, 'rgba(102,187,106,.08)', 'saturation', SAT);
+        zone(e, PA, k, 5, 'rgba(79,195,247,.08)', 'triode', TRI);
+        clip(e, PA);
+        if (k < 5) { const q = []; for (let v = k; v <= 5.0001; v += 0.02) q.push([PA.X(v), PA.Y(KN * (v - VT) * (v - VT) * (1 + LAM * d))]); pline(e, q, 'rgba(255,255,255,.4)', 1.4, [5, 4]); }
+        const pts = []; for (let v = 0; v <= 5.0001; v += 0.02) pts.push([PA.X(v), PA.Y(idOf(v, d))]); gline(e, pts, C.cur, 2.6);
+        e.restore();
+        if (k < 5) {
+          const px = PA.X(k), py = PA.Y(idOf(k, d)); line(e, px, py, px, PA.b, 'rgba(255,213,79,.6)', 1.2, [4, 4]); circ(e, px, py, 5, C.v, '#fff', 1.2);
+          subs(e, [['V', 'T'], [' + V', 'DS']], px - 8, py - 16, C.v, 11, 'right');
+          if (PA.r - px > 70) txt(e, 'square law (dashed)', PA.r - 4, PA.Y(KN * 16 * (1 + LAM * d)) + 16, 'rgba(255,255,255,.6)', 10, 600, 'right');
+        }
+        subs(e, [['V', 'DS'], [' = ' + fVs(d, 1), '']], PA.l + 10, PA.t + 30, C.v, 11, 'left');
+        ca.wm(e);
+      }
+      const f = cb.begin();
+      if (f) {
+        frame(f, PB, [0, 1, 2, 3, 4, 5], [0, 1, 2, 3], v => String(v), v => String(v), XG, [['√I', 'D'], [' (√mA)', '']]);
+        clip(f, PB);
+        const pts = []; for (let v = 0; v <= 5.0001; v += 0.02) pts.push([PB.X(v), PB.Y(Math.sqrt(idOf(v, d) * 1e3))]); gline(f, pts, '#4fc3f7', 2.6);
+        if (x.m > 0) pline(f, [[PB.X(x.vt), PB.Y(0)], [PB.X(5), PB.Y(x.m * (5 - x.vt))]], C.v, 1.6, [6, 4]);
+        f.restore();
+        [[G1, x.s1], [G2, x.s2]].forEach(p => circ(f, PB.X(p[0]), PB.Y(p[1]), 5, '#141b2b', C.v, 2));
+        if (x.vt >= 0 && x.vt <= 5) {
+          circ(f, PB.X(x.vt), PB.Y(0), 6, C.v, '#fff', 1.4);
+          subs(f, [['V', 'T'], [' = ' + fVs(x.vt), '']], PB.X(x.vt) - 4, PB.Y(0) - 38, C.v, 11, 'left'); line(f, PB.X(x.vt), PB.Y(0) - 6, PB.X(x.vt), PB.Y(0) - 28, C.v, 1);
+        }
+        txt(f, 'slope² = ' + (x.m * x.m).toFixed(3) + ' mA/V²', PB.l + 10, PB.t + 12, C.v, 11, 700, 'left');
+        cb.wm(f);
+      }
+    }
+    const o = { reset() { W.set(10); W.dir = -1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw };
+    A = new Anim('anim1', o);
+    sD.addEventListener('input', () => { A.setPlaying(false); upd(); });
+  })();
+
+  /* =========================================================
+     2. Region map in the VGS–VDS plane
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 380);
+    const P = mkP(64, 572, 24, 324, 0, 5, 0, 10);
+    const A0 = Math.asin(0.5 / 2.3);
+    const USE = { cut: 'use: open switch', tri: 'use: closed switch, voltage-controlled resistor', sat: 'use: amplifier, current source' };
+    let g = 3, d = 5, t = 0, A;
+    function upd() {
+      const r = regAt(g, d), id = idOf(g, d);
+      setRB('b2', r); $('u2').textContent = USE[r];
+      $('c2p').textContent = fVs(g) + ', ' + fVs(d); $('c2i').textContent = fI(id);
+      $('c2r').textContent = id > 1e-12 ? fOhm(d / id) : g > VT ? fOhm(1 / (2 * KN * (g - VT))) : '∞ (off)';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      frame(c, P, [0, 1, 2, 3, 4, 5], [0, 2, 4, 6, 8, 10], v => String(v), v => String(v), XG, [['V', 'DS'], [' (V)', '']]);
+      clip(c, P);
+      poly(c, [[P.X(0), P.Y(0)], [P.X(VT), P.Y(0)], [P.X(VT), P.Y(10)], [P.X(0), P.Y(10)]], 'rgba(154,164,184,.15)');
+      poly(c, [[P.X(VT), P.Y(0)], [P.X(5), P.Y(0)], [P.X(5), P.Y(4)]], 'rgba(79,195,247,.17)');
+      poly(c, [[P.X(VT), P.Y(0)], [P.X(5), P.Y(4)], [P.X(5), P.Y(10)], [P.X(VT), P.Y(10)]], 'rgba(102,187,106,.15)');
+      line(c, P.X(VT), P.t, P.X(VT), P.b, CUTC, 1.6, [6, 4]);
+      line(c, P.X(VT), P.Y(0), P.X(5), P.Y(4), C.v, 1.8, [6, 4]);
+      c.restore();
+      txt(c, 'CUTOFF', P.X(VT / 2), P.Y(6), CUTC, 12, 700, 'center');
+      txt(c, 'SATURATION', P.X(3), P.Y(7.5), SAT, 13, 700, 'center');
+      txt(c, 'TRIODE', P.X(4.2), P.Y(1.1), TRI, 12, 700, 'center');
+      subs(c, [['V', 'GS'], [' = V', 'T']], P.X(VT) + 6, P.t + 12, CUTC, 11, 'left');
+      const ang = Math.atan2(P.Y(4) - P.Y(0), P.X(5) - P.X(VT));
+      c.save(); c.translate(P.X(2.9), P.Y(1.9) - 12); c.rotate(ang); subs(c, [['V', 'DS'], [' = V', 'GS'], [' − V', 'T']], 0, 0, C.v, 11, 'center'); c.restore();
+      qDot(c, P.X(g), P.Y(d), 7);
+      cv.wm(c);
+    }
+    function stop() { if (A) A.setPlaying(false); }
+    onDrag(cv, p => { g = clamp(P.ix(p.x), 0, 5); d = clamp(P.iy(p.y), 0, 10); upd(); }, stop);
+    keyNav(cv.el, (dx, dy) => { stop(); g = clamp(g + dx * 0.1, 0, 5); d = clamp(d + dy * 0.25, 0, 10); upd(); });
+    const o = {
+      reset() { t = 0; g = 3; d = 5; upd(); },
+      step(dt) { t += dt; g = 2.5 + 2.3 * Math.sin(0.55 * t + A0); d = 5 + 4.6 * Math.sin(0.31 * t); upd(); },
+      draw: draw
+    };
+    A = new Anim('anim2', o);
+  })();
+
+  /* =========================================================
+     3. Channel-length modulation: extrapolation to −VA and ro
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 380), sG = $('a3g'), seg = $('a3l');
+    const W = new Sweep(sG, 1.5, 5, 0.8);
+    let lam = 0.05, A;
+    function upd() {
+      const g = W.x, vov = g - VT;
+      $('a3go').textContent = fVs(g); $('c3a').textContent = (1 / lam).toFixed(0) + ' V';
+      $('c3i').textContent = fI(idOf(g, 5, KN, lam)); $('c3r').textContent = fOhm(1 / (lam * KN * vov * vov)); $('c3g').textContent = (2 / (lam * vov)).toFixed(0);
+      segSel(seg, 'l', lam);
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const VA = 1 / lam, x0 = -VA * 1.08, ym = KN * 16 * (1 + lam * 10) * 1.06, st = niceStep(ym, 5), xs = VA >= 10 ? 5 : 2;
+      const P = mkP(70, 572, 30, 318, x0, 10, 0, ym);
+      frame(c, P, ticks(x0, 10, xs), ticks(0, ym, st), v => String(v), v => (v * 1e3).toFixed(st < 1e-3 ? 1 : 0), XD, YI);
+      line(c, P.X(0), P.t, P.X(0), P.b, C.muted, 1.5);
+      clip(c, P);
+      const g = W.x;
+      [2, 3, 4, 5].forEach(gg => {
+        const vov = gg - VT;
+        pline(c, [[P.X(-VA), P.Y(0)], [P.X(vov), P.Y(idOf(gg, vov, KN, lam))]], VPAL[gg], 1.2, [5, 4]);
+        const pts = []; for (let v = 0; v <= 10.0001; v += 0.05) pts.push([P.X(v), P.Y(idOf(gg, v, KN, lam))]); pline(c, pts, VPAL[gg], 1.8);
+      });
+      const vov = g - VT, pts = [];
+      for (let v = 0; v <= 10.0001; v += 0.05) pts.push([P.X(v), P.Y(idOf(g, v, KN, lam))]);
+      pline(c, [[P.X(-VA), P.Y(0)], [P.X(vov), P.Y(idOf(g, vov, KN, lam))]], '#fff', 1.6, [5, 4]);
+      gline(c, pts, '#fff', 2.6);
+      const a = Math.max(vov + 0.6, 5.5), b = 9.6;
+      if (a < b - 1) {
+        const Ap = [P.X(a), P.Y(idOf(g, a, KN, lam))], Bp = [P.X(b), P.Y(idOf(g, b, KN, lam))];
+        slopeTri(c, Ap, Bp, C.v, C.cur);
+        subs(c, [['slope = 1/r', 'o'], ['', '']], (Ap[0] + Bp[0]) / 2, Ap[1] + 16, C.cur, 11, 'center');
+      }
+      c.restore();
+      [2, 3, 4, 5].forEach(gg => { const y = P.Y(idOf(gg, 10, KN, lam)); if (y > P.t + 6) txt(c, gg + ' V', P.r - 4, y - 9, VPAL[gg], 10, 700, 'right'); });
+      circ(c, P.X(-VA), P.Y(0), 6, C.v, '#fff', 1.4);
+      { const lx = P.X(-VA) - 4, ly = P.Y(0) - 44; c.fillStyle = 'rgba(20,27,43,.92)'; rrect(c, lx - 4, ly - 11 * FS, 150 * FS, 22 * FS, 5); c.fill(); subs(c, [['−V', 'A'], [' = −1/λ = −' + VA.toFixed(0) + ' V', '']], lx, ly, C.v, 11, 'left'); line(c, P.X(-VA), P.Y(0) - 7, P.X(-VA), ly + 11 * FS, C.v, 1); }
+      cv.wm(c);
+    }
+    const o = { reset() { W.set(3); W.dir = 1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw };
+    A = new Anim('anim3', o);
+    sG.addEventListener('input', () => { A.setPlaying(false); upd(); });
+    seg.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => { lam = +b.dataset.l; upd(); }));
+  })();
+
+  /* =========================================================
+     4. Subthreshold (smooth EKV-style model) and the body effect
+        ID = Kn(2nUT)²·ln²(1 + e^((VGS − VT)/(2nUT))), n = 1.5, UT = 26 mV:
+        far below VT this is ∝ e^((VGS − VT)/(nUT)), far above it is Kn(VGS − VT)².
+        Body: VT = VT0 + γ(√(2φF + VSB) − √(2φF)), γ = 0.5 √V, 2φF = 0.7 V.
+     ========================================================= */
+  (function () {
+    const ca = new Cv('cv4', 600, 380), cb = new Cv('cv4b', 600, 380), sG = $('a4g'), sS = $('a4s');
+    const W = new Sweep(sG, 0.2, 2.5, 0.35);
+    const NN = 1.5, UT = 0.026, GAM = 0.5, PHI = 0.7, SW = NN * UT * Math.LN10;
+    const ekv = v => KN * Math.pow(2 * NN * UT, 2) * Math.pow(Math.log1p(Math.exp((v - VT) / (2 * NN * UT))), 2);
+    const vtb = s => VT + GAM * (Math.sqrt(PHI + s) - Math.sqrt(PHI));
+    const LOGL = { '-12': '1 pA', '-10': '100 pA', '-8': '10 nA', '-6': '1 µA', '-4': '100 µA', '-2': '10 mA' };
+    const PA = mkP(76, 572, 30, 318, 0, 2.5, -12, -2), PB = mkP(70, 572, 30, 318, 0, 5, 0, 8.4e-3);
+    const lg = i => Math.log10(Math.max(1e-14, i));
+    let A;
+    function upd() {
+      const g = W.x, s = +sS.value;
+      $('a4go').textContent = fVs(g); $('a4so').textContent = fVs(s);
+      $('c4i').textContent = fA(ekv(g)); $('c4s').textContent = (SW * 1e3).toFixed(1) + ' mV/dec'; $('c4t').textContent = fVs(vtb(s), 3);
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const g = W.x, s = +sS.value, e = ca.begin();
+      if (e) {
+        frame(e, PA, [0, 0.5, 1, 1.5, 2, 2.5], [-12, -10, -8, -6, -4, -2], v => String(v), v => LOGL[String(v)] || '', XG, [['I', 'D'], [' (log scale)', '']]);
+        clip(e, PA);
+        e.fillStyle = 'rgba(154,164,184,.08)'; e.fillRect(PA.l, PA.t, PA.X(VT) - PA.l, PA.b - PA.t);
+        line(e, PA.X(VT), PA.t, PA.X(VT), PA.b, CUTC, 1.4, [6, 4]);
+        const sq = [], sm = [];
+        for (let v = 0; v <= 2.5001; v += 0.005) { sq.push([PA.X(v), PA.Y(lg(KN * Math.max(0, v - VT) * Math.max(0, v - VT)))]); sm.push([PA.X(v), PA.Y(lg(ekv(v)))]); }
+        pline(e, sq, 'rgba(255,255,255,.6)', 1.6, [6, 4]);
+        gline(e, sm, C.cur, 2.6);
+        const v1 = 0.5, v2 = v1 + 3 * SW, Ap = [PA.X(v1), PA.Y(lg(ekv(v1)))], Bp = [PA.X(v2), PA.Y(lg(ekv(v2)))];
+        slopeTri(e, Ap, Bp, C.v, C.cur);
+        e.restore();
+        txt(e, '3 decades in ' + (3 * SW * 1e3).toFixed(0) + ' mV', Bp[0] + 8, (Ap[1] + Bp[1]) / 2 + 6, C.v, 10, 700, 'left');
+        txt(e, 'subthreshold', PA.X(VT / 2), PA.t + 12, CUTC, 11, 700, 'center');
+        subs(e, [['V', 'T'], [' = 1 V', '']], PA.X(VT) + 6, PA.t + 12, CUTC, 11, 'left');
+        txt(e, 'smooth model', PA.r - 4, PA.Y(lg(ekv(2.5))) + 22, C.cur, 11, 700, 'right');
+        txt(e, 'square law (dashed)', PA.r - 4, PA.Y(-10.6), 'rgba(255,255,255,.7)', 10, 600, 'right');
+        qDot(e, PA.X(g), PA.Y(lg(ekv(g))), 6.5);
+        ca.wm(e);
+      }
+      const f = cb.begin();
+      if (f) {
+        frame(f, PB, [0, 1, 2, 3, 4, 5], ticks(0, 8e-3, 2e-3), v => String(v), mAf(0), XG, YI);
+        const vt = vtb(s);
+        clip(f, PB);
+        const p0 = [], p1 = [];
+        for (let v = 0; v <= 5.0001; v += 0.02) { p0.push([PB.X(v), PB.Y(KN * Math.pow(Math.max(0, v - VT), 2))]); p1.push([PB.X(v), PB.Y(KN * Math.pow(Math.max(0, v - vt), 2))]); }
+        pline(f, p0, 'rgba(255,255,255,.55)', 1.6, [6, 4]);
+        gline(f, p1, C.cur, 2.6);
+        f.restore();
+        const yA = PB.b - 14;
+        if (vt - VT > 0.05) arrow(f, PB.X(VT), yA, PB.X(vt), yA, C.v, 2, 8);
+        circ(f, PB.X(VT), PB.b, 4, '#fff'); circ(f, PB.X(vt), PB.b, 5, C.v);
+        subs(f, [['V', 'T'], [' = ' + fVs(vt, 3), '']], PB.X(vt) + 8, yA - 14, C.v, 11, 'left');
+        subs(f, [['V', 'SB'], [' = 0 (dashed)', '']], PB.l + 10, PB.t + 12, 'rgba(255,255,255,.7)', 11, 'left');
+        subs(f, [['V', 'SB'], [' = ' + fVs(s), '']], PB.l + 10, PB.t + 14 + 18 * FS, C.cur, 11, 'left');
+        cb.wm(f);
+      }
+    }
+    const o = { reset() { W.set(0.8); W.dir = 1; sS.value = 2; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw };
+    A = new Anim('anim4', o);
+    sG.addEventListener('input', () => { A.setPlaying(false); upd(); });
+    sS.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     5. NMOS and PMOS characteristics in four quadrants
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv5', 600, 420), sG = $('a5g'), seg = $('a5m');
+    const W = new Sweep(sG, 0, 5, 0.9);
+    const P = mkP(64, 572, 24, 366, -10, 10, -10e-3, 10e-3);
+    let mode = 'b', A;
+    function upd() {
+      const g = W.x, id = idOf(g, 5), r = REG[regAt(g, 5)];
+      $('a5go').textContent = fVs(g);
+      $('c5n').innerHTML = 'I<sub>D</sub> = ' + fA(id) + ', ' + r; $('c5p').innerHTML = 'I<sub>D</sub> = ' + fA(-id) + ', ' + r;
+      segSel(seg, 'm', mode);
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const g = W.x, sn = mode !== 'p', sp = mode !== 'n';
+      if (sn) { c.fillStyle = 'rgba(255,213,79,.05)'; c.fillRect(P.X(0), P.t, P.r - P.X(0), P.Y(0) - P.t); }
+      if (sp) { c.fillStyle = 'rgba(255,138,101,.06)'; c.fillRect(P.l, P.Y(0), P.X(0) - P.l, P.b - P.Y(0)); }
+      ticks(-10, 10, 2).forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (v % 4 === 0 || v === 10 || v === -10) txt(c, String(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+      ticks(-10e-3, 10e-3, 2e-3).forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (Math.round(v * 1e3) % 4 === 0) txt(c, (v * 1e3).toFixed(0), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+      line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.5); line(c, P.X(0), P.t, P.X(0), P.b, C.muted, 1.5);
+      subs(c, XD, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+      subs(c, YI, P.l - 6, P.t - 4 - 8 * FS + 10, C.muted, 12, 'left');
+      clip(c, P);
+      const curve = (gg, sgn) => { const pts = []; for (let v = 0; v <= 10.0001; v += 0.05) pts.push([P.X(sgn * v), P.Y(sgn * idOf(gg, v))]); return pts; };
+      const bound = sgn => { const pts = []; for (let v = 0; v <= 10.0001; v += 0.05) pts.push([P.X(sgn * v), P.Y(sgn * Math.min(KN * v * v * (1 + LAM * v), 0.012))]); return pts; };
+      [[sn, 1], [sp, -1]].forEach(q => {
+        if (!q[0]) return;
+        pline(c, bound(q[1]), 'rgba(255,213,79,.55)', 1.3, [6, 4]);
+        [2, 3, 4, 5].forEach(gg => pline(c, curve(gg, q[1]), VPAL[gg], 1.6));
+        if (g > VT) gline(c, curve(g, q[1]), q[1] > 0 ? '#fff' : '#ffccbc', 2.6);
+      });
+      c.restore();
+      if (sn) {
+        const wide = FS < 1.4;
+        txt(c, wide ? 'NMOS curves: first quadrant →' : 'NMOS →', P.X(-1), P.t + 14, C.v, 13, 700, 'right');
+        if (wide) subs(c, [['V', 'DS'], [' > 0, I', 'D'], [' > 0 (into the drain)', '']], P.X(-1), P.t + 34, C.muted, 10, 'right');
+        qDot(c, P.X(5), P.Y(idOf(g, 5)), 6);
+      }
+      if (sp) {
+        const wide = FS < 1.4;
+        txt(c, wide ? '← PMOS curves: third quadrant' : '← PMOS', P.X(1), P.b - 34, C.q, 13, 700, 'left');
+        if (wide) subs(c, [['V', 'DS'], [' < 0, I', 'D'], [' < 0 (out of the drain)', '']], P.X(1), P.b - 14, C.muted, 10, 'left');
+        qDot(c, P.X(-5), P.Y(-idOf(g, 5)), 6);
+      }
+      cv.wm(c);
+    }
+    const o = { reset() { W.set(3); W.dir = 1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw };
+    A = new Anim('anim5', o);
+    sG.addEventListener('input', () => { A.setPlaying(false); upd(); });
+    seg.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; upd(); }));
+  })();
+
+  /* =========================================================
+     6. Assume-and-check in a circuit (λ = 0), with the load line
+     ========================================================= */
+  (function () {
+    const ca = new Cv('cv6', 600, 360), cb = new Cv('cv6b', 600, 360), sG = $('a6g'), sR = $('a6r'), sV = $('a6v');
+    const W = new Sweep(sR, 0.5, 8, 0.9);
+    let A;
+    function solve(vdd, rd, g) {
+      const vov = g - VT;
+      if (vov <= 0) return { r: 'cut', id: 0, vds: vdd, isat: 0, vsat: vdd };
+      const isat = KN * vov * vov, vsat = vdd - isat * rd;
+      if (vsat >= vov) return { r: 'sat', id: isat, vds: vsat, isat: isat, vsat: vsat };
+      const a = KN * rd, b = 2 * a * vov + 1, vds = (b - Math.sqrt(b * b - 4 * a * vdd)) / (2 * a);
+      return { r: 'tri', id: (vdd - vds) / rd, vds: vds, isat: isat, vsat: vsat };
+    }
+    const f3 = v => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(3);
+    function cur() { const g = +sG.value, rk = W.x, vdd = +sV.value; return { g: g, rk: rk, vdd: vdd, s: solve(vdd, rk * 1e3, g) }; }
+    function upd() {
+      const q = cur(), s = q.s, vov = q.g - VT;
+      $('a6go').textContent = fVs(q.g); $('a6ro').textContent = q.rk.toFixed(2) + ' kΩ'; $('a6vo').textContent = fVs(q.vdd, 1);
+      let h;
+      if (s.r === 'cut') {
+        h = '<li>V<sub>GS</sub> = ' + fVs(q.g) + ' ≤ V<sub>T</sub> = 1 V: no channel, the transistor is off.</li>' +
+            '<li>I<sub>D</sub> = 0, so there is no drop across R<sub>D</sub>: V<sub>DS</sub> = V<sub>DD</sub> = ' + fVs(q.vdd, 1) + '.</li>' +
+            '<li class="res">Region: <b>cutoff</b>.</li>';
+      } else {
+        h = '<li>V<sub>GS</sub> = ' + fVs(q.g) + ' &gt; V<sub>T</sub>: a channel forms, V<sub>OV</sub> = ' + fVs(vov) + '.</li>' +
+            '<li>Assume saturation: I<sub>D</sub> = K<sub>n</sub>V<sub>OV</sub>² = 0.5 × ' + vov.toFixed(2) + '² = ' + (s.isat * 1e3).toFixed(3) + ' mA.</li>' +
+            '<li>V<sub>DS</sub> = V<sub>DD</sub> − I<sub>D</sub>R<sub>D</sub> = ' + q.vdd.toFixed(1) + ' − ' + (s.isat * 1e3).toFixed(3) + ' × ' + q.rk.toFixed(2) + ' = ' + f3(s.vsat) + ' V.</li>';
+        if (s.r === 'sat') h += '<li>Check V<sub>DS</sub> ≥ V<sub>OV</sub>: ' + f3(s.vsat) + ' ≥ ' + vov.toFixed(3) + ' <span class="okc">✓</span> The assumption holds.</li>' +
+            '<li class="res">Region: <b>saturation</b>, I<sub>D</sub> = ' + (s.id * 1e3).toFixed(3) + ' mA, V<sub>DS</sub> = ' + f3(s.vds) + ' V.</li>';
+        else h += '<li>Check V<sub>DS</sub> ≥ V<sub>OV</sub>: ' + f3(s.vsat) + ' &lt; ' + vov.toFixed(3) + ' <span class="bad">✗</span> The assumption fails.</li>' +
+            '<li>Use the triode equation with the circuit: V<sub>DD</sub> − V<sub>DS</sub> = R<sub>D</sub>K<sub>n</sub>[2V<sub>OV</sub>V<sub>DS</sub> − V<sub>DS</sub>²], a quadratic in V<sub>DS</sub>; take the root below V<sub>OV</sub>.</li>' +
+            '<li class="res">Region: <b>triode</b>, V<sub>DS</sub> = ' + f3(s.vds) + ' V, I<sub>D</sub> = ' + (s.id * 1e3).toFixed(3) + ' mA.</li>';
+      }
+      $('st6').innerHTML = h;
+      if (A) A.dirty = true;
+    }
+    function resistor(c, x, y0, y1, col) {
+      const n = 6, h = (y1 - y0) / n, w = 10, pts = [[x, y0]];
+      for (let k = 0; k < n; k++) { pts.push([x + (k % 2 ? -w : w), y0 + h * (k + 0.5)]); }
+      pts.push([x, y1]); pline(c, pts, col, 2.2);
+    }
+    function draw() {
+      const q = cur(), s = q.s, c = ca.begin();
+      const RC = { cut: CUTC, tri: TRI, sat: SAT };
+      if (c) {
+        const xd = 380, xs = 341, ys = 209, sc = 1.5, xg = 170;
+        line(c, xd - 40, 34, xd + 40, 34, C.wire, 2.4);
+        subs(c, [['V', 'DD'], [' = ' + fVs(q.vdd, 1), '']], xd + 48, 34, C.v, 12, 'left');
+        line(c, xd, 34, xd, 50, C.wire, 2.2); resistor(c, xd, 50, 112, C.wire); line(c, xd, 112, xd, ys - 46 * sc, C.wire, 2.2);
+        subs(c, [['R', 'D'], [' = ' + q.rk.toFixed(2) + ' kΩ', '']], xd - 20, 81, C.text, 12, 'right');
+        sym(c, xs, ys, sc, { three: true });
+        ground(c, xd, ys + 46 * sc);
+        line(c, xs - 40 * sc, ys, xg, ys, C.wire, 2.2); line(c, xg, ys, xg, ys + 18, C.wire, 2.2);
+        circ(c, xg, ys + 36, 18, null, C.wire, 2.2);
+        txt(c, '+', xg, ys + 27, C.text, 13, 700, 'center'); txt(c, '−', xg, ys + 46, C.text, 13, 700, 'center');
+        line(c, xg, ys + 54, xg, ys + 66, C.wire, 2.2); ground(c, xg, ys + 66);
+        subs(c, [['V', 'GS'], [' = ' + fVs(q.g), '']], xg - 26, ys + 36, C.v, 12, 'right');
+        circ(c, xd, 124, 4, C.wire);
+        subs(c, [['V', 'DS'], [' = ' + f3(s.vds) + ' V', '']], xd + 14, 124, C.v, 12, 'left');
+        if (s.id > 1e-9) { arrow(c, xd + 26, 54, xd + 26, 106, C.cur, 2.4, 8); subs(c, [['I', 'D'], [' = ' + (s.id * 1e3).toFixed(3) + ' mA', '']], xd + 36, 80, C.cur, 12, 'left'); }
+        txt(c, REG[s.r], 24, 330, RC[s.r], 14, 700, 'left');
+        ca.wm(c);
+      }
+      const e = cb.begin();
+      if (e) {
+        const vdd = q.vdd, rd = q.rk * 1e3, g = q.g, vov = g - VT;
+        const ym0 = Math.max(vdd / rd, KN * Math.max(0, vov) * Math.max(0, vov) * 1.05, 1e-3) * 1.12, st = niceStep(ym0, 5), ym = Math.ceil(ym0 / st) * st;
+        const P = mkP(70, 572, 30, 292, 0, vdd, 0, ym), xst = vdd > 8 ? 2 : 1;
+        regions(e, P, KN, 0);
+        frame(e, P, ticks(0, vdd, xst), ticks(0, ym, st), v => String(v), v => (v * 1e3).toFixed(st < 1e-3 ? 1 : 0), XD, YI);
+        clip(e, P);
+        const bp = []; for (let v = 0; v <= vdd + 1e-9; v += vdd / 200) bp.push([P.X(v), P.Y(KN * v * v)]); pline(e, bp, 'rgba(255,213,79,.6)', 1.4, [6, 4]);
+        if (vov > 0) { const pts = []; for (let v = 0; v <= vdd + 1e-9; v += vdd / 300) pts.push([P.X(v), P.Y(idOf(g, v, KN, 0))]); gline(e, pts, C.cur, 2.6); }
+        line(e, P.X(0), P.Y(vdd / rd), P.X(vdd), P.Y(0), C.v, 2.2);
+        e.restore();
+        txt(e, 'load line', P.X(vdd * 0.8), P.Y(vdd / rd * 0.2) + 16, C.v, 11, 700, 'right');
+        subs(e, [['V', 'DD'], ['/R', 'D'], [' = ' + (vdd / rd * 1e3).toFixed(2) + ' mA', '']], P.l + 8, P.Y(vdd / rd) - 12, C.v, 10, 'left');
+        if (vov > 0) subs(e, [['V', 'GS'], [' = ' + fVs(g), '']], P.r - 4, P.Y(idOf(g, vdd, KN, 0)) - 12, C.cur, 11, 'right');
+        txt(e, 'triode', P.l + 8, P.t + 12, TRI, 11, 700, 'left');
+        qDot(e, P.X(s.vds), P.Y(s.id), 6.5);
+        cb.wm(e);
+      }
+    }
+    const o = { reset() { sG.value = 3; sV.value = 10; W.set(2); W.dir = 1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw };
+    A = new Anim('anim6', o);
+    sR.addEventListener('input', () => { A.setPlaying(false); upd(); });
+    [sG, sV].forEach(x => x.addEventListener('input', upd));
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
