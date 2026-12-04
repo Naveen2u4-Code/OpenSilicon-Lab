@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Use the EDA Tools from VS Code with WSL · OpenSilicon Lab</title>
+  <meta name="description" content="Step-by-step guide with screenshots: connect VS Code on Windows to the EDA tools in WSL Ubuntu, then simulate with Icarus, view waves in GTKWave, lint with Verilator, synthesize with Yosys, build for iCE40, run ngspice and xschem, and test with cocotb.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="install.html" class="active">Install EDA tools</a>
+        <a href="index.html#track-digital">Digital VLSI</a>
+        <a href="index.html#track-analog">Analog VLSI</a>
+        <a href="edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section style="padding-bottom:1rem">
+      <div class="eyebrow">Step 0 · Setup · Editor</div>
+      <h1>Use the EDA tools from VS Code with WSL</h1>
+      <p class="lede">Edit in VS Code on Windows while every tool runs in Ubuntu inside WSL: Icarus Verilog, GTKWave, Verilator, Yosys, nextpnr, ngspice, xschem and cocotb. Each step below has a screenshot of what you should see. The screenshots come from a Windows 11 laptop running the demo project you can download in step 6.</p>
+      <div class="routes">
+        <a class="panel route" href="install.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Route A</div>
+          <b>IIC-OSIC-TOOLS container →</b>
+          <p>All tools in one Docker image.</p>
+        </a>
+        <a class="panel route" href="install-native.html" style="text-decoration:none;color:inherit">
+          <div class="eyebrow">Route B</div>
+          <b>Native install, tool by tool →</b>
+          <p>Install the tools in Ubuntu or WSL first, then come back here.</p>
+        </a>
+        <div class="panel route" style="border-left:4px solid var(--accent)">
+          <div class="eyebrow">You are here</div>
+          <b>VS Code + WSL</b>
+          <p>One editor for RTL, testbenches, SPICE decks and Python, with the tools one click away.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>On this page</b>
+        <ol>
+          <li><a href="#how">How it fits together</a></li>
+          <li><a href="#before">Before you start</a></li>
+          <li><a href="#connect">Connect VS Code to WSL</a></li>
+          <li><a href="#extensions">Install the extensions</a></li>
+          <li><a href="#path">Make the tools visible</a></li>
+          <li><a href="#demo">Get the demo project</a></li>
+          <li><a href="#sim">Simulate in the terminal</a></li>
+          <li><a href="#waves">Waveforms in GTKWave</a></li>
+          <li><a href="#lint">Lint as you save</a></li>
+          <li><a href="#tasks">One-click tasks</a></li>
+          <li><a href="#synth">Synthesis and FPGA build</a></li>
+          <li><a href="#analog">ngspice and xschem</a></li>
+          <li><a href="#cocotb">cocotb in Python</a></li>
+          <li><a href="#trouble">Troubleshooting</a></li>
+        </ol>
+        <div class="progress">
+          <div class="bar"><i></i></div>
+          <small>0 steps done</small>
+          <div><button type="button" class="btn" id="reset-progress" style="margin-top:.5rem;font-size:.8rem;padding:.2rem .6rem">Reset ticks</button></div>
+        </div>
+      </aside>
+
+      <article class="doc">
+        <!-- ============================================================ -->
+        <section id="how">
+          <h2>1. How it fits together</h2>
+          <p>VS Code has two halves. The <b>window</b> (editor, menus, the screenshots below) runs on Windows. The <b>VS Code Server</b> runs inside Ubuntu. When you open a folder "in WSL", everything that touches files or runs commands happens in Linux:</p>
+          <ul>
+            <li>the integrated terminal is a Linux <code>bash</code> shell, so <code>iverilog</code>, <code>yosys</code> or <code>ngspice</code> work exactly as in the Ubuntu terminal;</li>
+            <li>extensions such as the Verilog linter and Python run in Linux and call the Linux tools;</li>
+            <li>graphical tools started from the terminal (GTKWave, xschem, Magic, KLayout) open as normal windows on the Windows desktop through <b>WSLg</b>.</li>
+          </ul>
+          <p>You never install the EDA tools on Windows. The green <b>WSL: Ubuntu</b> button in the bottom-left corner tells you the window is connected.</p>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="before">
+          <h2>2. Before you start</h2>
+          <ul>
+            <li><b>Windows 11</b>, or Windows 10 with WSL from the Microsoft Store, so that Linux GUI windows (WSLg) work.</li>
+            <li><b>Ubuntu in WSL2</b> with the tools installed. Follow the <a href="install-native.html">native install guide</a> (at least Icarus, GTKWave, Verilator, Yosys, ngspice and cocotb).</li>
+            <li><b>VS Code for Windows</b> from <a href="https://code.visualstudio.com" target="_blank" rel="noopener">code.visualstudio.com</a>. Keep the installer's option <i>Add to PATH</i> ticked.</li>
+          </ul>
+          <div class="step"><input type="checkbox" data-key="v-before"><span class="step-title">Check WSL from PowerShell</span></div>
+          <div class="step-body">
+            <div class="shell-label">PowerShell</div>
+<pre data-copy><span class="p">PS&gt; </span>wsl -l -v          <span class="c"># Ubuntu should show VERSION 2</span>
+<span class="p">PS&gt; </span>wsl --update</pre>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="connect">
+          <h2>3. Connect VS Code to WSL</h2>
+          <div class="step"><input type="checkbox" data-key="v-wslext"><span class="step-title">Install the WSL extension (on Windows)</span></div>
+          <div class="step-body">
+            <p>In VS Code press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, search for <b>WSL</b> and install the one published by Microsoft (<code>ms-vscode-remote.remote-wsl</code>). This is the only extension you install on the Windows side.</p>
+          </div>
+          <div class="step"><input type="checkbox" data-key="v-connect"><span class="step-title">Open a WSL window</span></div>
+          <div class="step-body">
+            <p>Either way works:</p>
+            <ul>
+              <li><b>From Ubuntu:</b> in an Ubuntu terminal, go to your project folder and type <code>code .</code>. The first time, VS Code downloads its server into <code>~/.vscode-server</code> (about a minute).</li>
+              <li><b>From VS Code:</b> click the remote button in the bottom-left corner (or press <kbd>F1</kbd> and run <b>Remote: Show Remote Menu</b>) and choose <b>Connect to WSL</b>. Then <b>File › Open Folder</b> shows the Linux file system.</li>
+            </ul>
+<pre data-copy><span class="p">$ </span>mkdir -p ~/eda/designs &amp;&amp; cd ~/eda/designs
+<span class="p">$ </span>code .</pre>
+            <figure class="shot">
+              <a href="assets/img/vscode/01-remote-menu.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/01-remote-menu.webp" width="1440" height="315" loading="lazy" alt="VS Code remote menu listing Connect to WSL, Connect to WSL using Distro, Reopen Folder in Windows and Show Log. The Explorer shows the folder eda-vscode-demo marked WSL: Ubuntu."></a>
+              <figcaption>The remote menu. Once connected, the Explorer title and the window title end in <b>[WSL: Ubuntu]</b> and the bottom-left button reads <b>WSL: Ubuntu</b>. <b>Reopen Folder in Windows</b> leaves WSL again.</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="extensions">
+          <h2>4. Install the extensions inside WSL</h2>
+          <p>Extensions that read code or run tools must be installed <i>in WSL</i>. With the WSL window open, the Extensions view shows an <b>Install in WSL: Ubuntu</b> button for them. Install:</p>
+          <ul>
+            <li><b>Verilog-HDL/SystemVerilog/Bluespec SystemVerilog</b> (<code>mshr-h.veriloghdl</code>): highlighting, go to definition, and linting with Verilator, Icarus or Verible.</li>
+            <li><b>Python</b> (<code>ms-python.python</code>): for cocotb testbenches.</li>
+            <li>Optional: <b>TerosHDL</b> (schematic and FSM viewers, documentation), <b>Error Lens</b> (shows lint messages at the end of the line, as in the screenshots).</li>
+          </ul>
+          <div class="step"><input type="checkbox" data-key="v-ext"><span class="step-title">Install from the WSL terminal (alternative)</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>code --install-extension mshr-h.veriloghdl
+<span class="p">$ </span>code --install-extension ms-python.python</pre>
+            <figure class="shot">
+              <a href="assets/img/vscode/02-extensions.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/02-extensions.webp" width="1180" height="550" loading="lazy" alt="Extensions view showing the workspace recommendations Python (installing), WSL and Verilog-HDL/SystemVerilog, next to counter.v open in the editor with syntax highlighting."></a>
+              <figcaption>The demo project recommends its extensions (<code>.vscode/extensions.json</code>), so VS Code offers to install them when you open it. Here Python is being installed into WSL.</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="path">
+          <h2>5. Make the tools visible to VS Code</h2>
+          <p>The VS Code terminal is an ordinary <code>bash</code> that reads <code>~/.bashrc</code>, so it finds every tool your Ubuntu terminal finds. Tools installed with <code>apt</code> (in <code>/usr/bin</code>) or into <code>~/.local/bin</code> need nothing more. If you installed tools somewhere else, add their <code>bin</code> folders once:</p>
+<pre data-copy><span class="p">$ </span>cat &gt;&gt; ~/.bashrc &lt;&lt;'EOF'
+# EDA tools in custom folders
+export PATH="$HOME/eda/tools/bin:/opt/verible/bin:$PATH"
+source ~/venvs/eda/bin/activate     # cocotb environment
+EOF</pre>
+          <p>Change the paths to where your tools are. Then close every VS Code window and reopen the folder, because the VS Code Server keeps the environment it started with.</p>
+          <div class="step"><input type="checkbox" data-key="v-path"><span class="step-title">Check from the VS Code terminal</span></div>
+          <div class="step-body">
+            <p>Open the terminal with <kbd>Ctrl</kbd>+<kbd>`</kbd> and run:</p>
+<pre data-copy>for t in iverilog vvp gtkwave verilator yosys nextpnr-ice40 icepack ngspice xschem cocotb-config; do
+  printf "%-15s %s\n" "$t" "$(command -v $t || echo MISSING)"
+done</pre>
+            <p>Every line should show a path. A tool you have not installed yet shows <b>MISSING</b>.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="demo">
+          <h2>6. Get the demo project</h2>
+          <p>A small project to try every tool: a 4-bit counter, its testbench, a buggy copy for the linter, an RC SPICE deck, a cocotb test, a <code>Makefile</code> and ready-made VS Code tasks and settings.</p>
+          <p><a class="btn" href="labs/vscode/eda-vscode-demo.zip" download>Download eda-vscode-demo.zip</a></p>
+          <div class="step"><input type="checkbox" data-key="v-demo"><span class="step-title">Unzip it in your Linux home and open it</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>cd ~
+<span class="p">$ </span>unzip /mnt/c/Users/&lt;you&gt;/Downloads/eda-vscode-demo.zip    <span class="c"># sudo apt install unzip if missing</span>
+<span class="p">$ </span>cd eda-vscode-demo &amp;&amp; code .</pre>
+            <pre class="mini">eda-vscode-demo/
+├── rtl/counter.v, rtl/counter_bug.v     design and a copy with two mistakes
+├── tb/tb_counter.v                      Icarus testbench, dumps build/counter.vcd
+├── spice/rc.spice                       RC step response for ngspice
+├── cocotb/test_counter.py, Makefile     Python testbench
+├── counter.gtkw, zoomfit.tcl            GTKWave signal list and zoom
+├── Makefile                             make sim | wave | lint | synth | fpga | spice | cocotb
+└── .vscode/tasks.json, settings.json, extensions.json</pre>
+            <div class="callout warn">Keep projects in the Linux file system (<code>~/…</code>), not under <code>/mnt/c</code> or <code>/mnt/d</code>. Simulation and synthesis on Windows drives are many times slower, and file watching is unreliable there.</div>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="sim">
+          <h2>7. Simulate in the integrated terminal</h2>
+          <div class="step"><input type="checkbox" data-key="v-sim"><span class="step-title">Run the Icarus simulation</span></div>
+          <div class="step-body">
+            <p>Open <code>rtl/counter.v</code> from the Explorer, press <kbd>Ctrl</kbd>+<kbd>`</kbd> for the terminal and run:</p>
+<pre data-copy><span class="p">$ </span>make sim</pre>
+            <figure class="shot">
+              <a href="assets/img/vscode/03-terminal-sim.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/03-terminal-sim.webp" width="1440" height="756" loading="lazy" alt="VS Code connected to WSL with counter.v in the editor and the terminal showing iverilog and vvp output ending in PASS: q = 10 after 10 enabled clocks."></a>
+              <figcaption><code>make sim</code> runs <code>iverilog</code> and <code>vvp</code> in Ubuntu. The testbench enables the counter for 10 clocks and prints <b>PASS: q = 10</b>.</figcaption>
+            </figure>
+          </div>
+          <div class="callout warn">The terminal drop-down (next to <b>+</b>) must say <b>bash</b>. If it says <b>powershell</b>, the window is not connected to WSL or you opened a local terminal, and every tool reports "not recognized":
+            <figure class="shot" style="margin:.6rem 0 0">
+              <a href="assets/img/vscode/12-wrong-terminal.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/12-wrong-terminal.webp" width="1440" height="310" loading="lazy" alt="A PowerShell terminal in VS Code showing the error: make is not recognized, CommandNotFoundException."></a>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="waves">
+          <h2>8. Waveforms in GTKWave</h2>
+          <div class="step"><input type="checkbox" data-key="v-wave"><span class="step-title">Open the VCD from the terminal</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>make wave         <span class="c"># gtkwave -S zoomfit.tcl build/counter.vcd counter.gtkw &amp;</span></pre>
+            <p>GTKWave runs in Ubuntu but its window appears on the Windows desktop. The <code>.gtkw</code> file chooses the signals, and the small Tcl script zooms to fit. In your own projects, add signals from the tree on the left and save the layout with <b>File › Write Save File</b>.</p>
+            <figure class="shot">
+              <a href="assets/img/vscode/04-gtkwave.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/04-gtkwave.webp" width="1440" height="756" loading="lazy" alt="GTKWave window titled build/counter.vcd over VS Code, showing clk, rst, en and q counting from 0 to 10."></a>
+              <figcaption>The GTKWave window over VS Code: <code>q</code> counts 0 to 10 while <code>en</code> is high. The <b>&amp;</b> at the end of the command keeps the terminal free.</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="lint">
+          <h2>9. Lint every time you save</h2>
+          <p>The demo's <code>.vscode/settings.json</code> tells the Verilog-HDL extension to check each file with Verilator when you open or save it:</p>
+<pre data-copy>{
+  "verilog.linting.linter": "verilator",
+  "verilog.linting.verilator.arguments": "-Wall"
+}</pre>
+          <div class="step"><input type="checkbox" data-key="v-lint"><span class="step-title">Open the buggy counter and save it</span></div>
+          <div class="step-body">
+            <p>Open <code>rtl/counter_bug.v</code>, press <kbd>Ctrl</kbd>+<kbd>S</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> for the Problems panel.</p>
+            <figure class="shot">
+              <a href="assets/img/vscode/07-lint.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/07-lint.webp" width="1440" height="756" loading="lazy" alt="counter_bug.v with two lines underlined. The Problems panel lists Signal is not used: load (UNUSEDSIGNAL) and Operator ASSIGNDLY expects 4 bits but ADD generates 5 bits (WIDTH)."></a>
+              <figcaption>Verilator finds both mistakes: the unused input <code>load</code> and a 5-bit sum stored in a 4-bit register. Click a problem to jump to its line. The same check from the terminal is <code>make lint-bug</code>.</figcaption>
+            </figure>
+            <p>To use another linter, set <code>verilog.linting.linter</code> to <code>iverilog</code> or <code>verible</code> (the last needs <code>verible-verilog-lint</code> on <code>PATH</code>). Use <code>"verilator"</code> for SystemVerilog.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="tasks">
+          <h2>10. One-click tasks</h2>
+          <p>Tasks turn each command into a menu item. The demo's <code>.vscode/tasks.json</code> defines seven, each one simply calling <code>make</code>:</p>
+<pre data-copy>{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Simulate (Icarus)",  "type": "shell", "command": "make sim",
+      "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Waveform (GTKWave)", "type": "shell", "command": "make wave",  "problemMatcher": [] },
+    { "label": "Lint (Verilator)",   "type": "shell", "command": "make lint",  "problemMatcher": [] },
+    { "label": "Synthesize (Yosys)", "type": "shell", "command": "make synth", "problemMatcher": [] },
+    { "label": "FPGA build (iCE40)", "type": "shell", "command": "make fpga",  "problemMatcher": [] },
+    { "label": "SPICE (ngspice)",    "type": "shell", "command": "make spice", "problemMatcher": [] },
+    { "label": "Testbench (cocotb)", "type": "shell", "command": "make cocotb","problemMatcher": [] }
+  ]
+}</pre>
+          <div class="step"><input type="checkbox" data-key="v-tasks"><span class="step-title">Run a task</span></div>
+          <div class="step-body">
+            <p><b>Terminal › Run Task…</b> (or <kbd>F1</kbd> › <b>Tasks: Run Task</b>) lists them. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> runs the default build task, here the simulation.</p>
+            <figure class="shot">
+              <a href="assets/img/vscode/05-run-task.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/05-run-task.webp" width="1440" height="375" loading="lazy" alt="The Select the task to run list: FPGA build (iCE40), Lint (Verilator), Simulate (Icarus), SPICE (ngspice), Synthesize (Yosys), Testbench (cocotb), Waveform (GTKWave)."></a>
+              <figcaption>The task list. Each entry runs in its own terminal tab.</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="synth">
+          <h2>11. Synthesis and FPGA build</h2>
+          <div class="step"><input type="checkbox" data-key="v-synth"><span class="step-title">Synthesize with Yosys</span></div>
+          <div class="step-body">
+            <p>Run the <b>Synthesize (Yosys)</b> task, or <code>make synth</code>. Yosys maps the counter to generic gates and prints the cell count:</p>
+            <figure class="shot">
+              <a href="assets/img/vscode/06-task-output.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/06-task-output.webp" width="1440" height="756" loading="lazy" alt="Terminal tab named Synthesize (Yosys) - Task showing Executing task: make synth and a cell list with ANDNOT, NAND, NOT, four SDFFE flip-flops, XNOR and two XOR cells."></a>
+              <figcaption>Four <code>$_SDFFE_</code> cells are the 4-bit register (flip-flops with synchronous reset and enable); the XOR, XNOR, NAND and NOT cells form the +1 adder.</figcaption>
+            </figure>
+          </div>
+          <div class="step"><input type="checkbox" data-key="v-fpga"><span class="step-title">Build an iCE40 bitstream</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>make fpga
+<span class="c"># yosys synth_ice40 → nextpnr-ice40 --hx1k → icepack → build/counter.bin (32 220 bytes)</span></pre>
+            <p>The build needs Yosys, nextpnr-ice40 and the IceStorm tools (<code>sudo apt install nextpnr-ice40 fpga-icestorm</code>). Without a pin file, nextpnr places the pins itself and warns about it. That is fine for a build test.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="analog">
+          <h2>12. ngspice and xschem</h2>
+          <div class="step"><input type="checkbox" data-key="v-spice"><span class="step-title">Run a SPICE deck</span></div>
+          <div class="step-body">
+            <p>Open <code>spice/rc.spice</code> and run <code>make spice</code> (or the <b>SPICE (ngspice)</b> task). The deck charges a 1 µF capacitor through 1 kΩ and measures when the output reaches 63.2 %:</p>
+            <figure class="shot">
+              <a href="assets/img/vscode/08-ngspice.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/08-ngspice.webp" width="1440" height="756" loading="lazy" alt="rc.spice in the editor and the terminal showing ngspice output t63 = 1.000171e-03 and two printed output voltages."></a>
+              <figcaption><code>t63 = 1.000 ms</code>, which is the time constant RC = 1 kΩ × 1 µF.</figcaption>
+            </figure>
+          </div>
+          <div class="step"><input type="checkbox" data-key="v-xschem"><span class="step-title">Open a schematic in xschem</span></div>
+          <div class="step-body">
+            <p>xschem is a GUI program, so start it from the terminal with <code>&amp;</code>. Its window opens next to VS Code. To try one of the examples that come with xschem (the folder depends on how you installed it):</p>
+<pre data-copy><span class="p">$ </span>mkdir -p xschem
+<span class="p">$ </span>cp $(ls /usr/share/doc/xschem/examples/test_ne555.sch \
+        /usr/local/share/doc/xschem/examples/test_ne555.sch 2&gt;/dev/null | head -1) xschem/
+<span class="p">$ </span>xschem xschem/test_ne555.sch &amp;</pre>
+            <figure class="shot">
+              <a href="assets/img/vscode/11-xschem.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/11-xschem.webp" width="1440" height="756" loading="lazy" alt="The xschem window showing the NE555 timer example schematic with its waveform graph, opened from the VS Code terminal."></a>
+              <figcaption>The NE555 example in xschem. If a part shows <b>MISSING SYMBOL</b>, xschem cannot find its library: check <code>XSCHEM_LIBRARY_PATH</code> in your <code>xschemrc</code> (Ubuntu's package stores some example files compressed as <code>.sym.gz</code>; unpack them with <code>gunzip</code>).</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="cocotb">
+          <h2>13. cocotb testbenches in Python</h2>
+          <div class="step"><input type="checkbox" data-key="v-interp"><span class="step-title">Point VS Code at your cocotb environment</span></div>
+          <div class="step-body">
+            <p>Open <code>cocotb/test_counter.py</code>. If the imports are underlined with <i>Import "cocotb.clock" could not be resolved</i>, VS Code is using the system Python, which does not have cocotb. Press <kbd>F1</kbd>, run <b>Python: Select Interpreter</b>, choose <b>Enter interpreter path…</b> and type the Python inside your virtual environment, for example <code>~/venvs/eda/bin/python</code>.</p>
+            <figure class="shot">
+              <a href="assets/img/vscode/09-interpreter.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/09-interpreter.webp" width="1440" height="225" loading="lazy" alt="Select Interpreter list with Create Virtual Environment, Enter interpreter path, and the system Python 3.12.3 at /usr/bin/python3 selected."></a>
+              <figcaption>The interpreter list. Your cocotb environment may not be listed; use <b>Enter interpreter path…</b>. The selected interpreter is shown at the right of the status bar.</figcaption>
+            </figure>
+          </div>
+          <div class="step"><input type="checkbox" data-key="v-cocotb"><span class="step-title">Run the test</span></div>
+          <div class="step-body">
+<pre data-copy><span class="p">$ </span>source ~/venvs/eda/bin/activate     <span class="c"># if not already in ~/.bashrc</span>
+<span class="p">$ </span>make cocotb</pre>
+            <figure class="shot">
+              <a href="assets/img/vscode/10-cocotb.webp" target="_blank" rel="noopener" title="Open full size"><img src="assets/img/vscode/10-cocotb.webp" width="1440" height="756" loading="lazy" alt="test_counter.py with no import warnings, the status bar showing the cocotb virtual environment, and the terminal showing the cocotb summary TESTS=1 PASS=1 FAIL=0 SKIP=0."></a>
+              <figcaption>With the right interpreter the warnings disappear. cocotb drives the counter through Icarus and reports <b>PASS</b>. (On this laptop the environment is called <code>cocotb-venv</code>; yours is whatever you created in the native guide.)</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- ============================================================ -->
+        <section id="trouble">
+          <h2>14. Troubleshooting</h2>
+          <details>
+            <summary><code>code: command not found</code> in Ubuntu</summary>
+            <p>VS Code adds itself to the Windows <code>PATH</code>, and WSL normally inherits it. Close and reopen the Ubuntu terminal after installing VS Code. If it still fails, check that <code>/etc/wsl.conf</code> does not set <code>appendWindowsPath = false</code>, or open the folder from VS Code with <b>Connect to WSL</b> and <b>File › Open Folder</b>.</p>
+          </details>
+          <details>
+            <summary>A tool works in the Ubuntu terminal but not in VS Code</summary>
+            <p>The VS Code Server keeps the environment it started with. After changing <code>~/.bashrc</code>, close all VS Code windows, run <code>wsl --shutdown</code> in PowerShell, and reopen the folder. Also check the terminal says <b>bash</b>, not <b>powershell</b>.</p>
+          </details>
+          <details>
+            <summary>GTKWave, xschem or KLayout windows do not appear</summary>
+            <p>Run <code>wsl --update</code> in PowerShell and restart WSL with <code>wsl --shutdown</code>. In Ubuntu, <code>echo $DISPLAY $WAYLAND_DISPLAY</code> should print <code>:0 wayland-0</code>. Do not set <code>DISPLAY</code> yourself in <code>~/.bashrc</code>; old VcXsrv instructions do this and break WSLg.</p>
+          </details>
+          <details>
+            <summary>The linter shows nothing</summary>
+            <p>Check that the Verilog extension is installed <i>in WSL</i> (its entry in the Extensions view has no "Install in WSL" button), that <code>verilator</code> is on <code>PATH</code>, and that you saved the file. <b>View › Output</b> and the <b>Verilog</b> channel show the command the extension ran.</p>
+          </details>
+          <details>
+            <summary>Programming a real FPGA board from WSL</summary>
+            <p>WSL cannot see USB devices on its own. Install <a href="https://github.com/dorssel/usbipd-win" target="_blank" rel="noopener">usbipd-win</a> on Windows (<code>winget install usbipd</code>), then in an Admin PowerShell run <code>usbipd list</code>, <code>usbipd bind --busid &lt;id&gt;</code> and <code>usbipd attach --wsl --busid &lt;id&gt;</code>. The board then shows up in <code>lsusb</code> and <code>iceprog</code> or <code>openFPGALoader</code> can reach it. Simulation and synthesis never need this.</p>
+          </details>
+          <details>
+            <summary>Vendor tools (Vivado, Quartus)</summary>
+            <p>If they are installed on Windows, run them from Windows. VS Code can still edit the same files: open the folder through <code>\\wsl$\Ubuntu\home\&lt;you&gt;\…</code>, or keep vendor projects on a Windows drive.</p>
+          </details>
+        </section>
+
+        <section>
+          <div class="panel" style="padding:1rem 1.2rem;border-left:4px solid var(--ok)">
+            <b>Everything working?</b> Copy the demo's <code>.vscode</code> folder and <code>Makefile</code> pattern into your lab folders, then start with <a href="index.html#syllabus-index">D01 Digital electronics</a> or <a href="index.html#syllabus-index">A01 Circuit analysis</a>.
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">Open-source EDA setup guide · Screenshots: VS Code 1.148 with the WSL extension on Windows 11, Ubuntu 24.04 in WSL2.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

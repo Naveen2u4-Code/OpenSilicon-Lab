@@ -23,7 +23,7 @@
         });
       });
     });
-    var onInstall = isPage("install.html") || isPage("install-native.html");
+    var onInstall = isPage("install.html") || isPage("install-native.html") || isPage("install-vscode.html");
     var onSkills = isPage("skills.html");
     var onIntern = isPage("internships.html");
     var onShuttle = isPage("shuttles.html");
