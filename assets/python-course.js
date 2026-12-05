@@ -1,0 +1,126 @@
+/* Python course: single source of truth for python/index.html and the "Python" menu in shell.js.
+   When a lesson page is built, set its `page` (relative to the site root), e.g. "python/p01-first-steps.html". */
+window.PYCOURSE = {
+  phases: [
+    {
+      id: "basics", title: "Basics", world: 1,
+      blurb: "Write and run your first programs: values, text, decisions, loops and functions.",
+      lessons: [
+        { n: 1, title: "First steps", page: null,
+          topics: ["Installing Python 3 and VS Code", "The interactive shell (REPL)", "Scripts and running them", "print() and input()", "Comments", "Reading an error message"],
+          lab: "A script that greets the user and prints a chip's name, node and die size",
+          arcade: "Power-on: wake Bit Bot with its first commands" },
+        { n: 2, title: "Numbers, variables and operators", page: null,
+          topics: ["int, float, bool", "Variables and names", "+ − * / // % **", "Operator precedence", "Bitwise & | ^ ~ << >>", "bin(), hex(), int(text, 2)"],
+          lab: "A unit converter: nanometres, microns, picoseconds, megahertz; a register bit-field calculator",
+          arcade: "Bit Flipper: set and clear register bits with expressions" },
+        { n: 3, title: "Strings and text", page: null,
+          topics: ["Indexing and slicing", "String methods", "f-strings", "Format specs: {x:08b}, {x:#06x}, {t:.3f}", "Escape characters", "Immutability"],
+          lab: "Print a truth table and a formatted timing summary",
+          arcade: "Signal Decoder: turn bit strings into messages" },
+        { n: 4, title: "Decisions and loops", page: null,
+          topics: ["Comparison and logical operators", "if / elif / else", "while", "for and range()", "break, continue, else on loops", "Nested loops"],
+          lab: "A number-guessing game; generate every input pattern of a 4-input gate",
+          arcade: "Probe Station: steer Bit Bot across the die with loops" },
+        { n: 5, title: "Functions", page: null,
+          topics: ["def and return", "Parameters, defaults, keyword arguments", "Scope: local and global", "Docstrings", "Recursion, first look", "lambda"],
+          lab: "A library of small helpers: parity, Gray code, two's complement",
+          arcade: "Reusable Routines: solve big mazes with your own functions" }
+      ]
+    },
+    {
+      id: "ds", title: "Data structures", world: 2,
+      blurb: "Hold and organise data: lists, dictionaries, sets, stacks, queues, trees and graphs, and how fast each one is.",
+      lessons: [
+        { n: 6, title: "Lists and tuples", page: null,
+          topics: ["Creating, indexing, slicing", "append, insert, pop, remove", "Sorting with key=", "List comprehensions", "Tuples and unpacking", "Aliasing versus copying"],
+          lab: "Statistics of a list of measured delays: min, max, mean, median, outliers",
+          arcade: "Wafer Sorter: bin dies by test result" },
+        { n: 7, title: "Dictionaries and sets", page: null,
+          topics: ["Keys and values", "get(), setdefault(), items()", "Counting with dicts and Counter", "Nested dicts", "Sets and set algebra", "Hashing, in one picture"],
+          lab: "A tiny netlist as a dict: fan-out of every net, nets with no driver",
+          arcade: "Netlist Librarian: find the busiest net" },
+        { n: 8, title: "Stacks, queues and heaps", page: null,
+          topics: ["A list as a stack", "collections.deque as a queue", "heapq: a priority queue", "bisect", "Big-O: why it matters", "Timing your own code"],
+          lab: "Check bracket balance in a Verilog file; schedule jobs by priority",
+          arcade: "Job Scheduler: keep the licence queue moving" },
+        { n: 9, title: "Searching, sorting and recursion", page: null,
+          topics: ["Linear and binary search", "Selection, insertion and merge sort", "Recursion done properly", "Comparing algorithms by measurement", "sorted() and its guarantees"],
+          lab: "Race four sorting algorithms and plot their running times",
+          arcade: "Sort Race: beat the clock with the right algorithm" },
+        { n: 10, title: "Linked lists, trees and graphs", page: null,
+          topics: ["Nodes and references", "Linked lists", "Binary search trees", "Graphs as adjacency lists", "BFS and DFS", "Topological sort"],
+          lab: "Levelise a gate netlist with a topological sort; route on a grid with breadth-first search",
+          arcade: "Maze Router: connect pins around blockages (world boss)" }
+      ]
+    },
+    {
+      id: "real", title: "Writing real programs", world: 3,
+      blurb: "Programs that read files, survive bad input, are organised into classes and modules, and run from the command line.",
+      lessons: [
+        { n: 11, title: "Files, errors and modules", page: null,
+          topics: ["open() and with", "CSV and JSON", "pathlib", "try / except / finally", "Raising your own errors", "Modules, imports and __name__"],
+          lab: "Read a CSV of test results and write a JSON summary",
+          arcade: "Log Miner: dig the failures out of a simulation log" },
+        { n: 12, title: "Object-oriented Python", page: null,
+          topics: ["Classes and objects", "__init__ and methods", "Inheritance", "Special methods: __repr__, __eq__, __lt__", "dataclasses", "When not to use a class"],
+          lab: "Gate, Net and Circuit classes that evaluate a small circuit",
+          arcade: "Gate Builder: assemble working logic from your own classes" },
+        { n: 13, title: "Iterators, generators and decorators", page: null,
+          topics: ["The iterator protocol", "Generators and yield", "Generator expressions", "itertools and functools", "Decorators", "Context managers"],
+          lab: "A lazy reader for huge log files; a @timed decorator",
+          arcade: "Endless Stream: process data that never fits in memory" },
+        { n: 14, title: "Regular expressions and parsing", page: null,
+          topics: ["re.search, match, findall", "Groups and named groups", "Greedy and lazy", "Compiling patterns", "Parsing a timing report", "When a parser beats a regex"],
+          lab: "Extract worst slack and failing paths from an OpenSTA report; list a Verilog module's ports",
+          arcade: "Pattern Hunter: catch every match, and nothing else" },
+        { n: 15, title: "Command-line tools and environments", page: null,
+          topics: ["argparse", "subprocess: running other tools", "logging", "Virtual environments and pip", "Project layout", "Packaging a script"],
+          lab: "A regression runner that runs Icarus on every test and prints a pass/fail table",
+          arcade: "Automation Factory: chain tools into one command (world boss)" }
+      ]
+    },
+    {
+      id: "adv", title: "Advanced Python for engineers", world: 4,
+      blurb: "Numbers at speed, tested and typed code, parallel jobs, verification with Python, and a final project.",
+      lessons: [
+        { n: 16, title: "NumPy and Matplotlib", page: null,
+          topics: ["Arrays and dtypes", "Vectorising a loop", "Broadcasting", "Plotting waveforms", "FFT of a sampled signal", "Reading simulator output"],
+          lab: "Plot an ngspice transient and measure rise time and overshoot with NumPy",
+          arcade: "Vector Sprint: replace slow loops with array maths" },
+        { n: 17, title: "Testing and code quality", page: null,
+          topics: ["pytest", "Fixtures and parametrised tests", "Type hints and mypy", "Formatting and linting with ruff", "Code review habits", "Continuous integration"],
+          lab: "Add tests, types and CI to the regression runner",
+          arcade: "Bug Hunt: find the bug the tests miss" },
+        { n: 18, title: "Performance and concurrency", page: null,
+          topics: ["Profiling with cProfile", "Choosing the right data structure", "multiprocessing for many simulations", "threads and the GIL", "asyncio basics"],
+          lab: "Run 100 simulations in parallel and measure the speed-up",
+          arcade: "Overclock: make it ten times faster" },
+        { n: 19, title: "Python for verification", page: null,
+          topics: ["Why Python testbenches", "cocotb: coroutines and triggers", "Driving and checking a DUT", "A Python reference model", "Randomised tests", "Coverage"],
+          lab: "A cocotb testbench for the D10 FIFO against a Python model",
+          arcade: "Verification Arena: break the design before it breaks you" },
+        { n: 20, title: "Final project: a logic simulator", page: null,
+          topics: ["Reading a gate-level netlist", "Event-driven simulation", "Static timing analysis on a DAG", "A command-line interface", "Tests and documentation"],
+          lab: "Build pysim: simulate and time a small netlist, checked against Icarus and OpenSTA",
+          arcade: "Silicon Summit: the final challenge" }
+      ]
+    }
+  ],
+
+  // The Python Arcade: one world per phase. Levels are unlocked by the lessons above.
+  worlds: [
+    { n: 1, name: "Power-on Island", phase: "basics", color: "#1f9d6b", levels: 15,
+      story: "Bit Bot has just been powered up on a test die. Give it commands, then loops and functions, to probe every pad.",
+      skills: "print, variables, if, loops, functions" },
+    { n: 2, name: "Wafer Works", phase: "ds", color: "#3776ab", levels: 15,
+      story: "The fab line is jammed. Sort wafers, bin dies, schedule jobs, then route a net through a maze of blockages.",
+      skills: "lists, dicts, sets, stacks, queues, searching, sorting, graphs" },
+    { n: 3, name: "Tape-out Tower", phase: "real", color: "#c27a00", levels: 12,
+      story: "Each floor of the tower is a broken tool. Read its files, parse its logs, rebuild it with classes and automate it.",
+      skills: "files, errors, classes, generators, regex, command-line tools" },
+    { n: 4, name: "Silicon Summit", phase: "adv", color: "#be185d", levels: 10,
+      story: "Timed challenges and bug hunts on real engineering problems. Only tested, fast code reaches the top.",
+      skills: "NumPy, testing, performance, verification" }
+  ]
+};

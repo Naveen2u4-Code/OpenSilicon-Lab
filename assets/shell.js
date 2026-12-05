@@ -30,7 +30,9 @@
     var onShuttle = isPage("shuttles.html");
     var onFab = isPage("fabrication.html") || isPage("product.html");
     var onRF = isPage("rf.html");
-    var onIndex = !cur && !onInstall && !onCareer && !onShuttle && !onFab && !onRF;
+    var onCap = isPage("capstone.html");
+    var onPy = /\/python\//.test(here());
+    var onIndex = !cur && !onInstall && !onCareer && !onShuttle && !onFab && !onRF && !onCap && !onPy;
 
     function menu(t) {
       var items = t.phases.map(function (ph) {
@@ -44,7 +46,7 @@
       }).join("");
       var active = cur && cur.t === t ? " on" : "";
       return '<div class="ac-menu" style="--tc:var(--' + t.id + ')"><button type="button" class="ac-link' + active + '" aria-haspopup="true">' +
-        esc(t.title.replace(" Design", "")) + '</button><div class="ac-drop"><div class="ac-dtitle">' + esc(t.title) + "<small>" + esc(t.blurb) + "</small></div>" + items + "</div></div>";
+        esc({ D: "Digital", F: "FPGA", A: "Analog" }[t.code] || t.title.replace(" Design", "")) + '</button><div class="ac-drop"><div class="ac-dtitle">' + esc(t.title) + "<small>" + esc(t.blurb) + "</small></div>" + items + "</div></div>";
     }
 
     // EDC units: keep in step with builtUnits/units in edc/index.html
@@ -105,6 +107,27 @@
         "<small>From electronics engineer to RF engineer: topics, tools and job skills. Open the page.</small></a>" + items + "</div></div>";
     }
 
+    // Python course: keep in step with assets/python-course.js (titles, and which lessons have a page)
+    var PY_PHASES = [["Basics", ["First steps", "Numbers, variables and operators", "Strings and text", "Decisions and loops", "Functions"]],
+      ["Data structures", ["Lists and tuples", "Dictionaries and sets", "Stacks, queues and heaps", "Searching, sorting and recursion", "Linked lists, trees and graphs"]],
+      ["Writing real programs", ["Files, errors and modules", "Object-oriented Python", "Iterators, generators and decorators", "Regular expressions and parsing", "Command-line tools and environments"]],
+      ["Advanced Python for engineers", ["NumPy and Matplotlib", "Testing and code quality", "Performance and concurrency", "Python for verification", "Final project: a logic simulator"]]];
+    var PY_PAGES = {};   // lesson number -> page, e.g. 1: "python/p01-first-steps.html"
+    function pyMenu() {
+      var n = 0, items = PY_PHASES.map(function (g) {
+        return '<div class="ac-mhead">' + esc(g[0]) + "</div>" + g[1].map(function (title) {
+          n++;
+          return PY_PAGES[n]
+            ? '<a class="ac-mi" href="' + ROOT + PY_PAGES[n] + '"><span class="ac-n open">' + n + "</span>" + esc(title) + '<em class="ok">Open</em></a>'
+            : '<span class="ac-mi off"><span class="ac-n">' + n + "</span>" + esc(title) + "<em>Soon</em></span>";
+        }).join("");
+      }).join("");
+      return '<div class="ac-menu" style="--tc:var(--python)"><button type="button" class="ac-link' + (onPy ? " on" : "") + '" aria-haspopup="true">Python</button>' +
+        '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'python/index.html" style="display:block;text-decoration:none">Python for chip engineers' +
+        "<small>From first steps to data structures and beyond, with the Python Arcade. Open the course home.</small></a>" +
+        '<a class="ac-mi" href="' + ROOT + 'python/index.html#arcade"><span class="ac-n open">▶</span>The Python Arcade</a>' + items + "</div></div>";
+    }
+
     function careerMenu() {
       var it = [["skills.html", "S", "Job-skills map", "every role and the modules that teach its skills"],
         ["internships.html", "I", "Internships", "when and where to apply"],
@@ -132,7 +155,9 @@
       edcMenu() +
       fabMenu() +
       rfMenu() +
+      pyMenu() +
       careerMenu() +
+      '<a class="ac-link' + (onCap ? " on" : "") + '" href="' + ROOT + 'capstone.html">Capstone</a>' +
       '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
       "</nav>" +
       '<a class="ac-cta" href="' + ROOT + (onIndex && first ? esc(first.page) : "index.html#path") + '">' + (onIndex ? "Start learning" : "Learning path") + "</a>" +
