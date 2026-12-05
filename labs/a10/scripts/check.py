@@ -12,7 +12,8 @@ import argparse, cmath, math, re, subprocess, sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
-NETS = ["two_stage.spice", "folded.spice", "telescopic_cmfb.spice"]
+NETS = ["two_stage.spice", "folded.spice", "telescopic_cmfb.spice", "mc_two_stage.spice"]
+AVT = 5e-3 * 1e-6      # Pelgrom coefficient of mc_two_stage.spice: 5 mV um, in V m
 
 
 def par(*r):
@@ -84,17 +85,38 @@ def hand(s):
         rup = ro5 + ro7 + s["tc_gm5"] * ro5 * ro7
         exp["tc_adm"] = (s["tc_gm1"] * par(rup, rdn, 10e6), 0.02, "gm1 (Rup || Rdn || RS)")
         exp["tc_vcm_cmfb"] = (0.9, 0.005, "CMFB holds vcm at VREF")
+    # ---- part 4: Monte Carlo offset of the two-stage op-amp, gm values from its operating point
+    if "ms_gm1" in s:
+        sv = lambda w, l: AVT / math.sqrt(w * l)          # sigma(VTH) of one device
+        r = s["ms_gm3"] / s["ms_gm1"]
+        first = math.sqrt(2 * sv(4e-6, 1e-6) ** 2 + r * r * 2 * sv(2e-6, 1e-6) ** 2)
+        exp["mc_sigma_1"] = (first, 0.10, "first stage only: dVTH12 and (gm3/gm1) dVTH34")
+        # second stage: dVTH6 and (gm7/gm6) dVTH7 move node o1; divide by the first-stage gain
+        second = math.hypot(sv(20e-6, 1e-6), s["ms_gm7"] / s["ms_gm6"] * sv(40e-6, 1e-6)) / s["ms_a1"]
+        exp["mc_sigma_2"] = (second, 0.10, "second stage: (dVTH6, (gm7/gm6) dVTH7) / A1")
     return exp
 
 
 INFO = [("ts_f3", "two-stage -3 dB frequency (Hz)"), ("ts_id6", "two-stage I6 (A)"),
         ("tc_vgp", "CMFB-chosen PMOS gate voltage (V)"), ("tc_vcm_open", "output CM without CMFB (V)"),
-        ("tc_vcm_vdd19", "with CMFB, VDD = 1.9 V (V)"), ("tc_vcm_open_vdd19", "without CMFB, VDD = 1.9 V (V)")]
+        ("tc_vcm_vdd19", "with CMFB, VDD = 1.9 V (V)"), ("tc_vcm_open_vdd19", "without CMFB, VDD = 1.9 V (V)"),
+        ("ms_vsys", "two-stage systematic offset (V)"), ("mc_mean_1", "Monte Carlo mean offset (V)")]
 
 
 def run(ngspice, net):
     out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
-    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+    res = {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+    # Monte Carlo runs print "SAMPLE <experiment> <value>": save them and reduce to sigma
+    samples = {}
+    for m in re.finditer(r"^SAMPLE\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M):
+        samples.setdefault(m.group(1), []).append(float(m.group(2)))
+    for k, v in samples.items():
+        (LAB / "data").mkdir(exist_ok=True)
+        (LAB / "data" / f"mc_{k}.txt").write_text("\n".join(f"{x:.6e}" for x in v) + "\n")
+        mu = sum(v) / len(v)
+        res["mc_sigma_" + k] = math.sqrt(sum((x - mu) ** 2 for x in v) / len(v))
+        res["mc_mean_" + k] = mu
+    return res
 
 
 def main():

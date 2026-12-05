@@ -27,14 +27,14 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
       <h1>A07 · Differential pairs</h1>
-      <p class="lede">Almost every amplifier on a chip starts with a differential pair: two matched transistors sharing a tail current. Carrying a signal as the difference of two voltages makes it immune to the supply and substrate noise both wires share. This module derives the pair's transfer curve, its gain for differential and common-mode signals, the sources of offset, and the 5-transistor OTA that turns the pair into a high-gain single-ended amplifier. The lab measures both in ngspice.</p>
-      <div class="tagline"><span>1 live simulation</span><span>Lab: ngspice, 3 checks</span><span>Prerequisites: A05, A06</span><span>Leads to: A08, A10</span></div>
+      <p class="lede">Almost every amplifier on a chip starts with a differential pair: two matched transistors sharing a tail current. Carrying a signal as the difference of two voltages makes it immune to the supply and substrate noise both wires share. This module derives the pair's transfer curve, its gain for differential and common-mode signals, the sources of offset, and the 5-transistor OTA that turns the pair into a high-gain single-ended amplifier. It then treats random mismatch, Pelgrom's law and Monte Carlo simulation. The lab measures the pair and the OTA in ngspice, and runs 900 Monte Carlo samples of the OTA's offset.</p>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 6 checks</span><span>Prerequisites: A05, A06</span><span>Leads to: A08, A10</span></div>
     </section>
 
     <div class="doc-grid">
       <aside class="panel toc">
         <b>Topics</b>
-        <ol><li><a href="#why">Why differential</a></li><li><a href="#large">Large signal</a></li><li><a href="#small">Small signal, CMRR, offset</a></li><li><a href="#active">Active load: 5T OTA</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+        <ol><li><a href="#why">Why differential</a></li><li><a href="#large">Large signal</a></li><li><a href="#small">Small signal, CMRR, offset</a></li><li><a href="#active">Active load: 5T OTA</a></li><li><a href="#mismatch">Mismatch, Monte Carlo</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
       </aside>
 
       <article class="doc">
@@ -120,11 +120,38 @@
         </section>
 
         <!-- ======================================================= -->
+        <section id="mismatch">
+          <h2>5. Mismatch and Monte Carlo simulation</h2>
+          <div class="theory">
+            <div class="panel"><h4>Pelgrom's law</h4>
+              <p>Two transistors drawn identically are never identical: the number of dopant atoms under each gate, the gate edges and the oxide all vary at random. The difference between two neighbouring devices has a standard deviation that falls with the square root of the gate area:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>σ</mi><mo stretchy="false">(</mo><mi>Δ</mi><msub><mi>V</mi><mi>TH</mi></msub><mo stretchy="false">)</mo><mo>=</mo><mfrac><msub><mi>A</mi><mi>VT</mi></msub><msqrt><mrow><mi>W</mi><mi>L</mi></mrow></msqrt></mfrac></math><math display="block" class="eq"><mi>σ</mi><mo>(</mo><mfrac><mrow><mi>Δ</mi><mi>β</mi></mrow><mi>β</mi></mfrac><mo>)</mo><mo>=</mo><mfrac><msub><mi>A</mi><mi>β</mi></msub><msqrt><mrow><mi>W</mi><mi>L</mi></mrow></msqrt></mfrac></math></div>
+              <p>A<sub>VT</sub> is a process constant, roughly 1 mV·µm per nanometre of gate oxide: about 3–5 mV·µm for 180–130 nm processes. The foundry gives it in the PDK. To halve the mismatch you need four times the area.</p></div>
+            <div class="panel"><h4>Offset of the 5T OTA</h4>
+              <p>Each mismatch is referred to the input by dividing by the input pair's g<sub>m</sub>. A V<sub>TH</sub> mismatch in the mirror M<sub>3</sub>/M<sub>4</sub> creates a current error g<sub>m3</sub>ΔV<sub>TH34</sub>, which the input sees reduced by g<sub>m3</sub>/g<sub>m1</sub>. The random contributions are independent, so their variances add:</p>
+<div class="eqblock"><math display="block" class="eq"><msubsup><mi>σ</mi><mi>OS</mi><mn>2</mn></msubsup><mo>=</mo><msubsup><mi>σ</mi><mrow><mi>Δ</mi><mi>VT</mi><mo>,</mo><mn>12</mn></mrow><mn>2</mn></msubsup><mo>+</mo><msup><mrow><mo>(</mo><mfrac><msub><mi>g</mi><mrow><mi>m</mi><mn>3</mn></mrow></msub><msub><mi>g</mi><mrow><mi>m</mi><mn>1</mn></mrow></msub></mfrac><mo>)</mo></mrow><mn>2</mn></msup><msubsup><mi>σ</mi><mrow><mi>Δ</mi><mi>VT</mi><mo>,</mo><mn>34</mn></mrow><mn>2</mn></msubsup></math></div>
+              <p>Two design rules follow. Make the input pair large. Make the load's g<sub>m</sub> small compared with the input pair's: a low g<sub>m</sub>/I<sub>D</sub> (high overdrive) for the mirror, a high g<sub>m</sub>/I<sub>D</sub> for the pair. The β mismatch adds (V<sub>ov</sub>/2)·Δβ/β terms, which a low overdrive also keeps small.</p></div>
+            <div class="panel"><h4>Monte Carlo simulation</h4>
+              <p>Hand analysis handles a 5-transistor OTA; a two-stage op-amp with bias circuits has dozens of mismatched pairs. The simulator does it statistically: each run draws every transistor's parameters from the PDK's mismatch distributions and solves the circuit. After N runs you have a histogram of the offset, its mean and σ.</p>
+              <ul>
+                <li><b>How many runs</b>: the σ estimate is itself uncertain by about 1/√(2N): 13 % at 30 runs, 4 % at 300.</li>
+                <li><b>Yield</b>: a spec at ±3σ passes 99.7 % of parts. Products shipped in millions are designed for 4–6σ.</li>
+                <li><b>Mismatch vs process</b>: mismatch is the random difference between neighbours. Global process variation moves all devices together and is covered by corners. A full Monte Carlo includes both.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: Monte Carlo offset of the 5T OTA</h3><span class="live">LIVE</span></div>
+            <div data-sim="mcoffset"></div>
+          </div>
+          <p class="simnote">The default sizes are the lab's: input pair 20 µm², mirror 10 µm², g<sub>m3</sub>/g<sub>m1</sub> = 0.45, A<sub>VT</sub> = 5 mV·µm, giving σ = 1.87 mV. Quadruple the input-pair area and σ does not halve, because the mirror still contributes. Quadruple both and it does. Then lower g<sub>m3</sub>/g<sub>m1</sub>: a cheaper way to cut the mirror's share than more area. Layout techniques that keep the pair matched (common centroid, dummies) are in A17.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="lab">
-          <h2>5. Lab: the MOS pair and the 5T OTA in ngspice</h2>
-          <p><b>Goal.</b> Measure the differential pair's small-signal gain and the input difference that turns one side off, then build a 5-transistor OTA and check its gain against g<sub>m1</sub>(r<sub>o2</sub> ‖ r<sub>o4</sub>).</p>
-<p><b>Files</b> (<a href="../labs/a07/a07_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a07/spice/diffpair.spice" download><code>spice/diffpair.spice</code></a>: resistively loaded MOS pair: gain and turn-off point</li><li><a href="../labs/a07/spice/ota5t.spice" download><code>spice/ota5t.spice</code></a>: 5-transistor OTA with a PMOS mirror load</li><li><a href="../labs/a07/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a07/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
-<div class="tabs" data-group="laba07" role="tablist"><button type="button" data-tab="t0" role="tab">diffpair.spice</button><button type="button" data-tab="t1" role="tab">ota5t.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+          <h2>6. Lab: the MOS pair, the 5T OTA and its offset in ngspice</h2>
+          <p><b>Goal.</b> Measure the differential pair's small-signal gain and the input difference that turns one side off, then build a 5-transistor OTA and check its gain against g<sub>m1</sub>(r<sub>o2</sub> ‖ r<sub>o4</sub>). Finally, run a Monte Carlo analysis of the OTA's offset (300 runs each for three sizings) and compare σ(V<sub>OS</sub>) with Pelgrom's law.</p>
+<p><b>Files</b> (<a href="../labs/a07/a07_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a07/spice/diffpair.spice" download><code>spice/diffpair.spice</code></a>: resistively loaded MOS pair: gain and turn-off point</li><li><a href="../labs/a07/spice/ota5t.spice" download><code>spice/ota5t.spice</code></a>: 5-transistor OTA with a PMOS mirror load</li><li><a href="../labs/a07/spice/mc_offset.spice" download><code>spice/mc_offset.spice</code></a>: Monte Carlo offset of the 5T OTA as a unity-gain buffer</li><li><a href="../labs/a07/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a07/scripts/mc_plot.py" download><code>scripts/mc_plot.py</code></a>: histogram of the Monte Carlo offsets</li><li><a href="../labs/a07/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba07" role="tablist"><button type="button" data-tab="t0" role="tab">diffpair.spice</button><button type="button" data-tab="t1" role="tab">ota5t.spice</button><button type="button" data-tab="t2" role="tab">mc_offset.spice</button><button type="button" data-tab="t3" role="tab">check.py</button><button type="button" data-tab="t4" role="tab">mc_plot.py</button></div>
 <div class="tabpanel" data-group="laba07" data-tab="t0"><pre data-copy>* A07 lab: MOS differential pair, large and small signal
 *   ISS = 200 uA, RD = 5 kOhm, mu_n Cox W/L = 2 mA/V^2, VTH = 0.5 V, lambda = 0
 *   hand: Av = gm RD with gm = sqrt(mu_n Cox (W/L) ISS);
@@ -180,7 +207,80 @@ let av = real(v(out))
 echo RESULT av_dm $&amp;av
 .endc
 .end</pre></div>
-<div class="tabpanel" data-group="laba07" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+<div class="tabpanel" data-group="laba07" data-tab="t2" hidden><pre data-copy>* A07 lab: Monte Carlo offset of the 5-transistor OTA
+* The OTA of ota5t.spice, connected as a unity-gain buffer (output tied to the
+* inverting input), so Vout - Vin is the input-referred offset (plus a small
+* systematic offset, measured without mismatch and subtracted).
+*
+* Mismatch: Pelgrom's law, sigma(VTH of one device) = AVT / sqrt(W L), AVT = 5 mV um.
+* Each run gives every transistor its own random VTH, then solves the operating point.
+* Three experiments, 300 runs each, fixed seed so the numbers repeat. Each run
+* prints "SAMPLE &lt;exp&gt; &lt;offset&gt;"; scripts/check.py collects them, computes mean and
+* sigma, and saves data/mc_&lt;exp&gt;.txt for a histogram.
+*   1  all four devices mismatched, input W/L = 20/1, load W/L = 10/1
+*   2  only the input pair mismatched
+*   3  as 1 with every device 4x wider (4x the area)
+.model NM1 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model NM2 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PM3 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model PM4 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vin inp 0 0.9
+M1  x   inp t 0 NM1 W=20u L=1u
+M2  out out t 0 NM2 W=20u L=1u
+M3  x   x vdd vdd PM3 W=10u L=1u
+M4  out x vdd vdd PM4 W=10u L=1u
+Iss t 0 100u
+.control
+setseed 42
+* every op starts a new plot, so numbers that must survive a run are kept in
+* shell variables (set) rather than vectors (let)
+foreach exp 1 2 3
+  * sigma(VTH) of one device = 5 mV um / sqrt(W L)
+  if $exp = 1
+    set sn = 1.118m
+    set sp = 1.581m
+  end
+  if $exp = 2
+    set sn = 1.118m
+    set sp = 0
+  end
+  if $exp = 3
+    alter m1 w = 80u
+    alter m2 w = 80u
+    alter m3 w = 40u
+    alter m4 w = 40u
+    set sn = 0.559m
+    set sp = 0.791m
+  end
+  * systematic offset of this sizing, without mismatch
+  altermod nm1 vto = 0.5
+  altermod nm2 vto = 0.5
+  altermod pm3 vto = -0.5
+  altermod pm4 vto = -0.5
+  op
+  let vsys = v(out) - v(inp)
+  echo RESULT vos_sys_$exp $&amp;vsys
+  set vsys = $&amp;vsys
+  destroy
+  repeat 300
+    let v1 = 0.5 + $sn * sgauss(0)
+    let v2 = 0.5 + $sn * sgauss(0)
+    let v3 = -0.5 + $sp * sgauss(0)
+    let v4 = -0.5 + $sp * sgauss(0)
+    altermod nm1 vto = $&amp;v1
+    altermod nm2 vto = $&amp;v2
+    altermod pm3 vto = $&amp;v3
+    altermod pm4 vto = $&amp;v4
+    op
+    let vos = v(out) - v(inp) - $vsys
+    echo SAMPLE $exp $&amp;vos
+    destroy
+  end
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba07" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
 """A07 lab: run the netlists in ngspice and compare every result with hand analysis.
 
   python3 scripts/check.py [--ngspice PATH]
@@ -193,7 +293,10 @@ import argparse, math, re, subprocess, sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
-NETS = ['diffpair.spice', 'ota5t.spice']
+NETS = ['diffpair.spice', 'ota5t.spice', 'mc_offset.spice']
+
+# mismatch: Pelgrom coefficient used by spice/mc_offset.spice
+AVT = 5e-3 * 1e-6      # 5 mV um, in V m
 
 # square-law (ngspice level 1) NMOS used by the netlists
 KP, VTH, LAM = 200e-6, 0.5, 0.1
@@ -225,12 +328,42 @@ def hand(sim):
         vovp = 1.8 - vx - VTH
         gdsp = LAM * 0.5 * KPP * vovp ** 2
         exp["av_dm"] = (gm1 / (gdsn + gdsp), 0.01, "gm1 (ro2 || ro4), bias measured")
+    # Monte Carlo offset of the 5T OTA (unity-gain buffer), Pelgrom mismatch
+    #   sigma(dVTH) of a pair = sqrt(2) AVT / sqrt(W L)
+    #   sigma(VOS)^2 = sigma(dVTH,12)^2 + (gm3/gm1)^2 sigma(dVTH,34)^2
+    pair = lambda w, l: math.sqrt(2) * AVT / math.sqrt(w * l)
+    i_half = 50e-6
+    gm1 = math.sqrt(2 * KP * 20 * i_half)
+    gm3 = math.sqrt(2 * 80e-6 * 10 * i_half)
+    r = gm3 / gm1
+    hand_sig = {
+        "1": math.hypot(pair(20e-6, 1e-6), r * pair(10e-6, 1e-6)),
+        "2": pair(20e-6, 1e-6),
+        "3": math.hypot(pair(80e-6, 1e-6), r * pair(40e-6, 1e-6)),
+    }
+    text = {"1": "input pair and mirror, Pelgrom", "2": "input pair only: sqrt(2) AVT / sqrt(WL)",
+            "3": "4x area: half of run 1"}
+    for k, h in hand_sig.items():
+        exp["mc_sigma_" + k] = (h, 0.10, text[k])
     return exp
 
 
 def run(ngspice, net):
     out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
-    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+    res = {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+    # Monte Carlo runs print "SAMPLE &lt;experiment&gt; &lt;value&gt;": keep them, save them, and
+    # reduce each experiment to its mean and standard deviation
+    samples = {}
+    for m in re.finditer(r"^SAMPLE\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M):
+        samples.setdefault(m.group(1), []).append(float(m.group(2)))
+    for k, v in samples.items():
+        (LAB / "data").mkdir(exist_ok=True)
+        (LAB / "data" / f"mc_{k}.txt").write_text("\n".join(f"{x:.6e}" for x in v) + "\n")
+        mu = sum(v) / len(v)
+        res["mc_sigma_" + k] = math.sqrt(sum((x - mu) ** 2 for x in v) / len(v))
+        res["mc_mean_" + k] = mu
+        res["mc_n_" + k] = len(v)
+    return res
 
 
 def main():
@@ -263,6 +396,45 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())</pre></div>
+<div class="tabpanel" data-group="laba07" data-tab="t4" hidden><pre data-copy>#!/usr/bin/env python3
+"""A07 lab: histogram of the Monte Carlo offsets saved by 'make check' in data/mc_&lt;n&gt;.txt.
+
+  python3 scripts/mc_plot.py        saves data/mc_offset.png (needs matplotlib)
+"""
+import math, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NAMES = {"1": "input pair + mirror, W/L 20/1 and 10/1",
+         "2": "input pair only",
+         "3": "4x area"}
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    sys.exit("matplotlib is not installed: pip install matplotlib")
+
+fig, ax = plt.subplots(figsize=(8, 4.5))
+for k, name in NAMES.items():
+    f = LAB / "data" / f"mc_{k}.txt"
+    if not f.exists():
+        sys.exit(f"{f} not found: run 'make check' first")
+    v = [1e3 * float(x) for x in f.read_text().split()]
+    mu = sum(v) / len(v)
+    sd = math.sqrt(sum((x - mu) ** 2 for x in v) / len(v))
+    ax.hist(v, bins=30, range=(-7, 7), histtype="step", linewidth=1.8,
+            label=f"{name}: sigma = {sd:.2f} mV, N = {len(v)}")
+ax.set_xlabel("input-referred offset (mV)")
+ax.set_ylabel("runs")
+ax.set_title("5T OTA offset, Monte Carlo, AVT = 5 mV um")
+ax.legend(fontsize=8)
+ax.grid(alpha=0.3)
+fig.tight_layout()
+out = LAB / "data" / "mc_offset.png"
+fig.savefig(out, dpi=120)
+print(f"saved {out}")</pre></div>
 
           <h3 style="margin-top:1.5rem">Steps</h3>
           <div class="step"><input type="checkbox" id="s1" data-key="a07-s1"><label for="s1">Run the checks</label></div>
@@ -273,8 +445,16 @@ make check</pre>
 dp_gain             -3.1623      -3.1623    0.00%  -gm RD, gm = sqrt(K ISS)
 dp_vid_off          0.44664      0.44721    0.13%  sqrt(2 ISS / K)
 av_dm                69.998       70.542    0.77%  gm1 (ro2 || ro4), bias measured
-3 of 3 checks pass</pre>
-            <p>The OTA's hand value uses the simulated bias voltages for g<sub>m</sub> and r<sub>o</sub>. The quick estimate with r<sub>o</sub> ≈ 1/(λI<sub>D</sub>) gives 63: 10 % low, because it ignores the (1 + λV<sub>DS</sub>) factors.</p>
+mc_sigma_1        0.0018721    0.0018708    0.07%  input pair and mirror, Pelgrom
+mc_sigma_2        0.0015219    0.0015811    3.75%  input pair only: sqrt(2) AVT / sqrt(WL)
+mc_sigma_3       0.00092955   0.00093541    0.63%  4x area: half of run 1
+6 of 6 checks pass</pre>
+            <p>The OTA's hand value uses the simulated bias voltages for g<sub>m</sub> and r<sub>o</sub>. The quick estimate with r<sub>o</sub> ≈ 1/(λI<sub>D</sub>) gives 63: 10 % low, because it ignores the (1 + λV<sub>DS</sub>) factors. The Monte Carlo checks allow 10 %: with 300 runs, the σ estimate itself scatters by about 4 %.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a07-s3"><label for="s3">Look at the offset distribution</label></div>
+          <div class="step-body">
+<pre data-copy>make mcplot      # data/mc_offset.png, needs matplotlib</pre>
+            <p>Three histograms: all four devices mismatched (σ = 1.87 mV), only the input pair (1.52 mV), and four times the area (0.93 mV). The second shows the mirror's share: removing it cuts σ by only 19 %, because (g<sub>m3</sub>/g<sub>m1</sub>)² = 0.2 weights it down. Read <code>mc_offset.spice</code>: each run sets a new V<sub>TH</sub> on every model with <code>altermod</code> and solves the operating point, and the offset of the unity-gain buffer is V<sub>out</sub> − V<sub>in</sub>.</p>
           </div>
           <div class="step"><input type="checkbox" id="s2" data-key="a07-s2"><label for="s2">Common-mode gain</label></div>
           <div class="step-body">
@@ -284,13 +464,14 @@ av_dm                69.998       70.542    0.77%  gm1 (ro2 || ro4), bias measur
           <ol>
             <li>Plot the MOS pair's ΔI against ΔV<sub>in</sub> from <code>make diffpair</code> and overlay the square-law formula.</li>
             <li>Find the OTA's input common-mode range by sweeping <code>Vcm</code> and plotting the gain.</li>
-            <li>Monte Carlo offset: give each input transistor a random V<sub>TH</sub> offset (σ = 5 mV) over 100 runs and report σ(V<sub>OS</sub>).</li>
+            <li>Add β mismatch to <code>mc_offset.spice</code> (A<sub>β</sub> = 1 %·µm: vary each model's <code>KP</code>) and compare the new σ(V<sub>OS</sub>) with the hand formula including the (V<sub>ov</sub>/2)·Δβ/β terms.</li>
+            <li>Find the smallest total gate area that meets σ(V<sub>OS</sub>) ≤ 1 mV. Split the area between the pair and the mirror using the formula, then confirm it with 300 runs.</li>
           </ol>
         </section>
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>6. Check yourself</h2>
+          <h2>7. Check yourself</h2>
           <details><summary>1. Supply noise of 10 mV appears on both outputs of a differential amplifier. What appears in the differential output?</summary><p>Ideally nothing: it is common mode and cancels in V<sub>out1</sub> − V<sub>out2</sub>. In practice, only the part converted by mismatch.</p></details>
           <details><summary>2. A MOS pair has I<sub>SS</sub> = 400 µA and K = 4 mA/V². At what input difference does one side turn off?</summary><p>√(2 × 400µ/4m) = √0.2 ≈ 0.45 V.</p></details>
           <details><summary>3. Why is the common source node an AC ground for differential signals?</summary><p>The two currents change by equal and opposite amounts, so the tail current, and with it the source voltage, does not change.</p></details>
@@ -298,6 +479,9 @@ av_dm                69.998       70.542    0.77%  gm1 (ro2 || ro4), bias measur
           <details><summary>5. What is the gain of a 5T OTA with g<sub>m1</sub> = 0.5 mS and r<sub>oN</sub> = r<sub>oP</sub> = 200 kΩ?</summary><p>0.5 mS × 100 kΩ = 50.</p></details>
           <details><summary>6. Why does a bipolar pair have a much narrower linear input range than a MOS pair?</summary><p>Its current depends exponentially on V<sub>BE</sub>, so the scale is V<sub>T</sub> = 26 mV. A MOS pair's scale is its overdrive, typically 0.1–0.3 V.</p></details>
           <details><summary>7. Name two ways to reduce the input offset of a differential pair.</summary><p>Larger input transistors (mismatch ∝ 1/√(WL)) with common-centroid layout. A lower overdrive of the input pair also helps: it shrinks the (V<sub>ov</sub>/2) term, the part of the offset caused by load and W/L mismatch.</p></details>
+          <details><summary>8. A<sub>VT</sub> = 4 mV·µm. What σ(ΔV<sub>TH</sub>) does a pair of 10 µm / 1 µm transistors have, and what area gives 0.5 mV?</summary><p>4/√10 = 1.26 mV. For 0.5 mV: WL = (4/0.5)² = 64 µm² per transistor.</p></details>
+          <details><summary>9. A 5T OTA has σ(ΔV<sub>TH,12</sub>) = 1 mV, σ(ΔV<sub>TH,34</sub>) = 2 mV and g<sub>m3</sub>/g<sub>m1</sub> = 0.5. What is σ(V<sub>OS</sub>)?</summary><p>√(1² + (0.5 × 2)²) = √2 ≈ 1.41 mV. The mirror contributes as much as the input pair.</p></details>
+          <details><summary>10. A Monte Carlo run of 50 samples gives σ = 2.0 mV. How confident are you in that number?</summary><p>The relative uncertainty is about 1/√(2N) = 10 %, so roughly 1.8–2.2 mV. For a ±3σ yield claim, use a few hundred runs or more.</p></details>
         </section>
 
         <section>
@@ -311,12 +495,13 @@ av_dm                69.998       70.542    0.77%  gm1 (ro2 || ro4), bias measur
   </main>
 
   <footer>
-    <div class="wrap">A07 · Differential pairs · Lab verified with ngspice 42.</div>
+    <div class="wrap">A07 · Differential pairs · Lab verified with ngspice 42 (6 checks).</div>
   </footer>
 
   <script src="../assets/app.js"></script>
   <script src="../assets/sims/lib/ui.js"></script>
   <script src="../assets/sims/lib/plot.js"></script>
   <script src="../assets/sims/a07/diffpair.js"></script>
+  <script src="../assets/sims/a07/mcoffset.js"></script>
 </body>
 </html>

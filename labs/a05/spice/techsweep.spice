@@ -1,0 +1,28 @@
+* A05 lab: technology sweep for gm/ID sizing tables.
+* One NMOS, W = 10 um, VDS = 0.9 V, VGS swept 0 to 1.8 V, for four channel lengths.
+* For each L it writes data/nmos_L<len> (e.g. data/nmos_L0.5u) with columns
+*   vgs  id  gm  gds  cgg
+* scripts/gmid.py turns these files into lookup tables: current density ID/W,
+* fT and intrinsic gain gm/gds as functions of gm/ID.
+.include n180.lib
+Vgs g 0 0.6
+Vds d 0 0.9
+M1  d g 0 0 N180 W=10u L=0.18u
+.control
+set wr_singlescale
+set wr_vecnames
+option numdgt=7
+foreach len 0.18u 0.5u 1u 2u
+  alter m1 l = $len
+  save @m1[id] @m1[gm] @m1[gds] @m1[cgg]
+  dc vgs 0 1.8 5m
+  let id = @m1[id]
+  let gm = @m1[gm]
+  let gds = @m1[gds]
+  let cgg = @m1[cgg]
+  let npts = length(id)
+  wrdata data/nmos_L$len id gm gds cgg
+  echo RESULT sweep_L$len $&npts
+end
+.endc
+.end

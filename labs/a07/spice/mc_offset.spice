@@ -1,0 +1,73 @@
+* A07 lab: Monte Carlo offset of the 5-transistor OTA
+* The OTA of ota5t.spice, connected as a unity-gain buffer (output tied to the
+* inverting input), so Vout - Vin is the input-referred offset (plus a small
+* systematic offset, measured without mismatch and subtracted).
+*
+* Mismatch: Pelgrom's law, sigma(VTH of one device) = AVT / sqrt(W L), AVT = 5 mV um.
+* Each run gives every transistor its own random VTH, then solves the operating point.
+* Three experiments, 300 runs each, fixed seed so the numbers repeat. Each run
+* prints "SAMPLE <exp> <offset>"; scripts/check.py collects them, computes mean and
+* sigma, and saves data/mc_<exp>.txt for a histogram.
+*   1  all four devices mismatched, input W/L = 20/1, load W/L = 10/1
+*   2  only the input pair mismatched
+*   3  as 1 with every device 4x wider (4x the area)
+.model NM1 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model NM2 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PM3 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model PM4 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vin inp 0 0.9
+M1  x   inp t 0 NM1 W=20u L=1u
+M2  out out t 0 NM2 W=20u L=1u
+M3  x   x vdd vdd PM3 W=10u L=1u
+M4  out x vdd vdd PM4 W=10u L=1u
+Iss t 0 100u
+.control
+setseed 42
+* every op starts a new plot, so numbers that must survive a run are kept in
+* shell variables (set) rather than vectors (let)
+foreach exp 1 2 3
+  * sigma(VTH) of one device = 5 mV um / sqrt(W L)
+  if $exp = 1
+    set sn = 1.118m
+    set sp = 1.581m
+  end
+  if $exp = 2
+    set sn = 1.118m
+    set sp = 0
+  end
+  if $exp = 3
+    alter m1 w = 80u
+    alter m2 w = 80u
+    alter m3 w = 40u
+    alter m4 w = 40u
+    set sn = 0.559m
+    set sp = 0.791m
+  end
+  * systematic offset of this sizing, without mismatch
+  altermod nm1 vto = 0.5
+  altermod nm2 vto = 0.5
+  altermod pm3 vto = -0.5
+  altermod pm4 vto = -0.5
+  op
+  let vsys = v(out) - v(inp)
+  echo RESULT vos_sys_$exp $&vsys
+  set vsys = $&vsys
+  destroy
+  repeat 300
+    let v1 = 0.5 + $sn * sgauss(0)
+    let v2 = 0.5 + $sn * sgauss(0)
+    let v3 = -0.5 + $sp * sgauss(0)
+    let v4 = -0.5 + $sp * sgauss(0)
+    altermod nm1 vto = $&v1
+    altermod nm2 vto = $&v2
+    altermod pm3 vto = $&v3
+    altermod pm4 vto = $&v4
+    op
+    let vos = v(out) - v(inp) - $vsys
+    echo SAMPLE $exp $&vos
+    destroy
+  end
+end
+.endc
+.end

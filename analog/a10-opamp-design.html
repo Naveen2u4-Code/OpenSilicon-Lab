@@ -28,7 +28,7 @@
       <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
       <h1>A10 · Op-amp design</h1>
       <p class="lede">A03 used the op-amp as a black box; A05 to A09 built every piece that goes inside it. This module puts them together and designs op-amps to a specification. It starts with the two-stage Miller op-amp: where its gain, poles and zero come from, and a step-by-step procedure that turns a GBW, slew-rate and phase-margin spec into currents and transistor sizes. It then covers the single-stage cascode op-amps (telescopic and folded), fully differential amplifiers and the common-mode feedback they need, and the output stages that drive a load. The lab designs a two-stage op-amp, a folded cascode and a fully differential telescopic op-amp in ngspice and checks 9 results against hand analysis.</p>
-      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 9 checks</span><span>Prerequisites: A07, A08, A09</span><span>Leads to: A11, A12, A18, A19</span></div>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 11 checks</span><span>Prerequisites: A07, A08, A09</span><span>Leads to: A11, A12, A18, A19</span></div>
     </section>
 
     <div class="doc-grid">
@@ -99,6 +99,16 @@
             <div data-sim="opampdesign"></div>
           </div>
           <p class="simnote">The starting point is the lab spec. Switch R<sub>z</sub> to 0 and watch the right-half-plane zero bend the phase down. Raise the slew rate with GBW fixed: V<sub>ov1</sub> grows and the first-stage gain falls. Push GBW to 100 MHz with C<sub>L</sub> = 2 pF: I<sub>6</sub> grows five-fold to almost half a milliamp to keep the second pole ahead. The calculator uses the same square-law numbers as the lab and ignores device capacitances, so treat its output as a starting point for simulation.</p>
+          <div class="theory">
+            <div class="panel"><h4>Systematic offset</h4>
+              <p>Even with perfectly matched transistors, the two-stage op-amp has an offset unless the mirror's two drains sit at the same voltage. M<sub>6</sub> must carry exactly the current that M<sub>7</sub> sinks when its gate is at the mirror voltage. That happens when</p>
+<div class="eqblock"><math display="block" class="eq"><mfrac><msub><mrow><mo>(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo>)</mo></mrow><mn>6</mn></msub><msub><mrow><mo>(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo>)</mo></mrow><mn>4</mn></msub></mfrac><mo>=</mo><mn>2</mn><mfrac><msub><mrow><mo>(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo>)</mo></mrow><mn>7</mn></msub><msub><mrow><mo>(</mo><mi>W</mi><mo>/</mo><mi>L</mi><mo>)</mo></mrow><mn>5</mn></msub></mfrac></math></div>
+              <p>The lab op-amp satisfies it (20/2 = 2 × 40/8 = 10), and ngspice gives a systematic offset of −0.13 mV.</p></div>
+            <div class="panel"><h4>Random offset: the first stage decides</h4>
+              <p>Refer every mismatch to the input. The first stage is the 5T OTA of A07: σ<sub>OS</sub><sup>2</sup> = σ<sub>ΔVT,12</sub><sup>2</sup> + (g<sub>m3</sub>/g<sub>m1</sub>)<sup>2</sup>σ<sub>ΔVT,34</sub><sup>2</sup>. A mismatch in the second stage moves the first stage's output, and reaches the input divided by the first-stage gain A<sub>1</sub>:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>σ</mi><mrow><mi>OS</mi><mo>,</mo><mn>2</mn></mrow></msub><mo>=</mo><mfrac><msqrt><mrow><msubsup><mi>σ</mi><mrow><mi>VT</mi><mn>6</mn></mrow><mn>2</mn></msubsup><mo>+</mo><msup><mrow><mo>(</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>7</mn></mrow></msub><mo>/</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>6</mn></mrow></msub><mo>)</mo></mrow><mn>2</mn></msup><msubsup><mi>σ</mi><mrow><mi>VT</mi><mn>7</mn></mrow><mn>2</mn></msubsup></mrow></msqrt><msub><mi>A</mi><mn>1</mn></msub></mfrac></math></div>
+              <p>With A<sub>1</sub> ≈ 72, that is about 30 µV against 4.2 mV from the first stage. So spend area on M<sub>1</sub>–M<sub>4</sub>; the second stage can use small devices. The lab's 600-run Monte Carlo confirms both numbers. The input devices here are small (4 µm²) because this design optimised speed: a precision op-amp would make them 10–100 times larger.</p></div>
+          </div>
         </section>
 
         <!-- ======================================================= -->
@@ -177,10 +187,10 @@
         <!-- ======================================================= -->
         <section id="lab">
           <h2>6. Lab: three op-amps designed and checked in ngspice</h2>
-          <p><b>Goal.</b> Design (1) a two-stage Miller op-amp to the spec in section 2, (2) a folded-cascode OTA and (3) a fully differential telescopic OTA with common-mode feedback, using the square-law models of A05 to A09 (KP<sub>n</sub> = 200 µA/V², KP<sub>p</sub> = 80 µA/V², V<sub>TH</sub> = 0.5 V, λ = 0.1 V<sup>−1</sup>). Each netlist prints the operating-point g<sub>m</sub> and g<sub>ds</sub> of the key transistors. The check script puts them into the formulas of this module and compares with the simulated gain, unity-gain frequency, phase margin, slew rate and common-mode level.</p>
+          <p><b>Goal.</b> Design (1) a two-stage Miller op-amp to the spec in section 2, (2) a folded-cascode OTA and (3) a fully differential telescopic OTA with common-mode feedback, using the square-law models of A05 to A09 (KP<sub>n</sub> = 200 µA/V², KP<sub>p</sub> = 80 µA/V², V<sub>TH</sub> = 0.5 V, λ = 0.1 V<sup>−1</sup>). Each netlist prints the operating-point g<sub>m</sub> and g<sub>ds</sub> of the key transistors. The check script puts them into the formulas of this module and compares with the simulated gain, unity-gain frequency, phase margin, slew rate and common-mode level. A fourth netlist runs a Monte Carlo analysis of the two-stage op-amp's offset to show which transistors set it.</p>
           <p>Two simulation tricks are used. The open-loop AC response of a high-gain amplifier is measured with the loop closed at DC by a 1 GH inductor (and a 1 F capacitor at the inverting input), which sets the bias point but opens the loop above a few µHz. The level-1 models carry no capacitances, so the only capacitors are the ones written in the netlist: C<sub>c</sub>, C<sub>L</sub> and the folding-node C<sub>p</sub>.</p>
-<p><b>Files</b> (<a href="../labs/a10/a10_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a10/spice/two_stage.spice" download><code>spice/two_stage.spice</code></a>: two-stage Miller op-amp: open-loop AC, operating point and slew rate</li><li><a href="../labs/a10/spice/folded.spice" download><code>spice/folded.spice</code></a>: folded-cascode OTA: gain, unity-gain frequency, phase margin</li><li><a href="../labs/a10/spice/telescopic_cmfb.spice" download><code>spice/telescopic_cmfb.spice</code></a>: fully differential telescopic OTA with and without CMFB</li><li><a href="../labs/a10/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a10/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
-<div class="tabs" data-group="laba10" role="tablist"><button type="button" data-tab="t0" role="tab">two_stage.spice</button><button type="button" data-tab="t1" role="tab">folded.spice</button><button type="button" data-tab="t2" role="tab">telescopic_cmfb.spice</button><button type="button" data-tab="t3" role="tab">check.py</button></div>
+<p><b>Files</b> (<a href="../labs/a10/a10_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a10/spice/two_stage.spice" download><code>spice/two_stage.spice</code></a>: two-stage Miller op-amp: open-loop AC, operating point and slew rate</li><li><a href="../labs/a10/spice/folded.spice" download><code>spice/folded.spice</code></a>: folded-cascode OTA: gain, unity-gain frequency, phase margin</li><li><a href="../labs/a10/spice/telescopic_cmfb.spice" download><code>spice/telescopic_cmfb.spice</code></a>: fully differential telescopic OTA with and without CMFB</li><li><a href="../labs/a10/spice/mc_two_stage.spice" download><code>spice/mc_two_stage.spice</code></a>: Monte Carlo offset of the two-stage op-amp, 2 × 300 runs</li><li><a href="../labs/a10/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a10/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+<div class="tabs" data-group="laba10" role="tablist"><button type="button" data-tab="t0" role="tab">two_stage.spice</button><button type="button" data-tab="t1" role="tab">folded.spice</button><button type="button" data-tab="t2" role="tab">telescopic_cmfb.spice</button><button type="button" data-tab="t3" role="tab">mc_two_stage.spice</button><button type="button" data-tab="t4" role="tab">check.py</button></div>
 <div class="tabpanel" data-group="laba10" data-tab="t0"><pre data-copy>* A10 lab, part 1: two-stage Miller op-amp designed to a spec
 *   spec: CL = 2 pF, fu &gt;= 15 MHz, PM &gt;= 60 deg, SR &gt;= 20 V/us, A0 &gt;= 60 dB, VDD = 1.8 V
 *   targets: GBW = gm1/(2 pi Cc) = 20 MHz (margin for the second pole), PM = 65 deg
@@ -376,7 +386,91 @@ let vcm2b = (v(op2) + v(on2))/2
 echo RESULT tc_vcm_open_vdd19 $&amp;vcm2b
 .endc
 .end</pre></div>
-<div class="tabpanel" data-group="laba10" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+<div class="tabpanel" data-group="laba10" data-tab="t3" hidden><pre data-copy>* A10 lab, part 4: Monte Carlo offset of the two-stage Miller op-amp (part 1)
+* The op-amp of two_stage.spice as a unity-gain buffer: Vout - Vin is the
+* input-referred offset. Each transistor has its own model so that each can get
+* its own random VTH (Pelgrom, AVT = 5 mV um: sigma = AVT / sqrt(W L)).
+*   1  all eight transistors mismatched
+*   2  only the second stage (M6, M7) mismatched
+* 300 runs each, fixed seed. Each run prints "SAMPLE &lt;exp&gt; &lt;offset&gt;".
+* The sizing satisfies (W/L)6/(W/L)4 = 2 (W/L)7/(W/L)5, so the systematic offset is
+* close to zero; it is measured without mismatch and subtracted anyway.
+.model NM1 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model NM2 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PM3 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model PM4 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model NM5 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PM6 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model NM7 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model NM8 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+
+VDD vdd 0 1.8
+Vin inp 0 0.9
+Ib  vdd b 20u
+M8  b b 0 0 NM8 W=8u L=1u
+M5  t b 0 0 NM5 W=8u L=1u
+M1  x out t 0 NM1 W=4u L=1u
+M2  o1 inp t 0 NM2 W=4u L=1u
+M3  x x vdd vdd PM3 W=2u L=1u
+M4  o1 x vdd vdd PM4 W=2u L=1u
+M6  out o1 vdd vdd PM6 W=20u L=1u
+M7  out b 0 0 NM7 W=40u L=1u
+Rz  o1 z 1.77k
+Cc  z out 1p
+CL  out 0 2p
+
+.control
+setseed 7
+* every op starts a new plot: values that must survive are kept in shell variables
+op
+let vsys = v(out) - v(inp)
+echo RESULT ms_vsys $&amp;vsys
+echo RESULT ms_gm1 $&amp;@m2[gm]
+echo RESULT ms_gm3 $&amp;@m4[gm]
+echo RESULT ms_gm6 $&amp;@m6[gm]
+echo RESULT ms_gm7 $&amp;@m7[gm]
+let a1 = @m2[gm] / (@m2[gds] + @m4[gds])
+echo RESULT ms_a1 $&amp;a1
+set vsys = $&amp;vsys
+destroy
+* sigma(VTH) of one device = 5 mV um / sqrt(W L)
+set s12 = 2.5m
+set s34 = 3.536m
+set s58 = 1.768m
+set s6 = 1.118m
+set s7 = 0.791m
+foreach exp 1 2
+  if $exp = 2
+    set s12 = 0
+    set s34 = 0
+    set s58 = 0
+  end
+  repeat 300
+    let v = 0.5 + $s12 * sgauss(0)
+    altermod nm1 vto = $&amp;v
+    let v = 0.5 + $s12 * sgauss(0)
+    altermod nm2 vto = $&amp;v
+    let v = -0.5 + $s34 * sgauss(0)
+    altermod pm3 vto = $&amp;v
+    let v = -0.5 + $s34 * sgauss(0)
+    altermod pm4 vto = $&amp;v
+    let v = 0.5 + $s58 * sgauss(0)
+    altermod nm5 vto = $&amp;v
+    let v = 0.5 + $s58 * sgauss(0)
+    altermod nm8 vto = $&amp;v
+    let v = -0.5 + $s6 * sgauss(0)
+    altermod pm6 vto = $&amp;v
+    let v = 0.5 + $s7 * sgauss(0)
+    altermod nm7 vto = $&amp;v
+    op
+    let vos = v(out) - v(inp) - $vsys
+    echo SAMPLE $exp $&amp;vos
+    destroy
+  end
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba10" data-tab="t4" hidden><pre data-copy>#!/usr/bin/env python3
 """A10 lab: run the netlists in ngspice and compare every result with hand analysis.
 
   python3 scripts/check.py [--ngspice PATH]
@@ -390,7 +484,8 @@ import argparse, cmath, math, re, subprocess, sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
-NETS = ["two_stage.spice", "folded.spice", "telescopic_cmfb.spice"]
+NETS = ["two_stage.spice", "folded.spice", "telescopic_cmfb.spice", "mc_two_stage.spice"]
+AVT = 5e-3 * 1e-6      # Pelgrom coefficient of mc_two_stage.spice: 5 mV um, in V m
 
 
 def par(*r):
@@ -462,17 +557,38 @@ def hand(s):
         rup = ro5 + ro7 + s["tc_gm5"] * ro5 * ro7
         exp["tc_adm"] = (s["tc_gm1"] * par(rup, rdn, 10e6), 0.02, "gm1 (Rup || Rdn || RS)")
         exp["tc_vcm_cmfb"] = (0.9, 0.005, "CMFB holds vcm at VREF")
+    # ---- part 4: Monte Carlo offset of the two-stage op-amp, gm values from its operating point
+    if "ms_gm1" in s:
+        sv = lambda w, l: AVT / math.sqrt(w * l)          # sigma(VTH) of one device
+        r = s["ms_gm3"] / s["ms_gm1"]
+        first = math.sqrt(2 * sv(4e-6, 1e-6) ** 2 + r * r * 2 * sv(2e-6, 1e-6) ** 2)
+        exp["mc_sigma_1"] = (first, 0.10, "first stage only: dVTH12 and (gm3/gm1) dVTH34")
+        # second stage: dVTH6 and (gm7/gm6) dVTH7 move node o1; divide by the first-stage gain
+        second = math.hypot(sv(20e-6, 1e-6), s["ms_gm7"] / s["ms_gm6"] * sv(40e-6, 1e-6)) / s["ms_a1"]
+        exp["mc_sigma_2"] = (second, 0.10, "second stage: (dVTH6, (gm7/gm6) dVTH7) / A1")
     return exp
 
 
 INFO = [("ts_f3", "two-stage -3 dB frequency (Hz)"), ("ts_id6", "two-stage I6 (A)"),
         ("tc_vgp", "CMFB-chosen PMOS gate voltage (V)"), ("tc_vcm_open", "output CM without CMFB (V)"),
-        ("tc_vcm_vdd19", "with CMFB, VDD = 1.9 V (V)"), ("tc_vcm_open_vdd19", "without CMFB, VDD = 1.9 V (V)")]
+        ("tc_vcm_vdd19", "with CMFB, VDD = 1.9 V (V)"), ("tc_vcm_open_vdd19", "without CMFB, VDD = 1.9 V (V)"),
+        ("ms_vsys", "two-stage systematic offset (V)"), ("mc_mean_1", "Monte Carlo mean offset (V)")]
 
 
 def run(ngspice, net):
     out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB)
-    return {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+    res = {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M)}
+    # Monte Carlo runs print "SAMPLE &lt;experiment&gt; &lt;value&gt;": save them and reduce to sigma
+    samples = {}
+    for m in re.finditer(r"^SAMPLE\s+(\S+)\s+(\S+)\s*$", out.stdout, re.M):
+        samples.setdefault(m.group(1), []).append(float(m.group(2)))
+    for k, v in samples.items():
+        (LAB / "data").mkdir(exist_ok=True)
+        (LAB / "data" / f"mc_{k}.txt").write_text("\n".join(f"{x:.6e}" for x in v) + "\n")
+        mu = sum(v) / len(v)
+        res["mc_sigma_" + k] = math.sqrt(sum((x - mu) ** 2 for x in v) / len(v))
+        res["mc_mean_" + k] = mu
+    return res
 
 
 def main():
@@ -525,14 +641,18 @@ fc_fu            1.9721e+07    1.976e+07    0.19%  GBW = Gm/(2 pi CL), pole gm6/
 fc_pm                70.534       70.453    0.11%  90 - atan(fu / fnd)
 tc_adm                 1871       1885.4    0.76%  gm1 (Rup || Rdn || RS)
 tc_vcm_cmfb         0.89999          0.9    0.00%  CMFB holds vcm at VREF
-9 of 9 checks pass
+mc_sigma_1        0.0042121    0.0041908    0.51%  first stage only: dVTH12 and (gm3/gm1) dVTH34
+mc_sigma_2        2.845e-05   2.9103e-05    2.24%  second stage: (dVTH6, (gm7/gm6) dVTH7) / A1
+11 of 11 checks pass
 
   ts_f3                    8527.8  two-stage -3 dB frequency (Hz)
   ts_id6               0.00010232  two-stage I6 (A)
   tc_vgp                   1.0498  CMFB-chosen PMOS gate voltage (V)
   tc_vcm_open             0.39626  output CM without CMFB (V)
   tc_vcm_vdd19            0.90505  with CMFB, VDD = 1.9 V (V)
-  tc_vcm_open_vdd19        1.7344  without CMFB, VDD = 1.9 V (V)</pre>
+  tc_vcm_open_vdd19        1.7344  without CMFB, VDD = 1.9 V (V)
+  ms_vsys             -0.00013092  two-stage systematic offset (V)
+  mc_mean_1             8.807e-05  Monte Carlo mean offset (V)</pre>
             <p>The two-stage op-amp meets its spec. Its unity-gain frequency, 18.2 MHz, is below the 20 MHz GBW because of the second pole, as predicted. Without CMFB, the telescopic op-amp's outputs sit at 0.40 V and move to 1.73 V when V<sub>DD</sub> rises by 100 mV; with CMFB they stay at 0.900 V and 0.905 V. The CMFB loop settled on a PMOS gate voltage only 0.2 mV from the nominal 1.05 V: no hand calculation is that accurate, which is why the loop is needed.</p>
           </div>
           <div class="step"><input type="checkbox" id="s2" data-key="a10-s2"><label for="s2">The right-half-plane zero</label></div>
@@ -543,12 +663,17 @@ tc_vcm_cmfb         0.89999          0.9    0.00%  CMFB holds vcm at VREF
           <div class="step-body">
             <p>Plot <code>v(out2)</code> and <code>v(sp)</code> from the transient: the output of the unity-gain buffer ramps at a constant 19 V/µs, then settles exponentially once the error is small enough for the input pair to leave saturation (about √2·V<sub>ov1</sub>). Shrink the step to 50 mV: the ramp disappears and the response becomes the small-signal one.</p>
           </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="a10-s4"><label for="s4">Where the offset comes from</label></div>
+          <div class="step-body">
+            <p><code>mc_two_stage.spice</code> gives each of the eight transistors its own model and a random V<sub>TH</sub> on every run, with the op-amp connected as a unity-gain buffer. With all devices mismatched, σ(V<sub>OS</sub>) = 4.21 mV, within 1 % of the first-stage formula alone. With only M<sub>6</sub> and M<sub>7</sub> mismatched it is 28 µV: 150 times smaller, as the division by A<sub>1</sub> predicts. The samples are saved in <code>data/mc_1.txt</code> and <code>data/mc_2.txt</code>.</p>
+          </div>
           <h3 style="margin-top:1.5rem">Tasks to submit</h3>
           <ol>
             <li>Redesign the two-stage op-amp for C<sub>L</sub> = 5 pF, f<sub>u</sub> ≥ 30 MHz, PM ≥ 60°, SR ≥ 30 V/µs with the procedure of section 2. Report the sizes and currents, then simulate and iterate until every spec is met. Compare the power with the lab design.</li>
             <li>Add explicit parasitic capacitances (0.1 pF at the first-stage output, 0.05 pF at the mirror node) to the two-stage netlist. How much phase margin is lost? Restore it by changing R<sub>z</sub> or C<sub>c</sub>.</li>
             <li>Measure the folded cascode's output swing: close it as an inverting amplifier with a gain of 1 and sweep the input. Compare the linear range with V<sub>b2</sub> + |V<sub>TH</sub>| at the top and V<sub>b3</sub> − V<sub>TH</sub> at the bottom.</li>
             <li>Replace the ideal CMFB error amplifier with a transistor-level differential pair. Apply a 10 mV common-mode step at the input and measure the common-mode loop's settling and overshoot.</li>
+            <li>Resize the two-stage op-amp's first stage for σ(V<sub>OS</sub>) ≤ 1 mV at A<sub>VT</sub> = 5 mV·µm while keeping f<sub>u</sub> ≥ 15 MHz and PM ≥ 60°. Which specs move when M<sub>1</sub>–M<sub>4</sub> grow, and why? Confirm σ with <code>mc_two_stage.spice</code>.</li>
             <li>Add a class AB push-pull follower to the two-stage op-amp and drive a 1 kΩ load with a 1 kHz, 1 V peak-to-peak sine in a gain-of-2 configuration. Measure the THD with and without the bias (V<sub>B</sub> = 0 vs ≈ 2V<sub>TH</sub>).</li>
           </ol>
         </section>
@@ -569,6 +694,8 @@ tc_vcm_cmfb         0.89999          0.9    0.00%  CMFB holds vcm at VREF
           <details><summary>11. Why can resistive CMFB sensing reduce the differential gain?</summary><p>For differential signals the midpoint of the two sense resistors is an AC ground, so each output sees R<sub>S</sub> in parallel with its R<sub>out</sub>. With R<sub>out</sub> in the tens of MΩ, even 10 MΩ resistors cut the gain several times.</p></details>
           <details><summary>12. What is crossover distortion, and how does class AB remove it?</summary><p>In a class B push-pull stage neither device conducts for |V<sub>in</sub>| &lt; V<sub>TH</sub>, so the output stalls around zero. Biasing the gates about 2V<sub>TH</sub> apart keeps a small quiescent current flowing in both, so the handover is smooth.</p></details>
           <details><summary>13. Why is the maximum efficiency of a class A stage 25 % with a resistive load?</summary><p>The supply delivers the bias current continuously, whether or not there is a signal. At full swing the load receives at most a quarter of the supply power; the rest is dissipated in the transistor and the bias source.</p></details>
+          <details><summary>14. Why does mismatch in the second stage of a two-stage op-amp hardly matter for its offset?</summary><p>It is referred to the input through the first stage's gain: an error at the first-stage output is divided by A<sub>1</sub> (about 70 in the lab design). The input pair and the first-stage mirror dominate.</p></details>
+          <details><summary>15. A two-stage op-amp has (W/L)<sub>4</sub> = 2, (W/L)<sub>5</sub> = 10 and (W/L)<sub>7</sub> = 30. What (W/L)<sub>6</sub> gives zero systematic offset?</summary><p>(W/L)<sub>6</sub> = 2 × (W/L)<sub>4</sub> × (W/L)<sub>7</sub>/(W/L)<sub>5</sub> = 2 × 2 × 3 = 12.</p></details>
         </section>
 
         <section>
@@ -582,7 +709,7 @@ tc_vcm_cmfb         0.89999          0.9    0.00%  CMFB holds vcm at VREF
   </main>
 
   <footer>
-    <div class="wrap">A10 · Op-amp design · Lab verified with ngspice 42.</div>
+    <div class="wrap">A10 · Op-amp design · Lab verified with ngspice 42 (11 checks).</div>
   </footer>
 
   <script src="../assets/app.js"></script>

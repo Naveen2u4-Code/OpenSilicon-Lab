@@ -1,0 +1,84 @@
+* A10 lab, part 4: Monte Carlo offset of the two-stage Miller op-amp (part 1)
+* The op-amp of two_stage.spice as a unity-gain buffer: Vout - Vin is the
+* input-referred offset. Each transistor has its own model so that each can get
+* its own random VTH (Pelgrom, AVT = 5 mV um: sigma = AVT / sqrt(W L)).
+*   1  all eight transistors mismatched
+*   2  only the second stage (M6, M7) mismatched
+* 300 runs each, fixed seed. Each run prints "SAMPLE <exp> <offset>".
+* The sizing satisfies (W/L)6/(W/L)4 = 2 (W/L)7/(W/L)5, so the systematic offset is
+* close to zero; it is measured without mismatch and subtracted anyway.
+.model NM1 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model NM2 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PM3 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model PM4 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model NM5 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PM6 PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+.model NM7 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model NM8 NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+
+VDD vdd 0 1.8
+Vin inp 0 0.9
+Ib  vdd b 20u
+M8  b b 0 0 NM8 W=8u L=1u
+M5  t b 0 0 NM5 W=8u L=1u
+M1  x out t 0 NM1 W=4u L=1u
+M2  o1 inp t 0 NM2 W=4u L=1u
+M3  x x vdd vdd PM3 W=2u L=1u
+M4  o1 x vdd vdd PM4 W=2u L=1u
+M6  out o1 vdd vdd PM6 W=20u L=1u
+M7  out b 0 0 NM7 W=40u L=1u
+Rz  o1 z 1.77k
+Cc  z out 1p
+CL  out 0 2p
+
+.control
+setseed 7
+* every op starts a new plot: values that must survive are kept in shell variables
+op
+let vsys = v(out) - v(inp)
+echo RESULT ms_vsys $&vsys
+echo RESULT ms_gm1 $&@m2[gm]
+echo RESULT ms_gm3 $&@m4[gm]
+echo RESULT ms_gm6 $&@m6[gm]
+echo RESULT ms_gm7 $&@m7[gm]
+let a1 = @m2[gm] / (@m2[gds] + @m4[gds])
+echo RESULT ms_a1 $&a1
+set vsys = $&vsys
+destroy
+* sigma(VTH) of one device = 5 mV um / sqrt(W L)
+set s12 = 2.5m
+set s34 = 3.536m
+set s58 = 1.768m
+set s6 = 1.118m
+set s7 = 0.791m
+foreach exp 1 2
+  if $exp = 2
+    set s12 = 0
+    set s34 = 0
+    set s58 = 0
+  end
+  repeat 300
+    let v = 0.5 + $s12 * sgauss(0)
+    altermod nm1 vto = $&v
+    let v = 0.5 + $s12 * sgauss(0)
+    altermod nm2 vto = $&v
+    let v = -0.5 + $s34 * sgauss(0)
+    altermod pm3 vto = $&v
+    let v = -0.5 + $s34 * sgauss(0)
+    altermod pm4 vto = $&v
+    let v = 0.5 + $s58 * sgauss(0)
+    altermod nm5 vto = $&v
+    let v = 0.5 + $s58 * sgauss(0)
+    altermod nm8 vto = $&v
+    let v = -0.5 + $s6 * sgauss(0)
+    altermod pm6 vto = $&v
+    let v = 0.5 + $s7 * sgauss(0)
+    altermod nm7 vto = $&v
+    op
+    let vos = v(out) - v(inp) - $vsys
+    echo SAMPLE $exp $&vos
+    destroy
+  end
+end
+.endc
+.end

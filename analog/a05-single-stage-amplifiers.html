@@ -27,14 +27,14 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Core analog circuits</div>
       <h1>A05 · Single-stage amplifiers and gm/ID</h1>
-      <p class="lede">One transistor can amplify in three ways: input at the gate and output at the drain (common source), input at the source (common gate), or output at the source (source follower). Stack two and you get the cascode. This module analyses each of them, gain, input and output resistance, using three rules for the resistance seen into a gate, a source and a drain. It then shows how to choose the bias with g<sub>m</sub>/I<sub>D</sub>, the method designers use on real processes. The lab checks every formula in ngspice.</p>
-      <div class="tagline"><span>1 live simulation (6 stages)</span><span>Lab: ngspice, 12 checks</span><span>Prerequisite: A02</span><span>Leads to: A06, A07, A08</span></div>
+      <p class="lede">One transistor can amplify in three ways: input at the gate and output at the drain (common source), input at the source (common gate), or output at the source (source follower). Stack two and you get the cascode. This module analyses each of them, gain, input and output resistance, using three rules for the resistance seen into a gate, a source and a drain. It then shows how to choose the bias with g<sub>m</sub>/I<sub>D</sub>, the method designers use on real processes: build lookup tables from one simulated transistor, then size every device from them. The lab checks every formula in ngspice and sizes a transistor from tables it builds itself.</p>
+      <div class="tagline"><span>2 live simulations</span><span>Lab: ngspice, 17 checks</span><span>Prerequisite: A02</span><span>Leads to: A06, A07, A08</span></div>
     </section>
 
     <div class="doc-grid">
       <aside class="panel toc">
         <b>Topics</b>
-        <ol><li><a href="#procedure">Biasing, design procedure</a></li><li><a href="#inspection">Impedances by inspection</a></li><li><a href="#cs">Common source, CG, follower</a></li><li><a href="#cascode">The cascode</a></li><li><a href="#gmid">gm/ID, gain, fT</a></li><li><a href="#bipolar">Bipolar counterparts</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+        <ol><li><a href="#procedure">Biasing, design procedure</a></li><li><a href="#inspection">Impedances by inspection</a></li><li><a href="#cs">Common source, CG, follower</a></li><li><a href="#cascode">The cascode</a></li><li><a href="#gmid">gm/ID, gain, fT</a></li><li><a href="#sizing">Sizing with lookup tables</a></li><li><a href="#bipolar">Bipolar counterparts</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
       </aside>
 
       <article class="doc">
@@ -145,14 +145,66 @@
             <div class="panel"><h4>Intrinsic gain and speed</h4>
 <div class="eqblock"><math display="block" class="eq"><msub><mi>g</mi><mi>m</mi></msub><msub><mi>r</mi><mi>o</mi></msub><mo>=</mo><mfrac><mn>2</mn><mrow><mi>λ</mi><msub><mi>V</mi><mi>ov</mi></msub></mrow></mfrac></math><math display="block" class="eq"><msub><mi>f</mi><mi>T</mi></msub><mo>≈</mo><mfrac><msub><mi>g</mi><mi>m</mi></msub><mrow><mn>2</mn><mi>π</mi><msub><mi>C</mi><mi>GS</mi></msub></mrow></mfrac><mo>≈</mo><mfrac><mrow><mn>3</mn><msub><mi>μ</mi><mi>n</mi></msub><msub><mi>V</mi><mi>ov</mi></msub></mrow><mrow><mn>4</mn><mi>π</mi><msup><mi>L</mi><mn>2</mn></msup></mrow></mfrac></math></div>
               <p>The same choice sets everything: low V<sub>ov</sub> gives efficiency and gain, high V<sub>ov</sub> gives speed (f<sub>T</sub>) and linearity. Long L raises gain, short L raises f<sub>T</sub>.</p></div>
-            <div class="panel"><h4>Sizing with g<sub>m</sub>/I<sub>D</sub></h4>
-              <p>A practical flow, valid for real short-channel devices where the square law fails: (1) pick g<sub>m</sub>/I<sub>D</sub> for the trade-off you want, (2) get I<sub>D</sub> = g<sub>m</sub>/(g<sub>m</sub>/I<sub>D</sub>) from the required g<sub>m</sub>, (3) read the current density I<sub>D</sub>/W from a table simulated once for the process, and get W. The tables come from a DC sweep of one transistor in the PDK.</p></div>
+            <div class="panel"><h4>Where the square law breaks</h4>
+              <p>The formulas above assume the square law. A real transistor departs from it at both ends. At low V<sub>ov</sub> it enters <b>weak inversion</b>: the current becomes exponential in V<sub>GS</sub>, and g<sub>m</sub>/I<sub>D</sub> saturates at 1/(nU<sub>T</sub>) instead of rising without limit as 2/V<sub>ov</sub> predicts. At high V<sub>ov</sub>, <b>velocity saturation</b> makes the current closer to linear in V<sub>ov</sub>, so g<sub>m</sub> grows more slowly. Most analog transistors sit in between, in <b>moderate inversion</b>, where no hand formula is accurate.</p></div>
           </div>
         </section>
 
         <!-- ======================================================= -->
+        <section id="sizing">
+          <h2>6. Sizing with g<sub>m</sub>/I<sub>D</sub> lookup tables</h2>
+          <div class="theory">
+            <div class="panel"><h4>Why gm/ID is a good design variable</h4>
+              <p>Every small-signal property of a transistor depends on <b>how strongly the channel is inverted</b>, and g<sub>m</sub>/I<sub>D</sub> measures exactly that: about 25–30 S/A in weak inversion, 10–20 in moderate, below 10 in strong. Make a transistor twice as wide at the same g<sub>m</sub>/I<sub>D</sub> and it carries twice the current, but its current density I<sub>D</sub>/W, its f<sub>T</sub> and its intrinsic gain g<sub>m</sub>/g<sub>ds</sub> stay the same. So these three numbers are functions of only two choices: <b>g<sub>m</sub>/I<sub>D</sub> and L</b>.</p></div>
+            <div class="panel"><h4>Build the tables once</h4>
+              <p>Simulate one transistor of the process, with a fixed W and a V<sub>DS</sub> typical of your circuits, sweeping V<sub>GS</sub> for several channel lengths. From each point record I<sub>D</sub>, g<sub>m</sub>, g<sub>ds</sub> and C<sub>gg</sub>, then re-index everything by g<sub>m</sub>/I<sub>D</sub>. The four design charts are:</p>
+              <ul>
+                <li>g<sub>m</sub>/I<sub>D</sub> against V<sub>GS</sub>: where each inversion region lies.</li>
+                <li>I<sub>D</sub>/W against g<sub>m</sub>/I<sub>D</sub>: turns a current into a width.</li>
+                <li>f<sub>T</sub> = g<sub>m</sub>/(2πC<sub>gg</sub>) against g<sub>m</sub>/I<sub>D</sub>: the speed you get.</li>
+                <li>g<sub>m</sub>/g<sub>ds</sub> against g<sub>m</sub>/I<sub>D</sub>: the gain you get.</li>
+              </ul>
+              <p>The lab does this in ngspice with a BSIM4 transistor and a 100-line Python script.</p></div>
+            <div class="panel"><h4>The sizing procedure</h4>
+              <ol>
+                <li>From the specification, find the g<sub>m</sub> you need (for example from a gain-bandwidth: g<sub>m</sub> = 2π·GBW·C<sub>L</sub>).</li>
+                <li>Choose L: long for gain and matching, short for speed.</li>
+                <li>Choose g<sub>m</sub>/I<sub>D</sub>: high for low power and high gain, low for speed and linearity.</li>
+                <li>I<sub>D</sub> = g<sub>m</sub> / (g<sub>m</sub>/I<sub>D</sub>).</li>
+                <li>W = I<sub>D</sub> / (I<sub>D</sub>/W), with I<sub>D</sub>/W read from the table.</li>
+                <li>Read f<sub>T</sub> and g<sub>m</sub>/g<sub>ds</sub> from the tables and check them against the specification. If they fail, change step 2 or 3, not W.</li>
+              </ol></div>
+          </div>
+          <div class="theory">
+            <div class="panel"><h4>Worked example</h4>
+              <p>Specification: g<sub>m</sub> = 1 mS. Choose L = 0.5 µm and g<sub>m</sub>/I<sub>D</sub> = 15 S/A (moderate inversion).</p>
+              <ul>
+                <li>I<sub>D</sub> = 1 mS / 15 S/A = 66.7 µA.</li>
+                <li>The table gives I<sub>D</sub>/W = 4.00 µA/µm, so W = 66.7/4.00 = 16.7 µm.</li>
+                <li>The table also gives f<sub>T</sub> = 3.0 GHz, g<sub>m</sub>/g<sub>ds</sub> = 140 and V<sub>GS</sub> = 0.614 V.</li>
+              </ul>
+              <p>Simulated at that W and V<sub>GS</sub>, the transistor carries 66.7 µA with g<sub>m</sub> = 1.000 mS. The square law would have said V<sub>ov</sub> = 2/15 = 133 mV; that number belongs to no real bias point here.</p></div>
+            <div class="panel"><h4>Weak-inversion limit</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mrow><mo>(</mo><mfrac><msub><mi>g</mi><mi>m</mi></msub><msub><mi>I</mi><mi>D</mi></msub></mfrac><mo>)</mo></mrow><mi>max</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mi>n</mi><msub><mi>U</mi><mi>T</mi></msub></mrow></mfrac></math><math display="block" class="eq"><mi>S</mi><mo>=</mo><mi>n</mi><msub><mi>U</mi><mi>T</mi></msub><mi>ln</mi><mn>10</mn></math></div>
+              <p>The subthreshold swing S is the V<sub>GS</sub> step that multiplies I<sub>D</sub> by 10: 60 mV/decade for an ideal device (n = 1), 70–90 mV/decade in practice. Measure S from the sweep, compute n, and you know the best g<sub>m</sub>/I<sub>D</sub> the process can give. The lab's device has S = 77 mV/dec, so n = 1.29 and the peak is 30 S/A.</p></div>
+            <div class="panel"><h4>Pitfalls</h4>
+              <ul>
+                <li><b>One table per device type and V<sub>DS</sub></b>: NMOS and PMOS, core and I/O devices, each need their own. g<sub>ds</sub> depends strongly on V<sub>DS</sub>.</li>
+                <li><b>Width effects</b>: in a real PDK, narrow transistors have a different V<sub>TH</sub>. Sweep at the finger width you will lay out, and build wide devices from parallel fingers.</li>
+                <li><b>Corners</b>: the tables are for the typical corner at 27 °C. Re-check the final design at the slow and fast corners and at temperature extremes.</li>
+                <li><b>The model is not the silicon</b>: some PDK models are known to get g<sub>ds</sub> wrong for long devices. Where the foundry publishes measured curves, compare.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: size a transistor from the tables</h3><span class="live">LIVE</span></div>
+            <div data-sim="gmidexplorer"></div>
+          </div>
+          <p class="simnote">These curves are the lab's own ngspice data. Keep g<sub>m</sub> = 1 mS and move g<sub>m</sub>/I<sub>D</sub> from 5 to 25: the current falls fivefold, while W grows about twentyfold and f<sub>T</sub> falls tenfold. Then switch to the f<sub>T</sub> chart and change L: going from 0.18 µm to 2 µm costs about a factor 100 in speed and buys about 8× in gain.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="bipolar">
-          <h2>6. The bipolar counterparts</h2>
+          <h2>7. The bipolar counterparts</h2>
 <figure class="schem wide" data-fig="a05/bjt_stages"><img src="../assets/figs/a05/bjt_stages.svg" width="724" height="381" alt="Three bipolar stages side by side: common emitter with collector resistor RC, common base with the base at Vb and input at the emitter, and emitter follower with emitter resistor RE." loading="lazy"><figcaption>The bipolar counterparts: common emitter, common base and emitter follower.</figcaption></figure>
           <div class="table-scroll"><table>
             <tr><th>MOS stage</th><th>Bipolar stage</th><th>Gain</th><th>Input resistance</th><th>Output resistance</th></tr>
@@ -166,15 +218,15 @@
 
         <!-- ======================================================= -->
         <section id="lab">
-          <h2>7. Lab: the stages in ngspice</h2>
-          <p><b>Goal.</b> Simulate the CS stage, the degenerated CS stage, the common gate, the source follower and the cascode, and a g<sub>m</sub>/I<sub>D</sub> sweep, with square-law transistors (μ<sub>n</sub>C<sub>ox</sub> = 200 µA/V², V<sub>TH</sub> = 0.5 V, W/L = 10). <code>make check</code> compares each gain and resistance with the formulas above.</p>
-<p><b>Files</b> (<a href="../labs/a05/a05_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a05/spice/cs_stages.spice" download><code>spice/cs_stages.spice</code></a>: CS, degenerated CS, CG, source follower and cascode</li><li><a href="../labs/a05/spice/gmid.spice" download><code>spice/gmid.spice</code></a>: g<sub>m</sub>/I<sub>D</sub> and intrinsic gain at three overdrives</li><li><a href="../labs/a05/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a05/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything and compares with the hand formulas</li></ul>
+          <h2>8. Lab: the stages in ngspice</h2>
+          <p><b>Goal.</b> Simulate the CS stage, the degenerated CS stage, the common gate, the source follower and the cascode, and a g<sub>m</sub>/I<sub>D</sub> sweep, with square-law transistors (μ<sub>n</sub>C<sub>ox</sub> = 200 µA/V², V<sub>TH</sub> = 0.5 V, W/L = 10). Then build g<sub>m</sub>/I<sub>D</sub> lookup tables from a BSIM4 transistor that has weak inversion and short-channel effects, size a transistor from them for g<sub>m</sub> = 1 mS, and check it in ngspice. <code>make check</code> compares every result with the formulas and tables.</p>
+<p><b>Files</b> (<a href="../labs/a05/a05_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a05/spice/cs_stages.spice" download><code>spice/cs_stages.spice</code></a>: CS, degenerated CS, CG, source follower and cascode</li><li><a href="../labs/a05/spice/gmid.spice" download><code>spice/gmid.spice</code></a>: g<sub>m</sub>/I<sub>D</sub> and intrinsic gain at three overdrives</li><li><a href="../labs/a05/spice/n180.lib" download><code>spice/n180.lib</code></a>: a generic 180 nm-class BSIM4 NMOS for teaching (not a foundry model)</li><li><a href="../labs/a05/spice/techsweep.spice" download><code>spice/techsweep.spice</code></a>: V<sub>GS</sub> sweep at four channel lengths, written to <code>data/</code></li><li><a href="../labs/a05/scripts/gmid.py" download><code>scripts/gmid.py</code></a>: lookup tables, sizing and design charts</li><li><a href="../labs/a05/spice/sized.spice" download><code>spice/sized.spice</code></a>: checks a transistor sized from the tables</li><li><a href="../labs/a05/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists and compares with the hand formulas</li><li><a href="../labs/a05/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything; <code>make table</code>, <code>make size</code> and <code>make plot</code> for the g<sub>m</sub>/I<sub>D</sub> flow</li></ul>
 <div class="panel simbox spicerun">
             <div class="sim-head"><h3>Run it in your browser: real ngspice</h3><span class="live">NGSPICE</span></div>
             <div data-spicerun="a05"></div>
           </div>
           <p class="simnote">The same square-law transistor as the lab netlists. Each experiment puts the ngspice result next to the hand formula from sections 3 and 5, so you can see where they agree and where they part (triode, λ, no weak inversion). Open the netlist to see exactly what ran, change anything, and run it again. For the full lab with automatic checks, use the files below.</p>
-<div class="tabs" data-group="laba05" role="tablist"><button type="button" data-tab="t0" role="tab">cs_stages.spice</button><button type="button" data-tab="t1" role="tab">gmid.spice</button><button type="button" data-tab="t2" role="tab">check.py</button></div>
+<div class="tabs" data-group="laba05" role="tablist"><button type="button" data-tab="t0" role="tab">cs_stages.spice</button><button type="button" data-tab="t1" role="tab">gmid.spice</button><button type="button" data-tab="t2" role="tab">n180.lib</button><button type="button" data-tab="t3" role="tab">techsweep.spice</button><button type="button" data-tab="t4" role="tab">gmid.py</button><button type="button" data-tab="t5" role="tab">sized.spice</button><button type="button" data-tab="t6" role="tab">check.py</button></div>
 <div class="tabpanel" data-group="laba05" data-tab="t0"><pre data-copy>* A05 lab: the single-transistor MOS stages
 * Square-law (level 1) NMOS: mu_n Cox = 200 uA/V^2, VTH = 0.5 V, W/L = 10 um / 1 um.
 *   CS   : common source, RD = 5k, lambda = 0.1 V^-1   -&gt; Av = -gm (RD || ro)
@@ -266,7 +318,251 @@ foreach vg 0.6 0.7 0.9
 end
 .endc
 .end</pre></div>
-<div class="tabpanel" data-group="laba05" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+<div class="tabpanel" data-group="laba05" data-tab="t2" hidden><pre data-copy>* A05: a generic 180 nm-class NMOS for teaching (BSIM4, ngspice level 54).
+* Not a foundry model: the numbers are typical, not those of any real process.
+* It has what the square law lacks: weak inversion, velocity saturation, DIBL,
+* and an output resistance that grows with L. Use it to learn the gm/ID method,
+* then repeat the lab with a real PDK (SKY130 or IHP SG13).
+.model N180 NMOS(LEVEL=54 VERSION=4.8 TOXE=4.1n TOXP=3.5n VTH0=0.42 K1=0.5 K2=0 K3=0
++ U0=0.035 VSAT=9e4 NFACTOR=1.7 PCLM=1.2 PDIBLC2=2e-3 ETA0=0.01 RDSW=150
++ CGSO=3e-10 CGDO=3e-10)</pre></div>
+<div class="tabpanel" data-group="laba05" data-tab="t3" hidden><pre data-copy>* A05 lab: technology sweep for gm/ID sizing tables.
+* One NMOS, W = 10 um, VDS = 0.9 V, VGS swept 0 to 1.8 V, for four channel lengths.
+* For each L it writes data/nmos_L&lt;len&gt; (e.g. data/nmos_L0.5u) with columns
+*   vgs  id  gm  gds  cgg
+* scripts/gmid.py turns these files into lookup tables: current density ID/W,
+* fT and intrinsic gain gm/gds as functions of gm/ID.
+.include n180.lib
+Vgs g 0 0.6
+Vds d 0 0.9
+M1  d g 0 0 N180 W=10u L=0.18u
+.control
+set wr_singlescale
+set wr_vecnames
+option numdgt=7
+foreach len 0.18u 0.5u 1u 2u
+  alter m1 l = $len
+  save @m1[id] @m1[gm] @m1[gds] @m1[cgg]
+  dc vgs 0 1.8 5m
+  let id = @m1[id]
+  let gm = @m1[gm]
+  let gds = @m1[gds]
+  let cgg = @m1[cgg]
+  let npts = length(id)
+  wrdata data/nmos_L$len id gm gds cgg
+  echo RESULT sweep_L$len $&amp;npts
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba05" data-tab="t4" hidden><pre data-copy>#!/usr/bin/env python3
+"""A05 lab: gm/ID lookup tables from the technology sweep, and sizing with them.
+
+  python3 scripts/gmid.py table              print the sizing table for every L
+  python3 scripts/gmid.py size --gm 1m --gmid 15 --L 0.5u [--write]
+                                              size one transistor and print W, ID, VGS;
+                                              --write saves them for spice/sized.spice
+  python3 scripts/gmid.py plot               save data/gmid_curves.png (needs matplotlib)
+
+Run spice/techsweep.spice first (make sweep). It writes data/nmos_L&lt;len&gt;, one file per
+channel length, from a transistor with W = 10 um at VDS = 0.9 V.
+
+The idea: gm/ID depends on how strongly the transistor is inverted, not on W. So the
+current density ID/W, fT and gm/gds are all functions of gm/ID and L only. Pick gm/ID
+and L for the trade-off you want; the tables then give every number you need.
+"""
+import argparse, math, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+W_SWEEP = 10e-6           # width used in spice/techsweep.spice
+LENGTHS = ["0.18u", "0.5u", "1u", "2u"]
+UT = 0.02585              # kT/q at 27 C
+
+
+def num(s):
+    """'0.5u' -&gt; 5e-7, '1m' -&gt; 1e-3, '15' -&gt; 15."""
+    mult = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6}
+    s = s.strip().lower()
+    for k in sorted(mult, key=len, reverse=True):
+        if s.endswith(k):
+            return float(s[: -len(k)]) * mult[k]
+    return float(s)
+
+
+def load(length):
+    """Columns of data/nmos_L&lt;length&gt; as lists: vgs, id, gm, gds, cgg."""
+    f = LAB / "data" / f"nmos_L{length}"
+    if not f.exists():
+        sys.exit(f"{f} not found: run 'make sweep' first")
+    rows = [list(map(float, ln.split())) for ln in f.read_text().splitlines()[1:] if ln.strip()]
+    return {k: [r[i] for r in rows] for i, k in enumerate(["vgs", "id", "gm", "gds", "cgg"])}
+
+
+class Table:
+    """Lookup table for one channel length, indexed by gm/ID.
+
+    Only the part of the sweep above the gm/ID peak is used: there gm/ID falls
+    monotonically as VGS rises, so every gm/ID value maps to one bias point."""
+
+    def __init__(self, length):
+        d = load(length)
+        self.L = num(length)
+        self.name = length
+        gmid = [g / i if i &gt; 0 else 0 for g, i in zip(d["gm"], d["id"])]
+        # ignore the bottom of the sweep where the current is below 1 nA (gmin noise)
+        start = max((k for k in range(len(gmid)) if d["id"][k] &gt; 1e-9 * W_SWEEP / 1e-6),
+                    key=lambda k: gmid[k])
+        self.peak = gmid[start]
+        self.rows = []    # (gm/ID, VGS, ID/W, fT, gm/gds), gm/ID descending
+        for k in range(start, len(gmid)):
+            ft = d["gm"][k] / (2 * math.pi * d["cgg"][k])
+            self.rows.append((gmid[k], d["vgs"][k], d["id"][k] / W_SWEEP, ft, d["gm"][k] / d["gds"][k]))
+        self.raw = d
+
+    def at(self, gmid):
+        """Interpolate (VGS, ID/W, fT, gm/gds) at a given gm/ID."""
+        r = self.rows
+        if not r[-1][0] &lt;= gmid &lt;= r[0][0]:
+            raise ValueError(f"gm/ID = {gmid} is outside {r[-1][0]:.2f} .. {r[0][0]:.2f} for L = {self.name}")
+        for a, b in zip(r, r[1:]):
+            if b[0] &lt;= gmid &lt;= a[0]:
+                t = (gmid - a[0]) / (b[0] - a[0])
+                # ID/W changes by decades: interpolate it in log
+                vgs = a[1] + t * (b[1] - a[1])
+                jd = math.exp(math.log(a[2]) + t * (math.log(b[2]) - math.log(a[2])))
+                ft = a[3] + t * (b[3] - a[3])
+                av = a[4] + t * (b[4] - a[4])
+                return vgs, jd, ft, av
+        raise ValueError("no interval")
+
+    def slope_factor(self):
+        """n from the subthreshold slope: ID rises by 10x for every n UT ln(10) of VGS.
+
+        Measured between ID/W = 1 nA/um and 10 nA/um, deep in weak inversion."""
+        d = self.raw
+
+        def vgs_at(jd):
+            for k in range(1, len(d["id"])):
+                j0, j1 = d["id"][k - 1] / W_SWEEP, d["id"][k] / W_SWEEP
+                if j0 &lt;= jd &lt;= j1:
+                    t = (math.log(jd) - math.log(j0)) / (math.log(j1) - math.log(j0))
+                    return d["vgs"][k - 1] + t * (d["vgs"][k] - d["vgs"][k - 1])
+            raise ValueError("current density not reached")
+        swing = vgs_at(1e-9 / 1e-6 * 10) - vgs_at(1e-9 / 1e-6)    # volts per decade
+        return swing / (UT * math.log(10)), swing
+
+
+def size(gm, gmid, length):
+    """Size one transistor: returns dict with ID, W, VGS, fT, gm/gds."""
+    t = Table(length)
+    vgs, jd, ft, av = t.at(gmid)
+    i_d = gm / gmid
+    return {"ID": i_d, "W": i_d / jd, "VGS": vgs, "fT": ft, "gm/gds": av, "ID/W": jd}
+
+
+def cmd_table(_):
+    print("Sizing table, VDS = 0.9 V (generic 180 nm NMOS)\n")
+    for length in LENGTHS:
+        t = Table(length)
+        n, sw = t.slope_factor()
+        print(f"L = {length:6s} peak gm/ID = {t.peak:5.1f} S/A   swing = {1e3 * sw:5.1f} mV/dec   n = {n:.2f}")
+        print(f"   {'gm/ID':&gt;6s} {'VGS':&gt;7s} {'ID/W':&gt;10s} {'fT':&gt;10s} {'gm/gds':&gt;7s}   square law Vov = 2/(gm/ID)")
+        for g in (25, 20, 15, 10, 5):
+            try:
+                vgs, jd, ft, av = t.at(g)
+            except ValueError:
+                continue
+            print(f"   {g:6.0f} {vgs:6.3f}V {jd * 1e-6 * 1e6:7.2f}uA/um {ft / 1e9:7.2f}GHz {av:7.1f}   {2 / g:5.3f} V")
+        print()
+
+
+def cmd_size(a):
+    try:
+        r = size(num(a.gm), float(a.gmid), a.L)
+    except ValueError as e:
+        sys.exit(f"cannot size: {e}")
+    print(f"gm = {a.gm}S, gm/ID = {a.gmid} S/A, L = {a.L}")
+    print(f"  ID     = {r['ID'] * 1e6:8.2f} uA      (gm / (gm/ID))")
+    print(f"  ID/W   = {r['ID/W']:8.3f} A/m     (from the table)")
+    print(f"  W      = {r['W'] * 1e6:8.2f} um      (ID / (ID/W))")
+    print(f"  VGS    = {r['VGS']:8.3f} V")
+    print(f"  fT     = {r['fT'] / 1e9:8.2f} GHz")
+    print(f"  gm/gds = {r['gm/gds']:8.1f}")
+    if a.write:
+        write_param(r, a.L)
+        print("wrote data/sized.param: now run  ngspice -b spice/sized.spice")
+
+
+def write_param(r, length):
+    """Save W, L and VGS where spice/sized.spice includes them."""
+    (LAB / "data" / "sized.param").write_text(
+        f".param w_sz={r['W']:.6g} l_sz={num(length):.6g} vgs_sz={r['VGS']:.6g}\n")
+
+
+def cmd_plot(_):
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        sys.exit("matplotlib is not installed: pip install matplotlib")
+    fig, ax = plt.subplots(2, 2, figsize=(10, 7.5))
+    for length in LENGTHS:
+        t = Table(length)
+        g = [r[0] for r in t.rows]
+        ax[0][0].plot([r[1] for r in t.rows], g, label=f"L = {length}")
+        ax[0][1].semilogy(g, [r[2] for r in t.rows])
+        ax[1][0].semilogy(g, [r[3] for r in t.rows])
+        ax[1][1].plot(g, [r[4] for r in t.rows])
+    labels = [("VGS (V)", "gm/ID (S/A)"), ("gm/ID (S/A)", "ID/W (A/m = uA/um)"),
+              ("gm/ID (S/A)", "fT (Hz)"), ("gm/ID (S/A)", "gm/gds")]
+    for axis, (x, y) in zip(sum(ax.tolist(), []), labels):
+        axis.set_xlabel(x); axis.set_ylabel(y); axis.grid(True, which="both", alpha=0.3)
+    ax[0][0].legend()
+    fig.suptitle("gm/ID design charts, generic 180 nm NMOS, VDS = 0.9 V")
+    fig.tight_layout()
+    out = LAB / "data" / "gmid_curves.png"
+    fig.savefig(out, dpi=120)
+    print(f"saved {out}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("table")
+    s = sub.add_parser("size")
+    s.add_argument("--gm", required=True, help="target gm, e.g. 1m")
+    s.add_argument("--gmid", required=True, help="chosen gm/ID in S/A, e.g. 15")
+    s.add_argument("--L", default="0.5u", choices=LENGTHS)
+    s.add_argument("--write", action="store_true", help="write data/sized.param for spice/sized.spice")
+    sub.add_parser("plot")
+    a = ap.parse_args()
+    {"table": cmd_table, "size": cmd_size, "plot": cmd_plot}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+<div class="tabpanel" data-group="laba05" data-tab="t5" hidden><pre data-copy>* A05 lab: check a transistor sized from the gm/ID tables.
+* scripts/gmid.py size ... --write puts W and VGS in data/sized.param.
+* The transistor is biased at that VGS with VDS = 0.9 V (the sweep's VDS);
+* if the tables are right it carries the planned ID and has the planned gm.
+.include n180.lib
+.include ../data/sized.param
+Vgs g 0 {vgs_sz}
+Vds d 0 0.9
+M1  d g 0 0 N180 W={w_sz} L={l_sz}
+.control
+save @m1[id] @m1[gm] @m1[gds] @m1[cgg]
+op
+let ftv = @m1[gm] / (2 * 3.14159265 * @m1[cgg])
+let av0 = @m1[gm] / @m1[gds]
+echo RESULT sz_id $&amp;@m1[id]
+echo RESULT sz_gm $&amp;@m1[gm]
+echo RESULT sz_av0 $&amp;av0
+echo RESULT sz_ft $&amp;ftv
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba05" data-tab="t6" hidden><pre data-copy>#!/usr/bin/env python3
 """A05 lab: run the netlists in ngspice and compare every result with hand analysis.
 
   python3 scripts/check.py [--ngspice PATH]
@@ -279,7 +575,12 @@ import argparse, math, re, subprocess, sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
-NETS = ['cs_stages.spice', 'gmid.spice']
+NETS = ['cs_stages.spice', 'gmid.spice', 'techsweep.spice']
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gmid as G    # the lookup-table helpers in scripts/gmid.py
+
+# the sizing example of section 5: gm = 1 mS at gm/ID = 15 S/A, L = 0.5 um
+SPEC_GM, SPEC_GMID, SPEC_L = 1e-3, 15.0, "0.5u"
 
 # square-law (ngspice level 1) NMOS used by the netlists
 KP, VTH, LAM = 200e-6, 0.5, 0.1
@@ -323,6 +624,17 @@ def hand(sim):
         v = float(vg) - VTH
         exp["gmid_" + vg] = (2 / v, 0.01, "gm/ID = 2 / Vov")
         exp["av0_" + vg] = (2 * (1 + LAM * 0.9) / (LAM * v), 0.01, "gm ro = 2 (1 + lambda VDS) / (lambda Vov)")
+    # BSIM4 device: the weak-inversion limit of gm/ID, and a transistor sized from the tables
+    if "sweep_L0.18u" in sim:
+        t = G.Table("0.18u")
+        n, _ = t.slope_factor()
+        sim["gmid_peak"] = t.peak
+        exp["gmid_peak"] = (1 / (n * G.UT), 0.03, "1/(n UT), n from the subthreshold slope")
+        r = G.size(SPEC_GM, SPEC_GMID, SPEC_L)
+        exp["sz_id"] = (r["ID"], 0.02, "gm / (gm/ID)")
+        exp["sz_gm"] = (SPEC_GM, 0.02, "target gm, W from the ID/W table")
+        exp["sz_av0"] = (r["gm/gds"], 0.02, "gm/gds read from the table")
+        exp["sz_ft"] = (r["fT"], 0.02, "fT read from the table")
     return exp
 
 
@@ -332,6 +644,7 @@ def run(ngspice, net):
 
 
 def main():
+    (LAB / "data").mkdir(exist_ok=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("--ngspice", default="ngspice")
     a = ap.parse_args()
@@ -342,6 +655,9 @@ def main():
             print(f"no RESULT lines from {n}: is ngspice installed?")
             return 2
         sim.update(r)
+    # size the transistor from the fresh tables, then simulate it
+    G.write_param(G.size(SPEC_GM, SPEC_GMID, SPEC_L), SPEC_L)
+    sim.update(run(a.ngspice, "sized.spice"))
     exp = hand(sim)
     bad = 0
     print(f"{'check':14s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
@@ -380,8 +696,31 @@ gmid_0.7             10.025           10    0.25%  gm/ID = 2 / Vov
 av0_0.7              109.28          109    0.25%  gm ro = 2 (1 + lambda VDS) / (lambda Vov)
 gmid_0.9             5.0057            5    0.11%  gm/ID = 2 / Vov
 av0_0.9              54.562         54.5    0.11%  gm ro = 2 (1 + lambda VDS) / (lambda Vov)
-12 of 12 checks pass</pre>
-            <p>The cascode's output resistance is 27.6 MΩ from two devices with r<sub>o</sub> ≈ 250 kΩ: a factor g<sub>m</sub>r<sub>o</sub> ≈ 110 above one transistor. The small g<sub>m</sub>/I<sub>D</sub> errors come from the finite 1 mV step used to measure g<sub>m</sub>.</p>
+gmid_peak            30.204       29.942    0.88%  1/(n UT), n from the subthreshold slope
+sz_id             6.668e-05   6.6667e-05    0.02%  gm / (gm/ID)
+sz_gm             0.0010001        0.001    0.01%  target gm, W from the ID/W table
+sz_av0               139.65       139.65    0.00%  gm/gds read from the table
+sz_ft            2.9973e+09   2.9972e+09    0.00%  fT read from the table
+17 of 17 checks pass</pre>
+            <p>The cascode's output resistance is 27.6 MΩ from two devices with r<sub>o</sub> ≈ 250 kΩ: a factor g<sub>m</sub>r<sub>o</sub> ≈ 110 above one transistor. The small g<sub>m</sub>/I<sub>D</sub> errors come from the finite 1 mV step used to measure g<sub>m</sub>. The last five lines come from the BSIM4 device: its g<sub>m</sub>/I<sub>D</sub> peak agrees with 1/(nU<sub>T</sub>), and a transistor sized from the tables lands on its target.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a05-s3"><label for="s3">Build and read the g<sub>m</sub>/I<sub>D</sub> tables</label></div>
+          <div class="step-body">
+<pre data-copy>make table
+make plot      # data/gmid_curves.png, needs matplotlib</pre>
+<pre class="mini">L = 0.5u   peak gm/ID =  29.9 S/A   swing =  78.4 mV/dec   n = 1.32
+    gm/ID     VGS       ID/W         fT  gm/gds   square law Vov = 2/(gm/ID)
+       25  0.488V    0.30uA/um    0.66GHz   185.3   0.080 V
+       20  0.561V    1.57uA/um    1.74GHz   172.2   0.100 V
+       15  0.614V    4.00uA/um    3.00GHz   139.6   0.133 V
+       10  0.683V    9.32uA/um    4.45GHz    97.1   0.200 V
+        5  0.841V   28.11uA/um    6.46GHz    47.8   0.400 V</pre>
+            <p>Read one row across: at g<sub>m</sub>/I<sub>D</sub> = 15 and L = 0.5 µm, every micrometre of width carries 4 µA, the device reaches 3 GHz, and its intrinsic gain is 140. Compare the four channel lengths in the plot: f<sub>T</sub> falls roughly as 1/L², gain rises with L.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="a05-s4"><label for="s4">Size your own transistor</label></div>
+          <div class="step-body">
+<pre data-copy>make size GM=2m GMID=12 L=1u</pre>
+            <p>The script prints I<sub>D</sub>, W, V<sub>GS</sub>, f<sub>T</sub> and g<sub>m</sub>/g<sub>ds</sub>, writes them to <code>data/sized.param</code>, and ngspice simulates the sized device. Its <code>sz_gm</code> should be within 1 % of your target. Try g<sub>m</sub>/I<sub>D</sub> = 31: the script refuses, because no bias point reaches it. The peak is about 30 S/A, the weak-inversion limit.</p>
           </div>
           <div class="step"><input type="checkbox" id="s2" data-key="a05-s2"><label for="s2">Push the CS stage out of saturation</label></div>
           <div class="step-body">
@@ -391,13 +730,15 @@ av0_0.9              54.562         54.5    0.11%  gm ro = 2 (1 + lambda VDS) / 
           <ol>
             <li>Replace RD1 with a PMOS current source and compare the gain with −g<sub>m1</sub>(r<sub>o1</sub> ‖ r<sub>o2</sub>).</li>
             <li>Design a CS stage with a diode-connected PMOS load for a gain of −4, and check how the gain changes with V<sub>DD</sub> ± 10 %.</li>
-            <li>Extend <code>gmid.spice</code> to a full V<sub>GS</sub> sweep and plot g<sub>m</sub>/I<sub>D</sub>, g<sub>m</sub>r<sub>o</sub> and I<sub>D</sub>/W against V<sub>ov</sub>: your first sizing table. With the SKY130 PDK, repeat on the real device and compare.</li>
+            <li>Add a PMOS to <code>n180.lib</code> (copy the NMOS, set <code>U0=0.008</code> and <code>VTH0=-0.42</code>), sweep V<sub>GS</sub> from 0 to −1.8 V at V<sub>DS</sub> = −0.9 V, and compare its I<sub>D</sub>/W and f<sub>T</sub> with the NMOS at the same g<sub>m</sub>/I<sub>D</sub>.</li>
+            <li>Design a common-source stage with a current-source load for |A<sub>v</sub>| ≥ 50 and a unity-gain frequency of 100 MHz into 1 pF (g<sub>m</sub> = 2π × 100 MHz × 1 pF). Choose L and g<sub>m</sub>/I<sub>D</sub> from the tables, size it, simulate it, and report the current. Explain your choice of L.</li>
+            <li>Repeat the sweep with a real PDK (SKY130 <code>nfet_01v8</code> or IHP SG13 <code>sg13_lv_nmos</code> from the tools container) and compare the peak g<sub>m</sub>/I<sub>D</sub>, the swing and the f<sub>T</sub> at g<sub>m</sub>/I<sub>D</sub> = 15 with the generic model.</li>
           </ol>
         </section>
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>8. Check yourself</h2>
+          <h2>9. Check yourself</h2>
           <details><summary>1. A CS stage has I<sub>D</sub> = 0.5 mA, V<sub>ov</sub> = 0.25 V, R<sub>D</sub> = 4 kΩ, λ = 0. What is the gain, and what is the minimum V<sub>DD</sub> if V<sub>TH</sub> = 0.5 V?</summary><p>g<sub>m</sub> = 4 mS, A<sub>v</sub> = −16. V<sub>DD</sub> ≥ I<sub>D</sub>R<sub>D</sub> + V<sub>ov</sub> = 2 + 0.25 = 2.25 V.</p></details>
           <details><summary>2. What resistance do you see looking into the source of a transistor with g<sub>m</sub> = 2 mS (λ = 0, gate grounded)?</summary><p>1/g<sub>m</sub> = 500 Ω.</p></details>
           <details><summary>3. A transistor has r<sub>o</sub> = 50 kΩ and g<sub>m</sub> = 2 mS, with R<sub>S</sub> = 1 kΩ. What is the resistance into the drain?</summary><p>r<sub>o</sub>(1 + g<sub>m</sub>R<sub>S</sub>) + R<sub>S</sub> = 50k × 3 + 1k = 151 kΩ.</p></details>
@@ -406,7 +747,10 @@ av0_0.9              54.562         54.5    0.11%  gm ro = 2 (1 + lambda VDS) / 
           <details><summary>6. A source follower has g<sub>m</sub> = 1 mS and drives R<sub>S</sub> = 4 kΩ. What are its gain and output resistance (λ = 0, no body effect)?</summary><p>A<sub>v</sub> = 4k/(4k + 1k) = 0.8; R<sub>out</sub> = 1k ‖ 4k = 800 Ω.</p></details>
           <details><summary>7. A cascode uses two devices with g<sub>m</sub> = 1 mS and r<sub>o</sub> = 100 kΩ. Estimate R<sub>out</sub> and the gain with an ideal current-source load.</summary><p>R<sub>out</sub> ≈ g<sub>m</sub>r<sub>o</sub><sup>2</sup> = 10 MΩ (exactly 10.2 MΩ); A<sub>v</sub> ≈ −g<sub>m</sub>R<sub>out</sub> ≈ −10<sup>4</sup>.</p></details>
           <details><summary>8. You need g<sub>m</sub> = 2 mS from as little current as possible. What overdrive do you choose, and what do you give up?</summary><p>A small V<sub>ov</sub> (high g<sub>m</sub>/I<sub>D</sub>): with V<sub>ov</sub> = 0.1 V, I<sub>D</sub> = g<sub>m</sub>V<sub>ov</sub>/2 = 100 µA. You give up speed (lower f<sub>T</sub>, larger devices) and linear range.</p></details>
-          <details><summary>9. What changes when an emitter follower replaces a source follower?</summary><p>The input resistance is no longer infinite: r<sub>π</sub> + (β + 1)R<sub>E</sub>. In exchange, g<sub>m</sub> is higher for the same current, so the output resistance is lower and the gain closer to 1.</p></details>
+          <details><summary>9. A process has a subthreshold swing of 84 mV/decade at 27 °C. What is the highest g<sub>m</sub>/I<sub>D</sub> you can get?</summary><p>n = S/(U<sub>T</sub> ln 10) = 84/(25.85 × 2.303) ≈ 1.41, so (g<sub>m</sub>/I<sub>D</sub>)<sub>max</sub> = 1/(nU<sub>T</sub>) ≈ 27 S/A.</p></details>
+          <details><summary>10. You need g<sub>m</sub> = 0.5 mS. At your chosen L, the table gives I<sub>D</sub>/W = 2 µA/µm at g<sub>m</sub>/I<sub>D</sub> = 20. Find I<sub>D</sub> and W.</summary><p>I<sub>D</sub> = 0.5 mS / 20 = 25 µA; W = 25/2 = 12.5 µm.</p></details>
+          <details><summary>11. Why do you change g<sub>m</sub>/I<sub>D</sub> or L, and not W, when the table says f<sub>T</sub> is too low?</summary><p>At a fixed g<sub>m</sub>/I<sub>D</sub> and L, f<sub>T</sub> does not depend on W: a wider device has proportionally more g<sub>m</sub> and more capacitance. Only the inversion level and the length move f<sub>T</sub>.</p></details>
+          <details><summary>12. What changes when an emitter follower replaces a source follower?</summary><p>The input resistance is no longer infinite: r<sub>π</sub> + (β + 1)R<sub>E</sub>. In exchange, g<sub>m</sub> is higher for the same current, so the output resistance is lower and the gain closer to 1.</p></details>
         </section>
 
         <section>
@@ -420,13 +764,14 @@ av0_0.9              54.562         54.5    0.11%  gm ro = 2 (1 + lambda VDS) / 
   </main>
 
   <footer>
-    <div class="wrap">A05 · Single-stage amplifiers and gm/ID · Lab verified with ngspice 42.</div>
+    <div class="wrap">A05 · Single-stage amplifiers and gm/ID · Lab verified with ngspice 42 (17 checks).</div>
   </footer>
 
   <script src="../assets/app.js"></script>
   <script src="../assets/sims/lib/ui.js"></script>
   <script src="../assets/sims/lib/plot.js"></script>
   <script src="../assets/sims/a05/stages.js"></script>
+  <script src="../assets/sims/a05/gmidexplorer.js"></script>
   <script src="../assets/sims/lib/spicerun.js"></script>
   <script src="../assets/sims/a05/spicerun-a05.js"></script>
 </body>
