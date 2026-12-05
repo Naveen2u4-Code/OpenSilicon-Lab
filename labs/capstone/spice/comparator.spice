@@ -1,0 +1,60 @@
+* Capstone: StrongARM latch comparator for the 8-bit SAR ADC (VREF = 1.8 V, 1 LSB = 7.03 mV).
+* Square-law (level-1) models, as in A07, so hand analysis and simulation can be compared.
+* While clk is low the four PMOS switches precharge every internal node to VDD (reset).
+* When clk rises the tail turns on, the input pair discharges p and q at rates set by
+* inp and inn, and the cross-coupled inverters regenerate the small difference to full rails.
+* outp ends high when inp > inn.
+*
+* Measured: the decision time (clk edge to |outp - outn| = VDD/2) for an input difference
+* of 1 LSB, 1/10 LSB and 1/100 LSB, and -1 LSB to check the polarity. It grows by tau*ln(10) per decade of input: the
+* regeneration time constant tau of the latch. The SAR gives the comparator half a clock
+* period (50 ns at 10 MHz) to decide.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vclk clk 0 PULSE(0 1.8 10n 0.1n 0.1n 20n 50n)
+Vinp inp 0 DC 0.9035
+Vinn inn 0 DC 0.8965
+M0  tail clk 0    0   NL W=8u L=0.5u
+M1  p    inp tail 0   NL W=8u L=0.5u
+M2  q    inn tail 0   NL W=8u L=0.5u
+M3  outn outp p   0   NL W=2u L=0.5u
+M4  outp outn q   0   NL W=2u L=0.5u
+M5  outn outp vdd vdd PL W=4u L=0.5u
+M6  outp outn vdd vdd PL W=4u L=0.5u
+M7  outn clk  vdd vdd PL W=2u L=0.5u
+M8  outp clk  vdd vdd PL W=2u L=0.5u
+M9  p    clk  vdd vdd PL W=2u L=0.5u
+M10 q    clk  vdd vdd PL W=2u L=0.5u
+* wiring and gate capacitance, and the input of the SAR logic's flip-flop
+Cp p 0 10f
+Cq q 0 10f
+Cop outp 0 20f
+Con outn 0 20f
+.control
+set dvs = ( 7.03m 0.703m 0.0703m -7.03m )
+set k = 0
+foreach dv $dvs
+  let k = $k + 1
+  set k = "$&k"
+  let vp = 0.9 + $dv / 2
+  let vn = 0.9 - $dv / 2
+  alter vinp dc = vp
+  alter vinn dc = vn
+  tran 0.01n 30n
+  let vd = abs(v(outp) - v(outn))
+  meas tran tdec WHEN vd=0.9 RISE=1
+  let td = tdec - 10.05n
+  set td$k = "$&td"
+  let vout = v(outp)[length(v(outp))-1] - v(outn)[length(v(outn))-1]
+  set vo$k = "$&vout"
+  destroy all
+end
+echo RESULT tdec_1lsb $td1
+echo RESULT tdec_0p1lsb $td2
+echo RESULT tdec_0p01lsb $td3
+echo RESULT vout_1lsb $vo1
+echo RESULT vout_minus1lsb $vo4
+echo RESULT tdec_minus1lsb $td4
+.endc
+.end

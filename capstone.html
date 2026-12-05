@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capstone project: an 8-bit SAR ADC from specification to tape-out readiness · OpenSilicon Lab</title>
+  <meta name="description" content="A team capstone that uses both tracks of the course: specify, model, design and verify an 8-bit 1 MS/s SAR ADC with a StrongARM comparator, a capacitor DAC, SAR logic and a FIFO, with a Monte Carlo error budget, a mixed-signal testbench, milestones and review gates, a rubric and a starter kit verified with ngspice, Icarus, Verilator and Yosys.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="capstone.html" class="active">Capstone</a>
+        <a href="shuttles.html">Shuttles</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="index.html">Syllabus</a> › Capstone project</div>
+      <h1>Capstone: an 8-bit SAR ADC, from specification to tape-out readiness</h1>
+      <p class="lede">Every module of this course ends with a lab that works on its own. A real chip is different: an analog circuit and a digital block must meet one specification together, people must agree on interfaces before either side is finished, and nobody signs off until the whole thing has been simulated as one. This capstone is that experience at student scale. A team of four builds an <b>8-bit, 1 MS/s successive-approximation ADC</b>: a comparator, a capacitor DAC and a track-and-hold on the analog side, SAR logic and a FIFO on the digital side, a system model that sets the budget for both, and a mixed-signal testbench that proves they work together. It is small enough for a semester and real enough to tape out.</p>
+      <div class="tagline">
+        <span>Team of 4 · 12 weeks</span><span>Starter kit: 13 checks, all passing</span><span>Uses: A02–A10, D03–D10, Shuttles</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#why">Why this chip</a></li>
+          <li><a href="#spec">The specification</a></li>
+          <li><a href="#team">Team and roles</a></li>
+          <li><a href="#plan">Milestones and reviews</a></li>
+          <li><a href="#budget">The error budget</a></li>
+          <li><a href="#kit">The starter kit</a></li>
+          <li><a href="#rubric">Assessment</a></li>
+          <li><a href="#beyond">Stretch goals and silicon</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="why">
+          <h2>1. Why this chip</h2>
+          <div class="panel" style="overflow-x:auto"><svg viewBox="0 0 900 250" width="100%" role="img" aria-label="Block diagram of the SAR ADC" style="max-width:900px;font-family:var(--sans);font-size:13px">
+  <defs><marker id="cap-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink-2)"/></marker></defs>
+  <rect x="20" y="20" width="430" height="200" rx="12" fill="color-mix(in srgb, var(--analog) 8%, transparent)" stroke="var(--analog)"/>
+  <text x="35" y="42" fill="var(--analog)" font-weight="700">Analog front end (A1–A3)</text>
+  <rect x="470" y="20" width="410" height="200" rx="12" fill="color-mix(in srgb, var(--digital) 8%, transparent)" stroke="var(--digital)"/>
+  <text x="485" y="42" fill="var(--digital)" font-weight="700">Digital back end (D1–D3)</text>
+  <g stroke="var(--ink-2)" fill="var(--panel)" stroke-width="1.4">
+    <rect x="70" y="70" width="90" height="46" rx="6"/><rect x="230" y="70" width="110" height="46" rx="6"/>
+    <rect x="230" y="150" width="110" height="46" rx="6"/><rect x="500" y="90" width="150" height="66" rx="6"/>
+    <rect x="720" y="90" width="130" height="66" rx="6"/></g>
+  <g fill="var(--ink)" text-anchor="middle">
+    <text x="115" y="91">Track and</text><text x="115" y="107">hold</text>
+    <text x="285" y="91">StrongARM</text><text x="285" y="107">comparator</text>
+    <text x="285" y="171">C-DAC</text><text x="285" y="187">256 unit caps</text>
+    <text x="575" y="115">SAR controller</text><text x="575" y="133">sar_ctrl.sv</text>
+    <text x="785" y="115">FIFO, 16 × 8</text><text x="785" y="133">sync_fifo.sv</text></g>
+  <g stroke="var(--ink-2)" stroke-width="1.4" fill="none" marker-end="url(#cap-a)">
+    <path d="M0,93 H68"/><path d="M160,93 H228"/><path d="M340,93 H498"/>
+    <path d="M500,140 H420 V173 H342"/><path d="M285,150 V118"/><path d="M650,123 H718"/><path d="M850,123 H898"/>
+    <path d="M520,90 V60 H115 V68"/></g>
+  <g fill="var(--ink-2)" font-size="12">
+    <text x="4" y="86">vin</text><text x="400" y="86">cmp</text><text x="395" y="166">dac[7:0]</text><text x="300" y="54">sample</text>
+    <text x="655" y="116">code, valid</text><text x="785" y="178" text-anchor="middle">rdata, empty,</text><text x="785" y="192" text-anchor="middle">overflow to the host</text></g>
+</svg></div>
+          <div class="theory">
+            <div class="panel"><h4>It needs both tracks</h4>
+              <p>A SAR ADC is half analog and half digital, joined by two signals: the comparator's decision goes in, the DAC setting comes out, once per clock. Neither half can be designed without the other's numbers: the comparator must decide 1 LSB in half a clock period; the logic must give the DAC time to settle. That interface is where real mixed-signal projects succeed or fail.</p></div>
+            <div class="panel"><h4>Every step of a real flow</h4>
+              <p>Specification, system model and error budget, circuit design with corners and Monte Carlo, RTL with lint and synthesis, a verification plan and a testbench that checks against a model, integration, layout and sign-off. Each step uses a module you have already done, with the open-source tools you already know.</p></div>
+            <div class="panel"><h4>Honest numbers</h4>
+              <p>An ADC is judged by numbers anyone can measure: ENOB, DNL, INL, sample rate. Either the spectrum shows 7.5 effective bits or it does not. That makes it a good capstone: the result cannot be talked up, only measured.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="spec">
+          <h2>2. The specification</h2>
+          <p>The full specification is <code>docs/spec.md</code> in the starter kit. It is version 1.0: the team may change it only through a written change request that all four members sign, which is how real projects keep the analog and digital sides from drifting apart.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Parameter</th><th>Target</th><th>Why this value</th></tr>
+            <tr><td>Resolution</td><td>8 bits, VREF = 1.8 V, 1 LSB = 7.03 mV</td><td>Large enough to need care, small enough for a unit capacitor you can lay out by hand</td></tr>
+            <tr><td>Sample rate</td><td>1 MS/s from a 10 MHz clock</td><td>10 cycles per conversion: sample, 8 bit trials, done</td></tr>
+            <tr><td>ENOB</td><td>≥ 7.5 bits at 61.5 kHz, 0.98 full scale</td><td>Leaves 0.5 bit for all errors together: the budget of section 5</td></tr>
+            <tr><td>DNL, INL</td><td>|DNL| &lt; 0.5 LSB, no missing codes; |INL| &lt; 1 LSB</td><td>Static linearity, set by capacitor matching</td></tr>
+            <tr><td>Comparator</td><td>decides 1/100 LSB in &lt; 50 ns; noise ≤ 0.2 LSB rms</td><td>Half a clock period; noise budget from the model</td></tr>
+            <tr><td>Digital</td><td>16-word FIFO, sticky overflow, lint-clean, no latches</td><td>The host reads at its own pace; lost data must be visible</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="team">
+          <h2>3. Team and roles</h2>
+          <p>Four roles, one owner each. Owners are responsible for their part being right; everyone reviews everyone else's work at the review gates.</p>
+          <div class="theory">
+            <div class="panel"><h4>System and verification lead</h4>
+              <p>Owns the specification and the system model, the error budget, the verification plan and the mixed-signal testbench. Runs the reviews and keeps the change log. Revisit <a href="digital/d10-verification-fundamentals.html">D10</a>, <a href="analog/a07-differential-pairs.html">A07</a> (Monte Carlo) and the <a href="product.html">yield page</a>.</p></div>
+            <div class="panel"><h4>Analog designer: comparator</h4>
+              <p>Designs the StrongARM comparator on a real PDK: sizing for decision time, noise and offset across corners and Monte Carlo; then the track-and-hold switch. Revisit <a href="analog/a05-single-stage-amplifiers.html">A05</a>, <a href="analog/a07-differential-pairs.html">A07</a>, <a href="analog/a08-frequency-response.html">A08</a>.</p></div>
+            <div class="panel"><h4>Analog designer: DAC and layout</h4>
+              <p>Chooses the unit capacitor from the budget and the PDK's matching data, designs the switches and checks DAC settling, then lays out the capacitor array (common-centroid) and the comparator. Revisit <a href="analog/a02-semiconductor-devices.html">A02</a>, <a href="analog/a04-digital-for-analog.html">A04</a> (switches) and analog layout.</p></div>
+            <div class="panel"><h4>Digital designer</h4>
+              <p>Owns the SAR controller, FIFO and top level: RTL, lint, synthesis, timing constraints, and the digital part of the layout with OpenLane. Revisit <a href="digital/d03-verilog-rtl.html">D03</a>, <a href="digital/d04-systemverilog-fsm.html">D04</a>, <a href="digital/d06-memories-fifo-cdc.html">D06</a>.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="plan">
+          <h2>4. Milestones and review gates</h2>
+          <p>Twelve weeks, four review gates. At each gate the team presents to an instructor and at least one other team, who play the role of the senior reviewers; the gate passes only when its checklist is met. Weeks overlap on purpose: the analog and digital work run in parallel once the interface is frozen.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Weeks</th><th>Milestone</th><th>Deliverable</th><th>Owner</th></tr>
+            <tr><td>1–2</td><td><b>M0</b> Specification and plan</td><td>Spec v1.0 agreed; interfaces and timing frozen; verification plan; Git repository with CI running <code>make check</code></td><td>Lead, all</td></tr>
+            <tr><td colspan="4" style="background:color-mix(in srgb, var(--accent) 10%, transparent)"><b>Gate 1: specification review.</b> Is every number in the spec justified? Does each side know exactly what the other delivers?</td></tr>
+            <tr><td>2–3</td><td><b>M1</b> System model and error budget</td><td>Monte Carlo yield against unit mismatch and comparator noise; the budget split between DAC, comparator and margin, written down</td><td>Lead</td></tr>
+            <tr><td>3–6</td><td><b>A1</b> Comparator</td><td>Schematic on the PDK; decision time, noise (transient noise or the kT/C estimate) and offset over corners and 200 Monte Carlo runs</td><td>Analog 1</td></tr>
+            <tr><td>3–6</td><td><b>A2</b> C-DAC and switches</td><td>Unit capacitor chosen from the budget and the PDK's matching; switch sizing; DAC settling to ½ LSB within a clock period</td><td>Analog 2</td></tr>
+            <tr><td>3–5</td><td><b>D1</b> RTL</td><td>Back end lint-clean, synthesised, timing constraints written; any change to the interface goes through a change request</td><td>Digital</td></tr>
+            <tr><td colspan="4" style="background:color-mix(in srgb, var(--accent) 10%, transparent)"><b>Gate 2: design review (week 6).</b> Each designer presents the circuit or RTL against the budget. Reviewers look for missing corners and untested assumptions.</td></tr>
+            <tr><td>6–7</td><td><b>A3</b> Track-and-hold</td><td>Bootstrapped or plain switch; kT/C noise and tracking error inside the budget</td><td>Analog 1</td></tr>
+            <tr><td>5–8</td><td><b>D2</b> Verification</td><td>The testbench extended to the plan: coverage of all codes, run/stop, overflow, reset in mid-conversion; mutation score reported</td><td>Lead, Digital</td></tr>
+            <tr><td>7–9</td><td><b>I1</b> Integration</td><td>The measured comparator noise and offset and the DAC's extracted capacitor errors put into the mixed-signal testbench: ENOB, DNL and INL of <i>your</i> design</td><td>Lead</td></tr>
+            <tr><td colspan="4" style="background:color-mix(in srgb, var(--accent) 10%, transparent)"><b>Gate 3: verification review (week 9).</b> Every line of spec section 5 has evidence: a log, a plot, a coverage number. Waivers are written down.</td></tr>
+            <tr><td>8–11</td><td><b>D3</b>, <b>A4</b> Layout</td><td>Digital block through OpenLane; comparator and capacitor array by hand in Magic or KLayout; DRC and LVS clean; post-layout simulation of the comparator</td><td>Digital, Analog 2</td></tr>
+            <tr><td>11–12</td><td><b>F</b> Report and demo</td><td>A report in the form of a datasheet plus a design report; a 15-minute presentation with a live <code>make check</code></td><td>All</td></tr>
+            <tr><td colspan="4" style="background:color-mix(in srgb, var(--accent) 10%, transparent)"><b>Gate 4: tape-out readiness review (week 12).</b> Would you pay for the masks? Every open issue is listed with its risk.</td></tr>
+          </table></div>
+          <div class="callout tip"><b>Run it like a real project.</b> One Git repository, CI on every push (the <a href="digital/d10-verification-fundamentals.html#mutation">D10 workflow</a> is a template), issues for every bug, a weekly five-line status report per person, and decisions recorded where everyone can see them. The <a href="etiquette.html">designer's etiquette</a> page is the rulebook.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="budget">
+          <h2>5. The error budget (milestone M1)</h2>
+          <div class="theory">
+            <div class="panel"><h4>Where the half bit goes</h4>
+              <p>An ideal 8-bit converter has SNDR = 6.02·8 + 1.76 = 49.9 dB, ENOB 8. The spec asks for 7.5: the team has 0.5 bit, or 3 dB, to share between every error. Noise powers add: quantization noise is LSB²/12 = 0.083 LSB², so comparator noise of 0.2 LSB rms (0.04 LSB²) costs 0.28 bit, and 0.3 LSB rms already costs 0.53 bit on its own.</p></div>
+            <div class="panel"><h4>Capacitor matching</h4>
+              <p>The MSB capacitor is 128 unit capacitors; if their sum is off by one unit's worth, the code at mid-scale is 1 LSB wide or missing. With a random error σ<sub>u</sub> per unit, the mid-scale DNL has a spread of about σ<sub>u</sub>√255 LSB. Pelgrom's law for capacitors (σ ∝ 1/√area) then turns the allowed σ<sub>u</sub> into a minimum unit-capacitor size, and the total capacitance into kT/C noise and power. That chain of reasoning is the heart of milestone M1.</p></div>
+            <div class="panel"><h4>Yield, not one good chip</h4>
+              <p>A design that meets the spec on its nominal values says little: the chips that come back are random samples. The model runs hundreds of random chips and reports the fraction that pass. From the starter kit's <code>make sweep</code>, with 0.2 LSB comparator noise: σ<sub>u</sub> = 1 % gives 99.5 % yield, 2 % gives 82 %, 3 % gives 54 %.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: error budget of the SAR ADC</h3><span class="live">LIVE</span></div>
+            <div data-sim="cap-budget"></div>
+          </div>
+          <p class="simnote">This is the starter kit's <code>model/sar_model.py</code>, running in the browser: 1024 samples of a coherent sine through a DAC of 256 random unit capacitors and a noisy comparator. Start at the defaults and press Monte Carlo. Then raise σ to 3 % and look at DNL: the errors sit at the major code transitions. Set σ and noise to zero and move only the offset: ENOB does not change.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="kit">
+          <h2>6. The starter kit</h2>
+          <p>The kit is a working reference for every part, at the level of behavioural models and textbook transistors, so the team starts from something that passes and replaces it piece by piece with its own design. Nothing in it is the finished project: the comparator uses square-law models, the DAC is ideal apart from random mismatch, and there is no layout.</p>
+          <p><b>Files</b> (<a href="labs/capstone/capstone_kit.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><code>docs/spec.md</code>: the specification</li>
+            <li><code>model/sar_model.py</code>: system model, Monte Carlo yield, DNL/INL, sweep</li>
+            <li><code>spice/comparator.spice</code>: StrongARM comparator, decision time against input</li>
+            <li><code>rtl/sar_ctrl.sv</code>, <code>rtl/adc_top.sv</code>, <code>rtl/sync_fifo.sv</code>: the digital back end (the FIFO is the one verified in D10)</li>
+            <li><code>tb/tb_adc.sv</code>: mixed-signal testbench with real-number models of the T/H, the C-DAC and the comparator</li>
+            <li><code>scripts/enob.py</code>, <code>scripts/check.py</code>, <code>Makefile</code></li>
+          </ul>
+          <div class="tabs" data-group="capfiles" role="tablist"><button type="button" data-tab="t0" role="tab">spec.md</button><button type="button" data-tab="t1" role="tab">sar_model.py</button><button type="button" data-tab="t2" role="tab">comparator.spice</button><button type="button" data-tab="t3" role="tab">sar_ctrl.sv</button><button type="button" data-tab="t4" role="tab">adc_top.sv</button><button type="button" data-tab="t5" role="tab">sync_fifo.sv</button><button type="button" data-tab="t6" role="tab">tb_adc.sv</button><button type="button" data-tab="t7" role="tab">enob.py</button><button type="button" data-tab="t8" role="tab">check.py</button><button type="button" data-tab="t9" role="tab">Makefile</button></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t0"><pre data-copy># Capstone specification: an 8-bit, 1 MS/s SAR ADC with a digital back end
+
+Version 1.0. Every design and verification decision in the project is checked against this
+document. Change it only through a written change request agreed by the whole team.
+
+## 1. What the chip does
+
+It converts an analog voltage between 0 and VREF into 8-bit codes, one million times a
+second, and buffers the codes in a FIFO until a host reads them.
+
+```
+            +-----------------------------------------------------------+
+ vin  -----&gt;| T/H --+--&gt; comparator --cmp--&gt;  SAR controller  --code--&gt; FIFO |--&gt; rdata, empty, count
+            |       |        ^                  |      |                |   |&lt;-- pop
+            |       +--- C-DAC &lt;----- dac[7:0] -+      +-- sample       |   |--&gt; overflow
+ VREF -----&gt;|                                                           |   |&lt;-- clr_ovf
+            +-----------------------------------------------------------+
+               analog front end (milestones A1-A3)      digital back end (milestones D1-D3)
+```
+
+## 2. Performance
+
+| Parameter | Symbol | Min | Typ | Max | Unit | Conditions |
+|---|---|---|---|---|---|---|
+| Resolution | N | | 8 | | bit | |
+| Sample rate | fs | | 1 | | MS/s | fclk = 10 MHz, 10 cycles per conversion |
+| Input range | | 0 | | VREF | V | single-ended |
+| Reference | VREF | | 1.8 | | V | external, ideal for this project |
+| LSB | | | 7.03 | | mV | VREF / 256 |
+| Effective number of bits | ENOB | 7.5 | | | bit | fin = 61.5 kHz, 0.98 full scale |
+| Differential non-linearity | DNL | -0.5 | | 0.5 | LSB | no missing codes |
+| Integral non-linearity | INL | -1 | | 1 | LSB | ideal-LSB definition |
+| Comparator decision time | | | | 50 | ns | 1/100 LSB input, half a clock period |
+| Comparator noise | | | | 0.2 | LSB rms | input-referred |
+| FIFO depth | | | 16 | | words | |
+
+## 3. Interfaces
+
+| Signal | Dir | Description |
+|---|---|---|
+| clk | in | 10 MHz clock |
+| rst_n | in | asynchronous active-low reset, synchronised on the chip (D04) |
+| run | in | convert continuously while high; the conversion in progress always finishes |
+| sample | out | to the T/H: track while high, hold from its falling edge |
+| dac[7:0] | out | to the C-DAC: bit i switches the 2^i-unit capacitor group to VREF |
+| cmp | in | from the comparator: 1 when vin &gt;= vdac; valid before the rising edge |
+| pop | in | host: remove the oldest code (ignored when empty) |
+| rdata[7:0] | out | oldest code in the FIFO (fall-through), valid while !empty |
+| empty, count[4:0] | out | FIFO status |
+| overflow | out | sticky: a code arrived while the FIFO was full and was lost |
+| clr_ovf | in | clear overflow |
+
+## 4. Conversion timing
+
+One conversion is 10 clock cycles: 1 SAMPLE cycle, 8 bit-trial cycles (MSB first), 1 DONE
+cycle in which the code is written into the FIFO. During a bit trial the controller drives
+`dac = result | trial`; the comparator decides at the falling edge; the controller keeps the
+trial bit at the next rising edge if `cmp = 1`.
+
+## 5. Verification requirements
+
+1. With an ideal front end, every code equals floor(vin / LSB), in order, none lost.
+2. Conversions are exactly 10 cycles apart while `run` is high.
+3. A host slower than 1 code per 10 cycles fills the FIFO; lost codes set `overflow`; the
+   codes that are kept stay in order.
+4. ENOB, DNL and INL meet section 2 across Monte Carlo mismatch (model) and in the
+   mixed-signal simulation with the designed comparator's measured noise and offset.
+5. RTL is lint-clean (`verilator --lint-only -Wall`) and synthesises without latches.
+
+## 6. Out of scope for version 1.0
+
+Reference buffer, input driver, calibration, a serial host interface, power-down. Each is a
+stretch goal (see the capstone page).</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t1" hidden><pre data-copy>#!/usr/bin/env python3
+"""Capstone: system model of the 8-bit SAR ADC. Milestone 1 of the project.
+
+The same algorithm and the same non-idealities as the testbench's front-end models
+(tb/tb_adc.sv), in NumPy, so thousands of chips can be simulated in seconds:
+
+  - a capacitor DAC of 256 unit capacitors (bit i = 2^i units, plus one dummy), each with a
+    random error of sigma % (Gaussian): vdac = VREF * (units switched to VREF) / (all units)
+  - comparator noise (LSB rms, per decision) and offset (LSB)
+
+From the DAC weights it computes the static errors exactly (the code transition levels of a
+SAR ADC are the DAC levels): DNL, INL, missing codes. From a coherent sine it computes SNDR
+and ENOB with the same FFT as scripts/enob.py. Over many random chips (Monte Carlo) it gives
+the yield against the specification, which is what decides how big the unit capacitor must be.
+
+usage (from the project folder):
+  python3 model/sar_model.py                         one ideal chip
+  python3 model/sar_model.py --sigma 1 --noise 0.3   one chip with errors
+  python3 model/sar_model.py --sigma 5 --mc 500      Monte Carlo: ENOB, DNL, INL, yield
+  python3 model/sar_model.py --sweep                 yield against unit-capacitor mismatch
+"""
+import argparse, os, sys
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
+from enob import analyse                                     # noqa: E402
+
+N, VREF = 8, 1.8
+CODES = 1 &lt;&lt; N
+LSB = VREF / CODES
+SPEC = {"enob": 7.5, "dnl": 0.5, "inl": 1.0}                 # docs/spec.md
+
+
+def dac_weights(sigma_pct, rng):
+    """Voltage of each bit (MSB last) for one chip; sigma in % of a unit capacitor."""
+    unit = 1.0 + sigma_pct / 100.0 * rng.standard_normal(CODES)
+    w = np.array([unit[(1 &lt;&lt; i) - 1:(1 &lt;&lt; (i + 1)) - 1].sum() for i in range(N)])
+    return VREF * w / unit.sum()
+
+
+def convert(vin, w, noise_lsb=0.0, offset_lsb=0.0, rng=None):
+    """SAR conversion of an array of sampled inputs, MSB first, as in rtl/sar_ctrl.sv."""
+    vin = np.asarray(vin, dtype=float)
+    res = np.zeros(vin.shape, dtype=int)
+    vres = np.zeros(vin.shape)
+    for i in range(N - 1, -1, -1):
+        vtrial = vres + w[i]
+        n = noise_lsb * rng.standard_normal(vin.shape) if noise_lsb else 0.0
+        keep = vin + (offset_lsb + n) * LSB &gt;= vtrial
+        res |= keep.astype(int) &lt;&lt; i
+        vres = np.where(keep, vtrial, vres)
+    return res
+
+
+def static_errors(w):
+    """Transition level of code k is the DAC voltage of code k (k = 1 .. 255)."""
+    bits = (np.arange(CODES)[:, None] &gt;&gt; np.arange(N)) &amp; 1
+    t = bits @ w                                              # t[k] = vdac(k)
+    width = np.diff(t[1:]) / LSB                              # code widths of codes 1 .. 254
+    dnl = width - 1.0
+    inl = (t[1:] - np.arange(1, CODES) * LSB) / LSB
+    return dnl, inl, int(np.sum(width &lt;= 0))
+
+
+def sine(ns=1024, m=63, amp=0.98):
+    k = np.arange(ns)
+    return VREF / 2 + amp * VREF / 2 * np.sin(2 * np.pi * m * k / ns)
+
+
+def one_chip(sigma, noise, offset, rng, vin):
+    w = dac_weights(sigma, rng)
+    codes = convert(vin, w, noise, offset, rng)
+    dnl, inl, missing = static_errors(w)
+    r = analyse(codes)
+    ok = r["enob"] &gt;= SPEC["enob"] and np.abs(dnl).max() &lt; SPEC["dnl"] and np.abs(inl).max() &lt; SPEC["inl"] and missing == 0
+    return r["enob"], np.abs(dnl).max(), np.abs(inl).max(), missing, ok
+
+
+def monte_carlo(sigma, noise, offset, runs, seed):
+    rng = np.random.default_rng(seed)
+    vin = sine()
+    res = np.array([one_chip(sigma, noise, offset, rng, vin) for _ in range(runs)], dtype=float)
+    return {"enob_mean": res[:, 0].mean(), "enob_min": res[:, 0].min(), "dnl_max": res[:, 1].max(),
+            "inl_max": res[:, 2].max(), "missing": int((res[:, 3] &gt; 0).sum()), "yield": 100 * res[:, 4].mean()}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sigma", type=float, default=0.0, help="unit-capacitor mismatch, %% rms")
+    ap.add_argument("--noise", type=float, default=0.0, help="comparator noise, LSB rms")
+    ap.add_argument("--offset", type=float, default=0.0, help="comparator offset, LSB")
+    ap.add_argument("--mc", type=int, default=0, help="Monte Carlo: number of chips")
+    ap.add_argument("--sweep", action="store_true", help="yield against unit-capacitor mismatch")
+    ap.add_argument("--seed", type=int, default=1)
+    a = ap.parse_args()
+    print(f"spec: ENOB &gt;= {SPEC['enob']}, |DNL| &lt; {SPEC['dnl']} LSB, |INL| &lt; {SPEC['inl']} LSB, no missing codes")
+
+    if a.sweep:
+        print(f"\n{'sigma_u %':&gt;9} {'noise LSB':&gt;9} {'ENOB mean':&gt;9} {'ENOB min':&gt;9} {'DNL max':&gt;8} {'INL max':&gt;8} {'yield %':&gt;8}   (200 chips each)")
+        for noise in (0.0, 0.2):
+            for sigma in (0.5, 1, 2, 3, 5, 7, 10):
+                r = monte_carlo(sigma, noise, 0.0, 200, a.seed)
+                print(f"{sigma:9.1f} {noise:9.1f} {r['enob_mean']:9.2f} {r['enob_min']:9.2f} {r['dnl_max']:8.2f} {r['inl_max']:8.2f} {r['yield']:8.1f}")
+        return
+
+    if a.mc:
+        r = monte_carlo(a.sigma, a.noise, a.offset, a.mc, a.seed)
+        print(f"Monte Carlo, {a.mc} chips, sigma_u = {a.sigma} %, noise = {a.noise} LSB, offset = {a.offset} LSB")
+        print(f"RESULT enob_mean {r['enob_mean']:.3f}")
+        print(f"RESULT enob_min {r['enob_min']:.3f}")
+        print(f"RESULT dnl_max {r['dnl_max']:.3f}")
+        print(f"RESULT inl_max {r['inl_max']:.3f}")
+        print(f"RESULT chips_with_missing_codes {r['missing']}")
+        print(f"RESULT yield_pct {r['yield']:.1f}")
+        return
+
+    rng = np.random.default_rng(a.seed)
+    enob, dnl, inl, missing, ok = one_chip(a.sigma, a.noise, a.offset, rng, sine())
+    print(f"one chip: sigma_u = {a.sigma} %, noise = {a.noise} LSB, offset = {a.offset} LSB")
+    print(f"RESULT enob {enob:.3f}")
+    print(f"RESULT dnl_max {dnl:.3f}")
+    print(f"RESULT inl_max {inl:.3f}")
+    print(f"RESULT missing_codes {missing}")
+    print(f"RESULT meets_spec {int(ok)}")
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t2" hidden><pre data-copy>* Capstone: StrongARM latch comparator for the 8-bit SAR ADC (VREF = 1.8 V, 1 LSB = 7.03 mV).
+* Square-law (level-1) models, as in A07, so hand analysis and simulation can be compared.
+* While clk is low the four PMOS switches precharge every internal node to VDD (reset).
+* When clk rises the tail turns on, the input pair discharges p and q at rates set by
+* inp and inn, and the cross-coupled inverters regenerate the small difference to full rails.
+* outp ends high when inp &gt; inn.
+*
+* Measured: the decision time (clk edge to |outp - outn| = VDD/2) for an input difference
+* of 1 LSB, 1/10 LSB and 1/100 LSB, and -1 LSB to check the polarity. It grows by tau*ln(10) per decade of input: the
+* regeneration time constant tau of the latch. The SAR gives the comparator half a clock
+* period (50 ns at 10 MHz) to decide.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+Vclk clk 0 PULSE(0 1.8 10n 0.1n 0.1n 20n 50n)
+Vinp inp 0 DC 0.9035
+Vinn inn 0 DC 0.8965
+M0  tail clk 0    0   NL W=8u L=0.5u
+M1  p    inp tail 0   NL W=8u L=0.5u
+M2  q    inn tail 0   NL W=8u L=0.5u
+M3  outn outp p   0   NL W=2u L=0.5u
+M4  outp outn q   0   NL W=2u L=0.5u
+M5  outn outp vdd vdd PL W=4u L=0.5u
+M6  outp outn vdd vdd PL W=4u L=0.5u
+M7  outn clk  vdd vdd PL W=2u L=0.5u
+M8  outp clk  vdd vdd PL W=2u L=0.5u
+M9  p    clk  vdd vdd PL W=2u L=0.5u
+M10 q    clk  vdd vdd PL W=2u L=0.5u
+* wiring and gate capacitance, and the input of the SAR logic's flip-flop
+Cp p 0 10f
+Cq q 0 10f
+Cop outp 0 20f
+Con outn 0 20f
+.control
+set dvs = ( 7.03m 0.703m 0.0703m -7.03m )
+set k = 0
+foreach dv $dvs
+  let k = $k + 1
+  set k = "$&amp;k"
+  let vp = 0.9 + $dv / 2
+  let vn = 0.9 - $dv / 2
+  alter vinp dc = vp
+  alter vinn dc = vn
+  tran 0.01n 30n
+  let vd = abs(v(outp) - v(outn))
+  meas tran tdec WHEN vd=0.9 RISE=1
+  let td = tdec - 10.05n
+  set td$k = "$&amp;td"
+  let vout = v(outp)[length(v(outp))-1] - v(outn)[length(v(outn))-1]
+  set vo$k = "$&amp;vout"
+  destroy all
+end
+echo RESULT tdec_1lsb $td1
+echo RESULT tdec_0p1lsb $td2
+echo RESULT tdec_0p01lsb $td3
+echo RESULT vout_1lsb $vo1
+echo RESULT vout_minus1lsb $vo4
+echo RESULT tdec_minus1lsb $td4
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t3" hidden><pre data-copy>// Capstone: successive-approximation (SAR) controller.
+//
+// One conversion takes N + 2 clock cycles:
+//   SAMPLE  1 cycle   the track-and-hold samples the input (sample = 1)
+//   CONV    N cycles  bit trials, MSB first: dac = result so far | trial bit;
+//                     at the end of the cycle the comparator says whether vin &gt;= vdac,
+//                     and the trial bit is kept (cmp = 1) or dropped (cmp = 0)
+//   DONE    1 cycle   code is updated and valid pulses for one cycle
+// With N = 8 that is 10 cycles: 1 MS/s from a 10 MHz clock. While run stays high the
+// controller converts continuously; when run falls it finishes the current conversion.
+//
+// The comparator is clocked (the StrongARM latch of spice/comparator.spice): it decides in
+// the first half of each CONV cycle and its output is stable before the next rising edge,
+// where this block samples it.
+`timescale 1ns/1ps
+`default_nettype none
+
+module sar_ctrl #(
+  parameter int N = 8
+) (
+  input  logic         clk,
+  input  logic         rst_n,
+  input  logic         run,       // convert continuously while high
+  input  logic         cmp,       // comparator: 1 when vin &gt;= vdac
+  output logic         sample,    // track-and-hold control: sample while high
+  output logic [N-1:0] dac,       // capacitor-DAC switch settings
+  output logic [N-1:0] code,      // last result
+  output logic         valid      // one-cycle pulse: code is new
+);
+  typedef enum logic [1:0] {IDLE, SAMPLE, CONV, DONE} state_t;
+  state_t        state;
+  logic [N-1:0]  result, trial;   // trial: one-hot, the bit being tried
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      state  &lt;= IDLE;
+      result &lt;= '0;
+      trial  &lt;= '0;
+      code   &lt;= '0;
+      valid  &lt;= 1'b0;
+    end else begin
+      valid &lt;= 1'b0;
+      case (state)
+        IDLE:   if (run) state &lt;= SAMPLE;
+        SAMPLE: begin
+          result &lt;= '0;
+          trial  &lt;= {1'b1, {(N-1){1'b0}}};
+          state  &lt;= CONV;
+        end
+        CONV: begin
+          if (cmp) result &lt;= result | trial;          // vin &gt;= trial level: keep the bit
+          trial &lt;= trial &gt;&gt; 1;
+          if (trial[0]) state &lt;= DONE;                // that was the LSB
+        end
+        DONE: begin
+          code  &lt;= result;
+          valid &lt;= 1'b1;
+          state &lt;= run ? SAMPLE : IDLE;
+        end
+        default: state &lt;= IDLE;
+      endcase
+    end
+
+  assign sample = (state == SAMPLE);
+  assign dac    = (state == CONV) ? (result | trial) : result;
+endmodule
+
+`default_nettype wire</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t4" hidden><pre data-copy>// Capstone: digital back end of the ADC. The SAR controller writes each code into a
+// 16-entry FIFO; a host reads the FIFO at its own pace (pop / rdata / empty). If the FIFO
+// is full when a new code arrives, the code is lost and the sticky overflow flag is set
+// until reset or clr_ovf.
+//
+// The analog parts (track-and-hold, capacitor DAC, comparator) are outside this module:
+// sample and dac go to them, cmp comes back. In the testbench they are behavioural models;
+// on the chip they are the circuits of the analog milestones.
+`timescale 1ns/1ps
+`default_nettype none
+
+module adc_top #(
+  parameter int N  = 8,
+  parameter int AW = 4                // FIFO depth 2^AW = 16
+) (
+  input  logic         clk,
+  input  logic         rst_n,
+  input  logic         run,
+  // to and from the analog front end
+  input  logic         cmp,
+  output logic         sample,
+  output logic [N-1:0] dac,
+  // host side
+  input  logic         pop,
+  output logic [N-1:0] rdata,
+  output logic         empty,
+  output logic [AW:0]  count,
+  output logic         overflow,
+  input  logic         clr_ovf
+);
+  logic [N-1:0] code;
+  logic         valid, full;
+
+  sar_ctrl #(.N(N)) u_sar (
+    .clk, .rst_n, .run, .cmp, .sample, .dac, .code, .valid
+  );
+
+  sync_fifo #(.DW(N), .AW(AW)) u_fifo (
+    .clk, .rst_n, .push(valid), .wdata(code), .pop, .rdata, .full, .empty, .count
+  );
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n)                overflow &lt;= 1'b0;
+    else if (valid &amp;&amp; full)    overflow &lt;= 1'b1;
+    else if (clr_ovf)          overflow &lt;= 1'b0;
+endmodule
+
+`default_nettype wire</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t5" hidden><pre data-copy>// Capstone: the synchronous FIFO from D06/D10 (bugs removed), reused unchanged.
+// Reuse is the point: it was verified in D10 with three testbenches and mutation testing.
+//
+// Specification:
+//   - 2^AW entries of DW bits; rdata shows the oldest entry while !empty (fall-through)
+//   - push while !full stores wdata; pop while !empty removes the head
+//   - push and pop in the same cycle are both accepted if each is allowed on its own
+//   - push while full and pop while empty are ignored: nothing changes
+//   - count = number of entries, 0 .. 2^AW
+`timescale 1ns/1ps
+`default_nettype none
+
+module sync_fifo #(
+  parameter int DW = 8,
+  parameter int AW = 3              // depth = 2^AW = 8
+) (
+  input  logic          clk,
+  input  logic          rst_n,
+  input  logic          push,
+  input  logic [DW-1:0] wdata,
+  input  logic          pop,
+  output logic [DW-1:0] rdata,
+  output logic          full,
+  output logic          empty,
+  output logic [AW:0]   count
+);
+  logic [DW-1:0] mem [1 &lt;&lt; AW];
+  logic [AW:0]   wptr, rptr;
+  logic          do_push, do_pop;
+
+  assign do_push = push &amp;&amp; !full;
+  assign do_pop  = pop  &amp;&amp; !empty;
+
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      wptr &lt;= '0;
+      rptr &lt;= '0;
+    end else begin
+      if (do_push) wptr &lt;= wptr + 1'b1;
+      if (do_pop)  rptr &lt;= rptr + 1'b1;
+    end
+
+  always_ff @(posedge clk)
+    if (do_push) mem[wptr[AW-1:0]] &lt;= wdata;
+
+  assign rdata = mem[rptr[AW-1:0]];
+  assign empty = wptr == rptr;
+  assign count = wptr - rptr;
+  assign full  = (wptr ^ rptr) == {1'b1, {AW{1'b0}}};
+endmodule
+
+`default_nettype wire</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t6" hidden><pre data-copy>// Capstone: mixed-signal testbench. The real RTL (adc_top: SAR controller + FIFO) runs
+// against behavioural models of the analog front end, written with real numbers:
+//
+//   vin(t)  a sine, VREF/2 + AMP*VREF/2*sin(2*pi*fin*t), with fin = M/NS * fs (coherent:
+//           exactly M periods in NS samples, so the FFT needs no window)
+//   T/H     samples vin at the clock edge that ends the SAMPLE cycle
+//   C-DAC   charge-redistribution DAC of 256 unit capacitors (bit i uses 2^i units, plus one
+//           dummy): vdac = VREF * (units switched to VREF) / (all units). Each unit has a
+//           random error of SIGMA % (Gaussian), the dominant static error of a real SAR ADC.
+//   comp    decides at the falling edge: cmp = (vin_s + offset + noise &gt;= vdac), with a
+//           Gaussian noise of NOISE LSB rms per decision and an offset of OFFSET LSB
+//
+// The host pops the FIFO every HOSTGAP cycles (1 = as fast as it can). Codes go to
+// build/codes.txt for scripts/enob.py. (When run falls, the conversion in progress still
+// finishes, so there is one conversion more than NS; only the first NS codes are written.)
+//
+// Checks: with an ideal front end (SIGMA = NOISE = OFFSET = 0) every code must equal
+// floor(vin_s / LSB), conversions must be exactly 10 cycles apart, and every code must
+// reach the host in order. With HOSTGAP &gt; 10 the host is slower than the ADC: the FIFO
+// fills, codes are lost, and the overflow flag must rise.
+//
+// Plusargs: +NS=1024 +M=63 +AMP=0.98 +SIGMA=0 +NOISE=0 +OFFSET=0 +SEED=1 +HOSTGAP=1 +VCD
+`timescale 1ns/1ps
+
+module tb_adc;
+  localparam int    N = 8, AW = 4, CODES = 1 &lt;&lt; N;
+  localparam real   VREF = 1.8, LSB = VREF / CODES, TCLK = 100.0;   // 10 MHz, 1 MS/s
+  localparam real   PI = 3.14159265358979;
+
+  logic clk = 0, rst_n = 0, run = 0, cmp = 0, pop = 0, clr_ovf = 0;
+  logic sample, empty, overflow;
+  logic [N-1:0] dac, rdata;
+  logic [AW:0]  count;
+  always #(TCLK / 2) clk = ~clk;
+
+  adc_top #(.N(N), .AW(AW)) dut (.*);
+
+  // ---------------------------------------------------------------- settings
+  int  ns, m, seed, hostgap;
+  real amp, sigma, noise, offset, fin;
+  real unit [CODES];                 // unit capacitors, nominal 1.0
+  real ctot;
+
+  // Gaussian random numbers (Box-Muller) from $urandom, so the run is set by +SEED
+  function automatic real gauss();
+    real u1, u2;
+    u1 = ($urandom % 1000000 + 1) / 1000001.0;
+    u2 = ($urandom % 1000000) / 1000000.0;
+    return $sqrt(-2.0 * $ln(u1)) * $cos(2.0 * PI * u2);
+  endfunction
+
+  function automatic real vdac_of(input logic [N-1:0] d);
+    real on = 0.0;
+    for (int i = 0; i &lt; N; i++)
+      if (d[i]) for (int j = (1 &lt;&lt; i) - 1; j &lt; (1 &lt;&lt; (i + 1)) - 1; j++) on += unit[j];
+    return VREF * on / ctot;
+  endfunction
+
+  // ---------------------------------------------------------------- analog front end
+  real vin_s = 0.0;
+  always @(posedge clk) if (sample) vin_s &lt;= VREF / 2 + amp * VREF / 2 * $sin(2.0 * PI * fin * $realtime * 1e-9);
+  always @(negedge clk) cmp &lt;= (vin_s + (offset + noise * gauss()) * LSB &gt;= vdac_of(dac));
+
+  // ---------------------------------------------------------------- expected codes
+  int exp_q[$];
+  int expected_now, lost = 0, conversions = 0, last_valid = -1, cyc = 0, timing_err = 0;
+  always @(posedge clk) cyc++;
+  always @(posedge clk) if (sample) begin
+    real v;
+    v = VREF / 2 + amp * VREF / 2 * $sin(2.0 * PI * fin * $realtime * 1e-9);
+    expected_now = $floor(v / LSB);
+    if (expected_now &lt; 0) expected_now = 0;
+    if (expected_now &gt; CODES - 1) expected_now = CODES - 1;
+  end
+  always @(posedge clk) if (dut.valid) begin
+    conversions++;
+    if (last_valid &gt;= 0 &amp;&amp; cyc - last_valid != N + 2) timing_err++;
+    last_valid = cyc;
+    if (dut.u_fifo.full) lost++;              // the FIFO will ignore this push
+    else exp_q.push_back(expected_now);
+  end
+
+  // ---------------------------------------------------------------- host
+  int got = 0, code_err = 0, fd;
+  always @(negedge clk) pop &lt;= rst_n &amp;&amp; !empty &amp;&amp; (cyc % hostgap == 0);
+  always @(posedge clk) if (pop &amp;&amp; !empty) begin
+    int e;
+    e = exp_q.pop_front();
+    if (got &lt; ns) $fdisplay(fd, "%0d", rdata);   // the first NS codes: an exact number of periods
+    if (rdata !== e[N-1:0]) begin
+      code_err++;
+      if (sigma == 0 &amp;&amp; noise == 0 &amp;&amp; offset == 0 &amp;&amp; code_err &lt;= 5)
+        $display("FAIL sample %0d: code %0d, expected %0d", got, rdata, e);
+    end
+    got++;
+  end
+
+  // ---------------------------------------------------------------- test
+  initial begin
+    if (!$value$plusargs("NS=%d", ns)) ns = 1024;
+    if (!$value$plusargs("M=%d", m)) m = 63;
+    if (!$value$plusargs("SEED=%d", seed)) seed = 1;
+    if (!$value$plusargs("HOSTGAP=%d", hostgap)) hostgap = 1;
+    if (!$value$plusargs("AMP=%f", amp)) amp = 0.98;
+    if (!$value$plusargs("SIGMA=%f", sigma)) sigma = 0.0;
+    if (!$value$plusargs("NOISE=%f", noise)) noise = 0.0;
+    if (!$value$plusargs("OFFSET=%f", offset)) offset = 0.0;
+    if ($test$plusargs("VCD")) begin $dumpfile("build/tb_adc.vcd"); $dumpvars(0, tb_adc); end
+    void'($urandom(seed));
+    fin = 1.0e6 * m / ns;                    // fs = 1 MS/s
+    ctot = 0.0;
+    foreach (unit[j]) begin unit[j] = 1.0 + sigma / 100.0 * gauss(); ctot += unit[j]; end
+    fd = $fopen("build/codes.txt", "w");
+
+    repeat (3) @(negedge clk);
+    rst_n = 1;
+    @(negedge clk) run = 1;
+    wait (conversions == ns);
+    @(negedge clk) run = 0;
+    repeat (20 * (1 &lt;&lt; AW) * hostgap + 50) @(posedge clk);   // let the host drain the FIFO
+    $fclose(fd);
+
+    $display("tb_adc: %0d conversions, %0d codes read, %0d lost, overflow=%0b", conversions, got, lost, overflow);
+    $display("  front end: SIGMA=%0.3f %%  NOISE=%0.3f LSB  OFFSET=%0.2f LSB  fin=%0.4f kHz  amplitude=%0.2f FS",
+             sigma, noise, offset, fin / 1e3, amp);
+    $display("  codes different from an ideal ADC: %0d of %0d", code_err, got);
+    if (timing_err) $display("FAIL: %0d conversions not %0d cycles apart", timing_err, N + 2);
+    if (hostgap &gt; N + 2) begin
+      if (overflow &amp;&amp; lost &gt; 0 &amp;&amp; got + lost == conversions &amp;&amp; timing_err == 0)
+        $display("PASS tb_adc (host too slow: overflow raised, %0d codes lost, the rest in order)", lost);
+      else $display("FAIL tb_adc: overflow=%0b lost=%0d got=%0d", overflow, lost, got);
+    end else if (sigma == 0 &amp;&amp; noise == 0 &amp;&amp; offset == 0) begin
+      if (code_err == 0 &amp;&amp; got == conversions &amp;&amp; lost == 0 &amp;&amp; !overflow &amp;&amp; timing_err == 0)
+        $display("PASS tb_adc (ideal front end: every code exact)");
+      else $display("FAIL tb_adc");
+    end else begin
+      if (got == conversions &amp;&amp; lost == 0 &amp;&amp; timing_err == 0) $display("PASS tb_adc (non-ideal front end: run scripts/enob.py for the quality)");
+      else $display("FAIL tb_adc");
+    end
+    $finish;
+  end
+endmodule</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t7" hidden><pre data-copy>#!/usr/bin/env python3
+"""Capstone: dynamic performance of the ADC from its output codes.
+
+The test signal is coherent (exactly M periods in NS samples), so the FFT needs no window:
+the signal lands in one bin and everything else is noise and distortion.
+
+  SNDR  = signal power / (all other power except DC)
+  SFDR  = signal / largest other bin
+  ENOB  = (SNDR - 1.76 dB) / 6.02 dB
+
+usage:  python3 scripts/enob.py build/codes.txt [--plot build/spectrum.png]
+"""
+import argparse, sys
+import numpy as np
+
+
+def analyse(codes, nbits=8):
+    x = np.asarray(codes, dtype=float)
+    n = len(x)
+    spec = np.abs(np.fft.rfft(x - x.mean())) ** 2
+    spec[0] = 0.0
+    k = int(np.argmax(spec))
+    sig = spec[k]
+    rest = spec.sum() - sig
+    sndr = 10 * np.log10(sig / rest)
+    others = spec.copy(); others[k] = 0
+    sfdr = 10 * np.log10(sig / others.max())
+    return {"n": n, "bin": k, "sndr": sndr, "sfdr": sfdr, "enob": (sndr - 1.76) / 6.02, "spec": spec}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("codes")
+    ap.add_argument("--plot")
+    a = ap.parse_args()
+    codes = [int(l) for l in open(a.codes) if l.strip()]
+    if len(codes) &lt; 64:
+        sys.exit("too few codes")
+    r = analyse(codes)
+    print(f"{r['n']} samples, signal in bin {r['bin']}")
+    print(f"RESULT sndr_db {r['sndr']:.2f}")
+    print(f"RESULT sfdr_db {r['sfdr']:.2f}")
+    print(f"RESULT enob {r['enob']:.3f}")
+    if a.plot:
+        import matplotlib; matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        s = r["spec"]; db = 10 * np.log10(s / s.max() + 1e-20)
+        f = np.arange(len(s)) / r["n"]
+        fig, ax = plt.subplots(figsize=(8, 3.5))
+        ax.plot(f, db, lw=0.8)
+        ax.set_xlabel("frequency / fs"); ax.set_ylabel("dB relative to the signal"); ax.set_ylim(-110, 5)
+        ax.set_title(f"SNDR {r['sndr']:.1f} dB, SFDR {r['sfdr']:.1f} dB, ENOB {r['enob']:.2f} bits")
+        ax.grid(alpha=0.3); fig.tight_layout(); fig.savefig(a.plot, dpi=120)
+        print("wrote", a.plot)
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t8" hidden><pre data-copy>#!/usr/bin/env python3
+"""Capstone: run every part of the starter kit and check it against docs/spec.md.
+
+  1. comparator (ngspice): decides 1 LSB, both polarities, well inside half a clock period;
+     the decision time grows by the same step per decade of input (one regeneration tau)
+  2. system model: an ideal chip reaches ~8 bits; Monte Carlo at 1 % unit mismatch meets spec
+  3. mixed-signal simulation (Icarus): ideal front end exact; ENOB agrees with the model;
+     comparator noise costs what the model predicts; a slow host raises overflow
+  4. lint (Verilator -Wall) and synthesis (Yosys, no latches)
+
+usage (from the project folder): python3 scripts/check.py      or simply: make check
+"""
+import re, subprocess, sys
+
+ok = fail = 0
+
+
+def run(cmd):
+    return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+
+
+def results(text):
+    return {m.group(1): float(m.group(2)) for m in re.finditer(r"RESULT (\S+) (\S+)", text)}
+
+
+def check(name, cond, detail):
+    global ok, fail
+    ok += bool(cond); fail += (not cond)
+    print(f"{'PASS' if cond else 'FAIL'}  {name:46} {detail}")
+
+
+def tb(args=""):
+    out = run(f"vvp -n build/tb_adc.vvp {args}")
+    r = results(run("python3 scripts/enob.py build/codes.txt"))
+    return out, r
+
+
+def main():
+    run("mkdir -p build")
+    # 1. comparator
+    s = results(run("ngspice -b spice/comparator.spice 2&gt;/dev/null"))
+    t1, t2, t3 = s.get("tdec_1lsb", 1), s.get("tdec_0p1lsb", 1), s.get("tdec_0p01lsb", 1)
+    check("comparator decides +1 LSB (outp high)", s.get("vout_1lsb", 0) &gt; 1.7, f"outp - outn = {s.get('vout_1lsb', 0):.2f} V")
+    check("comparator decides -1 LSB (outp low)", s.get("vout_minus1lsb", 0) &lt; -1.7, f"outp - outn = {s.get('vout_minus1lsb', 0):.2f} V")
+    check("decision at 1/100 LSB within 50 ns", t3 &lt; 50e-9, f"{t3 * 1e12:.0f} ps (1 LSB: {t1 * 1e12:.0f} ps)")
+    tau1, tau2 = (t2 - t1) / 2.3026, (t3 - t2) / 2.3026
+    check("same step per decade (one regeneration tau)", abs(tau1 - tau2) &lt; 0.2 * tau1, f"tau = {tau1 * 1e12:.1f} ps and {tau2 * 1e12:.1f} ps")
+
+    # 2. system model
+    m0 = results(run("python3 model/sar_model.py"))
+    check("model: ideal chip", m0.get("enob", 0) &gt; 7.9 and m0.get("meets_spec") == 1, f"ENOB {m0.get('enob', 0):.3f}")
+    mc = results(run("python3 model/sar_model.py --sigma 1 --mc 200"))
+    check("model: 200 chips at 1 % unit mismatch meet spec", mc.get("yield_pct", 0) &gt;= 99, f"yield {mc.get('yield_pct', 0):.1f} %, worst ENOB {mc.get('enob_min', 0):.2f}")
+    mn = results(run("python3 model/sar_model.py --noise 0.5"))
+
+    # 3. mixed-signal simulation
+    c = run("iverilog -g2012 -o build/tb_adc.vvp rtl/sync_fifo.sv rtl/sar_ctrl.sv rtl/adc_top.sv tb/tb_adc.sv 2&gt;&amp;1")
+    check("RTL and testbench compile", "error" not in c.lower(), c.strip()[:60])
+    out, r = tb()
+    check("ideal front end: every code exact", "PASS tb_adc" in out and "0 of" in out, re.search(r"codes different.*", out).group(0) if "codes different" in out else "")
+    check("ideal ENOB matches the model", abs(r.get("enob", 0) - m0.get("enob", 0)) &lt; 0.05, f"simulation {r.get('enob', 0):.3f}, model {m0.get('enob', 0):.3f}")
+    out, rn = tb("+NOISE=0.5")
+    check("0.5 LSB noise costs what the model predicts", abs(rn.get("enob", 0) - mn.get("enob", 0)) &lt; 0.15, f"simulation {rn.get('enob', 0):.3f}, model {mn.get('enob', 0):.3f}")
+    out, _ = tb("+HOSTGAP=13")
+    check("slow host: overflow raised, kept codes in order", "PASS tb_adc (host too slow" in out, re.search(r"\d+ codes lost", out).group(0) if "codes lost" in out else "")
+
+    # 4. lint and synthesis
+    lint = subprocess.run("verilator --lint-only -Wall --top-module adc_top rtl/sync_fifo.sv rtl/sar_ctrl.sv rtl/adc_top.sv",
+                          shell=True, capture_output=True, text=True)
+    check("Verilator -Wall lint clean", lint.returncode == 0 and "%Warning" not in lint.stderr, "0 warnings" if lint.returncode == 0 else lint.stderr[:60])
+    sy = subprocess.run("yosys -q -p 'read_verilog -sv rtl/sync_fifo.sv rtl/sar_ctrl.sv rtl/adc_top.sv; synth -top adc_top -flatten; "
+                        "select -assert-none t:$dlatch* t:$_DLATCH*; tee -q -o build/synth_stat.txt stat'", shell=True, capture_output=True, text=True)
+    cells = re.search(r"Number of cells:\s+(\d+)", open("build/synth_stat.txt").read()) if sy.returncode == 0 else None
+    check("Yosys synthesis, no latches", sy.returncode == 0, f"{cells.group(1)} cells" if cells else sy.stderr[:60])
+
+    print(f"\n{ok} passed, {fail} failed")
+    sys.exit(1 if fail else 0)
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+<div class="tabpanel" data-group="capfiles" data-tab="t9" hidden><pre data-copy># Capstone: 8-bit 1 MS/s SAR ADC with a digital back end. Starter kit.
+#
+#   make check      everything below, checked against docs/spec.md (13 checks)
+#   make model      the system model: one ideal chip
+#   make mc         Monte Carlo: 500 chips, SIGMA=% unit mismatch, NOISE=LSB rms
+#   make sweep      yield against unit-capacitor mismatch, with and without comparator noise
+#   make spice      the StrongARM comparator in ngspice: decision time against input
+#   make sim        mixed-signal simulation, then ENOB   (ARGS="+SIGMA=2 +NOISE=0.2 +OFFSET=1 +HOSTGAP=13 +SEED=3")
+#   make spectrum   ENOB plus a spectrum plot in build/spectrum.png
+#   make lint       Verilator -Wall
+#   make synth      Yosys: cells by type, in build/synth_stat.txt
+#   make wave       waveform of the first conversions in GTKWave
+PY    ?= python3
+ARGS  ?=
+SIGMA ?= 2
+NOISE ?= 0
+RTL   := rtl/sync_fifo.sv rtl/sar_ctrl.sv rtl/adc_top.sv
+
+.PHONY: check model mc sweep spice sim spectrum lint synth wave clean
+check:
+	@$(PY) scripts/check.py
+
+model:
+	@$(PY) model/sar_model.py
+
+mc:
+	@$(PY) model/sar_model.py --sigma $(SIGMA) --noise $(NOISE) --mc 500
+
+sweep:
+	@$(PY) model/sar_model.py --sweep
+
+spice:
+	@ngspice -b spice/comparator.spice 2&gt;/dev/null | grep RESULT
+
+build/tb_adc.vvp: $(RTL) tb/tb_adc.sv
+	@mkdir -p build &amp;&amp; iverilog -g2012 -o $@ $(RTL) tb/tb_adc.sv
+
+sim: build/tb_adc.vvp
+	@vvp -n build/tb_adc.vvp $(ARGS) | grep -v 'VCD info\|finish called'
+	@$(PY) scripts/enob.py build/codes.txt
+
+spectrum: sim
+	@$(PY) scripts/enob.py build/codes.txt --plot build/spectrum.png | tail -1
+
+lint:
+	verilator --lint-only -Wall --top-module adc_top $(RTL)
+
+synth:
+	@mkdir -p build &amp;&amp; yosys -q -p "read_verilog -sv $(RTL); synth -top adc_top -flatten; tee -o build/synth_stat.txt stat" &gt;/dev/null &amp;&amp; grep -A30 "Number of cells" build/synth_stat.txt
+
+wave: build/tb_adc.vvp
+	@vvp -n build/tb_adc.vvp +NS=16 +VCD &gt;/dev/null; gtkwave build/tb_adc.vcd &amp;
+
+clean:
+	rm -rf build model/__pycache__ scripts/__pycache__</pre></div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="c1" data-key="cap-s1"><label for="c1">Run every check</label></div>
+          <div class="step-body">
+<pre data-copy>make check</pre>
+<pre class="mini">PASS  comparator decides +1 LSB (outp high)          outp - outn = 1.80 V
+PASS  comparator decides -1 LSB (outp low)           outp - outn = -1.80 V
+PASS  decision at 1/100 LSB within 50 ns             458 ps (1 LSB: 275 ps)
+PASS  same step per decade (one regeneration tau)    tau = 40.0 ps and 39.7 ps
+PASS  model: ideal chip                              ENOB 7.974
+PASS  model: 200 chips at 1 % unit mismatch meet spec yield 100.0 %, worst ENOB 7.86
+PASS  RTL and testbench compile
+PASS  ideal front end: every code exact              codes different from an ideal ADC: 0 of 1025
+PASS  ideal ENOB matches the model                   simulation 7.985, model 7.974
+PASS  0.5 LSB noise costs what the model predicts    simulation 6.971, model 7.007
+PASS  slow host: overflow raised, kept codes in order 222 codes lost
+PASS  Verilator -Wall lint clean                     0 warnings
+PASS  Yosys synthesis, no latches                    421 cells
+
+13 passed, 0 failed</pre>
+            <p>About 7 seconds with ngspice 42, Icarus 12, Verilator 5 and Yosys 0.33. Read the comparator lines: the decision time grows by the same 92 ps for every tenfold smaller input, which is τ·ln 10 with τ = 40 ps, the latch's regeneration time constant. Even 1/100 LSB decides in under half a nanosecond, a hundred times inside the 50 ns budget; your comparator on a real PDK, with real capacitances and noise, will use far more of it.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="c2" data-key="cap-s2"><label for="c2">The budget: yield against unit-capacitor mismatch</label></div>
+          <div class="step-body">
+<pre data-copy>make sweep
+make mc SIGMA=2 NOISE=0.2</pre>
+<pre class="mini">sigma_u % noise LSB ENOB mean  ENOB min  DNL max  INL max  yield %   (200 chips each)
+      0.5       0.0      7.97      7.95     0.18     0.12    100.0
+      1.0       0.0      7.95      7.86     0.36     0.24    100.0
+      2.0       0.0      7.89      7.68     0.71     0.49     83.0
+      3.0       0.0      7.79      7.41     1.07     0.73     57.5
+      5.0       0.0      7.58      6.95     1.79     1.22     21.0
+     10.0       0.0      7.03      6.12     3.58     2.42      2.0
+      0.5       0.2      7.69      7.64     0.28     0.17    100.0
+      1.0       0.2      7.68      7.61     0.55     0.33     99.5
+      2.0       0.2      7.63      7.43     1.10     0.66     82.0
+      3.0       0.2      7.56      7.12     1.65     1.00     53.5</pre>
+            <p>(Some rows are left out here.) DNL, not ENOB, fails first: at σ<sub>u</sub> = 2 % even the worst chip's ENOB meets the spec, but about one chip in five has a code more than half an LSB too wide or too narrow. That is the number that sizes the unit capacitor.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="c3" data-key="cap-s3"><label for="c3">A non-ideal front end in the mixed-signal testbench</label></div>
+          <div class="step-body">
+<pre data-copy>make sim ARGS="+SIGMA=2 +NOISE=0.2 +OFFSET=1 +SEED=3"
+make spectrum ARGS="+NOISE=0.2"
+make sim ARGS="+HOSTGAP=13"</pre>
+<pre class="mini">  codes different from an ideal ADC: 942 of 1025
+PASS tb_adc (non-ideal front end: run scripts/enob.py for the quality)
+1024 samples, signal in bin 63
+RESULT sndr_db 47.80
+RESULT sfdr_db 63.37
+RESULT enob 7.647</pre>
+            <p>The RTL is the real design; only the analog parts are models. That is how mixed-signal chips are verified before the analog circuits are finished. 942 codes differ from an ideal converter's, mostly by the 1 LSB offset, yet the ENOB is still 7.65. With <code>+HOSTGAP=13</code> the host reads one code every 13 cycles, slower than the ADC produces them: the FIFO fills, 222 codes are lost, the overflow flag rises, and the spectrum is ruined. That shows why the flag exists.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="c4" data-key="cap-s4"><label for="c4">Synthesis: where the area goes</label></div>
+          <div class="step-body">
+<pre data-copy>make synth</pre>
+            <p>421 generic cells. 128 of the 168 flip-flops are the FIFO's 16 × 8 storage: the SAR logic itself is small. In a real chip the FIFO would be a small register file or SRAM macro (see the <a href="digital/d03-verilog-rtl.html#fpga-asic">FPGA and ASIC habits</a> of D03), or the depth would be cut to what the host really needs: a design decision for milestone D1.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">What each milestone replaces</h3>
+          <ol>
+            <li><b>M1:</b> add the DAC's settling error and the T/H's kT/C noise to the model; choose σ<sub>u</sub>, the unit capacitor and the noise budget; write them into the spec.</li>
+            <li><b>A1:</b> replace the square-law comparator with one on the IHP SG13G2 or Sky130 PDK; measure its noise and offset, and feed them to the testbench as <code>+NOISE</code> and <code>+OFFSET</code>.</li>
+            <li><b>A2:</b> extract the DAC's capacitor values after layout and load them into the testbench instead of random units (a small change to <code>tb_adc.sv</code>).</li>
+            <li><b>D1/D2:</b> add a reset synchroniser, a start/stop register, functional coverage of every output code, and a mutation run (<code>scripts/mutate.py</code> from D10).</li>
+            <li><b>I1:</b> run the whole chain on your own design and compare model, mixed-signal simulation and spec in one table.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="rubric">
+          <h2>7. Assessment</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Part</th><th>Weight</th><th>Excellent work shows</th></tr>
+            <tr><td>Specification and plan</td><td>10 %</td><td>Every number justified; interfaces unambiguous; a verification plan written before the testbench</td></tr>
+            <tr><td>System model and budget</td><td>15 %</td><td>Monte Carlo yield; a written budget that the circuits are then designed to; Pelgrom reasoning for the unit capacitor</td></tr>
+            <tr><td>Analog design</td><td>20 %</td><td>Corners and Monte Carlo for the comparator; DAC settling; results compared with hand analysis</td></tr>
+            <tr><td>Digital design</td><td>15 %</td><td>Lint-clean, constrained, synthesised RTL; reset and CDC handled; small, reviewed commits</td></tr>
+            <tr><td>Verification and integration</td><td>20 %</td><td>Coverage of the plan; mutation score; the team's own circuits' numbers in the mixed-signal simulation; ENOB, DNL and INL measured against the spec</td></tr>
+            <tr><td>Layout and sign-off</td><td>10 %</td><td>DRC and LVS clean; common-centroid capacitor array; post-layout comparator results</td></tr>
+            <tr><td>Report, demo and teamwork</td><td>10 %</td><td>A datasheet a stranger could use; honest open issues; every member able to explain every block</td></tr>
+          </table></div>
+          <p>Each member is also asked, at the final review, two questions about a block they did not own. A team is only as strong as its weakest explanation.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="beyond">
+          <h2>8. Stretch goals and the road to silicon</h2>
+          <div class="theory">
+            <div class="panel"><h4>Stretch goals</h4>
+              <ul>
+                <li>A serial host interface (SPI or UART) instead of the parallel FIFO port.</li>
+                <li>Foreground calibration: measure the MSB capacitor's error and correct it digitally.</li>
+                <li>A redundant (non-binary) DAC that tolerates DAC settling errors.</li>
+                <li>Asynchronous SAR logic: each bit trial starts when the comparator finishes, without a fast clock.</li>
+                <li>10 bits: see how the budget changes, and why it is much harder.</li>
+              </ul></div>
+            <div class="panel"><h4>On an FPGA board first</h4>
+              <p>The digital back end runs unchanged on an FPGA. Add an 8-bit R-2R resistor ladder as the DAC and a discrete comparator on a breadboard, and you have a working SAR ADC to measure with a signal generator: a real ENOB from real hardware, weeks before any chip, and the right way to debug the RTL.</p></div>
+            <div class="panel"><h4>Tape-out</h4>
+              <p>The digital back end fits easily in one Tiny Tapeout tile. The whole mixed-signal ADC suits an open-source analog shuttle on IHP SG13G2 or a Sky130 or GF180 run. See the <a href="shuttles.html">shuttles page</a> for current deadlines; plan backwards from them, because layout and precheck take longer than any team expects.</p></div>
+          </div>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="product.html"><small>← Related</small>From die to product: yield, cost and test</a>
+            <a class="panel" href="shuttles.html" style="text-align:right"><small>Next →</small>Tape-out shuttles worldwide</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">Capstone project · The starter kit was verified with ngspice 42, Icarus Verilog 12, Verilator 5 and Yosys 0.33. Its comparator uses square-law models for teaching; the project replaces them with a real PDK.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+  <script src="assets/sims/lib/ui.js"></script>
+  <script src="assets/sims/lib/plot.js"></script>
+  <script src="assets/sims/capstone/budget.js"></script>
+</body>
+</html>
