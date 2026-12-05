@@ -28,7 +28,7 @@
       <h1>D10 · Verification fundamentals</h1>
       <p class="lede">Every module so far ended with a testbench that printed PASS. This module explains how such testbenches are planned and built, because in a chip project the testbench is often bigger than the design, and more engineers verify than design. It starts with the levels at which a chip is verified and the plan that says what "done" means, then builds testbenches step by step: a plain Verilog testbench with tasks, self-checking and vector files; directed and random stimulus; the layered testbench with generator, driver, monitor and scoreboard; and the reference model that decides what is correct. The lab verifies the D06 FIFO three ways, in SystemVerilog and in Python with cocotb, and measures which tests find four bugs that have been planted in it.</p>
       <div class="tagline">
-        <span>4 live simulations</span><span>Lab: Icarus + Verilator + cocotb</span><span>Prerequisites: D03, D04, D06</span><span>Leads to: D11, D12, D13</span>
+        <span>5 live simulations</span><span>Lab: Icarus + Verilator + cocotb</span><span>Prerequisites: D03, D04, D06</span><span>Leads to: D11, D12, D13</span>
       </div>
     </section>
 
@@ -44,6 +44,7 @@
           <li><a href="#layered">The layered testbench</a></li>
           <li><a href="#model">Reference models</a></li>
           <li><a href="#cocotb">Testbenches in Python</a></li>
+          <li><a href="#mutation">Mutation testing and CI</a></li>
           <li><a href="#lab">Lab: verifying the FIFO</a></li>
           <li><a href="#quiz">Check yourself</a></li>
         </ol>
@@ -249,8 +250,43 @@ class Monitor:
         </section>
 
         <!-- ======================================================= -->
+        <section id="mutation">
+          <h2>9. Who checks the checker? Mutation testing and CI</h2>
+          <div class="theory">
+            <div class="panel"><h4>A passing test proves little on its own</h4>
+              <p>A testbench that checks nothing passes every time. Coverage tells you which situations the stimulus <i>reached</i>; it does not tell you whether the checks would have <i>noticed</i> a wrong answer there. The direct way to find out is to break the design on purpose and see whether the tests fail. The four planted bugs of section 5 did that by hand. <b>Mutation testing</b> does it automatically and many times over.</p></div>
+            <div class="panel"><h4>Mutants</h4>
+              <p>A <b>mutant</b> is a copy of the DUT with one small change of the kind people type by mistake: <code>&amp;&amp;</code> for <code>||</code>, a dropped <code>!</code>, <code>==</code> for <code>!=</code>, the wrong pointer, <code>posedge</code> for <code>negedge</code>, one condition left out. Every test runs against every mutant. If some test fails, the mutant is <b>killed</b>; if all pass, it <b>survived</b>.</p>
+              <div class="eqblock"><math display="block"><mtext>mutation score</mtext><mo>=</mo><mfrac><mtext>killed mutants</mtext><mtext>all mutants</mtext></mfrac></math></div></div>
+            <div class="panel"><h4>Reading the survivors</h4>
+              <p>Each survivor is one of two things. A <b>hole in the tests</b>: a situation never reached, or reached but not checked; fix the stimulus, the scoreboard or the plan. Or an <b>equivalent mutant</b>: a change that does not alter the behaviour at the pins, such as <code>(wptr − rptr) == 8</code> for <code>(wptr ^ rptr) == 8</code>. No test can kill it; you mark it and move on. Telling the two apart is the real work, and it teaches you the design.</p></div>
+            <div class="panel"><h4>Continuous integration</h4>
+              <p>Tests that only run when someone remembers to run them stop being run. <b>Continuous integration</b> (CI) runs them on every push, on a clean machine: GitHub Actions, GitLab CI or Jenkins install the tools, run lint, the tests, a regression and the mutation score, and mark the commit green or red. With branch protection, a red check blocks the merge. Long regressions run nightly; quick checks run on every push.</p></div>
+          </div>
+          <div class="sim-box">
+            <div class="sim-head"><h3>Simulation: mutants of the lab's FIFO against the lab's tests</h3><span class="live">LIVE</span></div>
+            <div data-sim="mutation"></div>
+          </div>
+          <p class="simnote">These are the real results of <code>make mutate</code> on the lab's FIFO: 39 mutants, six tests. Start with the two layered tests: mutant 7 survives, although the full suite kills it. Choose <i>only random N=40</i>: a short random test lets four mutants through, and its coverage report (F3 and F4 MISSED) had already warned you. With all six tests, only mutant 38 survives, and it always will. Click a red row for the reason.</p>
+          <h4>The CI workflow in the lab</h4>
+<pre class="mini">on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update &amp;&amp; sudo apt-get install -y iverilog verilator
+      - run: make lint
+      - run: make all
+      - run: make regress
+      - run: make mutate MIN_SCORE=95     # exits 1 below 95 %: the commit turns red</pre>
+          <p>The file is <code>.github/workflows/verify.yml</code> in the lab. Push the lab folder to a GitHub repository and every commit gets a check; <code>make ci</code> runs the same steps on your machine, so a red CI result can be reproduced before you debug it. Free open-source projects (cocotb, Verilator, OpenTitan and the open PDKs themselves) work exactly like this.</p>
+          <div class="callout tip"><b>Habits from software, worth taking.</b> A CI badge on the README; every bug fix arrives with the test that would have caught it; no "I'll merge and fix it later"; the regression log of each commit is kept. Chip teams add one thing software rarely needs: the cost of a bug that escapes to silicon is a new mask set and months, so the bar for "enough" is higher.</div>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="lab">
-          <h2>9. Lab: verifying the FIFO three ways</h2>
+          <h2>10. Lab: verifying the FIFO three ways</h2>
           <p><b>Goal.</b> Verify the D06 synchronous FIFO against a written plan with three testbenches: a plain Verilog testbench that reads vectors from a file, a layered SystemVerilog testbench with directed, random and biased generators, and the same layered testbench in Python with cocotb. The FIFO has four bugs that can be switched on with a define; the lab measures which tests find which bug, and why the others miss it.</p>
           <p><b>Files</b> (<a href="../labs/d10/d10_lab.zip" download>download all as a zip</a>):</p>
           <ul>
@@ -261,25 +297,15 @@ class Monitor:
             <li><a href="../labs/d10/tests/fifo_model.py" download><code>tests/fifo_model.py</code></a>: the Python reference model; <a href="../labs/d10/scripts/gen_vectors.py" download><code>scripts/gen_vectors.py</code></a> uses it to write the vector files</li>
             <li><a href="../labs/d10/tests/test_fifo.py" download><code>tests/test_fifo.py</code></a> and <a href="../labs/d10/tests/Makefile" download><code>tests/Makefile</code></a>: the cocotb testbench</li>
             <li><a href="../labs/d10/scripts/bug_matrix.py" download><code>scripts/bug_matrix.py</code></a>, <a href="../labs/d10/Makefile" download><code>Makefile</code></a></li>
+            <li><a href="../labs/d10/scripts/mutate.py" download><code>scripts/mutate.py</code></a>: mutation testing of the DUT against every test; <a href="../labs/d10/.github/workflows/verify.yml" download><code>.github/workflows/verify.yml</code></a>: the CI workflow</li>
           </ul>
           <div class="panel simbox vlogrun">
             <div class="sim-head"><h3>Run it in your browser: real Icarus Verilog</h3><span class="live">ICARUS VERILOG</span></div>
             <p class="simnote">This box runs the <b>real Icarus Verilog</b> compiler and simulator, built for WebAssembly, on the lab files below. Nothing is installed and nothing is sent to a server: <code>iverilog</code> and <code>vvp</code> run on your own computer. Pick a testbench and a bug, press <b>Run</b>, read the PASS/FAIL report and look at the waveform; edit the RTL or the testbench and run it again. The output is the same as <code>make basic</code> and <code>make layered</code> give on a Linux machine.</p>
             <div data-vlogrun="d10"></div>
           </div>
-          <div class="tabs" data-group="labfile10" role="tablist">
-            <button type="button" data-tab="dut" role="tab">sync_fifo.sv</button>
-            <button type="button" data-tab="plan" role="tab">vplan.md</button>
-            <button type="button" data-tab="basic" role="tab">tb_basic.sv</button>
-            <button type="button" data-tab="lay" role="tab">tb_layered.sv</button>
-            <button type="button" data-tab="model" role="tab">fifo_model.py</button>
-            <button type="button" data-tab="gen" role="tab">gen_vectors.py</button>
-            <button type="button" data-tab="coco" role="tab">test_fifo.py</button>
-            <button type="button" data-tab="cmk" role="tab">tests/Makefile</button>
-            <button type="button" data-tab="mat" role="tab">bug_matrix.py</button>
-            <button type="button" data-tab="mk" role="tab">Makefile</button>
-          </div>
-          <div class="tabpanel" data-group="labfile10" data-tab="dut"><pre data-copy>// D10 lab: the design under test (DUT). The D06 synchronous FIFO, with four bugs
+          <div class="tabs" data-group="labfile10" role="tablist"><button type="button" data-tab="t0" role="tab">sync_fifo.sv</button><button type="button" data-tab="t1" role="tab">vplan.md</button><button type="button" data-tab="t2" role="tab">tb_basic.sv</button><button type="button" data-tab="t3" role="tab">tb_layered.sv</button><button type="button" data-tab="t4" role="tab">fifo_model.py</button><button type="button" data-tab="t5" role="tab">gen_vectors.py</button><button type="button" data-tab="t6" role="tab">test_fifo.py</button><button type="button" data-tab="t7" role="tab">tests/Makefile</button><button type="button" data-tab="t8" role="tab">bug_matrix.py</button><button type="button" data-tab="t9" role="tab">mutate.py</button><button type="button" data-tab="t10" role="tab">verify.yml</button><button type="button" data-tab="t11" role="tab">Makefile</button></div>
+<div class="tabpanel" data-group="labfile10" data-tab="t0"><pre data-copy>// D10 lab: the design under test (DUT). The D06 synchronous FIFO, with four bugs
 // that can be switched on, one at a time, to see which tests find them.
 //
 // Specification (the same as D06, and the one the reference models follow):
@@ -353,7 +379,7 @@ module sync_fifo #(
 endmodule
 
 `default_nettype wire</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="plan"><pre data-copy># Verification plan: sync_fifo (D10 lab)
+<div class="tabpanel" data-group="labfile10" data-tab="t1" hidden><pre data-copy># Verification plan: sync_fifo (D10 lab)
 
 | | |
 |---|---|
@@ -403,7 +429,7 @@ F6 push + pop while empty, F7 push + pop in between, F8 at least one wrap-around
 | Regression (`make regress`, 20 runs) | pass |
 | Coverage F1-F8 | all hit by random and biased; directed misses F5 and F6 |
 | Bug-injection check (`make bugs`) | all four injected bugs are caught by at least one test |</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="basic"><pre data-copy>// D10 lab, part 1: a plain Verilog-style testbench for the FIFO.
+<div class="tabpanel" data-group="labfile10" data-tab="t2" hidden><pre data-copy>// D10 lab, part 1: a plain Verilog-style testbench for the FIFO.
 //
 // It shows the four basics of a testbench without any classes:
 //   stimulus     the testbench drives the DUT inputs, always away from the active clock
@@ -508,7 +534,7 @@ module tb_basic;
     $finish;
   end
 endmodule</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="lay"><pre data-copy>// D10 lab, part 2: a layered testbench for the FIFO, without classes.
+<div class="tabpanel" data-group="labfile10" data-tab="t3" hidden><pre data-copy>// D10 lab, part 2: a layered testbench for the FIFO, without classes.
 //
 //    generator --gen_q--&gt; driver --pins--&gt; DUT --pins--&gt; monitor --mon_q--&gt; scoreboard
 //    (what to test)       (how to wiggle)                (what happened)    (was it right?)
@@ -723,7 +749,7 @@ module tb_layered;
     $finish;
   end
 endmodule</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="model"><pre data-copy>"""D10 lab: reference model of the FIFO, written from the specification, not from the RTL.
+<div class="tabpanel" data-group="labfile10" data-tab="t4" hidden><pre data-copy>"""D10 lab: reference model of the FIFO, written from the specification, not from the RTL.
 
 It knows nothing about pointers or lap bits: a FIFO is a list. The model is used three
 ways in the lab: scripts/gen_vectors.py runs it ahead of time to write expected values
@@ -775,7 +801,7 @@ if __name__ == "__main__":
     while not m.empty:
         print("pop -&gt;", m.step(0, 1)[1])
     print("pop while empty:", m.step(0, 1), "push+pop while empty:", m.step(1, 1, 7), "count", m.count)</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="gen"><pre data-copy>#!/usr/bin/env python3
+<div class="tabpanel" data-group="labfile10" data-tab="t5" hidden><pre data-copy>#!/usr/bin/env python3
 """D10 lab: write a vector file for tb_basic. Each line is one clock cycle:
 
     push pop wdata | exp_empty exp_full exp_count exp_rdata
@@ -840,7 +866,7 @@ def main():
 
 if __name__ == "__main__":
     main()</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="coco"><pre data-copy>"""D10 lab, part 3: the same layered testbench in Python with cocotb (2.x).
+<div class="tabpanel" data-group="labfile10" data-tab="t6" hidden><pre data-copy>"""D10 lab, part 3: the same layered testbench in Python with cocotb (2.x).
 
     generator --Queue--&gt; Driver --pins--&gt; DUT --pins--&gt; Monitor --Queue--&gt; Scoreboard
                                                                               |
@@ -1039,7 +1065,7 @@ async def test_random(dut):
 async def test_biased(dut):
     """Random with phases that push the FIFO to full and to empty."""
     await run_test(dut, biased_ops(N, SEED), f"biased seed {SEED}")</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="cmk"><pre data-copy># D10 lab: cocotb runner for tests/test_fifo.py (called by the lab Makefile: make cocotb)
+<div class="tabpanel" data-group="labfile10" data-tab="t7" hidden><pre data-copy># D10 lab: cocotb runner for tests/test_fifo.py (called by the lab Makefile: make cocotb)
 #   make            all tests against the clean FIFO, in Icarus Verilog
 #   make BUG=3      the same tests against bug 3 of rtl/sync_fifo.sv
 #   make SEED=7 N=5000
@@ -1056,7 +1082,7 @@ COCOTB_RESULTS_FILE = $(SIM_BUILD)/results.xml
 export SEED N COCOTB_RESULTS_FILE
 
 include $(shell cocotb-config --makefiles)/Makefile.sim</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="mat"><pre data-copy>#!/usr/bin/env python3
+<div class="tabpanel" data-group="labfile10" data-tab="t8" hidden><pre data-copy>#!/usr/bin/env python3
 """D10 lab: run every test against the clean FIFO and each of its four bugs, and print
 which test finds which bug, and after how many cycles.
 
@@ -1108,7 +1134,217 @@ def main():
 
 if __name__ == "__main__":
     main()</pre></div>
-          <div class="tabpanel" data-group="labfile10" data-tab="mk"><pre data-copy># D10 lab: verifying the FIFO three ways.
+<div class="tabpanel" data-group="labfile10" data-tab="t9" hidden><pre data-copy>#!/usr/bin/env python3
+"""D10 lab: mutation testing of the FIFO testbenches.
+
+A test that passes proves little until you know it can fail. This script makes many small
+copies of the clean DUT ("mutants"), each with one deliberate change of the kind a designer
+types by mistake (&amp;&amp; for ||, a dropped !, == for !=, the wrong pointer, a constant flipped),
+then runs every test against every mutant.
+
+  killed   = at least one test failed: the tests noticed the change   (good)
+  survived = every test still passed: the tests cannot tell this design from the right one
+
+mutation score = killed / all mutants. A survivor is either a hole in the tests (add a check
+or a stimulus that would catch it) or an "equivalent mutant": a change that does not alter
+the behaviour at the pins, which no test can ever kill. Deciding which is the useful part.
+
+usage (from the lab folder):
+  python3 scripts/mutate.py                    table of mutants x tests, then the survivors
+  python3 scripts/mutate.py --min-score 80     exit 1 if the score is below 80 % (for CI)
+  python3 scripts/mutate.py --json build/mutants.json
+or simply: make mutate
+"""
+import argparse, json, os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+RTL = "rtl/sync_fifo.sv"
+OUT = "build/mutants"
+
+# (name, pattern, replacement): each match of the pattern on a line of logic is one mutant
+OPERATORS = [
+    ("&amp;&amp; -&gt; ||", r"&amp;&amp;", "||"),
+    ("drop !", r"!(?=[a-z(])", ""),
+    ("== -&gt; !=", r"==", "!="),
+    ("- -&gt; +", r"(?&lt;=ptr) - (?=\w)", " + "),
+    ("^ -&gt; |", r"\^", "|"),
+    ("+1 -&gt; +0", r"\+ 1'b1", "+ 1'b0"),
+    ("'0 -&gt; '1", r"&lt;= '0", "&lt;= '1"),
+    ("1'b1 -&gt; 1'b0 in a constant", r"\{1'b1,", "{1'b0,"),
+    ("wptr &lt;-&gt; rptr", r"\b(wptr|rptr)\b", None),          # swap one pointer for the other
+    ("posedge -&gt; negedge", r"posedge", "negedge"),
+    ("push &lt;-&gt; pop", r"\b(do_push|do_pop)\b(?=\)| wptr| rptr)", None),
+    ("drop a condition", r" &amp;&amp; !(full|empty)", ""),
+    ("^ -&gt; -", r"\^", "-"),
+    ("== -&gt; &gt;=", r"==(?= \{)", "&gt;="),
+    ("narrow an index", r"\[AW-1:0\]", "[AW-2:0]"),
+]
+
+TESTS = [
+    ("basic dir", "tb_basic", ["+VEC=vectors/directed.vec"]),
+    ("basic rand", "tb_basic", ["+VEC=vectors/random.vec"]),
+    ("lay. directed", "tb_layered", ["+TEST=directed"]),
+    ("lay. random", "tb_layered", ["+TEST=random", "+SEED=1", "+N=2000"]),
+    ("lay. biased", "tb_layered", ["+TEST=biased", "+SEED=1", "+N=2000"]),
+    ("random N=40", "tb_layered", ["+TEST=random", "+SEED=1", "+N=40"]),
+]
+
+
+def clean_source(path):
+    """The DUT with every `ifdef BUG_n branch removed (the `else branch kept)."""
+    out, mode = [], None
+    for ln in open(path).read().splitlines():
+        s = ln.strip()
+        if re.match(r"`ifdef BUG_\d", s):
+            mode = "bug"; continue
+        if s == "`else" and mode == "bug":
+            mode = "else"; continue
+        if s == "`endif" and mode:
+            mode = None; continue
+        if mode != "bug":
+            out.append(ln)
+    return out
+
+
+def logic_lines(src):
+    """Indices of lines that describe behaviour: assignments and conditions, not declarations."""
+    keep = []
+    for i, ln in enumerate(src):
+        code = ln.split("//")[0]
+        if re.search(r"\bassign\b|&lt;=|\bif\b|always_ff", code) and "parameter" not in code:
+            keep.append(i)
+    return keep
+
+
+def make_mutants(src):
+    muts = []
+    for i in logic_lines(src):
+        code, _, comment = src[i].partition("//")
+        for name, pat, rep in OPERATORS:
+            for m in re.finditer(pat, code):
+                if rep is None:
+                    other = {"wptr": "rptr", "rptr": "wptr", "do_push": "do_pop", "do_pop": "do_push"}[m.group(1)]
+                    new = code[:m.start()] + other + code[m.end():]
+                else:
+                    new = code[:m.start()] + rep + code[m.end():]
+                if new == code:
+                    continue
+                muts.append({"id": len(muts) + 1, "line": i + 1, "op": name,
+                             "before": code.strip(), "after": new.strip(), "src": src[:i] + [new] + src[i + 1:]})
+    return muts
+
+
+def run_one(path, top, args, tag):
+    exe = f"{OUT}/{tag}_{top}.vvp"
+    c = subprocess.run(["iverilog", "-g2012", "-o", exe, path, f"tb/{top}.sv"], capture_output=True, text=True)
+    if c.returncode:
+        return "compile"
+    try:
+        r = subprocess.run(["vvp", "-n", exe] + args, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "killed"                                            # a hang is a detected failure too
+    return "pass" if re.search(r"^PASS", r.stdout, re.M) else "killed"
+
+
+def run_mutant(m):
+    path = f"{OUT}/m{m['id']:02d}.sv"
+    open(path, "w").write("\n".join(m["src"]) + "\n")
+    m["res"] = [run_one(path, top, args, f"m{m['id']:02d}") for _, top, args in TESTS]
+    return m
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--min-score", type=float, default=None, help="exit 1 below this score in %%")
+    ap.add_argument("--json", help="also write the results to this file")
+    ap.add_argument("-j", type=int, default=os.cpu_count() or 2)
+    a = ap.parse_args()
+    os.makedirs(OUT, exist_ok=True)
+    subprocess.run(["make", "-s", "vectors"], capture_output=True)
+
+    src = clean_source(RTL)
+    base = {"id": 0, "src": src}
+    run_mutant(base)
+    if any(r != "pass" for r in base["res"]):
+        sys.exit("the clean DUT does not pass every test: fix that first")
+
+    muts = make_mutants(src)
+    with ThreadPoolExecutor(a.j) as ex:
+        muts = list(ex.map(run_mutant, muts))
+    muts = [m for m in muts if "compile" not in m["res"]]          # a mutant that does not compile is no test
+
+    w = 15
+    print(f"mutation testing of {RTL}: {len(muts)} mutants x {len(TESTS)} tests   (K = killed, . = survived)")
+    print(f"{'#':&gt;3} {'line':&gt;4}  {'mutation':28}" + "".join(f"{t[0]:&gt;{w}}" for t in TESTS) + "   any")
+    for m in muts:
+        m["killed"] = "killed" in m["res"]
+        print(f"{m['id']:&gt;3} {m['line']:&gt;4}  {m['op']:28}" + "".join(f"{('K' if r == 'killed' else '.'):&gt;{w}}" for r in m["res"])
+              + f"   {'K' if m['killed'] else 'SURVIVED'}")
+    n = len(muts)
+    per = [sum(m["res"][k] == "killed" for m in muts) for k in range(len(TESTS))]
+    tot = sum(m["killed"] for m in muts)
+    print(f"{'':37}" + "".join(f"{100 * p / n:&gt;{w - 1}.0f}%" for p in per) + f"   {100 * tot / n:.0f}%")
+    print(f"\nmutation score: {tot}/{n} = {100 * tot / n:.1f} %")
+    surv = [m for m in muts if not m["killed"]]
+    if surv:
+        print("\nsurvivors (a hole in the tests, or an equivalent mutant?):")
+        for m in surv:
+            print(f"  #{m['id']} line {m['line']} {m['op']}:\n      was: {m['before']}\n      now: {m['after']}")
+
+    if a.json:
+        os.makedirs(os.path.dirname(a.json) or ".", exist_ok=True)
+        json.dump({"tests": [t[0] for t in TESTS],
+                   "mutants": [{k: m[k] for k in ("id", "line", "op", "before", "after", "res")} for m in muts]},
+                  open(a.json, "w"), indent=1)
+    if a.min_score is not None and 100 * tot / n &lt; a.min_score:
+        print(f"\nFAIL: mutation score {100 * tot / n:.1f} % is below the required {a.min_score} %")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()</pre></div>
+<div class="tabpanel" data-group="labfile10" data-tab="t10" hidden><pre data-copy># D10 lab: continuous integration. GitHub runs this on every push and pull request, on a
+# fresh Ubuntu machine, so "it passes on my laptop" is checked on a machine that is not yours.
+# Put the lab folder at the top of a GitHub repository; this file must stay at
+# .github/workflows/verify.yml. Results appear in the repository's "Actions" tab, and a red
+# cross on a pull request blocks the merge once branch protection requires this check.
+# `make ci` runs the same steps locally.
+name: verify-fifo
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the open-source tools
+        run: sudo apt-get update &amp;&amp; sudo apt-get install -y iverilog verilator
+
+      - name: Lint the DUT
+        run: make lint
+
+      - name: Directed, vector and random tests
+        run: make all
+
+      - name: Regression over 10 seeds, random and biased
+        run: make regress
+
+      - name: Mutation score of at least 95 %
+        run: make mutate MIN_SCORE=95
+
+      - name: Keep the logs, also when a step fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: build/</pre></div>
+<div class="tabpanel" data-group="labfile10" data-tab="t11" hidden><pre data-copy># D10 lab: verifying the FIFO three ways.
 #
 #   make                  vectors, then tb_basic and the three tb_layered tests (all must PASS)
 #   make vectors          write vectors/directed.vec and vectors/random.vec from the Python model
@@ -1116,6 +1352,8 @@ if __name__ == "__main__":
 #   make layered          tb_layered: generator/driver/monitor/scoreboard       (TEST= SEED= N= ARGS=)
 #   make regress          tb_layered, random and biased, over SEEDS="1 2 ... 10"
 #   make bugs             every test against each of the four bugs: which ones find which bug
+#   make mutate           mutation testing: ~40 one-change copies of the DUT; do the tests notice?  (MIN_SCORE=95)
+#   make ci               what the CI workflow runs on every push: lint, tests, regression, mutation score
 #   make cocotb           the layered testbench in Python (needs cocotb: pip install cocotb)
 #   make lint             Verilator lint of the DUT
 #   make wave T=tb_layered   open a waveform in GTKWave
@@ -1131,6 +1369,7 @@ N     ?= 2000
 VEC   ?= vectors/directed.vec
 ARGS  ?=
 SEEDS ?= 1 2 3 4 5 6 7 8 9 10
+MIN_SCORE ?=
 T     ?= tb_layered
 PY    ?= python3
 
@@ -1152,7 +1391,7 @@ mkdir -p $(B) &amp;&amp; iverilog -g2012 $(DEF) -o $(B)/$(1).vvp $(RTL) tb/$(1).
 endef
 endif
 
-.PHONY: all vectors basic layered regress bugs cocotb lint wave clean
+.PHONY: all vectors basic layered regress bugs mutate ci cocotb lint wave clean
 all: vectors
 	@$(MAKE) --no-print-directory basic
 	@$(MAKE) --no-print-directory basic VEC=vectors/random.vec
@@ -1180,6 +1419,17 @@ regress:
 
 bugs:
 	@$(PY) scripts/bug_matrix.py --sim $(SIM)
+
+mutate:
+	@$(PY) scripts/mutate.py --json build/mutants.json $(if $(MIN_SCORE),--min-score $(MIN_SCORE))
+
+# the same steps as .github/workflows/verify.yml, so a failure in CI can be reproduced locally
+ci:
+	@$(MAKE) --no-print-directory lint
+	@$(MAKE) --no-print-directory all
+	@$(MAKE) --no-print-directory regress
+	@$(MAKE) --no-print-directory mutate MIN_SCORE=95
+	@echo "CI: all steps passed"
 
 cocotb:
 	@$(MAKE) --no-print-directory -C tests $(if $(BUG),BUG=$(BUG)) SEED=$(SEED) N=$(N)
@@ -1313,6 +1563,45 @@ time make layered SIM=verilator N=2000000</pre>
             <p>Every test passes in Verilator 5 with the same numbers. Speed on the lab machine: the layered testbench ran 200,000 cycles in 7.4 s in Icarus (about 27,000 cycles/s) and 2,000,000 cycles in 1.1 s in Verilator (about 1.9 million cycles/s), 70 times faster, because Verilator compiles the design and testbench to C++. cocotb on Icarus ran about 10,000 cycles/s. Dumping a VCD slows Icarus about 2×, so <code>tb_layered</code> writes one only with <code>+VCD</code> (<code>make wave</code>).</p>
           </div>
 
+          <div class="step"><input type="checkbox" id="s8" data-key="d10-s8"><label for="s8">Mutation testing: who checks the checker?</label></div>
+          <div class="step-body">
+<pre data-copy>make mutate
+make mutate MIN_SCORE=99</pre>
+<pre class="mini">mutation testing of rtl/sync_fifo.sv: 39 mutants x 6 tests   (K = killed, . = survived)
+  # line  mutation                          basic dir     basic rand  lay. directed    lay. random    lay. biased    random N=40   any
+  1   37  &amp;&amp; -&gt; ||                                  K              K              K              K              K              K   K
+  2   37  drop !                                    K              K              K              K              K              K   K
+  3   37  drop a condition                          K              K              K              K              K              .   K
+...
+  6   38  drop a condition                          K              K              K              K              K              .   K
+  7   40  posedge -&gt; negedge                        K              K              .              .              .              .   K
+ 34   55  ^ -&gt; |                                    K              K              K              K              K              .   K
+ 38   55  ^ -&gt; -                                    .              .              .              .              .              .   SURVIVED
+...
+                                                 97%            97%            95%            95%            95%            87%   97%
+
+mutation score: 38/39 = 97.4 %
+
+survivors (a hole in the tests, or an equivalent mutant?):
+  #38 line 55 ^ -&gt; -:
+      was: assign full  = (wptr ^ rptr) == {1'b1, {AW{1'b0}}};
+      now: assign full  = (wptr - rptr) == {1'b1, {AW{1'b0}}};
+
+FAIL: mutation score 97.4 % is below the required 99.0 %
+make: *** [Makefile:78: mutate] Error 1</pre>
+            <p>39 mutants, about 8 s with Icarus. Every test is strong against the obvious mistakes. Read the four survivors of the 40-cycle test next to its coverage report: F3 and F4 MISSED there are mutants 3 and 6 here. Mutant 7 escapes all three layered tests, for the reason given in section 9. Mutant 38 is equivalent: prove it on paper. With <code>MIN_SCORE</code> the script becomes a gate that a CI job can fail on.</p>
+          </div>
+
+          <div class="step"><input type="checkbox" id="s9" data-key="d10-s9"><label for="s9">Continuous integration</label></div>
+          <div class="step-body">
+<pre data-copy>make ci                         # lint, all tests, the regression and the mutation gate, as CI runs them
+git init &amp;&amp; git add . &amp;&amp; git commit -m "FIFO verification"
+# create an empty repository on GitHub, then:
+git remote add origin https://github.com/&lt;you&gt;/fifo-verif.git
+git push -u origin main</pre>
+            <p>Open the repository's <b>Actions</b> tab: the <code>verify-fifo</code> workflow installs Icarus and Verilator on a fresh Ubuntu machine and runs the same steps as <code>make ci</code>, which ends with <code>CI: all steps passed</code> on the lab machine. Now push a commit that compiles the DUT with a bug (put <code>`define BUG_3</code> at the top of <code>rtl/sync_fifo.sv</code>): the commit gets a red cross, and the uploaded <code>logs</code> artifact holds the regression logs. Revert it and the cross turns green.</p>
+          </div>
+
           <h3 style="margin-top:1.5rem">Tasks to submit</h3>
           <ol>
             <li>Add two <b>directed</b> vectors to <code>scripts/gen_vectors.py</code> (push + pop on an empty FIFO, push + pop on a full one) so that <code>make basic</code> catches BUG_3 and BUG_4. Show the new bug matrix.</li>
@@ -1320,13 +1609,15 @@ time make layered SIM=verilator N=2000000</pre>
             <li>Write <b>BUG_5</b> yourself: a bug that every test in the matrix misses. Then add the test or the coverage item that would have caught it.</li>
             <li>For the "random 30/70" test, compute p for "FIFO full" by simulation (cycles full / total) and estimate N₉₅ for F5 with the formula of section 5. Check your estimate with <code>make layered</code> and different N.</li>
             <li>Make the monitor in <code>test_fifo.py</code> sample at the rising edge without <code>ReadOnly()</code>, run the tests, and explain what changes (or why nothing does) in Icarus.</li>
+            <li>Kill mutants 3 and 6 for the 40-cycle test without making it longer: change only the generator's probabilities or its first few cycles, and show the new <code>make mutate</code> table. Then add one mutation operator of your own to <code>scripts/mutate.py</code> (for example, replace <code>wdata</code> by <code>~wdata</code>) and report the new score.</li>
+            <li>Put the lab in a GitHub repository with the workflow, and submit the links to one red and one green run.</li>
             <li>(Stretch) Write a cocotb testbench for the D08 APB register block with an APB driver, an APB monitor and a register model as the scoreboard.</li>
           </ol>
         </section>
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>10. Check yourself</h2>
+          <h2>11. Check yourself</h2>
           <details><summary>1. Name one kind of bug that is best found at IP level and one that can only be found at SoC level.</summary><p>IP level: a corner case inside the block, such as push and pop together while full, which the testbench can drive directly and debug in a small design. SoC level: anything that needs the whole system, such as a boot ROM that programs the UART at the wrong address, a reset ordering problem between two clock domains, or an interrupt that is wired to the wrong PLIC input.</p></details>
           <details><summary>2. Why is the verification plan written from the specification and not from the RTL?</summary><p>The RTL contains the designer's interpretation, including the misunderstandings. A plan derived from it checks that the RTL does what the RTL does. Written from the specification, the plan can disagree with the RTL, and each disagreement is either a bug or a question about the specification.</p></details>
           <details><summary>3. A test passes. What else must you know before you count the feature as verified?</summary><p>That the test actually exercised the feature (coverage) and that the testbench checked the outputs while it did (a checker or scoreboard active at that point). A passing test with the scenario never reached, or with checks disabled, verifies nothing.</p></details>
@@ -1339,6 +1630,8 @@ time make layered SIM=verilator N=2000000</pre>
           <details><summary>10. Why must the monitor be passive and not compare anything itself?</summary><p>So that it can be reused wherever the interface appears, including inside a larger system where another block drives the pins, and so that checking lives in one place, the scoreboard. A monitor that also drove or judged would be tied to one test environment.</p></details>
           <details><summary>11. The DUT and the reference model disagree. Who is wrong?</summary><p>Either, or the specification. The mismatch is investigated against the specification; the model is not changed to match the DUT without that. Models are written independently, ideally by someone other than the designer, so that they do not share the same misunderstanding.</p></details>
           <details><summary>12. In the lab, BUG_3 makes tb_basic fail at vector 9, then pass for almost 500 vectors before failing again. Why?</summary><p>The lost entry makes the DUT hold one value fewer than the model. When the FIFO next drains to empty, both are empty again and agree, so the checks pass until the next push + pop on an empty FIFO triggers the bug. Bug symptoms can come and go; debug from the first failure.</p></details>
+          <details><summary>13. Every test passes and line coverage is 100 %. Why can the mutation score still be low?</summary><p>Line coverage says each line ran; it does not say a wrong result on that line would have been noticed. If the scoreboard does not compare <code>count</code>, every mutant of the count logic survives with 100 % line coverage. Mutation testing measures the checks, not only the stimulus.</p></details>
+          <details><summary>14. A mutant survives every test you can think of. How do you decide whether it is equivalent?</summary><p>Try to find any input sequence for which the mutant's outputs differ from the original's. If you can prove there is none (as for <code>wptr − rptr</code> against <code>wptr ^ rptr</code> compared with 8, where both are true exactly at count = 8), it is equivalent. A formal equivalence checker (Yosys <code>equiv</code> or SymbiYosys, D14) can prove it for you; if it finds a difference, it gives you the test.</p></details>
         </section>
 
         <section>
@@ -1363,6 +1656,7 @@ time make layered SIM=verilator N=2000000</pre>
   <script src="../assets/sims/d10/selfcheck.js"></script>
   <script src="../assets/sims/d10/bughunt.js"></script>
   <script src="../assets/sims/d10/flow.js"></script>
+  <script src="../assets/sims/d10/mutation.js"></script>
   <script src="../assets/sims/lib/vlogrun.js"></script>
   <script src="../assets/sims/d10/vlogrun-d10.js"></script>
 </body>

@@ -30,7 +30,7 @@
       <h1>D03 · Verilog for RTL</h1>
       <p class="lede">In D01 you wired gates by hand. From here on you describe hardware in Verilog and let synthesis build the gates. This module covers the parts of the language that become real hardware: modules and ports, the four modelling styles and the operators, the two kinds of always block, the blocking/non-blocking rule that decides whether your flip-flops are wired correctly, the coding mistakes that create latches, and parameters and generate for reusable blocks. The lab builds an 8-bit ALU, an up/down counter and a universal shift register, checks them with self-checking testbenches in two simulators, and lints and synthesizes them.</p>
       <div class="tagline">
-        <span>6 live simulations</span><span>Lab: Icarus + Verilator + Yosys</span><span>Prerequisites: D01, D02</span><span>Leads to: D04, D05, D15</span>
+        <span>7 live simulations</span><span>Lab: Icarus + Verilator + Yosys</span><span>Prerequisites: D01, D02</span><span>Leads to: D04, D05, D15</span>
       </div>
     </section>
 
@@ -45,6 +45,7 @@
           <li><a href="#latches">Latches</a></li>
           <li><a href="#params">Parameters and generate</a></li>
           <li><a href="#style">Synthesizable coding style</a></li>
+          <li><a href="#fpga-asic">FPGA habits, ASIC habits</a></li>
           <li><a href="#lab">Lab: ALU, counter, shifter</a></li>
           <li><a href="#quiz">Check yourself</a></li>
         </ol>
@@ -268,8 +269,45 @@ mux2 #(.W(16)) u_mux (.a(x), .b(z), .sel(s), .y(out));</pre></div>
         </section>
 
         <!-- ======================================================= -->
+        <section id="fpga-asic">
+          <h2>8. FPGA habits and ASIC habits</h2>
+          <p>Most students write their first Verilog for an FPGA board, and most FPGA tutorials teach habits that are fine there and wrong on a chip. The language is the same; what the synthesis tool maps it onto is not.</p>
+          <div class="theory">
+            <div class="panel"><h4>What an FPGA gives you</h4>
+              <ul>
+                <li>Every flip-flop is loaded with a known value when the bitstream is loaded, so <code>reg q = 0;</code> works.</li>
+                <li>Block RAMs, DSP multipliers, PLLs and global clock buffers are already on the die, free to use.</li>
+                <li>A mistake costs a recompile: minutes.</li>
+              </ul></div>
+            <div class="panel"><h4>What an ASIC gives you</h4>
+              <ul>
+                <li>Standard cells with no initial state: silicon powers up at random. Only a reset gives a known start.</li>
+                <li>Every memory is a macro you instantiate, every multiplier is gates you pay for in area, every clock is a tree the flow must build.</li>
+                <li>A mistake costs a new mask set and months.</li>
+              </ul></div>
+            <div class="panel"><h4>An initial value, silently dropped</h4>
+<pre class="mini">reg [3:0] q = 4'd5;
+always @(posedge clk)
+  q &lt;= q + 1'b1;</pre>
+              <p>On an FPGA, q starts at 5. Synthesised by Yosys for a standard-cell library, it becomes four plain <code>DFF</code> cells; the 5 does not appear anywhere in the netlist, and there is no warning. RTL simulation still starts at 5, so the RTL tests pass. Gate-level simulation starts at X and never leaves it.</p></div>
+            <div class="panel"><h4>Writing for both</h4>
+              <ol>
+                <li>Reset every control register; never rely on initial values.</li>
+                <li>One clock where possible; enables instead of derived or gated clocks.</li>
+                <li>Memories, PLLs and pads behind a thin wrapper module: one version per target, the same RTL above it.</li>
+                <li>One driver per signal: multiplexers inside, tristates only at the pads.</li>
+              </ol></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Quiz simulation: does this habit survive the move to silicon?</h3><span class="live">LIVE</span></div>
+            <div data-sim="habits"></div>
+          </div>
+          <p class="simnote">Ten snippets that appear in FPGA tutorials and projects. For each, decide whether it is fine on both targets, works only on an FPGA, or should be avoided everywhere; the answer explains what each target does with it and gives the portable form. The <a href="../fpga/f01-fpga-architecture-flow.html">FPGA track</a> covers the FPGA side in depth; D17 (DFT) and D18–D19 (physical design) show what the ASIC flow does with your registers and clocks.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="lab">
-          <h2>8. Lab: ALU, up/down counter and universal shift register</h2>
+          <h2>9. Lab: ALU, up/down counter and universal shift register</h2>
           <p><b>Goal.</b> Read, simulate, lint and synthesize three synthesizable blocks: an 8-bit ALU with Z/N/C/V flags, a parameterised up/down counter with load and terminal count, and a universal shift register built with <code>generate</code>. Each has a self-checking testbench that compares the design against an independent model. Then you will hunt latches in a broken decoder, and expose a blocking-assignment race that one simulator hides and another catches.</p>
           <p><b>Files</b> (<a href="../labs/d03/d03_lab.zip" download>download all as a zip</a>):</p>
           <ul>
@@ -918,7 +956,7 @@ make styles                              <span class="c"># PASS again</span></pr
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>9. Check yourself</h2>
+          <h2>10. Check yourself</h2>
           <details><summary>1. What is the difference between <code>wire</code> and <code>reg</code>? Does <code>reg</code> always become a register?</summary><p>A <code>wire</code> is driven by an <code>assign</code> or a port; a <code>reg</code> is assigned inside an always/initial block. No: a <code>reg</code> written in <code>always @*</code> with complete assignments synthesizes to plain gates. Only the coding of the block (clock edge, or incomplete assignment) creates storage.</p></details>
           <details><summary>2. What is the value of <code>8'b1x</code>? And of <code>8'bx1</code>?</summary><p><code>8'b1x</code> = 0000001x: the leftmost digit is 1, so it pads with 0. <code>8'bx1</code> = xxxxxxx1: the leftmost digit is x, so it pads with x.</p></details>
           <details><summary>3. <code>wire [7:0] y = -4'd3;</code> What is y?</summary><p>−4'd3 is the 4-bit pattern 1101, but it is unsigned, so it zero-extends: y = 8'b0000_1101 = 13. With <code>-4'sd3</code> it sign-extends to 8'b1111_1101 = −3.</p></details>
@@ -932,6 +970,8 @@ make styles                              <span class="c"># PASS again</span></pr
           <details><summary>11. Write <code>y = a ^ b</code> at gate level, as dataflow and as behavioural code. Which of them can Yosys synthesize?</summary><p><code>xor g (y, a, b);</code> / <code>assign y = a ^ b;</code> / <code>always @* y = a ^ b;</code> with <code>y</code> declared <code>reg</code>. All three synthesize to the same XOR. Only switch-level code (<code>nmos</code>, <code>pmos</code>, <code>cmos</code>) is rejected.</p></details>
           <details><summary>12. <code>wire [3:0] a = 4'b1010;</code> What are <code>&amp;a</code>, <code>|a</code>, <code>^a</code>, <code>!a</code> and <code>~a</code>?</summary><p><code>&amp;a</code> = 0 (not all bits are 1), <code>|a</code> = 1, <code>^a</code> = 0 (two 1s: even parity), <code>!a</code> = 0 (a is non-zero, so it is true), <code>~a</code> = 4'b0101.</p></details>
           <details><summary>13. <code>sel</code> is x. What does <code>if (sel) y = b; else y = a;</code> give in RTL simulation, and what does <code>assign y = sel ? b : a;</code> give?</summary><p>The <code>if</code> treats x as false and gives a (x-optimism). The conditional operator merges both sides bit by bit: where a and b agree you get that value, where they differ you get x. Gate-level simulation after synthesis shows x in both cases.</p></details>
+          <details><summary>14. A counter written as <code>reg [7:0] cnt = 0;</code> with no reset works on the FPGA board and in RTL simulation. What happens on an ASIC, and how do you find out before tape-out?</summary><p>Standard-cell flip-flops have no initial value, so synthesis drops the 0 (Yosys does it without a warning) and the counter powers up at a random value. RTL simulation honours the initial value and cannot show this. Gate-level simulation does: the counter starts at X and stays X. Lint rules and reset-coverage checks in the ASIC flow flag registers without reset. The fix is a reset.</p></details>
+          <details><summary>15. Why is <code>always @(posedge clk) if (en) q &lt;= d;</code> preferred to <code>assign gclk = clk &amp; en;</code> on both targets?</summary><p>The AND gate can glitch (an edge of en while clk is high makes an extra clock edge) and puts the clock on general logic, with skew the tools cannot control. The enable form keeps one clean clock: an FPGA uses the flop's clock-enable pin, and an ASIC tool builds a mux or a glitch-free integrated clock-gating cell.</p></details>
         </section>
 
         <section>
@@ -957,6 +997,7 @@ make styles                              <span class="c"># PASS again</span></pr
   <script src="../assets/sims/d03/latch.js"></script>
   <script src="../assets/sims/d03/generate.js"></script>
   <script src="../assets/sims/d03/alu.js"></script>
+  <script src="../assets/sims/d03/habits.js"></script>
   <script src="../assets/sims/lib/vlogrun.js"></script>
   <script src="../assets/sims/d03/vlogrun-d03.js"></script>
 </body>

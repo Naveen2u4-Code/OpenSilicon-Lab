@@ -6,6 +6,8 @@
 #   make layered          tb_layered: generator/driver/monitor/scoreboard       (TEST= SEED= N= ARGS=)
 #   make regress          tb_layered, random and biased, over SEEDS="1 2 ... 10"
 #   make bugs             every test against each of the four bugs: which ones find which bug
+#   make mutate           mutation testing: ~40 one-change copies of the DUT; do the tests notice?  (MIN_SCORE=95)
+#   make ci               what the CI workflow runs on every push: lint, tests, regression, mutation score
 #   make cocotb           the layered testbench in Python (needs cocotb: pip install cocotb)
 #   make lint             Verilator lint of the DUT
 #   make wave T=tb_layered   open a waveform in GTKWave
@@ -21,6 +23,7 @@ N     ?= 2000
 VEC   ?= vectors/directed.vec
 ARGS  ?=
 SEEDS ?= 1 2 3 4 5 6 7 8 9 10
+MIN_SCORE ?=
 T     ?= tb_layered
 PY    ?= python3
 
@@ -42,7 +45,7 @@ mkdir -p $(B) && iverilog -g2012 $(DEF) -o $(B)/$(1).vvp $(RTL) tb/$(1).sv && vv
 endef
 endif
 
-.PHONY: all vectors basic layered regress bugs cocotb lint wave clean
+.PHONY: all vectors basic layered regress bugs mutate ci cocotb lint wave clean
 all: vectors
 	@$(MAKE) --no-print-directory basic
 	@$(MAKE) --no-print-directory basic VEC=vectors/random.vec
@@ -70,6 +73,17 @@ regress:
 
 bugs:
 	@$(PY) scripts/bug_matrix.py --sim $(SIM)
+
+mutate:
+	@$(PY) scripts/mutate.py --json build/mutants.json $(if $(MIN_SCORE),--min-score $(MIN_SCORE))
+
+# the same steps as .github/workflows/verify.yml, so a failure in CI can be reproduced locally
+ci:
+	@$(MAKE) --no-print-directory lint
+	@$(MAKE) --no-print-directory all
+	@$(MAKE) --no-print-directory regress
+	@$(MAKE) --no-print-directory mutate MIN_SCORE=95
+	@echo "CI: all steps passed"
 
 cocotb:
 	@$(MAKE) --no-print-directory -C tests $(if $(BUG),BUG=$(BUG)) SEED=$(SEED) N=$(N)

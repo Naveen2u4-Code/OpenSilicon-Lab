@@ -1,0 +1,41 @@
+# D10 lab: continuous integration. GitHub runs this on every push and pull request, on a
+# fresh Ubuntu machine, so "it passes on my laptop" is checked on a machine that is not yours.
+# Put the lab folder at the top of a GitHub repository; this file must stay at
+# .github/workflows/verify.yml. Results appear in the repository's "Actions" tab, and a red
+# cross on a pull request blocks the merge once branch protection requires this check.
+# `make ci` runs the same steps locally.
+name: verify-fifo
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the open-source tools
+        run: sudo apt-get update && sudo apt-get install -y iverilog verilator
+
+      - name: Lint the DUT
+        run: make lint
+
+      - name: Directed, vector and random tests
+        run: make all
+
+      - name: Regression over 10 seeds, random and biased
+        run: make regress
+
+      - name: Mutation score of at least 95 %
+        run: make mutate MIN_SCORE=95
+
+      - name: Keep the logs, also when a step fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: build/
