@@ -308,6 +308,76 @@
     return b;
   }
 
+  // World 2: a wafer. A list of delays is drawn as numbered dies; a list of rows as a round wafer map.
+  // The learner's answer (L.show) is drawn on it: chosen dies outlined (with their rank for L.rank), or the worst row marked.
+  function WaferBoard(host) {
+    var b = {}, L, data, map, want, res, svgEl, C = 46;
+    function parse(x) { try { return JSON.parse(String(x).replace(/'/g, '"')); } catch (e) { return null; } }
+    function pos(i) { return map ? null : [(i % 8) * C, Math.floor(i / 8) * C]; }
+    b.draw = function (lv, v) {
+      L = lv; data = parse(v[L.list]) || []; map = Array.isArray(data[0]); want = expectedOf(L, L.show, 0);
+      var W, H, s = "";
+      if (map) {
+        var n = data.length, m = data[0].length, c = 34; W = m * c + 70; H = n * c + 12;
+        s += '<circle cx="' + (m * c / 2 + 6) + '" cy="' + (H / 2) + '" r="' + (Math.max(m, n) * c / 2 + 3) + '" fill="#232a4d" stroke="#3a4268"/>';
+        data.forEach(function (row, y) {
+          row.forEach(function (d, x) {
+            if (d === ".") return;
+            s += '<rect x="' + (x * c + 8) + '" y="' + (y * c + 8) + '" width="' + (c - 4) + '" height="' + (c - 4) + '" rx="3" fill="' + (d === "P" ? "#1f9d6b" : "#c2410c") + '"/>' +
+              '<text x="' + (x * c + 6 + c / 2) + '" y="' + (y * c + 6 + c / 2 + 5) + '" text-anchor="middle" font-size="13" font-weight="700" font-family="monospace" fill="#fff">' + d + "</text>";
+          });
+          s += '<text class="pa-wrow" data-r="' + y + '" x="' + (m * c + 30) + '" y="' + (y * c + 6 + c / 2 + 5) + '" font-size="12" font-family="monospace" fill="#6b7397">row ' + y + "</text>";
+        });
+        s += '<rect class="pa-wmark" x="4" y="0" width="' + (m * c + 62) + '" height="' + c + '" rx="6" fill="none" stroke="#ffd166" stroke-width="2.5" visibility="hidden"/>';
+      } else {
+        var rows = Math.ceil(data.length / 8); W = Math.min(data.length, 8) * C + 8; H = rows * C + 8;
+        data.forEach(function (d, i) {
+          var p = pos(i), ok = L.list === "delays" && v.limit != null ? d <= num(v.limit) : true;
+          s += '<g class="pa-wdie" data-i="' + i + '"><rect x="' + (p[0] + 6) + '" y="' + (p[1] + 6) + '" width="' + (C - 6) + '" height="' + (C - 6) + '" rx="4" fill="#1b2040" stroke="#3a4268" stroke-width="2"/>' +
+            '<text x="' + (p[0] + 10) + '" y="' + (p[1] + 18) + '" font-size="9" font-family="monospace" fill="#6b7397">' + i + "</text>" +
+            '<text x="' + (p[0] + 3 + C / 2) + '" y="' + (p[1] + 6 + C / 2 + 6) + '" text-anchor="middle" font-size="12" font-weight="700" font-family="monospace" fill="' + (ok ? "#dfe3f5" : "#9aa3c7") + '">' + d + "</text>" +
+            '<text class="pa-wrank" x="' + (p[0] + C - 4) + '" y="' + (p[1] + 18) + '" text-anchor="end" font-size="10" font-weight="800" font-family="monospace" fill="#ffd166"></text></g>';
+        });
+      }
+      host.innerHTML = '<svg viewBox="-4 -4 ' + (W + 8) + " " + (H + 8) + '" width="100%" style="max-height:340px" role="img" aria-label="' + (map ? "A wafer map of passed and failed dies" : "The dies of a wafer, numbered, with their measured delays") + '">' +
+        '<rect x="-4" y="-4" width="' + (W + 8) + '" height="' + (H + 8) + '" rx="10" fill="#14182a"/>' + s + "</svg>" +
+        '<div class="pa-diecap"><span>' + (map ? data.length + " rows × " + data[0].length + " columns" : data.length + " dies" + (v.limit != null ? ", limit = " + esc(v.limit) + " ns" : "")) + '</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres"); svgEl = host.querySelector("svg");
+    };
+    b.reset = function () {
+      res.textContent = ""; res.className = "pa-dieres";
+      [].forEach.call(svgEl.querySelectorAll(".pa-wdie rect"), function (r) { r.setAttribute("stroke", "#3a4268"); });
+      [].forEach.call(svgEl.querySelectorAll(".pa-wrank"), function (t) { t.textContent = ""; });
+      var mk = svgEl.querySelector(".pa-wmark"); if (mk) mk.setAttribute("visibility", "hidden");
+    };
+    b.apply = function (ev) {
+      if (ev[0] !== "var") return;
+      var v = ev[2];
+      if (map) {
+        if (ev[1] === "yield_pct" && v !== "__missing__") res.textContent = "yield_pct = " + v + "  ";
+        if (ev[1] !== L.show) return;
+        var mk = svgEl.querySelector(".pa-wmark");
+        if (typeof v === "number" && v >= 0 && v < data.length) {
+          mk.setAttribute("y", v * 34 + 6); mk.setAttribute("visibility", "visible"); mk.setAttribute("stroke", v === want ? "#5fd39a" : "#ff9b85");
+        }
+        res.textContent += v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + v;
+        res.className = "pa-dieres " + (v === want ? "ok" : "bad");
+        return;
+      }
+      if (ev[1] !== L.show) return;
+      var got = typeof v === "string" ? parse(v) : null, should = parse(want) || [];
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + v;
+      res.className = "pa-dieres " + (v === want ? "ok" : "bad");
+      if (!Array.isArray(got)) return;
+      [].forEach.call(svgEl.querySelectorAll(".pa-wdie"), function (g) {
+        var i = +g.dataset.i, mine = got.indexOf(i), right = should.indexOf(i);
+        g.querySelector("rect").setAttribute("stroke", mine >= 0 ? (right >= 0 && (!L.rank || right === mine) ? "#5fd39a" : "#ff9b85") : right >= 0 ? "#ffd166" : "#3a4268");
+        g.querySelector(".pa-wrank").textContent = L.rank && mine >= 0 ? "#" + (mine + 1) : "";
+      });
+    };
+    return b;
+  }
+
   // ---------------------------------------------------------------- the game
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
@@ -405,7 +475,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
@@ -476,7 +546,10 @@
     function describe(v) {
       var ks = Object.keys(v).filter(function (k) { return k.charAt(0) !== "$"; });
       var g = v.$grid, die = g ? "a die " + g.w + " × " + g.h + " squares" + (g.pads.length === 1 ? " with the pad " + Math.abs(g.pads[0][0] - g.bot[0] + g.pads[0][1] - g.bot[1]) + " squares away" : " with " + g.pads.length + " pads") : "";
-      return ks.map(function (k) { return k + " = " + v[k]; }).concat(die ? [die] : []).join(", ") || "other values";
+      return ks.map(function (k) {
+        var t = String(v[k]);   // a long list (a whole wafer map) is cut short: the board shows it in full
+        return k + " = " + (t.length > 48 ? t.slice(0, 40) + " …" + t.slice(-1) : t);
+      }).concat(die ? [die] : []).join(", ") || "other values";
     }
     function expected(L, name, vi) {
       var c = (L.checks || []).filter(function (c) { return (c.t === "var" || c.t === "expect") && c.name === name; })[0];

@@ -32,9 +32,9 @@ window.PYCOURSE = {
       id: "ds", title: "Data structures", world: 2,
       blurb: "Hold and organise data: lists, dictionaries, sets, stacks, queues, trees and graphs, and how fast each one is.",
       lessons: [
-        { n: 6, title: "Lists and tuples", page: null,
+        { n: 6, title: "Lists and tuples", page: "python/p06-lists-tuples.html",
           topics: ["Creating, indexing, slicing", "append, insert, pop, remove and other methods", "Sorting with key=", "List comprehensions", "Tuples: properties, unpacking, count() and index()", "Iterating with enumerate() and zip()", "Aliasing versus copying"],
-          lab: "Statistics of a list of measured delays: min, max, mean, median, outliers",
+          lab: "A wafer report: mean, median, fastest dies, outliers and a histogram of measured delays, without changing the data",
           arcade: "Wafer Sorter: bin dies by test result" },
         { n: 7, title: "Dictionaries and sets", page: null,
           topics: ["Keys and values", "get(), setdefault(), items(), update(), pop()", "Dictionary comprehensions", "Iterating over keys, values and items", "Counting with dicts and Counter", "Nested dicts", "Sets: add, remove, union, intersection, difference", "Lists versus sets: how fast is searching?"],

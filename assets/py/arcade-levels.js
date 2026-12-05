@@ -4,6 +4,8 @@
            {t:"at", x, y} Bit Bot ends there · {t:"said", text}
    {t:"noextra"} probe() never ran on a square without a pad ·
    a variant's "$grid" replaces the level's grid for that run (hidden tests on other layouts).
+   kind "wafer" (World 2): L.list names the data variable (a list of numbers, or a list of rows for a wafer map) and L.show
+   the answer variable drawn on the board; lists come back from the run as their repr, so "var" checks compare that text.
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -180,7 +182,34 @@ window.ARCADE = {
       par: 19, checks: [{ t: "pads" }, { t: "noextra" }, { t: "expect", name: "total", values: BOSS.map(function (g) { return g.pads.length; }) },
         { t: "printed", text: "{total} pads probed" },
         { t: "src", re: "\\breturn\\b", msg: "ring() must hand its count back with return, and the caller adds up what the two calls return." }],
-      hint: "Inside ring(): found = 0; for side in range(4): for i in range(length): move(); if on_pad(): probe() and found += 1; after the inner loop turn_right(). End with return found. Then total = ring(n - 1), drive to [2, 2], total += ring(n - 5) and print(f\"{total} pads probed\")." }
+      hint: "Inside ring(): found = 0; for side in range(4): for i in range(length): move(); if on_pad(): probe() and found += 1; after the inner loop turn_right(). End with return found. Then total = ring(n - 1), drive to [2, 2], total += ring(n - 5) and print(f\"{total} pads probed\")." },
+    { id: "2-1", world: 2, lesson: 6, title: "Wafer sorter", kind: "wafer", list: "delays", show: "good",
+      brief: "The wafer prober has measured every die's critical-path delay, in ns. <code>delays</code> is the list of measurements (die 0 first) and <code>limit</code> the specification. Build a list <code>good</code> holding the <b>number of every die whose delay is at most limit</b>, in order, and print a summary like <code>5 of 10 dies pass</code>. Hidden tests sort other wafers.",
+      variants: [{ delays: "[1.29, 0.88, 1.25, 1.25, 0.93, 1.13, 0.95, 1.39, 1.24, 0.86]", limit: 1.2 }, { delays: "[1.3, 1.1, 0.91, 1.08, 1.1, 1.42, 0.89, 0.98, 1.31, 1.19, 0.94, 1.11, 1.22, 1.04]", limit: 1.1 }, { delays: "[1.3, 0.93, 1.38, 1.2, 0.89, 1.17]", limit: 1.0 }, { delays: "[1.44, 1.07, 0.9, 1.07, 0.89, 0.88, 1.32, 1.41, 1.04, 1.43, 1.15, 1.04]", limit: 1.25 }],
+      start: "# delays (a list of floats) and limit are already set\n",
+      par: 2,
+      checks: [{ t: "var", name: "good", values: ["[1, 4, 5, 6, 9]", "[1, 2, 3, 4, 6, 7, 10, 13]", "[1, 4]", "[1, 2, 3, 4, 5, 8, 10, 11]"], why: "Keep the die numbers (the positions in the list), not the delays, and include a die whose delay equals limit." },
+        { t: "expect", name: "summary", values: ["5 of 10 dies pass", "8 of 14 dies pass", "2 of 6 dies pass", "8 of 12 dies pass"] }, { t: "printed", text: "{summary}" }],
+      hint: "A list comprehension over the positions: [i for i in range(len(delays)) if delays[i] <= limit], or loop with enumerate(delays) and append(). len(good) and len(delays) give the two numbers for the f-string." },
+
+    { id: "2-2", world: 2, lesson: 6, title: "Speed binning", kind: "wafer", list: "delays", show: "premium", rank: true,
+      brief: "Fast dies sell for more. The three dies with the <b>smallest</b> delays go to the premium bin. Build <code>premium</code>, the list of their die numbers, <b>fastest first</b>, and print it. The dies must stay where they are on the wafer: do not sort <code>delays</code> itself. Hidden tests use other wafers.",
+      variants: [{ delays: "[1.21, 1.32, 1.08, 1.2, 1.38, 1.18, 1.37, 1.12, 0.81, 1.31]" }, { delays: "[0.83, 1.34, 1.39, 1.09, 0.9, 1.26, 0.8, 1.18, 1.37, 1.13, 0.99, 1.01, 0.81]" }, { delays: "[0.84, 1.07, 1.36, 1.14, 1.29, 1.34, 0.81]" }, { delays: "[0.88, 1.26, 1.29, 1.02, 0.94, 1.08, 1.37, 1.24, 1.31, 1.39, 0.8, 0.98, 1.17, 1.25, 1.0, 1.09]" }],
+      start: "# delays is already set: delays[i] is the delay of die i\n",
+      par: 2,
+      checks: [{ t: "var", name: "premium", values: ["[8, 2, 7]", "[6, 12, 0]", "[6, 0, 1]", "[10, 0, 4]"], why: "Sort the die numbers by their delay (key=), fastest first, and keep the first three." },
+        { t: "printed", text: "{premium}" }],
+      hint: "sorted(range(len(delays)), key=lambda i: delays[i]) lists the die numbers from fastest to slowest; a slice [:3] keeps three. sorted() makes a new list and leaves delays alone." },
+
+    { id: "2-3", world: 2, lesson: 6, title: "Wafer map", kind: "wafer", list: "wafer", show: "worst",
+      brief: "<code>wafer</code> is the whole wafer map: a list of rows, and each row a list of dies: <code>\"P\"</code> passed, <code>\"F\"</code> failed, <code>\".\"</code> no die (the round edge). Work out the yield, the percentage of real dies that passed, rounded to 1 decimal place with <code>round()</code>, into <code>yield_pct</code>, and the number of the row with the <b>most failures</b> (the first one, if there is a tie) into <code>worst</code>. Print <code>Yield: 83.8%</code> with one decimal. Hidden tests map other wafers.",
+      variants: [{ wafer: "[[\".\", \".\", \"P\", \"P\", \"P\", \".\", \".\"], [\".\", \"P\", \"P\", \"F\", \"P\", \"P\", \".\"], [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"F\"], [\"P\", \"P\", \"P\", \"P\", \"F\", \"F\", \"P\"], [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"], [\".\", \"P\", \"P\", \"F\", \"P\", \"P\", \".\"], [\".\", \".\", \"F\", \"P\", \"P\", \".\", \".\"]]" }, { wafer: "[[\".\", \".\", \".\", \"F\", \"P\", \"P\", \".\", \".\", \".\"], [\".\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \".\"], [\".\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \".\"], [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"F\", \"F\", \"F\"], [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"], [\"F\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"F\"], [\".\", \"F\", \"F\", \"P\", \"P\", \"P\", \"P\", \"P\", \".\"], [\".\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \".\"], [\".\", \".\", \".\", \"P\", \"P\", \"P\", \".\", \".\", \".\"]]" }, { wafer: "[[\".\", \"P\", \"P\", \"P\", \"P\", \".\"], [\"F\", \"F\", \"P\", \"P\", \"P\", \"P\"], [\"P\", \"F\", \"F\", \"P\", \"P\", \"P\"], [\"P\", \"P\", \"P\", \"P\", \"P\", \"F\"], [\"F\", \"P\", \"P\", \"P\", \"P\", \"P\"], [\".\", \"P\", \"F\", \"F\", \"P\", \".\"]]" }, { wafer: "[[\".\", \".\", \"P\", \"P\", \"P\", \"P\", \".\", \".\"], [\".\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \".\"], [\"P\", \"F\", \"P\", \"F\", \"P\", \"P\", \"P\", \"P\"], [\"P\", \"P\", \"P\", \"P\", \"F\", \"P\", \"P\", \"P\"], [\"F\", \"F\", \"F\", \"P\", \"P\", \"P\", \"F\", \"P\"], [\"F\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"], [\".\", \"P\", \"P\", \"P\", \"P\", \"P\", \"F\", \".\"], [\".\", \".\", \"F\", \"P\", \"P\", \"F\", \".\", \".\"]]" }],
+      start: "# wafer is already set: wafer[row][col] is \"P\", \"F\" or \".\"\n",
+      par: 6,
+      checks: [{ t: "var", name: "yield_pct", values: [83.8, 86.9, 75.0, 78.8], why: "Passed dies divided by real dies (P and F, not the dots), times 100, rounded to 1 decimal." },
+        { t: "var", name: "worst", values: [3, 3, 1, 4], why: "Count the \"F\" in each row; the worst row is the position of the largest count." },
+        { t: "expect", name: "ytxt", values: ["83.8", "86.9", "75.0", "78.8"] }, { t: "printed", text: "Yield: {ytxt}%" }],
+      hint: "row.count(\"P\") counts in one row; sum([row.count(\"P\") for row in wafer]) counts the whole wafer. fails = [row.count(\"F\") for row in wafer], then fails.index(max(fails)). Print with f\"Yield: {yield_pct:.1f}%\"." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

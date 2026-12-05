@@ -1,5 +1,7 @@
 /* Loop tracer for P04 (and later lessons): runs real Python with sys.settrace and replays it line by line.
    Mount: <div class="py-trace" data-presets='{"name": "code", ...}'><textarea>code</textarea></div>
+   data-mode="heap" (P06 on): instead of a table of values, draw names, the list and tuple objects they refer to,
+   and arrows between them, so that aliasing (two names, one list) and copying can be seen.
    Needs runtime.js and cells.js (PyEd). Each step is "about to run line N", with the variables at that moment. */
 (function () {
   "use strict";
@@ -39,11 +41,31 @@
     "    return _tr",
     "_sys.settrace(_tr)"
   ].join("\n");
+  // heap mode: _vars returns [names, objects]. A name or a list item is ['val', repr] or ['ref', 'o<id>'];
+  // an object is [type name, items, length]. Only lists and tuples are drawn as objects (up to 10 items, 4 levels deep).
+  var HEAP_VARS = [
+    "def _vars(d):",
+    "    names, objs = {}, {}",
+    "    def ref(v, depth):",
+    "        if type(v) in (list, tuple) and depth < 4:",
+    "            i = 'o' + str(id(v))",
+    "            if i not in objs:",
+    "                objs[i] = None",
+    "                objs[i] = [type(v).__name__, [ref(x, depth + 1) for x in v[:10]], len(v)]",
+    "            return ['ref', i]",
+    "        r = repr(v)",
+    "        return ['val', r if len(r) <= 24 else r[:21] + '...']",
+    "    for k, v in d.items():",
+    "        if k.startswith('_') or k == 'input' or type(v).__name__ in _SKIP: continue",
+    "        names[k] = ref(v, 0)",
+    "    return [names, objs]"
+  ].join("\n");
   var TEARDOWN = "_sys.settrace(None)\n_emit('step', 0, _vars(globals()))";
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
   function mount(root) {
+    var heap = root.dataset.mode === "heap", setupCode = heap ? SETUP + "\n" + HEAP_VARS : SETUP;
     var ta = root.querySelector("textarea"), presets = {};
     try { presets = JSON.parse(root.dataset.presets || "{}"); } catch (e) { /* no presets */ }
     var bar = el("div", "pt-bar");
@@ -81,17 +103,18 @@
       '<button type="button" class="btn small" data-d="last" title="last step">⏭</button>' +
       '<input type="range" class="pt-slider" min="0" value="0" aria-label="step"></div>' +
       '<div class="pt-where"></div>' +
-      '<table class="pt-vars"><thead><tr><th>variable</th><th>value</th></tr></thead><tbody></tbody></table>' +
+      (heap ? '<div class="ph-heap"><div class="ph-cols"><div class="ph-names"></div><div class="ph-objs"></div></div><svg class="ph-svg"></svg></div>' : "") +
+      '<table class="pt-vars"' + (heap ? " hidden" : "") + '><thead><tr><th>variable</th><th>value</th></tr></thead><tbody></tbody></table>' +
       '<div class="pt-outlab">printed so far</div><pre class="pt-out"></pre></div>';
     root.appendChild(view);
     var codeBox = view.querySelector(".pt-code"), slider = view.querySelector(".pt-slider"), where = view.querySelector(".pt-where"),
       tbody = view.querySelector("tbody"), out = view.querySelector(".pt-out");
-    var steps = [], err = null, src = "", k = 0;
+    var steps = [], err = null, src = "", k = 0, objNo = {};
 
     function trace() {
       src = ed.get();
       go.disabled = true; go.textContent = PyRT.state() === "ready" ? "Tracing…" : "Starting Python…";
-      PyRT.run(src, { setup: SETUP, teardown: TEARDOWN, timeout: 6000 }).then(function (r) {
+      PyRT.run(src, { setup: setupCode, teardown: TEARDOWN, timeout: 6000 }).then(function (r) {
         go.disabled = false;
         // turn the event list into steps, each with the output printed before it
         steps = []; var printed = "";
@@ -100,7 +123,10 @@
           if (e[0] === "step") steps.push({ line: e[1], vars: e[2], fn: e[3], depth: e[4] || 0, ret: e.length > 5 ? e[5] : null, out: printed });
         });
         err = r.error;
-        if (err) steps.push({ line: -1, vars: steps.length ? steps[steps.length - 1].vars : {}, out: printed, errLine: err.line });
+        if (err) steps.push({ line: -1, vars: steps.length ? steps[steps.length - 1].vars : (heap ? [{}, {}] : {}), out: printed, errLine: err.line });
+        // heap mode: number the objects in order of first appearance, so "list 1" keeps its name for the whole trace
+        objNo = {}; var nObj = 0;
+        if (heap) steps.forEach(function (st) { Object.keys(st.vars[1] || {}).forEach(function (o) { if (!objNo[o]) objNo[o] = ++nObj; }); });
         else if (steps.length) steps[steps.length - 1].out = printed;
         var lines = src.split("\n");
         codeBox.innerHTML = "";
@@ -137,6 +163,7 @@
       else if (s.line === 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": <b>the program has finished</b>";
       else where.innerHTML = 'Step <b>' + (k + 1) + "</b> of " + steps.length + ': <span class="pt-err">' + err.type + (err.line ? " on line " + err.line : "") + ": " + escapeHtml(err.msg) + "</span>";
       view.querySelector(".pt-vars th").textContent = inFn && s.line > 0 ? "local variable of " + s.fn + "()" : "variable";
+      if (heap) { drawHeap(s.vars, k ? steps[k - 1].vars : [{}, {}], s.line === 0); out.textContent = s.out || ""; out.classList.toggle("empty", !s.out); return; }
       var names = Object.keys(s.vars);
       tbody.innerHTML = names.length ? "" : '<tr><td colspan="2" class="pt-none">' + (s.line === 0 ? "no variables" : "no variables yet") + "</td></tr>";
       names.forEach(function (n) {
@@ -147,11 +174,45 @@
       out.textContent = s.out || "";
       out.classList.toggle("empty", !s.out);
     }
+    // names on the left, objects on the right, an arrow from each reference to the object it refers to
+    function drawHeap(snap, prevSnap, finished) {
+      var names = snap[0] || {}, objs = snap[1] || {}, pn = prevSnap[0] || {}, po = prevSnap[1] || {};
+      var hp = view.querySelector(".ph-heap"), nb = hp.querySelector(".ph-names"), ob = hp.querySelector(".ph-objs"), svg = hp.querySelector(".ph-svg");
+      function cell(r) { return r[0] === "ref" ? '<span class="ph-dot" data-to="' + r[1] + '"></span>' : '<span class="ph-val">' + escapeHtml(r[1]) + "</span>"; }
+      var keys = Object.keys(names);
+      nb.innerHTML = '<div class="ph-h">names</div>' + (keys.length ? keys.map(function (n) {
+        var ch = pn[n] === undefined ? " new" : JSON.stringify(pn[n]) !== JSON.stringify(names[n]) ? " changed" : "";
+        return '<div class="ph-name' + ch + '"><span class="ph-nm">' + escapeHtml(n) + '</span><span class="ph-box">' + cell(names[n]) + "</span></div>";
+      }).join("") : '<div class="pt-none">' + (finished ? "no variables" : "no variables yet") + "</div>");
+      var ids = Object.keys(objs).sort(function (a, b) { return objNo[a] - objNo[b]; });
+      ob.innerHTML = '<div class="ph-h">objects</div>' + (ids.length ? ids.map(function (id) {
+        var o = objs[id], ch = !po[id] ? " new" : JSON.stringify(po[id]) !== JSON.stringify(o) ? " changed" : "";
+        return '<div class="ph-obj ' + o[0] + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" ? " · cannot change" : "") + "</div>" +
+          '<div class="ph-items">' + (o[1].length ? o[1].map(function (r, i) { return '<div class="ph-it"><span class="ph-ix">' + i + "</span>" + cell(r) + "</div>"; }).join("") : '<span class="ph-empty">empty</span>') +
+          (o[2] > o[1].length ? '<div class="ph-it more">… ' + (o[2] - o[1].length) + " more</div>" : "") + "</div></div>";
+      }).join("") : '<div class="pt-none">no lists or tuples</div>');
+      // arrows, once the boxes have their positions
+      var box = hp.getBoundingClientRect(), d = "";
+      svg.setAttribute("width", box.width); svg.setAttribute("height", box.height);
+      [].forEach.call(hp.querySelectorAll(".ph-dot"), function (dot) {
+        var tgt = ob.querySelector('.ph-obj[data-id="' + dot.dataset.to + '"]');
+        if (!tgt) return;
+        var a = dot.getBoundingClientRect(), t = tgt.getBoundingClientRect();
+        var x1 = a.left + a.width / 2 - box.left, y1 = a.top + a.height / 2 - box.top, inObj = dot.closest(".ph-obj");
+        var x2 = t.left - box.left - 2, y2 = t.top + 14 - box.top;
+        if (inObj && t.left <= a.left) { x2 = t.left + 18 - box.left; y2 = t.top - box.top - 2; }   // a list inside a list: point at its top
+        var mx = (x1 + x2) / 2;
+        d += '<path d="M' + x1 + " " + y1 + " C" + mx + " " + y1 + " " + mx + " " + y2 + " " + x2 + " " + y2 + '"/>' +
+          '<circle cx="' + x2 + '" cy="' + y2 + '" r="3.5"/>';
+      });
+      svg.innerHTML = d;
+    }
     function escapeHtml(t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
 
     go.onclick = function () { if (editing) trace(); else editMode(true); };
     ed.onrun = trace;
     slider.addEventListener("input", function () { show(+slider.value); });
+    if (heap) window.addEventListener("resize", function () { if (!editing && steps.length) show(k); });
     view.querySelector(".pt-ctl").addEventListener("click", function (e) {
       var d = e.target.dataset && e.target.dataset.d;
       if (!d) return;

@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P06 · Lists and tuples · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P06 of Python for chip engineers: lists (creating, indexing, slicing, methods, looping with enumerate and zip, sorting with key=, list comprehensions, lists of lists and matrices), names and objects (aliasing versus copying, shallow copies, the mutable default argument), and tuples (packing, unpacking, count and index, when to use one). Runnable code, a tracer that draws names, objects and arrows, a lab that turns a wafer's measured delays into a report, and the first levels of World 2 of the Python Arcade.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p06-lists-tuples.html" class="active">P06</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P06 Lists and tuples</div>
+      <h1>P06 · Lists and tuples</h1>
+      <p class="lede">Until now each variable held one value. Real data comes in quantities: the delays of 500 dies, the ports of a module, the rows of a timing report. A <b>list</b> holds any number of values in order, under one name, and grows and shrinks as the program runs. A <b>tuple</b> is its fixed cousin, for a small group of values that belong together. This lesson also answers a question that catches out almost everyone once: when two names refer to the same list, and you change it through one of them, what does the other one see?</p>
+      <div class="tagline">
+        <span>Phase 2 · Data structures</span><span>33 runnable examples</span><span>Names-and-objects tracer</span><span>Lab with a checker</span><span>Arcade levels 2-1 to 2-3</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#make">Making a list</a></li>
+          <li><a href="#index">Indexing and slicing</a></li>
+          <li><a href="#methods">Changing a list</a></li>
+          <li><a href="#loop">Looping: enumerate and zip</a></li>
+          <li><a href="#sort">Sorting, min, max, sum</a></li>
+          <li><a href="#comp">List comprehensions</a></li>
+          <li><a href="#nested">Lists of lists</a></li>
+          <li><a href="#alias">Names and objects</a></li>
+          <li><a href="#tuples">Tuples</a></li>
+          <li><a href="#lab">Lab: a wafer report</a></li>
+          <li><a href="#arcade">Arcade: World 2 opens</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="make">
+          <h2>1. Making a list</h2>
+          <p>A list is written as values between square brackets, separated by commas. <code>len()</code> gives the number of items, and <code>in</code> asks whether a value is one of them, just as for strings (P02, P03).</p>
+          <div class="pyc" data-title="main.py"><textarea>ports = ["clk", "rst_n", "data_in", "data_out"]
+delays = [1.057, 0.992, 1.063, 1.028]
+print(ports)
+print(len(ports), len(delays))
+print("rst_n" in ports, "enable" in ports)</textarea></div>
+          <p>A list can hold values of any type, even a mixture, and can be empty. <code>list()</code> makes a list out of anything that can be looped over, such as a <code>range</code> or a string:</p>
+          <div class="pyc" data-title="main.py" data-predict='["[0, 2, 4, 6]\n[&#x27;1&#x27;, &#x27;0&#x27;, &#x27;1&#x27;, &#x27;1&#x27;]\n[] 0", "[0, 2, 4, 6, 8]\n[&#x27;1011&#x27;]\n[] 0", "range(0, 8, 2)\n[&#x27;1&#x27;, &#x27;0&#x27;, &#x27;1&#x27;, &#x27;1&#x27;]\nNone 0"]' data-answer="0"><textarea>print(list(range(0, 8, 2)))
+print(list("1011"))
+empty = []
+print(empty, len(empty))</textarea></div>
+          <div class="theory">
+            <div class="panel"><h4>A list has an order</h4>
+              <p>Every item has a position, its <b>index</b>, starting from 0. Two lists with the same items in a different order are different lists: <code>[1, 2] == [2, 1]</code> is False.</p></div>
+            <div class="panel"><h4>A list can change</h4>
+              <p>Unlike a string, a list is <b>mutable</b>: you can replace, add and remove items, and the list is the same object afterwards. That is what makes lists useful, and also what makes section 8 necessary.</p></div>
+            <div class="panel"><h4>In hardware terms</h4>
+              <p>A list is like a memory: numbered locations, read and written by index. Unlike a Verilog memory, it has no fixed depth: it grows when you append to it.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="index">
+          <h2>2. Indexing and slicing</h2>
+          <p>Indexing and slicing work exactly as they do for strings: <code>xs[0]</code> is the first item, <code>xs[-1]</code> the last, <code>xs[a:b]</code> the items from a up to but not including b. A slice of a list is a new list.</p>
+          <div class="pyc" data-title="main.py" data-predict='["clk data_out\n[&#x27;rst_n&#x27;, &#x27;data_in&#x27;]\n[&#x27;data_out&#x27;, &#x27;data_in&#x27;, &#x27;rst_n&#x27;, &#x27;clk&#x27;]", "clk data_in\n[&#x27;rst_n&#x27;, &#x27;data_in&#x27;, &#x27;data_out&#x27;]\n[&#x27;data_out&#x27;, &#x27;data_in&#x27;, &#x27;rst_n&#x27;, &#x27;clk&#x27;]", "rst_n data_out\n[&#x27;rst_n&#x27;, &#x27;data_in&#x27;]\n[&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;data_in&#x27;, &#x27;data_out&#x27;]"]' data-answer="0"><textarea>ports = ["clk", "rst_n", "data_in", "data_out"]
+print(ports[0], ports[-1])
+print(ports[1:3])
+print(ports[::-1])</textarea></div>
+          <p>The difference from strings: you can <b>assign</b> to an index, and even to a slice, to change the list in place. Assigning to a slice can replace any number of items with any number of others.</p>
+          <div class="pyc" data-title="main.py"><textarea>bits = [0, 0, 0, 0, 0, 0, 0, 0]
+bits[0] = 1
+bits[-1] = 1
+print(bits)
+bits[2:5] = [1, 1, 1]
+print(bits)
+bits[1:7] = []          # delete a range
+print(bits)</textarea></div>
+          <p>An index past the end is an error, as for strings; a slice past the end is not.</p>
+          <div class="pyc" data-title="broken_index.py"><textarea>ports = ["clk", "rst_n", "data_in", "data_out"]
+print(ports[4])</textarea></div>
+          <div class="callout tip"><b>Off by one.</b> A list of 4 items has indices 0 to 3, so <code>ports[len(ports)]</code> is always an error. The last item is <code>ports[len(ports) - 1]</code>, which Python lets you write as <code>ports[-1]</code>.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="methods">
+          <h2>3. Changing a list: the methods</h2>
+          <p>A list has methods to add, remove, find and rearrange items. Most of them change the list in place and return <code>None</code>.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Method</th><th>Does</th><th>Returns</th></tr>
+            <tr><td><code>xs.append(x)</code></td><td>adds x at the end</td><td>None</td></tr>
+            <tr><td><code>xs.extend(ys)</code></td><td>adds every item of ys at the end</td><td>None</td></tr>
+            <tr><td><code>xs.insert(i, x)</code></td><td>puts x at index i, moving the rest up</td><td>None</td></tr>
+            <tr><td><code>xs.pop()</code> / <code>xs.pop(i)</code></td><td>removes the last item / the item at index i</td><td>the removed item</td></tr>
+            <tr><td><code>xs.remove(x)</code></td><td>removes the first item equal to x (error if none)</td><td>None</td></tr>
+            <tr><td><code>xs.index(x)</code></td><td>finds the first position of x (error if none)</td><td>the index</td></tr>
+            <tr><td><code>xs.count(x)</code></td><td>counts the items equal to x</td><td>the count</td></tr>
+            <tr><td><code>xs.sort()</code> / <code>xs.reverse()</code></td><td>sorts / reverses the list in place</td><td>None</td></tr>
+            <tr><td><code>xs.copy()</code></td><td>makes a new list with the same items</td><td>the new list</td></tr>
+            <tr><td><code>xs.clear()</code></td><td>removes every item</td><td>None</td></tr>
+            <tr><td><code>del xs[i]</code></td><td>a statement, not a method: deletes item i (or a slice)</td><td></td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py" data-predict='["[&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;scan_en&#x27;, &#x27;data_in&#x27;, &#x27;data_out&#x27;]\ndata_out [&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;scan_en&#x27;, &#x27;data_in&#x27;]\n2", "[&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;data_in&#x27;, &#x27;scan_en&#x27;, &#x27;data_out&#x27;]\ndata_out [&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;data_in&#x27;, &#x27;scan_en&#x27;]\n3", "[&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;scan_en&#x27;, &#x27;data_in&#x27;, &#x27;data_out&#x27;]\nNone [&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;scan_en&#x27;, &#x27;data_in&#x27;]\n2"]' data-answer="0"><textarea>ports = ["clk", "rst_n"]
+ports.extend(["data_in", "data_out"])
+ports.insert(2, "scan_en")
+print(ports)
+last = ports.pop()
+print(last, ports)
+print(ports.index("scan_en"))</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>results = ["P", "P", "F", "P", "F", "P", "P"]
+print(results.count("P"), "passed,", results.count("F"), "failed")
+results.remove("F")          # only the first "F"
+print(results)
+results.append("P")
+del results[0]
+print(results, len(results))</textarea></div>
+          <p>Because these methods return <code>None</code>, the classic mistake is to store their result. The list was changed, and then the name was pointed at <code>None</code>:</p>
+          <div class="pyc" data-title="broken_append.py"><textarea>nets = ["clk", "rst_n"]
+nets = nets.append("enable")
+print(nets)
+print(len(nets))</textarea></div>
+          <div class="callout tip"><b>append or extend?</b> <code>xs.append([1, 2])</code> adds <b>one</b> item, which happens to be a list; <code>xs.extend([1, 2])</code> adds two items. <code>xs + ys</code> joins two lists into a new one and leaves both alone; <code>xs * 3</code> repeats a list.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="loop">
+          <h2>4. Looping over a list: enumerate and zip</h2>
+          <p>A <code>for</code> loop visits the items of a list in order, as it visited the characters of a string. The usual way to <b>build</b> a list is to start empty and <code>append</code> inside a loop:</p>
+          <div class="pyc" data-title="main.py"><textarea>delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+slow = []
+for d in delays:
+    if d &gt; 1.05:
+        slow.append(d)
+print(slow)</textarea></div>
+          <p>That gave the slow delays, but not <i>which dies</i> they belong to. When you need the position as well as the item, use <code>enumerate()</code>: it hands out pairs of (index, item). It is clearer than <code>for i in range(len(delays))</code> and does the same job.</p>
+          <div class="pyc" data-title="main.py" data-predict='["die 0: 1.057 ns\ndie 2: 1.263 ns", "die 1: 1.057 ns\ndie 3: 1.263 ns", "die 0: 1.057 ns\ndie 2: 1.263 ns\ndie 3: 1.028 ns"]' data-answer="0"><textarea>delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+for die, d in enumerate(delays):
+    if d &gt; 1.05:
+        print(f"die {die}: {d} ns")</textarea></div>
+          <p><code>zip()</code> walks several lists side by side, one item from each at a time, and stops at the end of the shortest:</p>
+          <div class="pyc" data-title="main.py"><textarea>ports = ["clk", "rst_n", "data_in", "data_out"]
+dirs = ["input", "input", "input", "output"]
+widths = [1, 1, 8, 8]
+for name, d, w in zip(ports, dirs, widths):
+    rng = f"[{w - 1}:0] " if w &gt; 1 else ""
+    print(f"    {d:&lt;6} {rng}{name},")</textarea></div>
+          <p>You cannot safely remove items from a list while a <code>for</code> loop is walking through it: the items slide down under the loop and some are skipped. Build a new list instead (or use the comprehension of section 6).</p>
+          <div class="pyc" data-title="main.py" data-predict='["[1, 3, 5]", "[1, 2, 3, 5]", "[2, 4]"]' data-answer="1"><textarea>xs = [1, 2, 2, 3, 4, 5]
+for x in xs:
+    if x % 2 == 0:
+        xs.remove(x)
+print(xs)      # meant to keep only the odd numbers</textarea></div>
+          <p>A <code>while</code> loop with <code>pop()</code> uses a list as a <b>to-do list</b>: take an item, process it, perhaps add more work, until the list is empty. P08 builds stacks and queues on exactly this idea.</p>
+          <div class="pyc" data-title="main.py"><textarea>todo = ["synth", "place", "route", "sta"]
+while todo:                 # an empty list is falsy
+    step = todo.pop(0)      # take from the front
+    print("running", step, "-", len(todo), "left")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sort">
+          <h2>5. Sorting, and min, max, sum</h2>
+          <p>There are two ways to sort. <code>xs.sort()</code> sorts the list itself and returns <code>None</code>. <code>sorted(xs)</code> returns a <b>new</b> sorted list and leaves <code>xs</code> as it was. Both take <code>reverse=True</code>.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[0.951, 0.992, 1.028]\n[1.057, 0.992, 1.263, 1.028, 0.951]\n[1.263, 1.057, 1.028, 0.992, 0.951]", "[0.951, 0.992, 1.028]\n[0.951, 0.992, 1.028, 1.057, 1.263]\n[1.263, 1.057, 1.028, 0.992, 0.951]", "None\n[0.951, 0.992, 1.028, 1.057, 1.263]\n[1.263, 1.057, 1.028, 0.992, 0.951]"]' data-answer="0"><textarea>delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+print(sorted(delays)[:3])
+print(delays)
+delays.sort(reverse=True)
+print(delays)</textarea></div>
+          <p><code>key=</code> (P05) says what to sort <b>by</b>: a function applied to each item, whose results are compared instead of the items. Sorting names by length, numbers by size regardless of sign, or <b>die numbers by their delay</b>:</p>
+          <div class="pyc" data-title="main.py"><textarea>nets = ["data_in", "q", "clk", "rst_n"]
+print(sorted(nets, key=len))
+slacks = [0.12, -0.31, 0.02, -0.05]
+print(sorted(slacks, key=abs))
+delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+order = sorted(range(len(delays)), key=lambda i: delays[i])
+print("dies, fastest first:", order)</textarea></div>
+          <p>Python's sort is <b>stable</b>: items that compare equal keep their original order, so you can sort by one thing and then by another. For lists of numbers, <code>min()</code>, <code>max()</code> and <code>sum()</code> do what their names say; the average is <code>sum(xs) / len(xs)</code>.</p>
+          <div class="pyc" data-title="main.py"><textarea>delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+print(min(delays), max(delays), round(sum(delays) / len(delays), 4))
+print("slowest die:", delays.index(max(delays)))</textarea></div>
+          <div class="callout tip"><b>Try it:</b> sorting a list of strings puts upper case before lower case (<code>"Z" &lt; "a"</code>, P03). Sort <code>["rst_n", "CLK", "addr", "Enable"]</code> ignoring case, with <code>key=str.lower</code>.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="comp">
+          <h2>6. List comprehensions</h2>
+          <p>"Start empty, loop, append" is so common that Python has a one-line form for it, the <b>list comprehension</b>: <code>[expression for item in items if condition]</code>. Read it left to right as "a list of <i>expression</i>, for each <i>item</i>, keeping those where <i>condition</i>". The <code>if</code> part is optional.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[1, 2, 4, 8, 16, 32, 64, 128]\n[1.057, 1.263]\n[&#x27;CLK&#x27;, &#x27;RST_N&#x27;]", "[0, 1, 2, 3, 4, 5, 6, 7]\n[1.057, 1.263]\n[&#x27;CLK&#x27;, &#x27;RST_N&#x27;]", "[1, 2, 4, 8, 16, 32, 64, 128]\n[0, 2]\n[&#x27;clk&#x27;, &#x27;rst_n&#x27;]"]' data-answer="0"><textarea>weights = [2 ** k for k in range(8)]
+print(weights)
+delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+print([d for d in delays if d &gt; 1.05])
+print([p.upper() for p in ["clk", "rst_n"]])</textarea></div>
+          <p>It replaces <code>map</code> and <code>filter</code> from P05, and most people find it easier to read. The loop and the comprehension below build the same list:</p>
+          <div class="pyc" data-title="main.py"><textarea>delays = [1.057, 0.992, 1.263, 1.028, 0.951]
+
+slow_dies = []
+for i, d in enumerate(delays):
+    if d &gt; 1.05:
+        slow_dies.append(i)
+print(slow_dies)
+
+print([i for i, d in enumerate(delays) if d &gt; 1.05])</textarea></div>
+          <p>The word-length histogram of P04 needed a loop to find the longest word and a loop inside a loop to count. With lists it is three short lines:</p>
+          <div class="pyc" data-title="word_hist.py"><textarea>text = """the clock tree feeds every flip flop on the chip so the skew
+between any two flops must stay small or the design fails timing"""
+lengths = [len(w) for w in text.split()]
+for n in range(1, max(lengths) + 1):
+    print(f"{n:2} | {'*' * lengths.count(n)}")</textarea></div>
+          <p>A comprehension can have two <code>for</code> parts, which run like nested loops (the first one is the outer loop). Every input pattern of a 3-input gate, as a list of lists:</p>
+          <div class="pyc" data-title="main.py"><textarea>patterns = [[a, b, c] for a in range(2) for b in range(2) for c in range(2)]
+print(len(patterns), patterns[:3])
+print([p for p in patterns if sum(p) &gt;= 2])     # where a majority gate outputs 1</textarea></div>
+          <div class="callout tip"><b>Keep them short.</b> A comprehension is for building a list from another in one clear step. If it needs two <code>if</code>s and a nested call, or does something with side effects like printing, write the ordinary loop: it is easier to read and to debug.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nested">
+          <h2>7. Lists of lists: maps and matrices</h2>
+          <p>An item of a list can itself be a list. A list of rows is how Python holds a table, a wafer map or a matrix: <code>m[r]</code> is row r, and <code>m[r][c]</code> is the item in row r, column c.</p>
+          <div class="pyc" data-title="main.py" data-predict='["F\n[&#x27;P&#x27;, &#x27;F&#x27;, &#x27;P&#x27;]\n3 rows, 2 failures", "P\n[&#x27;P&#x27;, &#x27;F&#x27;, &#x27;P&#x27;]\n3 rows, 2 failures", "F\n[&#x27;P&#x27;, &#x27;P&#x27;, &#x27;F&#x27;]\n3 rows, 1 failures"]' data-answer="0"><textarea>wafer = [["P", "P", "F"],
+         ["P", "F", "P"],
+         ["P", "P", "P"]]
+print(wafer[1][1])
+print(wafer[1])
+fails = sum([row.count("F") for row in wafer])
+print(len(wafer), "rows,", fails, "failures")</textarea></div>
+          <p>Nested loops walk a matrix row by row. A matrix of random numbers, then the sum of two matrices element by element, then a matrix product, the way you learnt it in maths: the item at row r, column c of A × B is the sum of <code>A[r][k] * B[k][c]</code> over k.</p>
+          <div class="pyc" data-title="matrix.py"><textarea>import random
+random.seed(1)
+m, n = 2, 3
+R = [[random.randint(1, 99999) for c in range(n)] for r in range(m)]
+print("random", m, "x", n, ":", R)
+
+A = [[1, 2],
+     [3, 4]]
+B = [[5, 6],
+     [7, 8]]
+S = [[A[r][c] + B[r][c] for c in range(2)] for r in range(2)]
+P = [[sum([A[r][k] * B[k][c] for k in range(2)]) for c in range(2)] for r in range(2)]
+print("A + B =", S)
+print("A x B =", P)
+for row in P:
+    print(" ".join([f"{x:4}" for x in row]))</textarea></div>
+          <div class="callout tip"><b>Try it:</b> write <code>mat_sub(A, B)</code> and <code>mat_mul(A, B)</code> as functions that work for any size (the product needs as many columns in A as rows in B). Then ask the user which operation to do. In P16, NumPy does all of this in one operator, and much faster; it is worth having done it by hand once.</div>
+          <p>Making a grid needs care. <code>[[0] * 3] * 3</code> <i>looks</i> like a 3 × 3 grid of zeros, but the outer <code>* 3</code> repeats the <b>same</b> inner list three times. Change one cell and the whole column changes:</p>
+          <div class="pyc" data-title="main.py" data-predict='["[[1, 0, 0], [0, 0, 0], [0, 0, 0]]", "[[1, 0, 0], [1, 0, 0], [1, 0, 0]]", "an error"]' data-answer="1"><textarea>grid = [[0] * 3] * 3
+grid[0][0] = 1
+print(grid)</textarea></div>
+          <p>The next section shows why, with a picture. The fix is a comprehension, which makes a new inner list for every row: <code>[[0] * 3 for _ in range(3)]</code>. (<code>_</code> is the usual name for a loop variable you do not use.)</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="alias">
+          <h2>8. Names and objects: aliasing and copying</h2>
+          <p>So far it was enough to think of a variable as a box holding a value. For lists that picture breaks. In Python a variable is a <b>name</b> that <b>refers to</b> an object. <code>b = a</code> does not copy anything: it makes <code>b</code> a second name for the same list. Change the list through either name, and both see the change. Two names for one object are called <b>aliases</b>.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[1, 0, 1] [1, 0, 1, 1]", "[1, 0, 1, 1] [1, 0, 1, 1]", "[1, 0, 1, 1] [1, 0, 1]"]' data-answer="1"><textarea>a = [1, 0, 1]
+b = a
+b.append(1)
+print(a, b)</textarea></div>
+          <p>The tracer below draws what really happens: names on the left, list and tuple objects on the right, and an arrow from each name to the object it refers to. (Numbers and strings are drawn inside the boxes to keep the picture small; they cannot be changed in place, so for them the difference does not matter.) Step through each example and watch the arrows.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Names and objects</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-mode="heap" data-presets="{&quot;alias&quot;: &quot;a = [1, 0, 1]\nb = a\nb.append(1)\nprint(a, b, a is b)&quot;, &quot;copy&quot;: &quot;a = [1, 0, 1]\nb = a.copy()\nb.append(1)\nprint(a, b, a is b)&quot;, &quot;rebind&quot;: &quot;a = [1, 0]\nb = a\nb = b + [1]\nprint(a, b)&quot;, &quot;grid trap&quot;: &quot;grid = [[0] * 3] * 3\ngrid[0][0] = 1\nok = [[0] * 3 for _ in range(3)]\nok[0][0] = 1\nprint(grid)\nprint(ok)&quot;, &quot;shallow copy&quot;: &quot;grid = [[0, 0], [0, 0]]\nshallow = grid.copy()\nshallow[0][0] = 9\nshallow.append([5, 5])\nprint(grid)\nprint(shallow)&quot;, &quot;function&quot;: &quot;def lowest(xs):\n    xs.sort()\n    return xs[0]\n\ndelays = [1.06, 0.99, 1.26]\nbest = lowest(delays)\nprint(best, delays)&quot;, &quot;tuple&quot;: &quot;corner = (\&quot;ss\&quot;, 1.62, 125)\nprocess, vdd, temp = corner\nruns = [corner, (\&quot;ff\&quot;, 1.98, -40)]\nprint(runs)&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>alias</b>, <code>b = a</code> draws a second arrow to the same list, and the append shows up "in both". In <b>copy</b>, <code>a.copy()</code> makes a second list, and only one of them changes. In <b>rebind</b>, <code>b = b + [1]</code> builds a <i>new</i> list and moves only <code>b</code>'s arrow: assignment never changes an object, it points a name somewhere else. In <b>grid trap</b>, all three rows are arrows to one list. In <b>shallow copy</b>, the copied outer list still shares its inner lists. In <b>function</b>, the parameter is one more name for the caller's list.</p>
+          <h3>Making a copy</h3>
+          <p>Any of <code>xs.copy()</code>, <code>list(xs)</code> and <code>xs[:]</code> make a new list with the same items. They are <b>shallow</b> copies: the new outer list refers to the same inner objects. For a list of lists that is not enough; <code>copy.deepcopy()</code> copies all the way down.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[[9, 0], [0, 0]] [[9, 0], [0, 0]] [[0, 0], [0, 0]]", "[[9, 0], [0, 0]] [[0, 0], [0, 0]] [[0, 0], [0, 0]]", "[[9, 0], [0, 0]] [[9, 0], [0, 0]] [[9, 0], [0, 0]]"]' data-answer="0"><textarea>import copy
+grid = [[0, 0], [0, 0]]
+shallow = grid.copy()
+deep = copy.deepcopy(grid)
+grid[0][0] = 9
+print(grid, shallow, deep)</textarea></div>
+          <h3>Lists passed to functions</h3>
+          <p>A function's parameter is one more name for the object the caller passed. A function that changes its list argument changes the caller's list. Sometimes that is the point (<code>list.sort()</code> works this way), but a function that quietly rearranges its caller's data is a nasty surprise. Unless the job is to change the list, work on a copy, or build and return a new one:</p>
+          <div class="pyc" data-title="main.py"><textarea>def median_bad(xs):
+    xs.sort()                   # sorts the CALLER's list
+    return xs[len(xs) // 2]
+
+def median(xs):
+    s = sorted(xs)              # a new, sorted list
+    return s[len(s) // 2]
+
+delays = [1.06, 0.99, 1.26, 1.03, 0.95]
+print(median(delays), delays)
+print(median_bad(delays), delays)   # the die order is lost</textarea></div>
+          <p>P05 promised to explain the trap of a list as a default value. The default list is made <b>once</b>, when <code>def</code> runs, and every call that leaves the argument out shares that one list:</p>
+          <div class="pyc" data-title="main.py" data-predict='["[&#x27;clk&#x27;]\n[&#x27;rst_n&#x27;]", "[&#x27;clk&#x27;]\n[&#x27;clk&#x27;, &#x27;rst_n&#x27;]", "[&#x27;clk&#x27;, &#x27;rst_n&#x27;]\n[&#x27;clk&#x27;, &#x27;rst_n&#x27;]"]' data-answer="1"><textarea>def add_net(name, nets=[]):
+    nets.append(name)
+    return nets
+
+print(add_net("clk"))
+print(add_net("rst_n"))     # expected a fresh list: ['rst_n']</textarea></div>
+          <p>The fix is to use <code>None</code> as the default and make the list inside the function, so each call gets its own:</p>
+          <div class="pyc" data-title="main.py"><textarea>def add_net(name, nets=None):
+    if nets is None:
+        nets = []
+    nets.append(name)
+    return nets
+
+print(add_net("clk"))
+print(add_net("rst_n"))</textarea></div>
+          <div class="callout tip"><b>== or is?</b> P02 introduced <code>is</code>. Now you can see what it asks: <code>a is b</code> is True when both arrows point at the same object, <code>a == b</code> when the two objects hold equal values. After <code>b = a</code> both are True; after <code>b = a.copy()</code> only <code>==</code> is.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tuples">
+          <h2>9. Tuples</h2>
+          <p>A <b>tuple</b> is written with round brackets, or just with commas. It is indexed, sliced and looped over like a list, but it is <b>immutable</b>: once made, its items cannot be replaced, added or removed. A tuple with one item needs a trailing comma, because <code>(5)</code> is just the number 5 in brackets.</p>
+          <div class="pyc" data-title="main.py" data-predict='["1.8 3\n(0.0, 1.8)\n&lt;class &#x27;tuple&#x27;&gt; &lt;class &#x27;int&#x27;&gt;", "1.8 3\n(0.0, 1.8)\n&lt;class &#x27;tuple&#x27;&gt; &lt;class &#x27;tuple&#x27;&gt;", "1.8 3\n[0.0, 1.8]\n&lt;class &#x27;tuple&#x27;&gt; &lt;class &#x27;int&#x27;&gt;"]' data-answer="0"><textarea>corner = ("ss", 1.8, 125)
+print(corner[1], len(corner))
+supply = 0.0, 1.8             # the brackets are optional
+print(supply)
+print(type((5,)), type((5)))</textarea></div>
+          <div class="pyc" data-title="broken_tuple.py"><textarea>corner = ("ss", 1.8, 125)
+corner[2] = -40</textarea></div>
+          <h3>Packing and unpacking</h3>
+          <p>Writing values separated by commas <b>packs</b> them into a tuple; putting several names on the left of <code>=</code> <b>unpacks</b> a tuple (or a list) into them, one each. You have used this since P05, when a function returned two values. It also swaps two variables without a temporary one:</p>
+          <div class="pyc" data-title="main.py"><textarea>corner = ("ss", 1.62, 125)
+process, vdd, temp = corner
+print(process, vdd, temp)
+
+lo, hi = 3, 7
+lo, hi = hi, lo               # swap
+print(lo, hi)
+
+first, *rest = ["clk", "rst_n", "data_in", "data_out"]
+print(first, rest)            # *name collects the remaining items in a list</textarea></div>
+          <p><code>enumerate()</code> and <code>zip()</code> from section 4 hand out tuples, and the <code>for</code> loop unpacks them. A list of tuples is a natural table, one tuple per row:</p>
+          <div class="pyc" data-title="main.py"><textarea>corners = [("tt", 1.80, 25), ("ss", 1.62, 125), ("ff", 1.98, -40)]
+for process, vdd, temp in corners:
+    print(f"{process}: {vdd:.2f} V, {temp:4} C")
+print(sorted(corners, key=lambda c: c[2]))      # by temperature</textarea></div>
+          <p>Tuples have only the two methods that do not change anything: <code>count()</code> and <code>index()</code>.</p>
+          <div class="pyc" data-title="main.py" data-predict='["2 3", "2 2", "3 3"]' data-answer="0"><textarea>pattern = (1, 0, 1, 1, 0)
+print(pattern.count(0), pattern.index(1, 1) + 1)</textarea></div>
+          <p><code>index(x, start)</code> starts looking at position <code>start</code>: the first 1 from position 1 onwards is at position 2, and 2 + 1 is 3.</p>
+          <h3>List or tuple?</h3>
+          <div class="theory">
+            <div class="panel"><h4>Use a list</h4>
+              <p>For a collection of <b>similar</b> things whose number can change: the delays of all the dies, the lines of a file, the jobs still to run. You will append, remove and sort.</p></div>
+            <div class="panel"><h4>Use a tuple</h4>
+              <p>For a fixed group of <b>different</b> things that belong together: a corner (process, voltage, temperature), a coordinate (x, y), a function's several return values. Its position says what each item means.</p></div>
+            <div class="panel"><h4>Why immutability helps</h4>
+              <p>A tuple cannot be changed by someone else's code through an alias, so it is safe to share. And because it never changes, it can be a dictionary key or a set member (P07); a list cannot.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>10. Lab: a wafer report</h2>
+          <p>The prober has measured the delay of the same critical path on 24 dies of a wafer. <code>measurements.py</code> holds them in a list, <code>DELAYS</code>, where <code>DELAYS[i]</code> is the delay of die i. In <code>stats.py</code> you write the functions every characterisation script needs: mean, median, the fastest dies, the outliers and a histogram. <code>spread()</code> is finished as an example; it returns a tuple. Then <code>report.py</code> uses them to print a report. The checker calls each function with hundreds of lists and also checks one thing the earlier labs did not: <b>that none of your functions changes the list it was given</b>, because the die order is the only record of which measurement belongs to which die.</p>
+          <p><b>Files</b> (<a href="../labs/p06/p06_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p06lab" role="tablist"><button type="button" data-tab="t0" role="tab">stats.py</button><button type="button" data-tab="t1" role="tab">report.py</button><button type="button" data-tab="t2" role="tab">measurements.py</button><button type="button" data-tab="t3" role="tab">check_p06.py</button></div>
+<div class="tabpanel" data-group="p06lab" data-tab="t0"><pre data-copy>"""stats: summary statistics of a list of measurements.
+
+P06 lab, part 1. spread() is finished, as an example. Write the other functions so that each one RETURNS
+its answer (none of them should print anything) and NONE of them changes the list it is given: the
+caller still needs its measurements in their original order afterwards.
+Check:  python3 check_p06.py
+"""
+
+
+def spread(xs):
+    """Return the smallest and the largest value of xs, as a tuple (lo, hi)."""
+    return min(xs), max(xs)
+
+
+def mean(xs):
+    """Return the average of the values in xs (xs has at least one value)."""
+    pass   # TODO: one line
+
+
+def median(xs):
+    """Return the middle value of xs once sorted; for an even number of values, the average of the middle two.
+
+    xs itself must not change.
+    """
+    pass   # TODO: work on a sorted COPY: sorted(xs), not xs.sort()
+
+
+def fastest(xs, n=3):
+    """Return the positions of the n smallest values of xs, smallest first. xs itself must not change.
+
+    fastest([1.2, 0.9, 1.0, 0.95]) == [1, 3, 2]
+    """
+    pass   # TODO: sort the positions range(len(xs)), with a key that looks up each position's value
+
+
+def outliers(xs, tol=0.15):
+    """Return the positions of the values that differ from the median by more than tol (a fraction) of the median.
+
+    outliers([1.0, 1.1, 0.5, 1.0, 1.6]) == [2, 4]   (median 1.0: 0.5 and 1.6 are more than 0.15 away)
+    """
+    pass   # TODO: a list comprehension over enumerate(xs)
+
+
+def histogram(xs, lo, width, bins):
+    """Count the values in each of `bins` bins: bin k holds lo + k*width &lt;= x &lt; lo + (k+1)*width.
+
+    Values below lo or at or above lo + bins*width are not counted. Returns a list of bins counts.
+    histogram([1, 5, 12, 19, 25, 40], 0, 10, 3) == [2, 2, 1]
+    """
+    pass   # TODO: start from [0] * bins; the bin of x is int((x - lo) // width)</pre></div>
+<div class="tabpanel" data-group="p06lab" data-tab="t1" hidden><pre data-copy># P06 lab, part 2: a wafer report from the measured delays, using your stats.py.
+#
+# Print exactly these lines (the numbers come from DELAYS, through your functions):
+#
+#     24 dies measured
+#     mean   1.017 ns                            3 decimals
+#     median 1.014 ns
+#     range  0.781 to 1.264 ns                   unpack the tuple from spread()
+#     fastest: die 17 (0.781), die 19 (0.917), die 7 (0.952)
+#     outliers: die 5 (1.264), die 17 (0.781)
+#     0.90-0.95 | #                              4 bins of 0.05 ns from 0.90, one # per die
+#     0.95-1.00 | ########
+#     1.00-1.05 | ######
+#     1.05-1.10 | ######
+#
+# The first two lines are written for you. Run:  python3 report.py      Check:  python3 check_p06.py
+
+from measurements import DELAYS
+from stats import fastest, histogram, mean, median, outliers, spread
+
+print(f"{len(DELAYS)} dies measured")
+print(f"mean   {mean(DELAYS):.3f} ns")
+# TODO: median, range, fastest, outliers
+#       ", ".join(list_of_strings) joins several strings with ", " between them;
+#       a list comprehension can build the list of "die 17 (0.781)" pieces
+# TODO: the histogram: enumerate() gives each bin's number k and its count together</pre></div>
+<div class="tabpanel" data-group="p06lab" data-tab="t2" hidden><pre data-copy>"""measurements: the critical-path delay of the same path on 24 dies of one wafer, in ns, as the prober measured it.
+
+DELAYS[i] is the delay of die i. Do not edit this file: report.py and the checker both import it.
+"""
+
+DELAYS = [1.057, 0.992, 1.063, 1.028, 1.044, 1.264, 0.971, 0.952, 0.969, 0.987, 1.063, 0.980,
+          1.063, 1.007, 0.998, 1.107, 0.974, 0.781, 1.017, 0.917, 1.058, 1.012, 1.028, 1.067]</pre></div>
+<div class="tabpanel" data-group="p06lab" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+"""P06 lab checker: calls every function in stats.py with many lists, checks that none of them changes
+the list it was given, then runs report.py and compares its output line by line.
+
+usage (in the lab folder):   python3 check_p06.py            checks your programs
+                             python3 check_p06.py solution   checks the reference solutions
+"""
+import contextlib, copy, importlib.util, io, random, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+try:
+    lib = load("stats")
+except Exception as e:
+    print(f"FAIL  stats.py does not load: {type(e).__name__}: {e}")
+    sys.exit(1)
+
+
+# reference answers, written independently of the reference solution
+def r_median(xs):
+    s = sorted(xs)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def r_fastest(xs, n=3):
+    return [i for _, i in sorted(zip(xs, range(len(xs))))][:n]
+
+
+def r_outliers(xs, tol=0.15):
+    m = r_median(xs)
+    return [i for i in range(len(xs)) if abs(xs[i] - m) &gt; tol * m]
+
+
+def r_hist(xs, lo, width, bins):
+    return [sum(1 for x in xs if lo + k * width &lt;= x &lt; lo + (k + 1) * width) for k in range(bins)]
+
+
+def close(a, b):
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return type(a) is type(b) and len(a) == len(b) and all(close(x, y) for x, y in zip(a, b))
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+        return abs(a - b) &lt;= 1e-9 * max(1, abs(b))
+    return a == b
+
+
+def test(fname, cases):
+    """cases: list of (args, expected). Reports the first wrong answer, any printing, and any change to the list."""
+    f = getattr(lib, fname, None)
+    if f is None:
+        check(fname, False, f"stats.py has no function called {fname}")
+        return
+    printed = io.StringIO()
+    for args, want in cases:
+        before = copy.deepcopy(args)
+        call = f"{fname}({', '.join(repr(a) for a in args)})"
+        try:
+            with contextlib.redirect_stdout(printed):
+                got = f(*args)
+        except Exception as e:
+            check(fname, False, f"{call} stopped with {type(e).__name__}: {e}")
+            return
+        if args != before:
+            check(fname, False, f"{fname}() changed the list it was given: it was {before[0]!r}, afterwards {args[0]!r}. Work on a copy (sorted(xs), not xs.sort()).")
+            return
+        if not close(got, want):
+            extra = "  (None means the function has no return, or returned nothing)" if got is None else ""
+            check(fname, False, f"{call} returned {got!r}, expected {want!r}{extra}")
+            return
+    if printed.getvalue():
+        check(fname, False, f"{fname} printed {printed.getvalue()[:40]!r}: it should only return its answer")
+        return
+    check(f"{fname} ({len(cases)} cases)", True)
+
+
+random.seed(606)
+lists = [[round(random.uniform(0.5, 2.0), 3) for _ in range(random.randint(1, 15))] for _ in range(300)]
+lists += [[3.0], [2.0, 1.0], [1.0, 1.0, 1.0, 1.0], [5.0, 1.0, 4.0, 2.0, 3.0], [1.2, 0.9, 1.0, 0.95]]
+
+test("spread", [((xs,), (min(xs), max(xs))) for xs in lists])
+test("mean", [((xs,), sum(xs) / len(xs)) for xs in lists])
+test("median", [((xs,), r_median(xs)) for xs in lists])
+test("fastest", [((xs,), r_fastest(xs)) for xs in lists if len(set(xs)) == len(xs)]
+     + [((xs, 1), r_fastest(xs, 1)) for xs in lists[:50]])
+test("outliers", [((xs,), r_outliers(xs)) for xs in lists] + [((xs, 0.3), r_outliers(xs, 0.3)) for xs in lists[:80]]
+     + [(([1.0, 1.1, 0.5, 1.0, 1.6],), [2, 4])])
+ints = [[random.randint(-20, 120) for _ in range(random.randint(0, 30))] for _ in range(200)]
+test("histogram", [((xs, 0, 10, 10), r_hist(xs, 0, 10, 10)) for xs in ints]
+     + [((xs, 20, 25, 3), r_hist(xs, 20, 25, 3)) for xs in ints[:60]]
+     + [(([1, 5, 12, 19, 25, 40], 0, 10, 3), [2, 2, 1])])
+
+
+# report.py, run in the folder being checked so that it imports that folder's stats.py
+def expected_report():
+    m = load("measurements")
+    d = m.DELAYS
+    lines = [f"{len(d)} dies measured", f"mean   {sum(d) / len(d):.3f} ns", f"median {r_median(d):.3f} ns",
+             f"range  {min(d):.3f} to {max(d):.3f} ns",
+             "fastest: " + ", ".join(f"die {i} ({d[i]:.3f})" for i in r_fastest(d)),
+             "outliers: " + ", ".join(f"die {i} ({d[i]:.3f})" for i in r_outliers(d))]
+    for k, c in enumerate(r_hist(d, 0.90, 0.05, 4)):
+        lines.append(f"{0.90 + k * 0.05:.2f}-{0.95 + k * 0.05:.2f} | {'#' * c}")
+    return lines
+
+
+try:
+    p = subprocess.run([sys.executable, "report.py"], cwd=FOLDER, capture_output=True, text=True, timeout=10)
+    got, err = p.stdout.rstrip("\n").splitlines(), p.stderr.strip()
+except subprocess.TimeoutExpired:
+    got, err = [], "still running after 10 seconds"
+want = expected_report()
+if err:
+    check("report.py", False, err.splitlines()[-1])
+else:
+    bad = [f"line {i + 1}: expected {w!r}, got {g!r}" for i, (w, g) in enumerate(zip(want, got + [""] * len(want))) if w.rstrip() != g.rstrip()]
+    if len(got) &gt; len(want):
+        bad.append(f"extra lines: {got[len(want):][:2]!r}")
+    check("report.py", not bad, "\n      ".join(bad[:3]))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p6s1" data-key="p06-s1"><label for="p6s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p06
+python3 check_p06.py</pre>
+<pre class="mini">PASS  spread (305 cases)
+FAIL  mean
+      mean([1.819, 1.044, 1.151, 1.025, 1.181, 1.179, 1.501, 0.77, 0.953, 1.785, 0.999, 1.007]) returned None, expected 1.2011666666666667  (None means the function has no return, or returned nothing)
+FAIL  median
+...
+1 passed, 6 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p6s2" data-key="p06-s2"><label for="p6s2">Write the functions in stats.py, one at a time</label></div>
+          <div class="step-body"><p>Run the checker after each one. Try a function by hand first: start <code>python3</code> in the lab folder, then <code>from stats import median</code> and <code>median([3, 1, 2])</code>. For <code>median</code>, work on <code>sorted(xs)</code>, a new list; <code>xs.sort()</code> would sort the caller's list, and the checker will tell you so. <code>fastest</code> sorts the <i>positions</i> <code>range(len(xs))</code> by <code>key=lambda i: xs[i]</code>, as in section 5. <code>outliers</code> is a list comprehension over <code>enumerate(xs)</code>; <code>histogram</code> starts from <code>[0] * bins</code> and adds 1 to the right bin for each value.</p></div>
+          <div class="step"><input type="checkbox" id="p6s3" data-key="p06-s3"><label for="p6s3">Finish report.py, then run the checker until everything passes</label></div>
+          <div class="step-body">
+<pre data-copy>python3 report.py
+python3 check_p06.py</pre>
+<pre class="mini">PASS  spread (305 cases)
+PASS  mean (305 cases)
+PASS  median (305 cases)
+PASS  fastest (345 cases)
+PASS  outliers (386 cases)
+PASS  histogram (261 cases)
+PASS  report.py
+
+7 passed, 0 failed</pre>
+            <p>Look at the outliers: die 17 is 23% faster than the median and die 5 is 25% slower. On a real wafer you would now go and look at where those two dies sit: one fast and one slow outlier at opposite edges points at a variation across the wafer, not at a random defect.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre>"""stats: summary statistics of a list of measurements. P06 lab, reference solution."""
+
+
+def spread(xs):
+    """Return the smallest and the largest value of xs, as a tuple (lo, hi)."""
+    return min(xs), max(xs)
+
+
+def mean(xs):
+    """Return the average of the values in xs (xs has at least one value)."""
+    return sum(xs) / len(xs)
+
+
+def median(xs):
+    """Return the middle value of xs once sorted; for an even number of values, the average of the middle two.
+
+    xs itself must not change.
+    """
+    s = sorted(xs)
+    mid = len(s) // 2
+    if len(s) % 2 == 1:
+        return s[mid]
+    return (s[mid - 1] + s[mid]) / 2
+
+
+def fastest(xs, n=3):
+    """Return the positions of the n smallest values of xs, smallest first. xs itself must not change."""
+    return sorted(range(len(xs)), key=lambda i: xs[i])[:n]
+
+
+def outliers(xs, tol=0.15):
+    """Return the positions of the values that differ from the median by more than tol (a fraction) of the median."""
+    m = median(xs)
+    return [i for i, x in enumerate(xs) if abs(x - m) &gt; tol * m]
+
+
+def histogram(xs, lo, width, bins):
+    """Count the values in each of `bins` bins: bin k holds lo + k*width &lt;= x &lt; lo + (k+1)*width.
+
+    Values below lo or at or above lo + bins*width are not counted. Returns a list of bins counts.
+    """
+    counts = [0] * bins
+    for x in xs:
+        k = int((x - lo) // width)
+        if 0 &lt;= k &lt; bins:
+            counts[k] += 1
+    return counts</pre><pre># P06 lab, part 2: reference solution.
+from measurements import DELAYS
+from stats import fastest, histogram, mean, median, outliers, spread
+
+print(f"{len(DELAYS)} dies measured")
+print(f"mean   {mean(DELAYS):.3f} ns")
+print(f"median {median(DELAYS):.3f} ns")
+lo, hi = spread(DELAYS)
+print(f"range  {lo:.3f} to {hi:.3f} ns")
+print("fastest:", ", ".join([f"die {i} ({DELAYS[i]:.3f})" for i in fastest(DELAYS)]))
+print("outliers:", ", ".join([f"die {i} ({DELAYS[i]:.3f})" for i in outliers(DELAYS)]))
+counts = histogram(DELAYS, 0.90, 0.05, 4)
+for k, c in enumerate(counts):
+    start = 0.90 + k * 0.05
+    print(f"{start:.2f}-{start + 0.05:.2f} | {'#' * c}")</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>stats.py</code> and <code>report.py</code>, and a screenshot of the checker reporting <b>7 passed</b>.</li>
+            <li>Add <code>stdev(xs)</code>, the standard deviation: the square root of the mean of <code>(x - mean) ** 2</code>. Print it in the report, then compare your answer with <code>statistics.pstdev(DELAYS)</code> from the standard library.</li>
+            <li>Write <code>normalise(xs)</code>, which returns a new list with every value divided by the median, so that 1.0 means "typical". Show, by printing <code>DELAYS</code> before and after, that it does not change its argument.</li>
+            <li>Add a line to the report with the yield: the percentage of dies whose delay is at most 1.10 ns. Use a list comprehension and <code>len()</code>.</li>
+            <li>In a short paragraph: why does <code>median()</code> have to use <code>sorted(xs)</code> and not <code>xs.sort()</code>? Draw the names and objects for a call <code>median(DELAYS)</code> in both versions.</li>
+            <li>Clear Arcade levels 2-1, 2-2 and 2-3.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>11. Arcade: World 2, Wafer Works</h2>
+          <p>With lists, the second world of the Arcade opens. The fab line has jammed and the test data is piling up. In 2-1 you pick the passing dies out of a wafer's measurements, in 2-2 you bin the three fastest for the premium part, and in 2-3 you read a whole wafer map, a list of rows, to find its yield and its worst row. Every level has hidden tests on other wafers.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=2-1" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-1</span><span class="py-badge">Play</span></div><h4>Wafer sorter</h4><p class="py-line">a list of the die numbers whose delay meets the limit</p></a><a class="panel py-card" href="arcade.html?level=2-2" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-2</span><span class="py-badge">Play</span></div><h4>Speed binning</h4><p class="py-line">the three fastest dies, fastest first, without disturbing the data</p></a><a class="panel py-card" href="arcade.html?level=2-3" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-3</span><span class="py-badge">Play</span></div><h4>Wafer map</h4><p class="py-line">a list of rows: the yield, and the row with the most failures</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=2-1">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>12. Check yourself</h2>
+          <details><summary>1. <code>xs = [10, 20, 30, 40]</code>. What are <code>xs[1]</code>, <code>xs[-1]</code>, <code>xs[1:3]</code> and <code>xs[::2]</code>?</summary><p><code>20</code>, <code>40</code>, <code>[20, 30]</code> and <code>[10, 30]</code>.</p></details>
+          <details><summary>2. What is the difference between <code>xs.append([1, 2])</code> and <code>xs.extend([1, 2])</code>?</summary><p><code>append</code> adds one item, the list <code>[1, 2]</code>; <code>extend</code> adds the two items 1 and 2.</p></details>
+          <details><summary>3. After <code>nets = nets.append("en")</code>, what is <code>nets</code>, and why?</summary><p><code>None</code>. <code>append</code> changes the list in place and returns <code>None</code>, and that <code>None</code> is then stored in <code>nets</code>. Write <code>nets.append("en")</code> on its own.</p></details>
+          <details><summary>4. What is the difference between <code>xs.sort()</code> and <code>sorted(xs)</code>?</summary><p><code>xs.sort()</code> sorts xs itself and returns None. <code>sorted(xs)</code> returns a new sorted list and leaves xs unchanged.</p></details>
+          <details><summary>5. Write a list comprehension for the squares of the odd numbers below 10.</summary><p><code>[n * n for n in range(10) if n % 2 == 1]</code>, which is <code>[1, 9, 25, 49, 81]</code>.</p></details>
+          <details><summary>6. What does <code>list(enumerate(["a", "b"]))</code> give? And <code>list(zip([1, 2, 3], "xy"))</code>?</summary><p><code>[(0, 'a'), (1, 'b')]</code>, and <code>[(1, 'x'), (2, 'y')]</code>: zip stops at the shorter one.</p></details>
+          <details><summary>7. <code>a = [1, 2]</code>, <code>b = a</code>, <code>b.append(3)</code>. What is <code>a</code>? What if the second line were <code>b = a[:]</code>?</summary><p><code>[1, 2, 3]</code>: a and b are two names for one list. With <code>b = a[:]</code>, b is a copy and a stays <code>[1, 2]</code>.</p></details>
+          <details><summary>8. Why does <code>[[0] * 3] * 3</code> make a bad grid, and what should you write?</summary><p>The outer <code>* 3</code> repeats a reference to one inner list, so all three rows are the same list. Write <code>[[0] * 3 for _ in range(3)]</code>.</p></details>
+          <details><summary>9. What is a shallow copy, and when is it not enough?</summary><p>A new outer list whose items are the same objects as the original's. For a list of lists, the inner lists are still shared; use <code>copy.deepcopy()</code> to copy them too.</p></details>
+          <details><summary>10. Why should a parameter's default never be <code>[]</code>?</summary><p>The default list is made once, when the function is defined, and every call without that argument shares and changes it. Use <code>None</code> and make a new list inside the function.</p></details>
+          <details><summary>11. Which of these are tuples: <code>(5)</code>, <code>(5,)</code>, <code>5, 6</code>, <code>()</code>?</summary><p>The last three. <code>(5)</code> is just the number 5; the comma makes a tuple, and <code>()</code> is the empty tuple.</p></details>
+          <details><summary>12. Swap the values of <code>x</code> and <code>y</code> in one line.</summary><p><code>x, y = y, x</code>: the right side is packed into a tuple first, then unpacked into the two names.</p></details>
+          <details><summary>13. Give one reason to use a tuple instead of a list.</summary><p>The values form a fixed record (like a corner: process, voltage, temperature), it must not be changed by accident through an alias, or it is needed as a dictionary key or set member, which a list cannot be.</p></details>
+          <details><summary>14. Why is removing items from a list inside a <code>for</code> loop over that same list a bug?</summary><p>Each removal shifts the following items down one place while the loop moves on to the next index, so the item right after a removed one is skipped. Build a new list, for example with a comprehension.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p05-functions.html"><small>← Previous</small>P05 · Functions</a>
+            <a class="panel" href="index.html#p07" style="text-align:right"><small>Next →</small>P07 · Dictionaries and sets (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P06 · Lists and tuples · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+</body>
+</html>
