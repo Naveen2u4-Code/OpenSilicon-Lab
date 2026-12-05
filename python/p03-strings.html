@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P03 · Strings and text · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P03 of Python for chip engineers: strings, escape characters, indexing and slicing, immutability, string methods, split and join, characters as numbers, f-strings and format specifications for binary, hex, alignment and engineering numbers. Runnable code, a slice explorer, a lab with a checker and Arcade levels.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p03-strings.html" class="active">P03</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P03 Strings and text</div>
+      <h1>P03 · Strings and text</h1>
+      <p class="lede">Most of what a chip engineer's scripts handle is text: log files, timing reports, netlists, Verilog. This lesson is about taking text apart and putting it together. You will pick out characters and pieces by position, clean and split lines with string methods, see why text and numbers are different things, and produce neatly formatted output with f-strings, including the binary and hex forms used for registers.</p>
+      <div class="tagline">
+        <span>Phase 1 · Basics</span><span>25 runnable examples</span><span>Slice explorer</span><span>Lab with a checker</span><span>Arcade levels 1-8, 1-9</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#strings">Writing strings</a></li>
+          <li><a href="#index">Indexing</a></li>
+          <li><a href="#slice">Slicing</a></li>
+          <li><a href="#join">Joining, repeating, searching</a></li>
+          <li><a href="#methods">String methods</a></li>
+          <li><a href="#split">Splitting and joining</a></li>
+          <li><a href="#chars">Characters are numbers</a></li>
+          <li><a href="#fstrings">f-strings</a></li>
+          <li><a href="#formats">Format specifications</a></li>
+          <li><a href="#lab">Lab: bit patterns and ports</a></li>
+          <li><a href="#arcade">Arcade levels</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="strings">
+          <h2>1. Writing strings</h2>
+          <p>A string is text between quotes. Single and double quotes mean the same thing; choose the one that does not appear inside the text. <code>len()</code> gives the number of characters.</p>
+          <div class="pyc" data-title="main.py"><textarea>a = "sky130"
+b = 'gf180mcu'
+c = "It's ready"
+d = 'He said "go"'
+print(a, b, c, d)
+print(len(a))</textarea></div>
+          <p>A backslash starts an <b>escape sequence</b>: a way to write a character that cannot be typed directly. <code>\n</code> is a new line, <code>\t</code> a tab, <code>\\</code> one backslash, <code>\"</code> a quote. A <b>raw string</b>, <code>r"..."</code>, turns escapes off: every backslash is just a backslash.</p>
+          <div class="pyc" data-title="main.py"><textarea>print("clk\trst\tdata")
+print("line 1\nline 2")
+print("C:\\new\\tools")
+print(r"C:\new\tools")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["C:\\new\\tools", "C:\new\tools", "a SyntaxError"]' data-answer="1" data-q="Predict first: a Windows path, written the obvious way. What does it print?"><textarea>print("C:\new\tools")</textarea></div>
+          <p><code>\n</code> in <code>C:\new</code> became a new line and <code>\t</code> in <code>\tools</code> a tab, silently. Write Windows paths with forward slashes (<code>"C:/new/tools"</code> works in Python on Windows too), double backslashes, or a raw string. Raw strings matter again in P14, for regular expressions.</p>
+          <p>Three quotes, <code>"""..."""</code>, make a string that can run over several lines. Scripts that generate files use them for headers and templates:</p>
+          <div class="pyc" data-title="main.py"><textarea>header = """// Generated file: do not edit
+// Source: regs.yaml
+module regs;"""
+print(header)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="index">
+          <h2>2. Indexing</h2>
+          <p>Each character has a position, its <b>index</b>, counted from <b>0</b>. Negative indices count from the end: <code>-1</code> is the last character, <code>-2</code> the one before it. The last index is <code>len(s) - 1</code>.</p>
+          <div class="pyc" data-title="main.py" data-predict='["r i n", "r n i", "r i i"]' data-answer="0"><textarea>chip = "riscv_mini"
+print(chip[0], chip[-1], chip[-2])</textarea></div>
+          <p>Reading past the end is an error, and strings cannot be changed in place: they are <b>immutable</b>. Every change makes a new string, which you then keep with <code>=</code>. Run both and read the errors:</p>
+          <div class="pyc" data-title="broken_index.py"><textarea>chip = "riscv_mini"
+print(len(chip))
+print(chip[10])</textarea></div>
+          <div class="pyc" data-title="broken_change.py"><textarea>chip = "riscv_mini"
+chip[0] = "R"</textarea></div>
+          <p>To get "Riscv_mini", build a new string: <code>chip = "R" + chip[1:]</code>, using the slice from the next section.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="slice">
+          <h2>3. Slicing</h2>
+          <p><code>s[start:stop]</code> gives the characters from <code>start</code> up to, but <b>not including</b>, <code>stop</code>. Leave out <code>start</code> to begin at the start, leave out <code>stop</code> to go to the end. A third number, the <b>step</b>, takes every second, third… character; a step of <code>-1</code> goes backwards.</p>
+          <div class="pyc" data-title="main.py"><textarea>name = "u_ctrl/state_reg[2]"
+print(name[0:6])
+print(name[:6])
+print(name[7:])
+print(name[-3:])</textarea></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Slice explorer</h3><span class="live">LIVE</span></div>
+            <div class="py-slice"></div>
+          </div>
+          <p class="simnote">Black numbers above are the indices from the start, the orange ones below are the negative indices. Try the buttons, then type your own string. The small numbers on the chosen characters show their order when the step is not 1. Notice that the stop position is never included, and that an empty result is not an error.</p>
+          <p>Two consequences that catch people out. A step of −1 reverses everything, prefix included:</p>
+          <div class="pyc" data-title="main.py" data-predict='["10100101\n10100101", "10100101\n10100101b0", "0b10100101\n10100101b0"]' data-answer="1"><textarea>s = "0b10100101"
+print(s[2:])
+print(s[::-1])</textarea></div>
+          <p>And unlike indexing, slicing never fails: a slice that runs past the end just stops at the end, and one that starts past the end is empty.</p>
+          <div class="pyc" data-title="main.py" data-predict='["bc\n[]", "an IndexError", "abc\n[c]"]' data-answer="0"><textarea>s = "abc"
+print(s[1:100])
+print("[" + s[5:] + "]")</textarea></div>
+          <div class="callout tip"><b>Why stop is excluded.</b> It makes the arithmetic clean: <code>s[a:b]</code> has <code>b - a</code> characters, and <code>s[:k] + s[k:]</code> is always the whole string. It is the same convention as Verilog's <code>[7:0]</code> having 8 bits, seen from the other side.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="join">
+          <h2>4. Joining, repeating, searching</h2>
+          <p><code>+</code> joins strings, <code>*</code> repeats one, and <code>in</code> asks whether one string appears inside another.</p>
+          <div class="pyc" data-title="main.py"><textarea>top = "uart"
+print(top + "_tx")
+print("-" * 30)
+print("tx" in top + "_tx", "rx" in "uart_tx")</textarea></div>
+          <p><code>+</code> only joins strings with strings. Fix this one in two ways: with <code>str(width)</code>, and with a comma in <code>print()</code>. (Section 8 shows the better way.)</p>
+          <div class="pyc" data-title="broken_join.py"><textarea>width = 8
+print("width: " + width)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="methods">
+          <h2>5. String methods</h2>
+          <p>A <b>method</b> is a function that belongs to a value and is called with a dot: <code>line.strip()</code>. Strings have dozens; these are the ones you will use every week.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Method</th><th>What it gives back</th></tr>
+            <tr><td><code>s.strip()</code>, <code>.lstrip()</code>, <code>.rstrip()</code></td><td>s without spaces (or the characters you name) at both ends, the left, the right</td></tr>
+            <tr><td><code>s.upper()</code>, <code>.lower()</code></td><td>s in capitals, in small letters</td></tr>
+            <tr><td><code>s.replace(old, new)</code></td><td>s with every <code>old</code> replaced by <code>new</code></td></tr>
+            <tr><td><code>s.find(sub)</code></td><td>the index where <code>sub</code> first appears, or −1</td></tr>
+            <tr><td><code>s.count(sub)</code></td><td>how many times <code>sub</code> appears</td></tr>
+            <tr><td><code>s.startswith(x)</code>, <code>.endswith(x)</code></td><td>True or False</td></tr>
+            <tr><td><code>s.isdigit()</code>, <code>.isalnum()</code>, <code>.isspace()</code></td><td>True if every character is a digit, a letter or digit, a space</td></tr>
+            <tr><td><code>s.zfill(n)</code>, <code>.rjust(n)</code>, <code>.center(n)</code></td><td>s padded to n characters</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>line = "   Startpoint: u_ctrl/state_reg[2]   "
+print("[" + line + "]")
+print("[" + line.strip() + "]")
+print(line.strip().upper())
+print(line.strip().replace("u_ctrl/", ""))
+print(line.count("e"), line.find("u_"), line.strip().startswith("Start"))</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>print("42".isdigit(), "4.2".isdigit(), "sky130".isalnum(), "  ".isspace())
+print("7".zfill(3), str(42).rjust(6, "."), "x".center(5, "-"))</textarea></div>
+          <p>Because strings are immutable, a method never changes the string it is called on: it gives back a new one. Forgetting to keep the result is one of the most common bugs in text scripts.</p>
+          <div class="pyc" data-title="main.py" data-predict='["clk", "CLK"]' data-answer="0"><textarea>name = "clk"
+name.upper()
+print(name)</textarea></div>
+          <p>Write <code>name = name.upper()</code> to keep it.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="split">
+          <h2>6. Splitting and joining</h2>
+          <p><code>split()</code> cuts a string into a <b>list</b> of pieces. With no argument it splits on any run of spaces and tabs and ignores spaces at the ends, which is exactly right for the columns of a tool's report. P06 covers lists properly; for now, a list is a row of values you can index like a string.</p>
+          <div class="pyc" data-title="main.py"><textarea>log = "tphl = 3.912e-11 targ= 1.234e-08"
+parts = log.split()
+print(parts)
+print(parts[0], parts[2])
+print(float(parts[2]) * 1e12)</textarea></div>
+          <p>With an argument, <code>split</code> cuts at that separator, and <code>"sep".join(pieces)</code> does the reverse. Hierarchical instance names in a netlist are a natural fit:</p>
+          <div class="pyc" data-title="main.py"><textarea>path = "top/u_core/u_alu/add_0"
+parts = path.split("/")
+print(parts)
+print(parts[-1])
+print(" &gt; ".join(parts))</textarea></div>
+          <p>Note <code>39.120000000000005</code> above: the float effect from P02. Section 9 shows how to print it as <code>39.12</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="chars">
+          <h2>7. Characters are numbers</h2>
+          <p>Inside the computer every character is a number, its <b>code point</b>. For the basic Latin letters, digits and symbols these are the ASCII codes: "A" is 65, "a" is 97, "0" is 48. <code>ord()</code> gives a character's number and <code>chr()</code> the character for a number.</p>
+          <div class="pyc" data-title="main.py"><textarea>print(ord("A"), ord("a"), ord("0"))
+print(chr(72), chr(73))
+print(chr(ord("a") - 32))</textarea></div>
+          <p>Upper and lower case letters are exactly 32 apart: one bit, bit 5. That is how a UART or a serial protocol carries text: as 8-bit numbers, one after another. Decoding two bytes received as bits:</p>
+          <div class="pyc" data-title="main.py"><textarea>bits = "0100100001001001"
+first = int(bits[0:8], 2)
+second = int(bits[8:16], 2)
+print(first, second)
+print(chr(first) + chr(second))</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fstrings">
+          <h2>8. f-strings</h2>
+          <p>An <b>f-string</b> has an <code>f</code> before the opening quote. Anything in <code>{ }</code> inside it is a Python expression; its value is put into the text. This is the clearest way to build output, and it converts numbers for you.</p>
+          <div class="pyc" data-title="main.py"><textarea>design = "uart_tx"
+period = 4
+slack = -0.125
+print(f"{design}: period {period} ns, slack {slack} ns")
+print(f"frequency {1000 / period} MHz")
+print(f"{period * 2 = }")</textarea></div>
+          <p><code>{expression = }</code> prints the expression and its value: quick for checking a value while you debug. Generating code is a classic use. To put a literal <code>{</code> or <code>}</code> into an f-string, for a Verilog concatenation for example, double it:</p>
+          <div class="pyc" data-title="gen_verilog.py"><textarea>width = 8
+name = "count"
+hi, lo = "data_hi", "data_lo"
+print(f"reg [{width - 1}:0] {name};")
+print(f"assign {name}_next = {name} + {width}'d1;")
+print(f"assign bus = {{{hi}, {lo}}};")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="formats">
+          <h2>9. Format specifications</h2>
+          <p>After a colon inside the braces comes a <b>format specification</b>: how to write the value. The general shape is <code>{value:fill align width .precision type}</code>, every part optional.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Spec</th><th>Meaning</th><th>Example</th><th>Result</th></tr>
+            <tr><td><code>.3f</code></td><td>3 digits after the point</td><td><code>f"{3.14159:.3f}"</code></td><td><code>3.142</code></td></tr>
+            <tr><td><code>.3e</code></td><td>scientific notation</td><td><code>f"{3.912e-11:.3e}"</code></td><td><code>3.912e-11</code></td></tr>
+            <tr><td><code>.1%</code></td><td>as a percentage</td><td><code>f"{0.857:.1%}"</code></td><td><code>85.7%</code></td></tr>
+            <tr><td><code>,</code></td><td>thousands separators</td><td><code>f"{1234567:,}"</code></td><td><code>1,234,567</code></td></tr>
+            <tr><td><code>b x X o</code></td><td>binary, hex, upper-case hex, octal</td><td><code>f"{11:x}"</code></td><td><code>b</code></td></tr>
+            <tr><td><code>08b</code></td><td>8 digits, padded with zeros</td><td><code>f"{11:08b}"</code></td><td><code>00001011</code></td></tr>
+            <tr><td><code>#06x</code></td><td><code>#</code> adds the 0x prefix; the width includes it</td><td><code>f"{11:#06x}"</code></td><td><code>0x000b</code></td></tr>
+            <tr><td><code>&lt;10</code> <code>&gt;10</code> <code>^10</code></td><td>left, right, centre in 10 characters</td><td><code>f"[{'clk':&gt;6}]"</code></td><td><code>[   clk]</code></td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>t = 3.91203e-11
+print(f"{t}")
+print(f"{t:.3e}")
+print(f"{t * 1e12:.2f} ps")
+print(f"{0.857:.1%}")
+print(f"{1234567:,}")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["1011|00001011|b|0x000b|B", "1011|00001011|b|0x0b|B", "0b1011|00001011|0xb|0x000b|B"]' data-answer="0"><textarea>x = 11
+print(f"{x:b}|{x:08b}|{x:x}|{x:#06x}|{x:X}")</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>print(f"[{'clk':&lt;8}]")
+print(f"[{'clk':&gt;8}]")
+print(f"[{'clk':^8}]")
+print(f"[{'clk':*^8}]")
+print(f"[{42:5}] [{42:05}]")</textarea></div>
+          <p>Widths line up columns, which turns raw numbers into a report someone will actually read. Strings are left-aligned and numbers right-aligned unless you say otherwise:</p>
+          <div class="pyc" data-title="table.py"><textarea>print(f"{'net':&lt;10}{'fanout':&gt;7}{'cap (fF)':&gt;10}")
+print("-" * 27)
+print(f"{'clk':&lt;10}{128:&gt;7}{412.5:&gt;10.1f}")
+print(f"{'rst_n':&lt;10}{64:&gt;7}{198.4:&gt;10.1f}")
+print(f"{'data[0]':&lt;10}{3:&gt;7}{7.0:&gt;10.1f}")</textarea></div>
+          <div class="callout tip"><b>Try it:</b> add a fourth row for <code>data[1]</code>, then make the net column 12 characters wide. Notice that each line's widths add up to the length of the dashed rule.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>10. Lab: bit patterns and ports</h2>
+          <p>Two text tools. <code>bitstr.py</code> describes a byte as binary and hex text, using format specifications and slicing. <code>portinfo.py</code> reads a line of a Verilog port list, finds the name, direction and bus range with string methods, and prints them in aligned columns. The checker tries several inputs, including lines with untidy spacing.</p>
+          <p><b>Files</b> (<a href="../labs/p03/p03_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p03lab" role="tablist"><button type="button" data-tab="t0" role="tab">bitstr.py</button><button type="button" data-tab="t1" role="tab">portinfo.py</button><button type="button" data-tab="t2" role="tab">check_p03.py</button></div>
+<div class="tabpanel" data-group="p03lab" data-tab="t0"><pre data-copy># P03 lab, part 1: a number as a bit pattern.
+#
+# Ask for a whole number from 0 to 255 and describe its 8-bit pattern. For 11 it must print:
+#
+#   decimal : 11
+#   binary  : 00001011
+#   hex     : 0B
+#   reversed: 11010000
+#   high nibble: 0000
+#   low nibble : 1011
+#   ones    : 3
+#
+# Rules: binary always has 8 digits and hex always 2 upper-case digits (use format specs in
+# f-strings); "reversed" is the binary text backwards; the nibbles are the first and last
+# four characters of the binary text; "ones" counts the 1s. No loops are needed.
+# Run:  python3 bitstr.py        Check:  python3 check_p03.py
+
+n = int(input("Number (0-255)? "))
+
+b = f"{n:08b}"     # done for you: the 8-digit binary text
+
+print(f"decimal : {n}")
+print(f"binary  : {b}")
+# TODO: hex, two upper-case digits
+# TODO: reversed
+# TODO: high nibble
+# TODO: low nibble   (note the space before the colon)
+# TODO: ones</pre></div>
+<div class="tabpanel" data-group="p03lab" data-tab="t1" hidden><pre data-copy># P03 lab, part 2: read a Verilog port declaration.
+#
+# Ask for one line of a Verilog port list and print its name, direction, width and range.
+# For the line   "    output reg  [15:0] rdata,"   it must print exactly:
+#
+#   rdata        output  16 bits  [15:0]
+#
+# The name is padded to 12 characters, the direction to 6, the width is right-aligned in 3,
+# with single spaces between the columns and two spaces before the range.
+# The lines may have extra spaces, and end with "," or ";" or nothing.
+# Run:  python3 portinfo.py      Check:  python3 check_p03.py
+
+line = input("Port line? ")
+
+text = line.strip().rstrip(",;")     # remove spaces at both ends, then a trailing , or ;
+words = text.split()                 # split on any run of spaces
+direction = words[0]
+name = words[-1]
+
+msb = 0      # TODO: the number between "[" and ":"   (hint: text.find("[") gives its position)
+lsb = 0      # TODO: the number between ":" and "]"
+width = 0    # TODO
+
+# TODO: print one line in the format shown above, with an f-string</pre></div>
+<div class="tabpanel" data-group="p03lab" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""P03 lab checker: runs bitstr.py and portinfo.py with several inputs and compares what they print.
+
+usage (in the lab folder):   python3 check_p03.py            checks your programs
+                             python3 check_p03.py solution   checks the reference solutions
+"""
+import subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+PROMPTS = ["Number (0-255)? ", "Port line? "]
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+def run(script, answer):
+    p = subprocess.run([sys.executable, str(FOLDER / script)], input=answer + "\n", capture_output=True, text=True, timeout=10)
+    out = p.stdout
+    for pr in PROMPTS:
+        out = out.replace(pr, "")
+    return out.rstrip("\n").splitlines(), p.stderr.strip()
+
+
+def expect_bits(n):
+    b = format(n, "08b")
+    return [f"decimal : {n}", f"binary  : {b}", f"hex     : {n:02X}", f"reversed: {b[::-1]}",
+            f"high nibble: {b[:4]}", f"low nibble : {b[4:]}", f"ones    : {b.count('1')}"]
+
+
+def expect_port(name, direction, msb, lsb):
+    return [f"{name:&lt;12} {direction:&lt;6} {msb - lsb + 1:&gt;3} bits  [{msb}:{lsb}]"]
+
+
+def compare(name, got, err, want):
+    if err:
+        check(name, False, err.splitlines()[-1])
+        return
+    bad = [f"expected {w!r}\n        got {g!r}" for w, g in zip(want, got + [""] * len(want)) if w != g]
+    if len(got) &gt; len(want):
+        bad.append(f"extra lines: {got[len(want):]!r}")
+    check(name, not bad, "\n      ".join(bad[:3]))
+
+
+for n in [11, 165, 0, 255, 96]:
+    got, err = run("bitstr.py", str(n))
+    compare(f"bitstr.py for {n}", got, err, expect_bits(n))
+
+PORTS = [("    output reg  [15:0] rdata,", "rdata", "output", 15, 0),
+         ("input wire [7:0] data_in ,", "data_in", "input", 7, 0),
+         ("  input logic [3:0]   sel ;", "sel", "input", 3, 0),
+         ("output [11:4] field", "field", "output", 11, 4)]
+for line, name, direction, msb, lsb in PORTS:
+    got, err = run("portinfo.py", line)
+    compare(f"portinfo.py for {line.strip()!r}", got, err, expect_port(name, direction, msb, lsb))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p3s1" data-key="p03-s1"><label for="p3s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p03
+python3 check_p03.py</pre>
+<pre class="mini">FAIL  bitstr.py for 11
+      expected 'hex     : 0B'
+        got ''
+      expected 'reversed: 11010000'
+        got ''
+...
+0 passed, 9 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p3s2" data-key="p03-s2"><label for="p3s2">Finish bitstr.py</label></div>
+          <div class="step-body"><p>Every TODO is one <code>print()</code> with an f-string. The binary text <code>b</code> is already made for you, so reversing it and taking its halves are slices, and counting ones is a method. Try <code>python3 bitstr.py</code> with 11 first.</p></div>
+          <div class="step"><input type="checkbox" id="p3s3" data-key="p03-s3"><label for="p3s3">Finish portinfo.py, then run the checker until everything passes</label></div>
+          <div class="step-body">
+<pre data-copy>python3 portinfo.py
+python3 check_p03.py</pre>
+<pre class="mini">PASS  bitstr.py for 11
+PASS  bitstr.py for 165
+PASS  bitstr.py for 0
+PASS  bitstr.py for 255
+PASS  bitstr.py for 96
+PASS  portinfo.py for 'output reg  [15:0] rdata,'
+PASS  portinfo.py for 'input wire [7:0] data_in ,'
+PASS  portinfo.py for 'input logic [3:0]   sel ;'
+PASS  portinfo.py for 'output [11:4] field'
+
+9 passed, 0 failed</pre>
+            <p><code>text.find("[")</code> is the position of the bracket, so the most significant bit starts one character after it and ends just before the colon: a slice between two <code>find()</code> results. The text you slice out is still text; <code>int()</code> makes it a number. The last port, <code>[11:4]</code>, is there to catch a width calculated as <code>msb + 1</code>.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre># P03 lab, part 1: reference solution.
+n = int(input("Number (0-255)? "))
+
+b = f"{n:08b}"
+
+print(f"decimal : {n}")
+print(f"binary  : {b}")
+print(f"hex     : {n:02X}")
+print(f"reversed: {b[::-1]}")
+print(f"high nibble: {b[:4]}")
+print(f"low nibble : {b[4:]}")
+print(f"ones    : {b.count('1')}")</pre><pre># P03 lab, part 2: reference solution.
+line = input("Port line? ")
+
+text = line.strip().rstrip(",;")
+words = text.split()
+direction = words[0]
+name = words[-1]
+
+msb = int(text[text.find("[") + 1:text.find(":")])
+lsb = int(text[text.find(":") + 1:text.find("]")])
+width = msb - lsb + 1
+
+print(f"{name:&lt;12} {direction:&lt;6} {width:&gt;3} bits  [{msb}:{lsb}]")</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>bitstr.py</code> and <code>portinfo.py</code>, and a screenshot of the checker reporting <b>9 passed</b>.</li>
+            <li>Extend <code>bitstr.py</code> to print the number as a Verilog literal, <code>8'b0000_1011</code> for 11, with an underscore between the nibbles.</li>
+            <li>Write <code>measure.py</code>: it reads one ngspice measurement line such as <code>tphl = 3.912034e-11 targ= 1.234e-08 trig= 1.230e-08</code> and prints <code>tphl: 39.120 ps</code>, using <code>split()</code> and a format spec.</li>
+            <li>Clear Arcade levels 1-8 and 1-9. For 1-8, explain why <code>int(bits[:8])</code> without the 2 gives the wrong character.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>11. Arcade: levels 1-8 and 1-9</h2>
+          <p>Text-handling levels. In 1-8 a serial line delivers bits that you turn back into characters; in 1-9 you label pads on the die. Both are checked with hidden tests on other words and other pads.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-8" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-8</span><span class="py-badge">Play</span></div><h4>Signal decoder</h4><p class="py-line">slice a received bit string into bytes and turn them back into text</p></a><a class="panel py-card" href="arcade.html?level=1-9" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-9</span><span class="py-badge">Play</span></div><h4>Label every pad</h4><p class="py-line">build pad labels such as N03_CLK with an f-string</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-8">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>12. Check yourself</h2>
+          <details><summary>1. <code>s = "uart_tx"</code>. What are <code>s[0]</code>, <code>s[-1]</code>, <code>s[5:]</code> and <code>s[:4]</code>?</summary><p><code>'u'</code>, <code>'x'</code>, <code>'tx'</code> and <code>'uart'</code>.</p></details>
+          <details><summary>2. Why does <code>s[2:5]</code> have exactly 3 characters?</summary><p>The stop index is not included, so the slice has <code>stop − start</code> characters: indices 2, 3 and 4.</p></details>
+          <details><summary>3. What is <code>"abc"[5]</code>, and what is <code>"abc"[5:]</code>?</summary><p>The first is an <code>IndexError</code>; the second is the empty string <code>''</code>. Slices never fail.</p></details>
+          <details><summary>4. After <code>name = "clk"</code> and <code>name.upper()</code>, what is <code>name</code>? Why?</summary><p>Still <code>"clk"</code>. Strings are immutable: <code>upper()</code> returns a new string, which was thrown away. Write <code>name = name.upper()</code>.</p></details>
+          <details><summary>5. What does <code>print("C:\temp\new")</code> print, and how do you write the path safely?</summary><p><code>\t</code> becomes a tab and <code>\n</code> a new line. Use <code>"C:/temp/new"</code>, <code>"C:\\temp\\new"</code> or the raw string <code>r"C:\temp\new"</code>.</p></details>
+          <details><summary>6. What is <code>"  a  b   c ".split()</code>, and <code>"a,b,,c".split(",")</code>?</summary><p><code>['a', 'b', 'c']</code>: no argument splits on runs of whitespace and ignores the ends. <code>['a', 'b', '', 'c']</code>: with a separator, two in a row give an empty piece.</p></details>
+          <details><summary>7. Write an f-string that prints <code>x = 11</code> as <code>0x0B</code>.</summary><p><code>f"0x{x:02X}"</code>. (<code>f"{x:#04X}"</code> gives <code>0X0B</code>, with a capital X in the prefix.)</p></details>
+          <details><summary>8. What do <code>f"{7:03}"</code>, <code>f"{'ab':&gt;4}|"</code> and <code>f"{2/3:.2f}"</code> give?</summary><p><code>007</code>, <code>  ab|</code> and <code>0.67</code>.</p></details>
+          <details><summary>9. What are <code>ord("B")</code> and <code>chr(98)</code>? How are upper and lower case related?</summary><p>66 and <code>'b'</code>. A lower-case ASCII letter is its capital plus 32: they differ only in bit 5.</p></details>
+          <details><summary>10. How do you print a literal <code>{</code> inside an f-string?</summary><p>Double it: <code>f"{{a, b}}"</code> prints <code>{a, b}</code>, and <code>f"{{{x}}}"</code> prints the value of x inside braces.</p></details>
+          <details><summary>11. A log line is <code>"Slack (VIOLATED) : -0.125"</code>. How do you get the number as a float?</summary><p><code>float(line.split(":")[1])</code>, or <code>float(line.split()[-1])</code>. <code>float()</code> ignores spaces at the ends.</p></details>
+          <details><summary>12. What is the difference between <code>s.find("x")</code> and <code>"x" in s</code>?</summary><p><code>find</code> gives the position (or −1 if absent); <code>in</code> only says True or False. Use <code>in</code> when you only need to know whether it is there.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p02-numbers-variables.html"><small>← Previous</small>P02 · Numbers, variables and operators</a>
+            <a class="panel" href="index.html#p04" style="text-align:right"><small>Next →</small>P04 · Decisions and loops (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P03 · Strings and text · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/slice.js"></script>
+</body>
+</html>

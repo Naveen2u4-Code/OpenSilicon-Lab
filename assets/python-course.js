@@ -14,7 +14,7 @@ window.PYCOURSE = {
           topics: ["int, float, bool", "Variables and names", "+ − * / // % **", "Operator precedence", "Bitwise & | ^ ~ << >>", "bin(), hex(), int(text, 2)"],
           lab: "A unit converter: nanometres, microns, picoseconds, megahertz; a register bit-field calculator",
           arcade: "Bit Flipper: set and clear register bits with expressions" },
-        { n: 3, title: "Strings and text", page: null,
+        { n: 3, title: "Strings and text", page: "python/p03-strings.html",
           topics: ["Indexing and slicing", "String methods", "f-strings", "Format specs: {x:08b}, {x:#06x}, {t:.3f}", "Escape characters", "Immutability"],
           lab: "Print a truth table and a formatted timing summary",
           arcade: "Signal Decoder: turn bit strings into messages" },

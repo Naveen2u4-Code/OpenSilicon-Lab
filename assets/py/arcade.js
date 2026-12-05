@@ -227,6 +227,83 @@
     return b;
   }
 
+  // a variant value is Python source: "\"N\"" is the text N, "0b1010" a number
+  function pyval(x) { return typeof x === "string" && /^["']/.test(x) ? x.slice(1, -1) : num(x); }
+
+  // a serial line: the bit string drawn as a waveform, cut into bytes; the decoded text appears under each byte
+  function SignalBoard(host) {
+    var b = {}, L, bits, out, want, T = 22, X0 = 10;
+    b.draw = function (lv, v) {
+      L = lv; bits = String(pyval(v[L.sig])); want = String(expectedOf(L, L.show, 0));
+      var W = X0 * 2 + bits.length * T, H = 128, hi = 40, lo = 72, d = "M" + X0 + " " + (bits[0] === "1" ? hi : lo);
+      for (var i = 0; i < bits.length; i++) {
+        var y = bits[i] === "1" ? hi : lo, x = X0 + i * T;
+        d += " L" + x + " " + y + " L" + (x + T) + " " + y;
+      }
+      var s = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Waveform of the received bits">' +
+        '<rect width="' + W + '" height="' + H + '" rx="10" fill="#14182a"/>';
+      for (var k = 0; k <= bits.length; k += 8) s += '<line x1="' + (X0 + k * T) + '" y1="14" x2="' + (X0 + k * T) + '" y2="' + (H - 8) + '" stroke="#3a4268" stroke-dasharray="4 4"/>';
+      for (i = 0; i < bits.length; i++) s += '<text x="' + (X0 + i * T + T / 2) + '" y="28" text-anchor="middle" font-size="12" font-family="monospace" fill="#9aa3c7">' + bits[i] + "</text>";
+      s += '<path d="' + d + '" fill="none" stroke="#7aa2ff" stroke-width="2.5"/>';
+      for (k = 0; k < bits.length / 8; k++) s += '<text class="pa-sigch" data-k="' + k + '" x="' + (X0 + (k * 8 + 4) * T) + '" y="104" text-anchor="middle" font-size="20" font-weight="800" font-family="monospace" fill="#3a4268">?</text>';
+      host.innerHTML = s + '</svg><div class="pa-diecap"><span>bits = "' + esc(bits) + '"</span><span class="pa-dieres"></span></div>';
+      out = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () {
+      out.textContent = ""; out.className = "pa-dieres";
+      [].forEach.call(host.querySelectorAll(".pa-sigch"), function (t) { t.textContent = "?"; t.setAttribute("fill", "#3a4268"); });
+    };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var v = ev[2], text = typeof v === "string" ? v : null;
+      out.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + (text != null ? '"' + text + '"' : v);
+      out.className = "pa-dieres " + (v === want ? "ok" : "bad");
+      [].forEach.call(host.querySelectorAll(".pa-sigch"), function (t) {
+        var k = +t.dataset.k, c = text != null ? text.charAt(k) : "";
+        t.textContent = c ? c : "?";
+        t.setAttribute("fill", c && c === want.charAt(k) ? "#5fd39a" : c ? "#ff9b85" : "#3a4268");
+      });
+    };
+    return b;
+  }
+
+  // a die with 16 pads on each side; the pad at (side, index) is the one to label
+  function PadBoard(host) {
+    var b = {}, L, res, want, lab, P = 16;
+    b.draw = function (lv, v) {
+      L = lv; want = expectedOf(L, L.show, 0);
+      var side = pyval(v.side), idx = pyval(v.index), C = 20, S = P * C, M = 40, W = S + 2 * M;
+      var s = '<svg viewBox="0 0 ' + W + " " + W + '" width="100%" style="max-height:340px" role="img" aria-label="A die with pads on four sides; one pad is highlighted">' +
+        '<rect width="' + W + '" height="' + W + '" rx="10" fill="#14182a"/><rect x="' + M + '" y="' + M + '" width="' + S + '" height="' + S + '" fill="#1b2040" stroke="#3a4268"/>';
+      var hx = 0, hy = 0;
+      ["N", "E", "S", "W"].forEach(function (sd) {
+        for (var i = 0; i < P; i++) {
+          var x = sd === "N" || sd === "S" ? M + i * C : sd === "W" ? M - C + 2 : M + S - 2,
+              y = sd === "E" || sd === "W" ? M + i * C : sd === "N" ? M - C + 2 : M + S - 2, on = sd === side && i === idx;
+          if (on) { hx = x + C / 2; hy = y + C / 2; }
+          s += '<rect x="' + (x + 3) + '" y="' + (y + 3) + '" width="' + (C - 6) + '" height="' + (C - 6) + '" rx="2" fill="' + (on ? "#ff7a45" : "#e5b80b") + '"' + (on ? ' stroke="#fff" stroke-width="2"' : ' opacity="0.55"') + "/>";
+        }
+        var tx = sd === "N" || sd === "S" ? M + S / 2 : sd === "W" ? 14 : W - 14, ty = sd === "E" || sd === "W" ? M + S / 2 : sd === "N" ? 14 : W - 8;
+        s += '<text x="' + tx + '" y="' + ty + '" text-anchor="middle" font-size="12" font-weight="700" fill="#9aa3c7" font-family="monospace">' + sd + "</text>";
+      });
+      var lx = Math.min(Math.max(hx, M + 70), W - M - 70), ly = Math.min(Math.max(hy + (side === "N" ? 34 : side === "S" ? -26 : 4), M + 22), W - M - 12);
+      s += '<line x1="' + hx + '" y1="' + hy + '" x2="' + lx + '" y2="' + (ly - 6) + '" stroke="#ff7a45" stroke-dasharray="3 3"/>' +
+        '<text class="pa-padlab" x="' + lx + '" y="' + ly + '" text-anchor="middle" font-size="15" font-weight="800" font-family="monospace" fill="#3a4268">?</text>';
+      host.innerHTML = s + '</svg><div class="pa-diecap"><span>side = ' + esc(v.side) + ", index = " + idx + ", net = " + esc(v.net) + '</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres"); lab = host.querySelector(".pa-padlab");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; lab.textContent = "?"; lab.setAttribute("fill", "#3a4268"); };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var v = ev[2], ok = v === want;
+      lab.textContent = v === "__missing__" ? "?" : String(v);
+      lab.setAttribute("fill", ok ? "#5fd39a" : "#ff9b85");
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + (typeof v === "string" ? '"' + v + '"' : v);
+      res.className = "pa-dieres " + (ok ? "ok" : "bad");
+    };
+    return b;
+  }
+
   // ---------------------------------------------------------------- the game
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
@@ -324,7 +401,8 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      board = L.kind === "register" ? RegBoard($(".pa-board")) : L.kind === "die" ? DieBoard($(".pa-board")) : Board($(".pa-board"));
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard };
+      board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
       if (history.replaceState) history.replaceState(null, "", "?level=" + id);
