@@ -19,13 +19,13 @@
     C.phases.forEach(function (ph) { ph.lessons.forEach(function (l) { if (l.n === n && l.page) ok = true; }); });
     return ok;
   }
-  function playable(L) { return !!(L.grid && published(L.lesson)); }
+  function playable(L) { return !!((L.grid || L.kind) && published(L.lesson)); }
   function pid(n) { return "P" + String(n).padStart(2, "0"); }
   function codeLines(src) { return src.split("\n").filter(function (l) { return l.trim() && !/^\s*#/.test(l); }).length; }
   function xp() { var t = 0; for (var k in P.lv) if (P.lv[k].done) t += 50 + 25 * P.lv[k].stars; return t; }
 
   // Python that defines Bit Bot's commands for one level. It runs before the learner's code.
-  function setup(L) {
+  function botSetup(L) {
     var g = L.grid, world = { w: g.w, h: g.h, x: g.bot[0], y: g.bot[1], d: g.bot[2], pads: g.pads, blocks: g.blocks, moves: 0 };
     return [
       "import json as _json",
@@ -72,6 +72,19 @@
       "    '''True if Bit Bot is standing on a pad.'''",
       "    return [_S['x'], _S['y']] in _S['pads']"
     ].join("\n");
+  }
+  // a level's starting variables (values are written as Python source, e.g. "0b1000_0010"), then Bit Bot if the level has a grid
+  function setup(L, v) {
+    var vars = Object.keys(v || {}).map(function (k) { return k + " = " + (typeof v[k] === "string" ? v[k] : JSON.stringify(v[k])); }).join("\n");
+    return (L.grid ? botSetup(L) + "\n" : "") + vars;
+  }
+  // after the program: report the variables the checks look at
+  function teardown(L) {
+    var names = [];
+    (L.checks || []).forEach(function (c) { if (c.t === "var" && names.indexOf(c.name) < 0) names.push(c.name); });
+    return names.map(function (n) {
+      return "_v = globals().get(" + JSON.stringify(n) + ", '__missing__')\n_emit('var', " + JSON.stringify(n) + ", _v if isinstance(_v, (int, float, str, bool)) else repr(_v))";
+    }).join("\n");
   }
 
   // ---------------------------------------------------------------- board
@@ -141,6 +154,79 @@
     return b;
   }
 
+  // ---------------------------------------------------------------- boards for calculation levels
+  function num(x) { return typeof x === "number" ? x : Number(String(x).replace(/_/g, "")); }
+  function expectedOf(L, name, vi) {
+    var c = (L.checks || []).filter(function (c) { return (c.t === "var" || c.t === "expect") && c.name === name; })[0];
+    return c ? c.values[Math.min(vi || 0, c.values.length - 1)] : undefined;
+  }
+
+  // a register drawn bit by bit: start value, target and the learner's result (L.reg names the variable)
+  function RegBoard(host) {
+    var b = {}, L, n, mask, target, yours, note;
+    function row(label, val, cls) {
+      var h = '<div class="pa-rrow ' + (cls || "") + '"><span class="pa-rlab">' + label + "</span>";
+      for (var i = n - 1; i >= 0; i--) {
+        var bit = val == null ? "" : (val >> i) & 1, ok = val != null && cls === "yours" ? (bit === ((target >> i) & 1) ? " ok" : " bad") : "";
+        h += '<span class="pa-rbit' + ok + (bit === 1 ? " one" : "") + '">' + bit + "</span>";
+      }
+      return h + '<span class="pa-rval">' + (val == null ? "" : "0x" + (val >>> 0).toString(16).toUpperCase().padStart(Math.ceil(n / 4), "0")) + "</span></div>";
+    }
+    b.draw = function (lv, v) {
+      L = lv; n = L.bits || 8; mask = Math.pow(2, n) - 1;
+      var start = num(v[L.reg]); target = expectedOf(L, L.reg, 0);
+      var names = "", nums = "";
+      for (var i = n - 1; i >= 0; i--) {
+        names += '<span class="pa-rname">' + ((L.names && L.names[i]) || "") + "</span>";
+        nums += '<span class="pa-rnum">' + i + "</span>";
+      }
+      host.innerHTML = '<div class="pa-reg"><div class="pa-rtitle">' + esc(L.reg) + " · " + n + "-bit register</div>" +
+        '<div class="pa-rrow"><span class="pa-rlab"></span>' + names + '<span class="pa-rval"></span></div>' +
+        '<div class="pa-rrow"><span class="pa-rlab">bit</span>' + nums + '<span class="pa-rval"></span></div>' +
+        row("start", start) + row("target", target, "target") + '<div class="pa-ryours">' + row("yours", null, "yours") + "</div>" +
+        '<div class="pa-rnote"></div></div>';
+      yours = host.querySelector(".pa-ryours"); note = host.querySelector(".pa-rnote");
+    };
+    b.reset = function () { yours.innerHTML = row("yours", null, "yours"); note.textContent = ""; };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.reg) return;
+      var v = ev[2];
+      if (typeof v !== "number" || v !== Math.floor(v)) { note.textContent = L.reg + " is " + (v === "__missing__" ? "not defined" : "not a whole number: " + v); return; }
+      yours.innerHTML = row("yours", v & mask, "yours");
+      note.textContent = v < 0 ? L.reg + " = " + v + " is negative: ~ flipped every bit of Python's unlimited integer. Mask it: & 0x" + mask.toString(16).toUpperCase() :
+        v > mask ? L.reg + " = " + v + " has bits above bit " + (n - 1) + "; a real " + n + "-bit register would lose them." :
+        v === target ? "Matches the target." : "";
+    };
+    return b;
+  }
+
+  // a die of w × h squares with a pad on every edge square; the learner computes how many
+  function DieBoard(host) {
+    var b = {}, L, cap, want;
+    b.draw = function (lv, v) {
+      L = lv; var w = num(v.w), h = num(v.h), C = 34, W = w * C, H = h * C;
+      want = expectedOf(L, L.show || "pads", 0);
+      var s = '<svg viewBox="-6 -6 ' + (W + 12) + " " + (H + 12) + '" width="100%" style="max-height:330px" role="img" aria-label="A die of ' + w + " by " + h + ' squares with pads on its edge">' +
+        '<rect x="-6" y="-6" width="' + (W + 12) + '" height="' + (H + 12) + '" rx="10" fill="#14182a"/>';
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+        s += edge ? '<rect x="' + (x * C + 5) + '" y="' + (y * C + 5) + '" width="' + (C - 10) + '" height="' + (C - 10) + '" rx="3" fill="#e5b80b"/>' :
+          '<rect x="' + (x * C + 1) + '" y="' + (y * C + 1) + '" width="' + (C - 2) + '" height="' + (C - 2) + '" fill="#1b2040"/>';
+      }
+      if (w > 2 && h > 2) s += '<text x="' + W / 2 + '" y="' + (H / 2 + 5) + '" text-anchor="middle" fill="#6b7397" font-size="13" font-family="monospace">core</text>';
+      host.innerHTML = s + '</svg><div class="pa-diecap"><span>w = ' + w + ", h = " + h + '</span><span class="pa-dieres"></span></div>';
+      cap = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { cap.textContent = ""; cap.className = "pa-dieres"; };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== (L.show || "pads")) return;
+      var v = ev[2];
+      cap.textContent = v === "__missing__" ? "no variable " + ev[1] + " yet" : "your " + ev[1] + " = " + v;
+      cap.className = "pa-dieres " + (v === want ? "ok" : "bad");
+    };
+    return b;
+  }
+
   // ---------------------------------------------------------------- the game
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
@@ -173,7 +259,7 @@
         '</div>' +
       '</div>';
     var $ = function (s) { return root.querySelector(s); };
-    board = Board($(".pa-board"));
+    board = null;
     ed = PyEd.make($(".pa-ed textarea"));
     ed.onrun = run;
     $(".pa-run").onclick = run;
@@ -238,60 +324,94 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      board.draw(L);
+      board = L.kind === "register" ? RegBoard($(".pa-board")) : L.kind === "die" ? DieBoard($(".pa-board")) : Board($(".pa-board"));
+      board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
       if (history.replaceState) history.replaceState(null, "", "?level=" + id);
     }
 
     function run() {
       if (busy || !cur) return;
-      busy = true; var token = ++runToken, L = cur, src = ed.get();
+      busy = true; var token = ++runToken, L = cur, src = ed.get(), vs = L.variants || [{}];
       persist();
       $(".pa-run").disabled = true; $(".pa-run").textContent = PyRT.state() === "ready" ? "Running…" : "Starting Python…";
       $(".pa-result").hidden = true; ed.mark(null);
       board.reset();
       var con = $(".pa-console"); con.className = "pa-console"; con.textContent = "";
-      PyRT.run(src, { setup: setup(L), timeout: 4000 }).then(function (r) {
+      PyRT.run(src, { setup: setup(L, vs[0]), teardown: teardown(L), timeout: 4000 }).then(function (r) {
         $(".pa-run").textContent = "Playing…";
-        var evs = r.events || [], i = 0, printed = "", said = [];
+        var evs = r.events || [], i = 0, said = [];
         (function step() {
-          if (token !== runToken) return finish(null, true);
-          if (i >= evs.length) return finish(r);
+          if (token !== runToken) return done(true);
+          if (i >= evs.length) return done(false);
           var ev = evs[i++];
-          if (ev[0] === "out" || ev[0] === "err") {
-            printed += ev[0] === "out" ? ev[1] : "";
-            con.appendChild(el("span", "o-" + ev[0])).textContent = ev[1];
-            return step();
-          }
+          if (ev[0] === "out" || ev[0] === "err") { con.appendChild(el("span", "o-" + ev[0])).textContent = ev[1]; return step(); }
           if (ev[0] === "say") said.push(ev[1]);
           board.apply(ev);
+          if (ev[0] === "var") return step();
           setTimeout(step, ev[0] === "say" ? Math.max(speed * 2, 300) : speed);
         })();
 
-        function finish(r, cancelled) {
-          busy = false; $(".pa-run").disabled = false; $(".pa-run").textContent = "▶ Run";
-          if (cancelled) return;
+        function done(cancelled) {
+          if (cancelled) { busy = false; $(".pa-run").disabled = false; $(".pa-run").textContent = "▶ Run"; return; }
           if (r.error) {
             con.appendChild(el("span", "o-tb")).textContent = (con.textContent && !/\n$/.test(con.textContent) ? "\n" : "") + r.error.text;
             ed.mark(r.error.line);
           }
           if (!con.textContent) con.appendChild(el("span", "o-none")).textContent = "(nothing printed)";
-          judge(L, r, printed, said, src);
+          var fails = evaluate(L, r, 0, said, src);
+          if (fails.length || vs.length < 2) return finish(fails, 0);
+          // the same program, re-run on the hidden test values
+          $(".pa-run").textContent = "Hidden tests…";
+          (function hidden(k) {
+            if (token !== runToken) return;
+            if (k >= vs.length) return finish([], vs.length - 1);
+            PyRT.run(src, { setup: setup(L, vs[k]), teardown: teardown(L), timeout: 4000 }).then(function (r2) {
+              var f = evaluate(L, r2, k, [], src);
+              if (f.length) return finish(f.map(function (x) { return "Hidden test with " + describe(vs[k]) + ": " + x; }), k);
+              hidden(k + 1);
+            });
+          })(1);
+        }
+        function finish(fails, hiddenPassed) {
+          busy = false; $(".pa-run").disabled = false; $(".pa-run").textContent = "▶ Run";
+          if (token === runToken) judge(L, fails, src, vs.length > 1 && !fails.length ? vs.length - 1 : 0);
         }
       });
     }
 
-    function judge(L, r, printed, said, src) {
+    function describe(v) { return Object.keys(v).map(function (k) { return k + " = " + v[k]; }).join(", "); }
+    function expected(L, name, vi) {
+      var c = (L.checks || []).filter(function (c) { return (c.t === "var" || c.t === "expect") && c.name === name; })[0];
+      return c ? c.values[Math.min(vi, c.values.length - 1)] : "?";
+    }
+    function same(a, b) { return typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)) : a === b; }
+    function show(v) { return typeof v === "string" ? '"' + v + '"' : String(v); }
+
+    // what is wrong with one run of the learner's program: [] when it passes
+    function evaluate(L, r, vi, said, src) {
+      var printed = "", vars = {};
+      (r.events || []).forEach(function (e) { if (e[0] === "out") printed += e[1]; if (e[0] === "var") vars[e[1]] = e[2]; });
       var lines = printed.split("\n").map(function (s) { return s.replace(/\s+$/, ""); });
-      var fails = [];
-      if (r.error) fails.push(r.error.type === "Timeout" ? "Your program did not finish in time." :
+      if (r.error) return [r.error.type === "Timeout" ? "Your program did not finish in time." :
         r.error.type === "BumpError" ? "Bit Bot crashed on line " + r.error.line + ". Read the error in the console." :
-        "Python stopped with a " + r.error.type + (r.error.line ? " on line " + r.error.line : "") + ". Read the message in the console, fix that line and run again.");
-      else L.checks.forEach(function (c) {
-        if (c.t === "printed" && lines.indexOf(c.text) < 0) {
-          var near = lines.filter(function (s) { return s && s.toLowerCase().replace(/[^a-z0-9]/g, "") === c.text.toLowerCase().replace(/[^a-z0-9]/g, ""); })[0];
-          fails.push("The console must show exactly: " + c.text + (near ? " (you printed \"" + near + "\": check capitals, spaces and punctuation)" : ""));
+        "Python stopped with a " + r.error.type + (r.error.line ? " on line " + r.error.line : "") + ". Read the message in the console, fix that line and run again."];
+      var fails = [];
+      (L.checks || []).forEach(function (c) {
+        if (c.t === "printed") {
+          var want = c.text.replace(/\{(\w+)\}/g, function (m, n) { return String(expected(L, n, vi)); });
+          if (lines.indexOf(want) < 0) {
+            var near = lines.filter(function (s) { return s && s.toLowerCase().replace(/[^a-z0-9]/g, "") === want.toLowerCase().replace(/[^a-z0-9]/g, ""); })[0];
+            fails.push("The console must show exactly: " + want + (near ? " (you printed \"" + near + "\": check capitals, spaces and punctuation)" : ""));
+          }
         }
+        if (c.t === "var") {
+          var got = vars[c.name], want2 = c.values[Math.min(vi, c.values.length - 1)];
+          if (got === "__missing__" || got === undefined) fails.push("Store the answer in a variable called " + c.name + ".");
+          else if (!same(got, want2)) fails.push(c.name + " is " + show(got) + ", but it should be " + show(want2) + (c.why ? ". " + c.why : "."));
+        }
+        if (c.t === "src" && !new RegExp(c.re).test(src)) fails.push(c.msg);
+        if (c.t === "nosrc" && new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "pads") {
           var left = L.grid.pads.filter(function (p) { return !board.probed[p[0] + "," + p[1]]; }).length;
           if (left) fails.push(left + " pad" + (left > 1 ? "s were" : " was") + " not probed. Bit Bot must be on a pad when probe() runs.");
@@ -299,6 +419,10 @@
         if (c.t === "at" && (board.x !== c.x || board.y !== c.y)) fails.push("Bit Bot must finish on the flag.");
         if (c.t === "said" && said.indexOf(c.text) < 0) fails.push("Bit Bot must say: " + c.text);
       });
+      return fails;
+    }
+
+    function judge(L, fails, src, hiddenPassed) {
       var box = $(".pa-result"); box.hidden = false;
       var rr = rec(L.id);
       if (fails.length) {
@@ -313,7 +437,8 @@
       box.className = "pa-result pass";
       box.innerHTML = '<div class="pa-stars">' + "★★★".slice(0, stars) + '<span class="dim">' + "☆☆☆".slice(stars) + "</span></div>" +
         "<b>Level clear!</b> " + (first ? "+" + (50 + 25 * stars) + " XP" : better ? "New best." : "") +
-        "<ul><li>" + n + " line" + (n !== 1 ? "s" : "") + " of code (limit " + L.par + ")" + (n > L.par ? ": can you do it in fewer?" : "") + "</li>" +
+        "<ul>" + (hiddenPassed ? "<li>Passed " + hiddenPassed + " hidden test" + (hiddenPassed > 1 ? "s" : "") + " with other values too.</li>" : "") +
+        "<li>" + n + " line" + (n !== 1 ? "s" : "") + " of code (limit " + L.par + ")" + (n > L.par ? ": can you do it in fewer?" : "") + "</li>" +
         (rr.hint ? "<li>The hint was used, so this level's third star is not available.</li>" : "") + "</ul>" +
         (next ? '<button type="button" class="pa-next" data-id="' + next.id + '">Next: ' + next.id + " " + esc(next.title) + " →</button>" :
           '<p class="pa-done">All open levels of this world are clear. More open with the next lesson.</p>');

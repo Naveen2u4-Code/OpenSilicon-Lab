@@ -1,7 +1,7 @@
 /* PyRT: real CPython in the browser (Pyodide, WebAssembly), run in a Web Worker so that an
    endless loop can be stopped. Shared by the Python lesson cells (cells.js) and the Arcade (arcade.js).
 
-   PyRT.run(src, { stdin: "line1\nline2", setup: "python run before src", timeout: 5000 })
+   PyRT.run(src, { stdin: "line1\nline2", setup: "python run before src", teardown: "python run after it", file: "main.py", timeout: 5000 })
      -> Promise<{ events: [[kind, ...]], error: null | {type, msg, line, text}, timedOut, ms }>
    events: ["out", text] stdout, ["err", text] stderr, ["in", text] a line read by input(),
            plus anything the setup code emits with _emit(kind, ...).
@@ -29,7 +29,7 @@
     "    def flush(self): pass",
     "def _emit(*a):",
     "    _EV.append(list(a))",
-    "def _run(src, stdin, setup, fname='main.py'):",
+    "def _run(src, stdin, setup, fname='main.py', teardown=''):",
     "    global _EV",
     "    _EV = []; _LIMIT[0] = 0",
     "    lines = stdin.split('\\n') if stdin else []",
@@ -50,6 +50,7 @@
     "    try:",
     "        if setup: exec(compile(setup, '<arcade>', 'exec'), ns)",
     "        exec(compile(src, fname, 'exec'), ns)",
+    "        if teardown: exec(compile(teardown, '<arcade>', 'exec'), ns)",
     "    except SystemExit:",
     "        pass",
     "    except BaseException as e:",
@@ -72,7 +73,7 @@
     "  if (d.type === 'init') { self.RUNNER = d.runner; return; }",
     "  ready.then(function () {",
     "    var t0 = performance.now(), r;",
-    "    try { r = JSON.parse(py.globals.get('_run')(d.src, d.stdin || '', d.setup || '', d.file || 'main.py')); }",
+    "    try { r = JSON.parse(py.globals.get('_run')(d.src, d.stdin || '', d.setup || '', d.file || 'main.py', d.teardown || '')); }",
     "    catch (e) { r = { events: [], error: { type: 'InternalError', msg: String(e), line: null, text: String(e) } }; }",
     "    r.ms = performance.now() - t0; r.id = d.id;",
     "    postMessage({ type: 'result', result: r });",
@@ -133,7 +134,7 @@
           restart();
         }, limit);
       });
-      worker.postMessage({ id: id, src: src, stdin: opt.stdin || "", setup: opt.setup || "", file: opt.file || "main.py" });
+      worker.postMessage({ id: id, src: src, stdin: opt.stdin || "", setup: opt.setup || "", file: opt.file || "main.py", teardown: opt.teardown || "" });
     });
   };
   window.PyRT = api;

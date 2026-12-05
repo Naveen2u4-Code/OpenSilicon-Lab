@@ -10,7 +10,7 @@ window.PYCOURSE = {
           topics: ["Installing Python 3 and VS Code", "The interactive shell (REPL)", "Scripts and running them", "print() and input()", "Comments", "Reading an error message"],
           lab: "A script that greets the user and prints a chip's name, node and die size",
           arcade: "Power-on: wake Bit Bot with its first commands" },
-        { n: 2, title: "Numbers, variables and operators", page: null,
+        { n: 2, title: "Numbers, variables and operators", page: "python/p02-numbers-variables.html",
           topics: ["int, float, bool", "Variables and names", "+ − * / // % **", "Operator precedence", "Bitwise & | ^ ~ << >>", "bin(), hex(), int(text, 2)"],
           lab: "A unit converter: nanometres, microns, picoseconds, megahertz; a register bit-field calculator",
           arcade: "Bit Flipper: set and clear register bits with expressions" },

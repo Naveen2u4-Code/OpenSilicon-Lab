@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P02 · Numbers, variables and operators · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P02 of Python for chip engineers: int, float and bool; variables; arithmetic, floor division and remainder; precedence; floating-point surprises; unlimited integers and fixed-width hardware; binary and hex; bitwise operators for registers. Runnable code, a bit explorer, a lab with a checker and Arcade levels.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p02-numbers-variables.html" class="active">P02</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P02 Numbers, variables and operators</div>
+      <h1>P02 · Numbers, variables and operators</h1>
+      <p class="lede">Engineering is calculation, and this lesson makes Python your calculator: whole numbers and decimals, variables to keep results in, the arithmetic operators and the order Python applies them in. Then the part that matters most for chip work: why decimals are never quite exact, why Python's integers never overflow when hardware's always do, and how to read and change single bits of a register with binary, hex and the bitwise operators.</p>
+      <div class="tagline">
+        <span>Phase 1 · Basics</span><span>24 runnable examples</span><span>Bit explorer</span><span>Lab with a checker</span><span>Arcade levels 1-6, 1-7</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#types">Values and their types</a></li>
+          <li><a href="#vars">Variables</a></li>
+          <li><a href="#arith">Arithmetic</a></li>
+          <li><a href="#prec">Order of operations</a></li>
+          <li><a href="#floats">Decimals and conversions</a></li>
+          <li><a href="#bigint">Integers without limits</a></li>
+          <li><a href="#bases">Binary, hex, octal</a></li>
+          <li><a href="#bitwise">Bitwise operators</a></li>
+          <li><a href="#bool">True, False and comparisons</a></li>
+          <li><a href="#lab">Lab: clocks and registers</a></li>
+          <li><a href="#arcade">Arcade levels</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="types">
+          <h2>1. Values and their types</h2>
+          <p>Every value in Python has a <b>type</b>, which decides what you can do with it. Four types cover almost everything in this phase:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Type</th><th>What it holds</th><th>Examples</th></tr>
+            <tr><td><code>int</code></td><td>whole numbers, any size, positive or negative</td><td><code>42</code>, <code>-7</code>, <code>0xFF</code>, <code>1_000_000</code></td></tr>
+            <tr><td><code>float</code></td><td>numbers with a decimal point, or in scientific notation</td><td><code>1.8</code>, <code>-0.45</code>, <code>15e-15</code></td></tr>
+            <tr><td><code>str</code></td><td>text (P03 is all about it)</td><td><code>"sky130"</code>, <code>'1.8'</code></td></tr>
+            <tr><td><code>bool</code></td><td>truth values</td><td><code>True</code>, <code>False</code></td></tr>
+          </table></div>
+          <p><code>type()</code> tells you the type of any value. Note that <code>"1.8"</code> in quotes is text, not a number: it looks the same when printed, but it does not behave the same.</p>
+          <div class="pyc" data-title="main.py"><textarea>print(type(42))
+print(type(1.8))
+print(type("1.8"))
+print(type(True))</textarea></div>
+          <p>Dividing two whole numbers with <code>/</code> always gives a <code>float</code>, even when the answer is whole:</p>
+          <div class="pyc" data-title="main.py" data-predict='["3.5\n4", "3.5\n4.0", "3\n4"]' data-answer="1"><textarea>print(7 / 2)
+print(8 / 2)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="vars">
+          <h2>2. Variables</h2>
+          <p>A <b>variable</b> is a name for a value. <code>=</code> means "let this name refer to this value"; it is an instruction, not a statement that two things are equal. The right-hand side is worked out first, then the name is attached to the result.</p>
+          <div class="pyc" data-title="main.py"><textarea>vdd = 1.8
+vth = 0.45
+overdrive = vdd - vth
+print("overdrive:", overdrive, "V")</textarea></div>
+          <p>Because the right side is worked out first, a variable can appear on both sides: <code>count = count + 5</code> means "take the current count, add 5, and let <code>count</code> refer to the result". <code>count += 1</code> is the short form; <code>-=</code>, <code>*=</code> and the others work the same way.</p>
+          <div class="pyc" data-title="main.py" data-predict='["10", "16", "15"]' data-answer="1"><textarea>count = 10
+count = count + 5
+count += 1
+print(count)</textarea></div>
+          <p>A name refers to a value; it does not hold a copy that stays linked to another name. After <code>b = a</code>, both names refer to the same 5. Giving <code>a</code> a new value later does not change <code>b</code>:</p>
+          <div class="pyc" data-title="main.py" data-predict='["5", "7"]' data-answer="0"><textarea>a = 5
+b = a
+a = 7
+print(b)</textarea></div>
+          <div class="theory">
+            <div class="panel"><h4>Rules for names</h4>
+              <p>Letters, digits and <code>_</code>; not starting with a digit; no spaces or <code>-</code>. Case matters: <code>Vdd</code> and <code>vdd</code> are different. Python's own keywords (<code>if</code>, <code>for</code>, <code>class</code>, <code>in</code>…) cannot be used.</p></div>
+            <div class="panel"><h4>Good names</h4>
+              <p>Write <code>snake_case</code>: <code>clock_mhz</code>, <code>die_width_mm</code>. Put the unit in the name when there is one: it prevents the most common engineering bug, mixing up ns and ps. Write values that never change in capitals: <code>VREF = 1.8</code>.</p></div>
+          </div>
+          <div class="pyc" data-title="broken_name.py"><textarea>2nd_stage = 3</textarea></div>
+          <p>Fix it by renaming the variable, for example <code>stage_2 = 3</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arith">
+          <h2>3. Arithmetic</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Operator</th><th>Meaning</th><th>Example</th><th>Result</th></tr>
+            <tr><td><code>+ - *</code></td><td>add, subtract, multiply</td><td><code>3 * 4</code></td><td><code>12</code></td></tr>
+            <tr><td><code>/</code></td><td>divide, always gives a float</td><td><code>17 / 5</code></td><td><code>3.4</code></td></tr>
+            <tr><td><code>//</code></td><td>floor division: divide and round <i>down</i></td><td><code>17 // 5</code></td><td><code>3</code></td></tr>
+            <tr><td><code>%</code></td><td>remainder (modulo)</td><td><code>17 % 5</code></td><td><code>2</code></td></tr>
+            <tr><td><code>**</code></td><td>power</td><td><code>2 ** 10</code></td><td><code>1024</code></td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>print(17 / 5, 17 // 5, 17 % 5, 2 ** 10)</textarea></div>
+          <p><code>//</code> and <code>%</code> come as a pair, and you will use them constantly. A memory made of 32-bit words: which word holds bit 37, and which bit of that word is it?</p>
+          <div class="pyc" data-title="main.py"><textarea>bit = 37
+word = bit // 32
+offset = bit % 32
+print("bit", bit, "is bit", offset, "of word", word)</textarea></div>
+          <p>"Round down" means towards minus infinity, not towards zero. That matters for negative numbers, and it is different from C and Verilog, which round towards zero:</p>
+          <div class="pyc" data-title="main.py" data-predict='["-3\n-1", "-4\n1", "-3\n1"]' data-answer="1"><textarea>print(-7 // 2)
+print(-7 % 2)</textarea></div>
+          <p>Python keeps one rule always true: <code>(a // b) * b + a % b == a</code>. With <code>-7 // 2 = -4</code>, the remainder must be <code>1</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="prec">
+          <h2>4. Order of operations</h2>
+          <p>Python follows the order you learnt in school, with <code>**</code> above everything: first brackets, then <code>**</code>, then a minus sign in front of a number, then <code>* / // %</code>, then <code>+ -</code>. Operators of the same level work left to right, except <code>**</code>, which works right to left.</p>
+          <div class="pyc" data-title="main.py" data-predict='["14\n20\n-4\n512", "20\n20\n4\n64", "14\n20\n4\n512"]' data-answer="0"><textarea>print(2 + 3 * 4)
+print((2 + 3) * 4)
+print(-2 ** 2)
+print(2 ** 3 ** 2)</textarea></div>
+          <div class="callout tip"><b>When in doubt, add brackets.</b> <code>(-2) ** 2</code> and <code>2 ** (3 ** 2)</code> say exactly what you mean, and the next reader does not have to remember the table. Brackets cost nothing.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="floats">
+          <h2>5. Decimals and conversions</h2>
+          <p>A <code>float</code> is stored in binary with about 16 significant digits. Most decimal fractions, like 0.1, have no exact binary form (just as 1/3 has no exact decimal form), so they are stored as the nearest binary value. Usually you never notice. Sometimes you do:</p>
+          <div class="pyc" data-title="main.py" data-predict='["True", "False"]' data-answer="1"><textarea>print(0.1 + 0.2 == 0.3)</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>print(0.1 + 0.2)
+print(round(0.1 + 0.2, 3))
+import math
+print(math.isclose(0.1 + 0.2, 0.3))</textarea></div>
+          <div class="callout tip"><b>The rule:</b> never compare floats with <code>==</code>. Compare with a tolerance (<code>math.isclose</code>, or <code>abs(a - b) &lt; 1e-9</code>), and round only when you print. Measurement scripts that compare a simulated delay with <code>==</code> fail for no visible reason.</div>
+          <p>Engineering values are written in scientific notation: <code>15e-15</code> is 15 × 10<sup>−15</sup> (15 fF), <code>2.5e3</code> is 2500. Python prints very large and very small floats the same way.</p>
+          <div class="pyc" data-title="main.py"><textarea>c_load = 15e-15      # 15 fF
+r_on = 2.5e3         # 2.5 kilo-ohm
+tau = r_on * c_load
+print("tau =", tau, "s")
+print("tau =", tau * 1e12, "ps")</textarea></div>
+          <p><b>Converting</b> between types: <code>int()</code>, <code>float()</code> and <code>str()</code>. <code>int()</code> of a float cuts off the decimals; <code>round()</code> goes to the nearest whole number, and exact halves go to the nearest <i>even</i> number, which avoids a bias when many values are rounded.</p>
+          <div class="pyc" data-title="main.py" data-predict='["3\n4\n2", "4\n4\n3", "3\n4\n3"]' data-answer="0"><textarea>print(int(3.99))
+print(round(3.99))
+print(round(2.5))</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>print(int("42") + 1, float("1.8") * 2, str(7) + "nm")</textarea></div>
+          <p>Now the P01 trap can be fixed: <code>input()</code> gives text, so convert it before doing arithmetic.</p>
+          <div class="pyc" data-title="main.py" data-stdin="21
+21"><textarea>a = int(input("First number? "))
+b = int(input("Second number? "))
+print(a + b)</textarea></div>
+          <p>Type <code>1.5</code> as one of the answers and run again: <code>int("1.5")</code> is an error, because the text is not a whole number. Use <code>float()</code> when the user may type a decimal.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bigint">
+          <h2>6. Integers without limits</h2>
+          <p>A Python <code>int</code> has no fixed width: it grows as large as memory allows. That is convenient for calculation, and it is the opposite of hardware, where every register has a fixed number of bits.</p>
+          <div class="pyc" data-title="main.py"><textarea>print(2 ** 64)
+print(2 ** 100)</textarea></div>
+          <p>So when Python models hardware, you must cut results to the register's width yourself with a <b>mask</b>. An 8-bit counter at 255 wraps to 0; Python's <code>255 + 1</code> is simply 256:</p>
+          <div class="pyc" data-title="main.py" data-predict='["256", "0"]' data-answer="1"><textarea>count = 255
+count = (count + 1) &amp; 0xFF
+print(count)</textarea></div>
+          <p><code>&amp; 0xFF</code> keeps the low 8 bits and throws away the rest, exactly as the 8 flip-flops would. You will use this in every Python model of a digital block, including the cocotb testbenches of P19.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bases">
+          <h2>7. Binary, hex and octal</h2>
+          <p>The same number can be written in several bases. Python understands all of them in your code, and can convert both ways:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Base</th><th>In code</th><th>Number to text</th><th>Text to number</th></tr>
+            <tr><td>binary (2)</td><td><code>0b1010</code></td><td><code>bin(10)</code> → <code>'0b1010'</code></td><td><code>int("1010", 2)</code></td></tr>
+            <tr><td>hex (16)</td><td><code>0x1F</code></td><td><code>hex(31)</code> → <code>'0x1f'</code></td><td><code>int("1f", 16)</code></td></tr>
+            <tr><td>octal (8)</td><td><code>0o17</code></td><td><code>oct(15)</code> → <code>'0o17'</code></td><td><code>int("17", 8)</code></td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>print(0b1010, 0x1F, 0o17)
+print(bin(10), hex(255), oct(8))
+print(int("1010", 2), int("ff", 16), int("0x5A", 16))
+print(0b1010_0101)</textarea></div>
+          <p>Underscores may be put anywhere between digits to group them: <code>0b1010_0101</code> is easier to read than <code>0b10100101</code>, and <code>1_000_000</code> than <code>1000000</code>. Hex is the usual way to write register values because each hex digit is exactly four bits. P03 shows how to print with a fixed number of digits, such as <code>0x0B</code> or <code>00001011</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bitwise">
+          <h2>8. Bitwise operators</h2>
+          <p>Bitwise operators work on each bit of a number separately, exactly like a row of logic gates. They are how software reads and writes the registers of a chip.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Operator</th><th>Gate</th><th>Typical use</th></tr>
+            <tr><td><code>a &amp; b</code></td><td>AND</td><td>keep only some bits (a <b>mask</b>); test a bit</td></tr>
+            <tr><td><code>a | b</code></td><td>OR</td><td>set bits</td></tr>
+            <tr><td><code>a ^ b</code></td><td>XOR</td><td>flip (toggle) bits; find the bits that differ</td></tr>
+            <tr><td><code>~a</code></td><td>NOT</td><td>flip every bit (careful: see below)</td></tr>
+            <tr><td><code>a &lt;&lt; n</code>, <code>a &gt;&gt; n</code></td><td>shift</td><td>move bits up or down; <code>1 &lt;&lt; n</code> is a number with only bit n set</td></tr>
+          </table></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Bit explorer</h3><span class="live">LIVE</span></div>
+            <div class="py-bits"></div>
+          </div>
+          <p class="simnote">Click any bit of <code>a</code> or <code>b</code>. Make <code>b</code> = 0b00001111 and watch <code>a &amp; b</code> keep the low four bits of <code>a</code>, <code>a | b</code> set them and <code>a ^ b</code> flip them. Then shift a value with bit 7 set and read the warning.</p>
+          <div class="pyc" data-title="main.py" data-predict='["0b1000 0b1110 0b110", "0b1000 0b1110 0b0110", "0b1110 0b1000 0b110"]' data-answer="0"><textarea>a = 0b1100
+b = 0b1010
+print(bin(a &amp; b), bin(a | b), bin(a ^ b))</textarea></div>
+          <p><code>bin()</code> drops leading zeros, so <code>0b0110</code> prints as <code>0b110</code>. Now the four idioms you will write a thousand times:</p>
+          <div class="pyc" data-title="register.py"><textarea>reg = 0b0000_0000
+reg = reg | (1 &lt;&lt; 3)        # set bit 3
+reg = reg | (1 &lt;&lt; 0)        # set bit 0
+print(bin(reg))
+reg = reg &amp; ~(1 &lt;&lt; 3)       # clear bit 3
+print(bin(reg))
+reg = reg ^ (1 &lt;&lt; 7)        # toggle bit 7
+print(bin(reg))
+print((reg &gt;&gt; 7) &amp; 1)       # read bit 7</textarea></div>
+          <p><code>~</code> needs care. Because Python integers have no fixed width, flipping every bit of 5 does not give an 8-bit pattern; it gives a negative number (in two's complement, <code>~x</code> is always <code>-x - 1</code>). Mask it to the width you mean:</p>
+          <div class="pyc" data-title="main.py" data-predict='["-6\n250", "250\n250", "2\n2"]' data-answer="0"><textarea>print(~5)
+print(~5 &amp; 0xFF)</textarea></div>
+          <p>Inside <code>reg &amp; ~(1 &lt;&lt; 3)</code> the negative number is harmless, because <code>&amp;</code> with a positive <code>reg</code> gives a positive result. Finally, reading a <b>field</b> of several bits: shift it down to bit 0, then mask off the bits above it.</p>
+          <div class="pyc" data-title="fields.py"><textarea>status = 0x5A3C
+version = (status &gt;&gt; 12) &amp; 0xF
+count = (status &gt;&gt; 4) &amp; 0xFF
+print("version", version, "count", count)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bool">
+          <h2>9. True, False and comparisons</h2>
+          <p>Comparisons give a <code>bool</code>: <code>==</code> equal, <code>!=</code> not equal, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>. Remember that <code>=</code> gives a name a value and <code>==</code> asks whether two values are equal. <code>and</code>, <code>or</code> and <code>not</code> combine them; P04 uses all of these to make decisions.</p>
+          <div class="pyc" data-title="main.py" data-predict='["True True False\n2", "True False False\nTrueTrue", "True True False\nTrue"]' data-answer="0"><textarea>print(3 &gt; 2, 0.5 == 1/2, "a" == "A")
+print(True + True)</textarea></div>
+          <p><code>True</code> and <code>False</code> behave as 1 and 0 in arithmetic. That is occasionally handy (counting how many conditions hold) and occasionally a surprise.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>10. Lab: clocks and registers</h2>
+          <p>Two small tools of the kind every chip engineer writes: a clock calculator, and a decoder for the fields of a status register. Each has TODO lines to finish; the checker runs them with several inputs and shows expected against actual output.</p>
+          <p><b>Files</b> (<a href="../labs/p02/p02_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p02lab" role="tablist"><button type="button" data-tab="t0" role="tab">units.py</button><button type="button" data-tab="t1" role="tab">regfield.py</button><button type="button" data-tab="t2" role="tab">check_p02.py</button></div>
+<div class="tabpanel" data-group="p02lab" data-tab="t0"><pre data-copy># P02 lab, part 1: a clock calculator.
+#
+# Ask for a clock frequency in MHz and print four facts about it. For 250 it must print:
+#
+#   Period: 4.0 ns
+#   Half period: 2.0 ns
+#   Cycles in 1 ms: 250000
+#   Data rate at 32 bits per cycle: 8.0 Gbit/s
+#
+# Rules: round the period, half period and data rate to 3 decimal places with round(x, 3);
+# the number of cycles is a whole number: use round(x) with no second argument.
+# Run:    python3 units.py        Check:  python3 check_p02.py
+
+f_mhz = input("Clock frequency in MHz? ")   # TODO: this is text. Turn it into a number first.
+
+period_ns = 0       # TODO: 1 MHz has a period of 1000 ns
+half_ns = 0         # TODO
+cycles_1ms = 0      # TODO: how many periods fit in 1 ms (1 000 000 ns)?
+gbit_s = 0          # TODO: bits per second = bits per cycle * cycles per second; then in Gbit/s
+
+print("Period:", period_ns, "ns")
+print("Half period:", half_ns, "ns")
+print("Cycles in 1 ms:", cycles_1ms)
+print("Data rate at 32 bits per cycle:", gbit_s, "Gbit/s")</pre></div>
+<div class="tabpanel" data-group="p02lab" data-tab="t1" hidden><pre data-copy># P02 lab, part 2: decode a status register.
+#
+# A 16-bit status register has these fields:
+#
+#   bits 15..12  version   (4 bits)
+#   bits 11..4   count     (8 bits)
+#   bit  3       error     (1 bit)
+#   bits 2..0    mode      (3 bits)
+#
+# Ask for the register value in hex (for example 0x5A3C) and print each field, then the
+# register with the error bit cleared, in hex. For 0x5A3C it must print:
+#
+#   version: 5
+#   count: 163
+#   error: 1
+#   mode: 4
+#   with error cleared: 0x5a34
+#
+# Use &gt;&gt;, &amp; and ~ (no strings, no loops). Run: python3 regfield.py   Check: python3 check_p02.py
+
+reg = int(input("Status register (hex)? "), 16)   # int(text, 16) understands "5A3C" and "0x5A3C"
+
+version = (reg &gt;&gt; 12) &amp; 0xF     # done for you: shift the field down to bit 0, then keep 4 bits
+count = 0                       # TODO
+error = 0                       # TODO
+mode = 0                        # TODO
+cleared = reg                   # TODO: clear bit 3, keep every other bit
+
+print("version:", version)
+print("count:", count)
+print("error:", error)
+print("mode:", mode)
+print("with error cleared:", hex(cleared))</pre></div>
+<div class="tabpanel" data-group="p02lab" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""P02 lab checker: runs units.py and regfield.py with several inputs and compares what they print.
+
+usage (in the lab folder):   python3 check_p02.py            checks your programs
+                             python3 check_p02.py solution   checks the reference solutions
+"""
+import subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+PROMPTS = ["Clock frequency in MHz? ", "Status register (hex)? "]
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+def run(script, answer):
+    p = subprocess.run([sys.executable, str(FOLDER / script)], input=answer + "\n", capture_output=True, text=True, timeout=10)
+    out = p.stdout
+    for pr in PROMPTS:
+        out = out.replace(pr, "")
+    return out.strip().splitlines(), p.stderr.strip()
+
+
+def expect_units(f):
+    return [f"Period: {round(1000 / f, 3)} ns", f"Half period: {round(1000 / f / 2, 3)} ns",
+            f"Cycles in 1 ms: {round(f * 1000)}", f"Data rate at 32 bits per cycle: {round(32 * f * 1e6 / 1e9, 3)} Gbit/s"]
+
+
+def expect_reg(r):
+    return [f"version: {(r &gt;&gt; 12) &amp; 0xF}", f"count: {(r &gt;&gt; 4) &amp; 0xFF}", f"error: {(r &gt;&gt; 3) &amp; 1}",
+            f"mode: {r &amp; 7}", f"with error cleared: {hex(r &amp; ~8)}"]
+
+
+def compare(name, got, err, want):
+    if err:
+        check(name, False, err.splitlines()[-1])
+        return
+    bad = [f"expected {w!r}, got {g!r}" for w, g in zip(want, got + [""] * len(want)) if w != g]
+    check(name, not bad, "\n      ".join(bad[:3]))
+
+
+for f in ["250", "133.33", "1"]:
+    got, err = run("units.py", f)
+    compare(f"units.py at {f} MHz", got, err, expect_units(float(f)))
+
+for r in ["0x5A3C", "0xFFFF", "0x0001", "9c2e"]:
+    got, err = run("regfield.py", r)
+    compare(f"regfield.py for {r}", got, err, expect_reg(int(r, 16)))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p2s1" data-key="p02-s1"><label for="p2s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p02
+python3 check_p02.py</pre>
+<pre class="mini">FAIL  units.py at 250 MHz
+      expected 'Period: 4.0 ns', got 'Period: 0 ns'
+      expected 'Half period: 2.0 ns', got 'Half period: 0 ns'
+      expected 'Cycles in 1 ms: 250000', got 'Cycles in 1 ms: 0'
+...
+0 passed, 7 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p2s2" data-key="p02-s2"><label for="p2s2">Finish units.py</label></div>
+          <div class="step-body">
+            <p>First convert the input with <code>float()</code>: a frequency can have decimals. Then work out each value from the comments. Try it by hand with <code>python3 units.py</code> and the answer 250 before running the checker.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="p2s3" data-key="p02-s3"><label for="p2s3">Finish regfield.py, then run the checker until everything passes</label></div>
+          <div class="step-body">
+<pre data-copy>python3 regfield.py
+python3 check_p02.py</pre>
+<pre class="mini">PASS  units.py at 250 MHz
+PASS  units.py at 133.33 MHz
+PASS  units.py at 1 MHz
+PASS  regfield.py for 0x5A3C
+PASS  regfield.py for 0xFFFF
+PASS  regfield.py for 0x0001
+PASS  regfield.py for 9c2e
+
+7 passed, 0 failed</pre>
+            <p>Each field follows the pattern of the <code>version</code> line: shift the field down to bit 0, then <code>&amp;</code> with a mask of as many ones as the field has bits (<code>0xFF</code> for 8 bits, <code>1</code> for 1 bit, <code>0b111</code> for 3).</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre># P02 lab, part 1: reference solution.
+f_mhz = float(input("Clock frequency in MHz? "))
+
+period_ns = round(1000 / f_mhz, 3)
+half_ns = round(1000 / f_mhz / 2, 3)
+cycles_1ms = round(f_mhz * 1000)              # f_mhz million cycles per second, so f_mhz * 1000 per millisecond
+gbit_s = round(32 * f_mhz * 1e6 / 1e9, 3)
+
+print("Period:", period_ns, "ns")
+print("Half period:", half_ns, "ns")
+print("Cycles in 1 ms:", cycles_1ms)
+print("Data rate at 32 bits per cycle:", gbit_s, "Gbit/s")</pre><pre># P02 lab, part 2: reference solution.
+reg = int(input("Status register (hex)? "), 16)
+
+version = (reg &gt;&gt; 12) &amp; 0xF
+count = (reg &gt;&gt; 4) &amp; 0xFF
+error = (reg &gt;&gt; 3) &amp; 1
+mode = reg &amp; 0b111
+cleared = reg &amp; ~(1 &lt;&lt; 3)
+
+print("version:", version)
+print("count:", count)
+print("error:", error)
+print("mode:", mode)
+print("with error cleared:", hex(cleared))</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>units.py</code> and <code>regfield.py</code>, and a screenshot of the checker reporting <b>7 passed</b>.</li>
+            <li>Add one more line to <code>regfield.py</code>: print the register with its <code>mode</code> field changed to 5 and everything else unchanged, in hex (for 0x5A3C: <code>0x5a3d</code>). Explain your expression in one sentence.</li>
+            <li>In the Python shell, work out and write down: 2<sup>32</sup> − 1 in hex; the number of 7.03 mV steps in 1.8 V, as a whole number; and the period in ps of a 2.4 GHz clock, rounded to 1 decimal place.</li>
+            <li>Clear Arcade levels 1-6 and 1-7. For 1-7, write your formula and explain why it is right for a 2 × 2 die.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>11. Arcade: levels 1-6 and 1-7</h2>
+          <p>Two new kinds of level. The game sets some variables before your program runs, and checks your variables afterwards. Then it runs your program again with <b>hidden test values</b>, so the answer typed in as a number does not pass: the program must calculate it.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-6" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-6</span><span class="py-badge">Play</span></div><h4>Register bits</h4><p class="py-line">set and clear bits of a UART control register; hidden tests start from other values</p></a><a class="panel py-card" href="arcade.html?level=1-7" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-7</span><span class="py-badge">Play</span></div><h4>Count the pads</h4><p class="py-line">a formula in w and h for the pads round a die of any size</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-6">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>12. Check yourself</h2>
+          <details><summary>1. What is the type of <code>8 / 4</code>, and of <code>8 // 4</code>?</summary><p><code>8 / 4</code> is the float <code>2.0</code>: <code>/</code> always gives a float. <code>8 // 4</code> is the int <code>2</code>.</p></details>
+          <details><summary>2. What are <code>-7 // 2</code> and <code>-7 % 2</code> in Python? Why do they differ from C?</summary><p><code>-4</code> and <code>1</code>. Python's <code>//</code> rounds towards minus infinity, and the remainder then has the sign of the divisor, so <code>(a // b) * b + a % b == a</code> always. C rounds towards zero, giving -3 and -1.</p></details>
+          <details><summary>3. What are <code>-2 ** 2</code> and <code>2 ** 3 ** 2</code>?</summary><p><code>-4</code> (the power is done before the minus sign) and <code>512</code> (<code>**</code> works right to left: 2<sup>9</sup>).</p></details>
+          <details><summary>4. Why is <code>0.1 + 0.2 == 0.3</code> False, and how should a script compare two floats?</summary><p>0.1, 0.2 and 0.3 have no exact binary form, so each is stored as the nearest binary value and the sum is off in the 17th digit. Compare with a tolerance: <code>math.isclose(a, b)</code> or <code>abs(a - b) &lt; tol</code>.</p></details>
+          <details><summary>5. What are <code>int(2.7)</code>, <code>round(2.7)</code>, <code>round(2.5)</code> and <code>round(3.5)</code>?</summary><p>2, 3, 2 and 4. <code>int()</code> cuts off the decimals; <code>round()</code> goes to the nearest whole number, and exact halves to the nearest even one.</p></details>
+          <details><summary>6. After <code>a = 5</code>, <code>b = a</code>, <code>a = a + 1</code>, what is <code>b</code>?</summary><p>5. <code>b = a</code> attaches <code>b</code> to the value 5; making <code>a</code> refer to a new value afterwards does not change <code>b</code>.</p></details>
+          <details><summary>7. Write expressions that set, clear, toggle and test bit 4 of <code>x</code>.</summary><p><code>x | (1 &lt;&lt; 4)</code>, <code>x &amp; ~(1 &lt;&lt; 4)</code>, <code>x ^ (1 &lt;&lt; 4)</code>, and <code>(x &gt;&gt; 4) &amp; 1</code> (or <code>x &amp; (1 &lt;&lt; 4) != 0</code>).</p></details>
+          <details><summary>8. What is <code>~0x0F</code> in Python, and how do you get the 8-bit result <code>0xF0</code>?</summary><p><code>-16</code>, because <code>~x == -x - 1</code> for Python's unlimited integers. <code>~0x0F &amp; 0xFF</code> gives <code>0xF0</code> (240).</p></details>
+          <details><summary>9. A 16-bit register <code>r</code> has a field in bits 11 to 4. How do you read it?</summary><p><code>(r &gt;&gt; 4) &amp; 0xFF</code>: shift the field down to bit 0, then keep its 8 bits.</p></details>
+          <details><summary>10. What do <code>int("1F", 16)</code>, <code>int("0x1F", 16)</code> and <code>int("1F")</code> give?</summary><p>31, 31, and a <code>ValueError</code>: without a base, <code>int()</code> expects decimal digits.</p></details>
+          <details><summary>11. A Python model of an 8-bit counter does <code>count += 1</code>. What goes wrong at 255, and how do you fix it?</summary><p>It becomes 256, which an 8-bit register cannot hold. Write <code>count = (count + 1) &amp; 0xFF</code> to wrap to 0 as the hardware does.</p></details>
+          <details><summary>12. Which are valid names: <code>2nd_stage</code>, <code>stage_2</code>, <code>stage-2</code>, <code>_tmp</code>, <code>class</code>?</summary><p>Only <code>stage_2</code> and <code>_tmp</code>. A name cannot start with a digit or contain <code>-</code> (that is a minus), and <code>class</code> is a keyword.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p01-first-steps.html"><small>← Previous</small>P01 · First steps</a>
+            <a class="panel" href="index.html#p03" style="text-align:right"><small>Next →</small>P03 · Strings and text (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P02 · Numbers, variables and operators · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/bits.js"></script>
+</body>
+</html>
