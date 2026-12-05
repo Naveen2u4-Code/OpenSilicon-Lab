@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P05 · Functions · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P05 of Python for chip engineers: def and return, parameters, default and keyword arguments, local and global scope, docstrings, functions as values, a first look at recursion, and lambda. Runnable code, a tracer that steps into function calls, a lab that builds a library of bit helpers (parity, Gray code, two's complement) and the World 1 boss level of the Python Arcade.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p05-functions.html" class="active">P05</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P05 Functions</div>
+      <h1>P05 · Functions</h1>
+      <p class="lede">A function is a piece of code with a name. You write it once, test it once, and use it wherever you need it, the same way a standard cell is designed once and placed thousands of times. Functions are how programs stay readable as they grow: instead of 300 lines in one block you have twenty small, named steps. This lesson covers writing them, passing values in, getting results out, and the rules for which variables a function can see. It ends World 1 of the Arcade.</p>
+      <div class="tagline">
+        <span>Phase 1 · Basics</span><span>20 runnable examples</span><span>Function tracer</span><span>Lab with a checker</span><span>Arcade levels 1-13 to 1-15 (boss)</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#def">Defining and calling</a></li>
+          <li><a href="#return">return</a></li>
+          <li><a href="#params">Parameters and arguments</a></li>
+          <li><a href="#scope">Scope: local and global</a></li>
+          <li><a href="#tracer">Step into a function</a></li>
+          <li><a href="#docs">Docstrings and building up</a></li>
+          <li><a href="#recursion">Recursion, a first look</a></li>
+          <li><a href="#lambda">Functions as values, lambda</a></li>
+          <li><a href="#lab">Lab: a library of bit helpers</a></li>
+          <li><a href="#arcade">Arcade: the World 1 boss</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="def">
+          <h2>1. Defining and calling a function</h2>
+          <p><code>def</code> creates a function: a name, the <b>parameters</b> it takes in brackets, a colon, and an indented body. Defining a function does not run it. It runs each time it is <b>called</b>, by writing its name with brackets, and the values in the brackets (the <b>arguments</b>) are given to the parameters.</p>
+          <div class="pyc" data-title="main.py"><textarea>def banner(title):
+    print("=" * 24)
+    print(title)
+    print("=" * 24)
+
+banner("Synthesis")
+banner("Place and route")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["start", "========================\nstart", "nothing at all"]' data-answer="0" data-q="Predict first: the function is defined but never called. What is printed?"><textarea>def banner(title):
+    print("=" * 24)
+    print(title)
+
+print("start")</textarea></div>
+          <p>You have been calling functions since P01: <code>print()</code>, <code>len()</code>, <code>int()</code> and <code>input()</code> are all functions somebody else defined. Now you can make your own.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="return">
+          <h2>2. return</h2>
+          <p><code>return</code> hands a value back to whoever called the function and ends the function there. The call then <i>is</i> that value: you can store it, print it, or use it in a calculation, exactly like <code>len("clk")</code>.</p>
+          <div class="pyc" data-title="main.py"><textarea>def period_ns(mhz):
+    return 1000 / mhz
+
+t = period_ns(250)
+print(t)
+print(period_ns(100) * 2)</textarea></div>
+          <p>Printing and returning are different things, and mixing them up is the most common beginner bug with functions. <code>print</code> shows a value to a person; <code>return</code> gives it to the program.</p>
+          <div class="pyc" data-title="main.py" data-predict='["8\n8", "8\nNone", "None"]' data-answer="1" data-q="Predict first: this function prints its answer instead of returning it. What is printed?"><textarea>def double(x):
+    print(x * 2)
+
+y = double(4)
+print(y)</textarea></div>
+          <p>A function with no <code>return</code> (or a bare <code>return</code>) gives back the special value <code>None</code>, "nothing". Trying to calculate with <code>None</code> fails, usually far away from the real mistake:</p>
+          <div class="pyc" data-title="broken_return.py"><textarea>def area(w, h):
+    w * h
+
+print(area(3, 4) + 1)</textarea></div>
+          <p>Because <code>return</code> ends the function, a chain of checks needs no <code>elif</code>: the first matching <code>return</code> wins.</p>
+          <div class="pyc" data-title="main.py"><textarea>def grade(slack):
+    if slack &lt; 0:
+        return "VIOLATED"
+    if slack &lt; 0.05:
+        return "marginal"
+    return "met"
+
+print(grade(-0.1), grade(0.02), grade(0.3))</textarea></div>
+          <p>To return several values, separate them with commas; the caller unpacks them into several variables. (This is a tuple, covered in P06.)</p>
+          <div class="pyc" data-title="main.py"><textarea>def split_byte(x):
+    return x &gt;&gt; 4, x &amp; 0xF
+
+hi, lo = split_byte(0xA7)
+print(hi, lo)
+print(f"{hi:X} {lo:X}")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="params">
+          <h2>3. Parameters and arguments</h2>
+          <p>A parameter can have a <b>default value</b>, used when the caller leaves that argument out. Callers can also pass arguments by name, as <b>keyword arguments</b>, in any order. Keyword arguments make calls self-explaining: <code>to_hex(10, prefix=False)</code> says more than <code>to_hex(10, 2, False)</code>.</p>
+          <div class="pyc" data-title="main.py" data-predict='["0x0A\n0x000A\n0A\n0x0000BEEF", "0xA\n0x000A\nA\n0xBEEF", "0x0A\n0x0A\n0A\n0x0000BEEF"]' data-answer="0"><textarea>def to_hex(value, digits=2, prefix=True):
+    text = f"{value:0{digits}X}"
+    return "0x" + text if prefix else text
+
+print(to_hex(10))
+print(to_hex(10, 4))
+print(to_hex(10, prefix=False))
+print(to_hex(digits=8, value=48879))</textarea></div>
+          <p>Parameters with defaults must come after those without. Leaving out an argument that has no default is an error, and the message names it:</p>
+          <div class="pyc" data-title="broken_args.py"><textarea>def to_hex(value, digits=2, prefix=True):
+    text = f"{value:0{digits}X}"
+    return "0x" + text if prefix else text
+
+print(to_hex(digits=4))</textarea></div>
+          <div class="callout tip"><b>A trap for later:</b> never use a list or dictionary as a default value, as in <code>def add(item, seen=[])</code>. The default is made once, when the function is defined, and shared by every call. P06 shows the effect and the fix (<code>seen=None</code>).</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="scope">
+          <h2>4. Scope: local and global</h2>
+          <p>Variables created inside a function are <b>local</b>: they exist only while the function runs and are invisible outside it. A variable assigned inside a function is local even if a <b>global</b> variable (one made at the top level of the file) has the same name.</p>
+          <div class="pyc" data-title="main.py" data-predict='["False 1.8", "False 1.2", "True 1.8"]' data-answer="0"><textarea>vdd = 1.8
+
+def check(v):
+    vdd = 1.2
+    return v &lt; vdd
+
+print(check(1.5), vdd)</textarea></div>
+          <p>Inside <code>check()</code>, <code>vdd</code> is a new local variable set to 1.2, so 1.5 &lt; 1.2 is False; the global <code>vdd</code> is untouched. A function may <i>read</i> a global variable, but as soon as it assigns to a name anywhere in its body, that name is local for the whole function, which gives this confusing error:</p>
+          <div class="pyc" data-title="broken_scope.py"><textarea>count = 0
+
+def bump():
+    count = count + 1
+
+bump()</textarea></div>
+          <p>Python has a <code>global</code> statement to allow it, but the cleaner fix is to pass the value in and return the new value. The function then depends only on its arguments, which makes it easy to test:</p>
+          <div class="pyc" data-title="main.py"><textarea>def bump(count):
+    return count + 1
+
+count = 0
+count = bump(count)
+count = bump(count)
+print(count)</textarea></div>
+          <div class="callout tip"><b>In hardware terms.</b> A good function is like a well-designed module: everything it uses comes in through its ports (parameters) and everything it produces goes out through its ports (return values). A function that reads and writes global variables is like a module that pokes at signals by hierarchical name: it works, until someone changes something far away.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tracer">
+          <h2>5. Step into a function</h2>
+          <p>The tracer from P04 follows function calls too. When the highlighted line is inside a function, the table shows that function's <b>local</b> variables only, and the line above it says which function is running. Watch the global variables disappear from the table when a call starts and come back when it returns.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Function tracer</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-presets="{&quot;calling a function&quot;: &quot;def period_ns(mhz):\n    t = 1000 / mhz\n    return t\n\na = period_ns(250)\nb = period_ns(500)\nprint(a, b)&quot;, &quot;return early&quot;: &quot;def grade(slack):\n    if slack &lt; 0:\n        return \&quot;VIOLATED\&quot;\n    return \&quot;met\&quot;\n\nprint(grade(-0.1))\nprint(grade(0.3))&quot;, &quot;local and global&quot;: &quot;vdd = 1.8\n\ndef check(v):\n    vdd = 1.2\n    return v &lt; vdd\n\nok = check(1.5)\nprint(ok, vdd)&quot;, &quot;recursion&quot;: &quot;def to_bin(n):\n    if n &lt; 2:\n        return str(n)\n    return to_bin(n // 2) + str(n % 2)\n\nprint(to_bin(6))&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>calling a function</b>, notice that Python jumps from line 5 to line 2 and back, and that <code>t</code> exists only inside the call. In <b>local and global</b>, the table inside <code>check()</code> shows a <code>vdd</code> of 1.2, while back outside it is 1.8 again. In <b>recursion</b>, <code>to_bin()</code> calls itself: the tracer shows how many calls deep it is, each call with its own <code>n</code>. Then the calls finish in reverse order, and you can watch each one return its piece of the answer: <code>'1'</code>, then <code>'11'</code>, then <code>'110'</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="docs">
+          <h2>6. Docstrings, and building functions from functions</h2>
+          <p>A string written as the first line of a function's body is its <b>docstring</b>: what the function does, what it takes and what it returns. Python keeps it with the function, and <code>help()</code> and code editors show it. Write one for every function that someone else (or you, in six months) will call.</p>
+          <div class="pyc" data-title="main.py"><textarea>def gray(n):
+    """Return the Gray code of n: n XOR (n &gt;&gt; 1)."""
+    return n ^ (n &gt;&gt; 1)
+
+print(gray.__doc__)
+help(gray)</textarea></div>
+          <p>Functions can call other functions, so a program becomes layers of small, tested pieces. An estimate of how many dies fit on a wafer (the full cost and yield model is on the <a href="../product.html">From die to product</a> page):</p>
+          <div class="pyc" data-title="dies.py"><textarea>import math
+
+def die_area(w, h):
+    """Area of a w x h mm die, in mm squared."""
+    return w * h
+
+def gross_dies(wafer_mm, w, h):
+    """Rough number of whole dies on a wafer: wafer area / die area, minus the loss at the edge."""
+    a = die_area(w, h)
+    return int(math.pi * (wafer_mm / 2) ** 2 / a - math.pi * wafer_mm / math.sqrt(2 * a))
+
+print(gross_dies(300, 10, 10))
+print(gross_dies(200, 5, 5))</textarea></div>
+          <div class="callout tip"><b>Try it:</b> how many 2 mm × 2 mm dies fit on a 200 mm wafer? Add a function <code>cost_per_die(wafer_cost, wafer_mm, w, h)</code> that uses <code>gross_dies</code>, and work out the cost of each die from a $3000 wafer.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="recursion">
+          <h2>7. Recursion, a first look</h2>
+          <p>A function may call itself. This is <b>recursion</b>, and it suits problems that contain a smaller copy of themselves. The binary digits of n are the binary digits of n // 2, followed by the last digit n % 2. Every recursive function needs a <b>base case</b> that stops without calling itself: here, a number below 2 is its own single digit.</p>
+          <div class="pyc" data-title="main.py"><textarea>def to_bin(n):
+    if n &lt; 2:
+        return str(n)
+    return to_bin(n // 2) + str(n % 2)
+
+print(to_bin(11), to_bin(255), to_bin(0))</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["3\n2\n1\ngo", "go\n1\n2\n3", "3\n2\n1\n0\ngo"]' data-answer="0"><textarea>def countdown(n):
+    if n == 0:
+        print("go")
+        return
+    print(n)
+    countdown(n - 1)
+
+countdown(3)</textarea></div>
+          <p>Without a base case, the calls never stop. Python allows about 1000 calls deep and then gives up:</p>
+          <div class="pyc" data-title="broken_recursion.py"><textarea>def to_bin(n):
+    return to_bin(n // 2) + str(n % 2)
+
+print(to_bin(5))</textarea></div>
+          <p>Anything written with recursion can also be written with a loop, and in Python the loop is usually faster. Recursion becomes the natural choice for nested structures, such as a design hierarchy of modules inside modules, which is where it returns in phase 3.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lambda">
+          <h2>8. Functions as values, and lambda</h2>
+          <p>A function is a value like any other: it can be stored in a variable or passed to another function. Note the difference between <code>gray</code> (the function itself) and <code>gray(3)</code> (calling it):</p>
+          <div class="pyc" data-title="main.py"><textarea>def table(f, bits):
+    for n in range(2 ** bits):
+        print(n, f(n))
+
+def gray(n):
+    return n ^ (n &gt;&gt; 1)
+
+table(gray, 2)</textarea></div>
+          <p>A <code>lambda</code> is a small function written inside an expression: <code>lambda n: n ^ (n &gt;&gt; 1)</code> takes <code>n</code> and returns the expression. It is handy for a short, one-off function you pass to another function:</p>
+          <div class="pyc" data-title="main.py"><textarea>def table(f, bits):
+    for n in range(2 ** bits):
+        print(n, f(n))
+
+table(lambda n: n ^ (n &gt;&gt; 1), 2)</textarea></div>
+          <p>The most common use is the <code>key=</code> argument of <code>sorted()</code>, <code>min()</code> and <code>max()</code>, which says what to compare:</p>
+          <div class="pyc" data-title="main.py"><textarea>nets = "clk rst_n data_in q".split()
+print(sorted(nets))
+print(sorted(nets, key=len))
+print(max(nets, key=lambda name: name.count("_")))
+
+square = lambda x: x * x
+print(square(12))</textarea></div>
+          <p>Use <code>def</code> for anything you would like to give a name and a docstring; keep <code>lambda</code> for one-line keys and callbacks.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: a library of bit helpers</h2>
+          <p>A <b>library</b> is a file of functions that other programs use. <code>bitlib.py</code> collects helpers that turn up again and again in hardware scripts: parity, Gray code (used for FIFO pointers that cross clock domains), two's complement and fixed-width binary text. <code>count_ones()</code> is finished as an example. <code>gray_table.py</code> then <b>imports</b> the library and uses it; <code>from bitlib import gray</code> makes the function <code>gray</code> from the file <code>bitlib.py</code> available, and P11 covers modules fully. The checker calls your functions directly, with hundreds of values each.</p>
+          <p><b>Files</b> (<a href="../labs/p05/p05_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p05lab" role="tablist"><button type="button" data-tab="t0" role="tab">bitlib.py</button><button type="button" data-tab="t1" role="tab">gray_table.py</button><button type="button" data-tab="t2" role="tab">check_p05.py</button></div>
+<div class="tabpanel" data-group="p05lab" data-tab="t0"><pre data-copy>"""bitlib: small helpers for working with bits, the kind every chip engineer's scripts end up needing.
+
+P05 lab, part 1. count_ones() is finished, as an example. Write the other functions so that each one
+RETURNS its answer (none of them should print anything), and give each one a docstring.
+Check:  python3 check_p05.py
+"""
+
+
+def count_ones(x):
+    """Return how many bits of the whole number x (0 or more) are 1."""
+    ones = 0
+    while x:
+        ones += x &amp; 1
+        x &gt;&gt;= 1
+    return ones
+
+
+def parity(x):
+    """Return 1 if x has an odd number of 1 bits, else 0 (even parity gives 0)."""
+    pass   # TODO: one line, using count_ones()
+
+
+def gray(n):
+    """Return the Gray code of n: n XOR (n shifted right by one)."""
+    pass   # TODO
+
+
+def gray_to_bin(g):
+    # TODO: the docstring, then the body.
+    # Undo the Gray code: the result is g XOR (g &gt;&gt; 1) XOR (g &gt;&gt; 2) XOR ... until the shifted value is 0.
+    pass
+
+
+def to_twos(value, bits=8):
+    """Return the bits-wide two's-complement code of value, as a number from 0 to 2**bits - 1.
+
+    to_twos(-1) == 255, to_twos(-1, 4) == 15, to_twos(5, bits=16) == 5
+    """
+    pass   # TODO: one line, with a mask (P02)
+
+
+def from_twos(code, bits=8):
+    """Return the signed value of a bits-wide two's-complement code: the reverse of to_twos().
+
+    from_twos(255) == -1, from_twos(0b1000, 4) == -8, from_twos(127) == 127
+    """
+    pass   # TODO: if the top bit (bit bits-1) is 1, the value is code - 2**bits
+
+
+def fmt_bin(x, bits=8):
+    """Return x as a string of exactly bits binary digits: fmt_bin(5) == '00000101', fmt_bin(5, 3) == '101'."""
+    pass   # TODO: an f-string; a format spec may itself contain {bits}</pre></div>
+<div class="tabpanel" data-group="p05lab" data-tab="t1" hidden><pre data-copy># P05 lab, part 2: use the library.
+#
+# Ask for a number of bits (1 to 8) and print one row for every number that fits, using the
+# functions from bitlib.py. For 3 bits the rows are:
+#
+#     0  000  000  0
+#     1  001  001  1
+#     2  010  011  1
+#     3  011  010  0
+#     ...
+#     7  111  100  1
+#
+# The columns: n right-aligned in 3 characters, two spaces, n in binary, two spaces, its Gray code
+# in binary, two spaces, its parity. The header line is printed for you and the checker skips it.
+# Run:  python3 gray_table.py      Check:  python3 check_p05.py
+
+from bitlib import fmt_bin, gray, parity     # the functions from bitlib.py in this folder
+
+bits = int(input("Bits (1-8)? "))
+
+print(f"{'n':&gt;3}  {'bin':&lt;{bits}}  {'gray':&lt;{bits}}  parity")
+# TODO: a for loop over every number from 0 to 2**bits - 1, printing one row each</pre></div>
+<div class="tabpanel" data-group="p05lab" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""P05 lab checker: calls every function in bitlib.py with many values, then runs gray_table.py.
+
+usage (in the lab folder):   python3 check_p05.py            checks your programs
+                             python3 check_p05.py solution   checks the reference solutions
+"""
+import contextlib, importlib.util, io, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+# load bitlib.py from the folder being checked
+spec = importlib.util.spec_from_file_location("bitlib", FOLDER / "bitlib.py")
+lib = importlib.util.module_from_spec(spec)
+try:
+    spec.loader.exec_module(lib)
+except Exception as e:
+    print(f"FAIL  bitlib.py does not load: {type(e).__name__}: {e}")
+    sys.exit(1)
+
+
+def test(fname, cases):
+    """cases: list of (args, kwargs, expected). Reports the first wrong answer, and any printing."""
+    f = getattr(lib, fname, None)
+    if f is None:
+        check(fname, False, f"bitlib.py has no function called {fname}")
+        return
+    printed = io.StringIO()
+    for args, kw, want in cases:
+        call = f"{fname}({', '.join([repr(a) for a in args] + [f'{k}={v!r}' for k, v in kw.items()])})"
+        try:
+            with contextlib.redirect_stdout(printed):
+                got = f(*args, **kw)
+        except Exception as e:
+            check(fname, False, f"{call} stopped with {type(e).__name__}: {e}")
+            return
+        if got != want or type(got) is not type(want):
+            extra = "  (None means the function has no return, or returned nothing)" if got is None else ""
+            check(fname, False, f"{call} returned {got!r}, expected {want!r}{extra}")
+            return
+    if printed.getvalue():
+        check(fname, False, f"{fname} printed {printed.getvalue()[:40]!r}: it should only return its answer")
+        return
+    check(f"{fname} ({len(cases)} cases)", True)
+
+
+def ones(x):
+    return bin(x).count("1")
+
+
+test("count_ones", [((x,), {}, ones(x)) for x in range(300)])
+test("parity", [((x,), {}, ones(x) % 2) for x in range(1024)])
+test("gray", [((x,), {}, x ^ (x &gt;&gt; 1)) for x in range(1024)])
+test("gray_to_bin", [((x ^ (x &gt;&gt; 1),), {}, x) for x in range(1024)])
+test("to_twos", [((v,), {}, v % 256) for v in range(-128, 128)] + [((v, 4), {}, v % 16) for v in range(-8, 8)]
+     + [((v,), {"bits": 16}, v % 65536) for v in (-32768, -1, 0, 1, 1234, 32767)])
+test("from_twos", [((c,), {}, c - 256 if c &gt;= 128 else c) for c in range(256)] + [((c, 4), {}, c - 16 if c &gt;= 8 else c) for c in range(16)]
+     + [((c,), {"bits": 12}, c - 4096 if c &gt;= 2048 else c) for c in (0, 1, 2047, 2048, 4095)])
+test("fmt_bin", [((x,), {}, format(x, "08b")) for x in range(256)] + [((x, 3), {}, format(x, "03b")) for x in range(8)]
+     + [((5,), {"bits": 12}, "000000000101")])
+
+missing = [n for n in ("count_ones", "parity", "gray", "gray_to_bin", "to_twos", "from_twos", "fmt_bin")
+           if not (getattr(lib, n, None) and (getattr(lib, n).__doc__ or "").strip())]
+check("every function has a docstring", not missing, f"no docstring: {', '.join(missing)}")
+
+
+# gray_table.py, run in the folder being checked so that "from bitlib import ..." finds that folder's bitlib.py
+def table(bits):
+    return [f"{n:&gt;3}  {n:0{bits}b}  {n ^ (n &gt;&gt; 1):0{bits}b}  {ones(n) % 2}" for n in range(2 ** bits)]
+
+
+for bits in (3, 1, 5):
+    try:
+        p = subprocess.run([sys.executable, "gray_table.py"], cwd=FOLDER, input=f"{bits}\n", capture_output=True, text=True, timeout=10)
+        got = p.stdout.replace("Bits (1-8)? ", "").rstrip("\n").splitlines()[1:]
+        err = p.stderr.strip()
+    except subprocess.TimeoutExpired:
+        got, err = [], "still running after 10 seconds"
+    want = table(bits)
+    if err:
+        check(f"gray_table.py for {bits} bits", False, err.splitlines()[-1])
+    else:
+        bad = [f"row {i}: expected {w!r}, got {g!r}" for i, (w, g) in enumerate(zip(want, got + [""] * len(want))) if w != g]
+        if len(got) &gt; len(want):
+            bad.append(f"extra lines: {got[len(want):][:2]!r}")
+        check(f"gray_table.py for {bits} bits", not bad, "\n      ".join(bad[:2]))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p5s1" data-key="p05-s1"><label for="p5s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p05
+python3 check_p05.py</pre>
+<pre class="mini">PASS  count_ones (300 cases)
+FAIL  parity
+      parity(0) returned None, expected 0  (None means the function has no return, or returned nothing)
+...
+1 passed, 10 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p5s2" data-key="p05-s2"><label for="p5s2">Write the functions in bitlib.py, one at a time</label></div>
+          <div class="step-body"><p>Run the checker after each one. You can also try a function by hand in the interactive interpreter: start <code>python3</code> in the lab folder, then <code>from bitlib import gray</code> and <code>gray(5)</code>. Use what P02 taught: <code>value &amp; ((1 &lt;&lt; bits) - 1)</code> keeps the lowest <code>bits</code> bits, which is exactly two's complement for negative numbers. A format spec can contain another value in braces: <code>f"{x:0{bits}b}"</code>.</p></div>
+          <div class="step"><input type="checkbox" id="p5s3" data-key="p05-s3"><label for="p5s3">Finish gray_table.py, then run the checker until everything passes</label></div>
+          <div class="step-body">
+<pre data-copy>python3 gray_table.py
+python3 check_p05.py</pre>
+<pre class="mini">PASS  count_ones (300 cases)
+PASS  parity (1024 cases)
+PASS  gray (1024 cases)
+PASS  gray_to_bin (1024 cases)
+PASS  to_twos (278 cases)
+PASS  from_twos (277 cases)
+PASS  fmt_bin (265 cases)
+PASS  every function has a docstring
+PASS  gray_table.py for 3 bits
+PASS  gray_table.py for 1 bits
+PASS  gray_table.py for 5 bits
+
+11 passed, 0 failed</pre>
+            <p>Look at the Gray column of the table: from one row to the next exactly one bit changes, including from the last row back to the first. That is the whole point of Gray code, and the reason it is used for counters whose value is read in another clock domain.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre>"""bitlib: small helpers for working with bits. P05 lab, reference solution."""
+
+
+def count_ones(x):
+    """Return how many bits of the whole number x (0 or more) are 1."""
+    ones = 0
+    while x:
+        ones += x &amp; 1
+        x &gt;&gt;= 1
+    return ones
+
+
+def parity(x):
+    """Return 1 if x has an odd number of 1 bits, else 0 (even parity gives 0)."""
+    return count_ones(x) % 2
+
+
+def gray(n):
+    """Return the Gray code of n: n XOR (n shifted right by one)."""
+    return n ^ (n &gt;&gt; 1)
+
+
+def gray_to_bin(g):
+    """Return the number whose Gray code is g: the reverse of gray()."""
+    n = g
+    shift = g &gt;&gt; 1
+    while shift:
+        n ^= shift
+        shift &gt;&gt;= 1
+    return n
+
+
+def to_twos(value, bits=8):
+    """Return the bits-wide two's-complement code of value, as a number from 0 to 2**bits - 1.
+
+    to_twos(-1) == 255, to_twos(-1, 4) == 15, to_twos(5, bits=16) == 5
+    """
+    return value &amp; ((1 &lt;&lt; bits) - 1)
+
+
+def from_twos(code, bits=8):
+    """Return the signed value of a bits-wide two's-complement code: the reverse of to_twos().
+
+    from_twos(255) == -1, from_twos(0b1000, 4) == -8, from_twos(127) == 127
+    """
+    if (code &gt;&gt; (bits - 1)) &amp; 1:
+        return code - (1 &lt;&lt; bits)
+    return code
+
+
+def fmt_bin(x, bits=8):
+    """Return x as a string of exactly bits binary digits: fmt_bin(5) == '00000101', fmt_bin(5, 3) == '101'."""
+    return f"{x:0{bits}b}"</pre><pre># P05 lab, part 2: reference solution.
+from bitlib import fmt_bin, gray, parity
+
+bits = int(input("Bits (1-8)? "))
+
+print(f"{'n':&gt;3}  {'bin':&lt;{bits}}  {'gray':&lt;{bits}}  parity")
+for n in range(2 ** bits):
+    print(f"{n:&gt;3}  {fmt_bin(n, bits)}  {fmt_bin(gray(n), bits)}  {parity(n)}")</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>bitlib.py</code> and <code>gray_table.py</code>, and a screenshot of the checker reporting <b>11 passed</b>.</li>
+            <li>Add <code>sign_extend(code, from_bits, to_bits)</code> to the library: it widens a two's-complement code, so <code>sign_extend(0b1010, 4, 8)</code> returns <code>0b11111010</code>. Write it using <code>from_twos</code> and <code>to_twos</code>, in one line.</li>
+            <li>Write <code>parity</code> a second way, with recursion: the parity of x is the lowest bit XOR the parity of <code>x &gt;&gt; 1</code>. What is the base case?</li>
+            <li>In a short paragraph: why does the checker test functions by calling them, instead of running the file and reading what it prints? What does that mean for how you write functions?</li>
+            <li>Clear Arcade levels 1-13, 1-14 and the boss, 1-15.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>10. Arcade: levels 1-13 to 1-15, the World 1 boss</h2>
+          <p>The last three levels of Power-on Island need your own functions. In 1-13 Bit Bot's right-turn motor has failed, so you build <code>turn_right()</code> yourself. 1-14 drives a spiral with one function and a parameter. The boss, 1-15, probes two rings of pads with a function that <b>returns</b> its count. Clear it to complete World 1.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-13" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-13</span><span class="py-badge">Play</span></div><h4>Routines</h4><p class="py-line">define turn_right() from three left turns, and a climb() routine for a staircase</p></a><a class="panel py-card" href="arcade.html?level=1-14" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-14</span><span class="py-badge">Play</span></div><h4>Spiral in</h4><p class="py-line">one function with a length parameter drives every side of a spiral</p></a><a class="panel py-card" href="arcade.html?level=1-15" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-15</span><span class="py-badge">Play</span></div><h4>Boss: the full pad ring</h4><p class="py-line">ring(length) returns how many pads it probed; add up two rings</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-13">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>11. Check yourself</h2>
+          <details><summary>1. What is the difference between a parameter and an argument?</summary><p>A parameter is the name in the <code>def</code> line; an argument is the value given in a call. In <code>def area(w, h)</code> and <code>area(3, 4)</code>, <code>w</code> and <code>h</code> are parameters and 3 and 4 are arguments.</p></details>
+          <details><summary>2. What does a function without <code>return</code> give back?</summary><p><code>None</code>.</p></details>
+          <details><summary>3. <code>def f(x): print(x * 2)</code>. What does <code>f(3) + 1</code> do?</summary><p>It prints 6, then fails with a TypeError: <code>f(3)</code> is <code>None</code>, and <code>None + 1</code> is not allowed.</p></details>
+          <details><summary>4. With <code>def to_hex(value, digits=2, prefix=True)</code>, which calls are valid: <code>to_hex(5)</code>, <code>to_hex(prefix=False)</code>, <code>to_hex(5, prefix=False, digits=4)</code>, <code>to_hex(value=5, 4)</code>?</summary><p>The first and third. The second leaves out <code>value</code>, which has no default; the fourth puts a positional argument after a keyword argument, a SyntaxError.</p></details>
+          <details><summary>5. Why does assigning to a global variable inside a function not change it?</summary><p>Assignment inside a function creates a local variable with that name. The global one is untouched. Pass the value in and return the new one (or, rarely, use <code>global</code>).</p></details>
+          <details><summary>6. What is an UnboundLocalError?</summary><p>The function assigns to a name, which makes it local for the whole function, but reads it before the assignment has happened, as in <code>count = count + 1</code>.</p></details>
+          <details><summary>7. Where does a docstring go, and how do you read it?</summary><p>As a string on the first line of the function's body. <code>help(f)</code> shows it, and so does <code>f.__doc__</code>.</p></details>
+          <details><summary>8. What are the two parts every recursive function needs?</summary><p>A base case that returns without calling itself, and a recursive case that calls itself on a smaller problem, getting closer to the base case each time.</p></details>
+          <details><summary>9. What is the difference between <code>gray</code> and <code>gray(5)</code>?</summary><p><code>gray</code> is the function itself, a value that can be passed around; <code>gray(5)</code> calls it and is the value it returns.</p></details>
+          <details><summary>10. Rewrite <code>lambda w: w.upper()</code> with <code>def</code>.</summary><p><code>def shout(w):</code> / <code>&nbsp;&nbsp;&nbsp;&nbsp;return w.upper()</code>.</p></details>
+          <details><summary>11. What does <code>max("clk q data_in".split(), key=len)</code> return?</summary><p><code>'data_in'</code>, the longest name.</p></details>
+          <details><summary>12. A function returns <code>a, b</code>. How do you get the two values?</summary><p>Unpack them: <code>x, y = f()</code>.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p04-decisions-loops.html"><small>← Previous</small>P04 · Decisions and loops</a>
+            <a class="panel" href="index.html#p06" style="text-align:right"><small>Next →</small>P06 · Lists and tuples (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P05 · Functions · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+</body>
+</html>

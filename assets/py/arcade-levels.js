@@ -28,8 +28,34 @@ var DIE = {
     var blocks = [];
     for (var x = 0; x < 10; x++) blocks.push([x, 0], [x, 2]);
     return { w: 10, h: 3, bot: [0, 1, "E"], pads: [[k, 1]], blocks: blocks };
+  },
+  // a staircase going down to the right, n steps, a pad at the end of each step
+  stairs: function (n) {
+    var pads = [], blocks = [];
+    for (var y = 0; y <= n; y++) for (var x = 0; x <= n; x++) if (y >= x + 1 || x >= y + 2) blocks.push([x, y]);
+    for (var k = 1; k <= n; k++) pads.push([k, k]);
+    return { w: n + 1, h: n + 1, bot: [0, 0, "E"], pads: pads, blocks: blocks };
+  },
+  // an open n x n die; pads scattered over it (never on Bit Bot's start square)
+  spiral: function (n) {
+    var pads = [];
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if ((x || y) && (x * 7 + y * 3) % 5 < 2) pads.push([x, y]);
+    return { w: n, h: n, bot: [0, 0, "E"], pads: pads, blocks: [] };
+  },
+  // two rings of pads on an n x n die: the edge and the ring two squares in, with a keep-out band between them
+  // (one gap at [1, 2] to get from one to the other) and the core in the middle
+  rings: function (n) {
+    var pads = [], blocks = [];
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var off = Math.min(x, y, n - 1 - x, n - 1 - y), corner = (x === off || x === n - 1 - off) && (y === off || y === n - 1 - off);
+      if (off === 1 && !(x === 1 && y === 2)) blocks.push([x, y]);
+      else if (off >= 3) blocks.push([x, y]);
+      else if ((off === 0 || off === 2) && !corner && (x * 5 + y * 3) % 7 !== 0) pads.push([x, y]);
+    }
+    return { w: n, h: n, bot: [0, 0, "E"], pads: pads, blocks: blocks };
   }
 };
+var BOSS = [9, 11, 8, 10].map(function (n) { return DIE.rings(n); });
 window.ARCADE = {
   worlds: [
     { n: 1, name: "Power-on Island", color: "#1f9d6b", phase: "Basics (P01–P05)" },
@@ -129,9 +155,32 @@ window.ARCADE = {
       start: "steps = 0\n",
       par: 6, checks: [{ t: "pads" }, { t: "noextra" }, { t: "var", name: "steps", values: [6, 2, 9, 4], why: "Add 1 to steps every time Bit Bot moves, and only then." }, { t: "printed", text: "Pad found after {steps} squares" }],
       hint: "while not on_pad(): move() and steps += 1. When the loop ends Bit Bot is on the pad: probe(), then print an f-string with steps in it." },
-    { id: "1-13", world: 1, lesson: 5, title: "Routines" },
-    { id: "1-14", world: 1, lesson: 5, title: "Spiral in" },
-    { id: "1-15", world: 1, lesson: 5, title: "Boss: the full pad ring" }
+    { id: "1-13", world: 1, lesson: 5, title: "Routines",
+      brief: "Bit Bot's right-turn motor has failed: on this level <code>turn_right()</code> does not exist. Three left turns make a right turn, so <b>define</b> your own <code>turn_right()</code> with <code>def</code>. Then define a routine that climbs one step of the staircase and probes its pad, and call it <code>count</code> times. Hidden tests use longer and shorter staircases.",
+      grid: DIE.stairs(3),
+      variants: [{ count: 3, $grid: DIE.stairs(3) }, { count: 5, $grid: DIE.stairs(5) }, { count: 2, $grid: DIE.stairs(2) }, { count: 6, $grid: DIE.stairs(6) }],
+      pre: "del turn_right",
+      start: "# count is already set: the number of steps\ndef turn_right():\n    pass   # replace pass with three turn_left() calls\n",
+      par: 11, checks: [{ t: "pads" }, { t: "src", re: "def\\s+turn_right\\s*\\(", msg: "Define turn_right() yourself with def: this level has no built-in one." }],
+      hint: "def turn_right(): then three turn_left() lines indented under it. def climb(): move(), turn_right(), move(), turn_left(), probe(). Finally for i in range(count): climb()." },
+
+    { id: "1-14", world: 1, lesson: 5, title: "Spiral in",
+      brief: "Sweep the whole <code>n</code> × <code>n</code> die in a spiral from the corner to the middle, probing every pad and nothing else. The spiral is made of straight sides that get shorter: n−1, then n−1, n−1, n−2, n−2, n−3, n−3 … down to 1, 1, with a right turn after each. Write a function <code>side(length)</code> that drives one side, and call it with the right lengths. Hidden tests use dies of other sizes.",
+      grid: DIE.spiral(5),
+      variants: [{ n: 5, $grid: DIE.spiral(5) }, { n: 7, $grid: DIE.spiral(7) }, { n: 4, $grid: DIE.spiral(4) }, { n: 6, $grid: DIE.spiral(6) }],
+      start: "# n is already set: the die is n x n squares\n",
+      par: 10, checks: [{ t: "pads" }, { t: "noextra" }, { t: "src", re: "def\\s+\\w+\\s*\\(\\s*\\w+", msg: "Use a function with a parameter, such as def side(length):, so one function can drive sides of every length." }],
+      hint: "def side(length): a for loop over range(length) with move() and if on_pad(): probe(), then turn_right() after the loop. Call side(n - 1) once, then for length in range(n - 1, 0, -1): call side(length) twice." },
+
+    { id: "1-15", world: 1, lesson: 5, title: "Boss: the full pad ring",
+      brief: "The final wafer-sort test of Power-on Island. This die has two rings of pads: one round the edge and one two squares further in, with a keep-out band between them and a single gap at the west side. Write a function <code>ring(length)</code> that drives once round a ring with sides of that length, probes only real pads and <b>returns</b> how many it probed. Probe both rings and print the total in the form <code>N pads probed</code>, with the real number. The outer ring's sides are <code>n − 1</code> long, the inner ring's <code>n − 5</code>. Hidden tests use other dies.",
+      grid: BOSS[0],
+      variants: BOSS.map(function (g) { return { n: g.w, $grid: g }; }),
+      start: "# n is already set: the die is n x n squares\n# From the corner [0, 0] to the inner ring's corner [2, 2]: turn right, 2 moves, turn left, 2 moves.\n",
+      par: 19, checks: [{ t: "pads" }, { t: "noextra" }, { t: "expect", name: "total", values: BOSS.map(function (g) { return g.pads.length; }) },
+        { t: "printed", text: "{total} pads probed" },
+        { t: "src", re: "\\breturn\\b", msg: "ring() must hand its count back with return, and the caller adds up what the two calls return." }],
+      hint: "Inside ring(): found = 0; for side in range(4): for i in range(length): move(); if on_pad(): probe() and found += 1; after the inner loop turn_right(). End with return found. Then total = ring(n - 1), drive to [2, 2], total += ring(n - 5) and print(f\"{total} pads probed\")." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

@@ -19,12 +19,23 @@
     "    return out",
     "def _tr(frame, event, arg):",
     "    if frame.f_code.co_filename != 'main.py': return None",
+    "    if event == 'return' and frame.f_code.co_name != '<module>':",
+    "        depth, f = 0, frame.f_back",
+    "        while f is not None:",
+    "            depth += f.f_code.co_filename == 'main.py'",
+    "            f = f.f_back",
+    "        r = repr(arg)",
+    "        _emit('step', frame.f_lineno, _vars(frame.f_locals), frame.f_code.co_name, depth, r if len(r) <= 60 else r[:57] + '...')",
     "    if event == 'line':",
     "        _N[0] += 1",
     "        if _N[0] > " + LIMIT + ":",
     "            _sys.settrace(None)",
     "            raise RuntimeError('the tracer stops after " + LIMIT + " steps (is the loop ending?)')",
-    "        _emit('step', frame.f_lineno, _vars(frame.f_locals))",
+    "        depth, f = 0, frame.f_back",
+    "        while f is not None:",
+    "            depth += f.f_code.co_filename == 'main.py'",
+    "            f = f.f_back",
+    "        _emit('step', frame.f_lineno, _vars(frame.f_locals), frame.f_code.co_name, depth)",
     "    return _tr",
     "_sys.settrace(_tr)"
   ].join("\n");
@@ -86,7 +97,7 @@
         steps = []; var printed = "";
         (r.events || []).forEach(function (e) {
           if (e[0] === "out" || e[0] === "err" || e[0] === "in") printed += e[1];
-          if (e[0] === "step") steps.push({ line: e[1], vars: e[2], out: printed });
+          if (e[0] === "step") steps.push({ line: e[1], vars: e[2], fn: e[3], depth: e[4] || 0, ret: e.length > 5 ? e[5] : null, out: printed });
         });
         err = r.error;
         if (err) steps.push({ line: -1, vars: steps.length ? steps[steps.length - 1].vars : {}, out: printed, errLine: err.line });
@@ -111,18 +122,23 @@
       var s = steps[k], prev = k ? steps[k - 1].vars : {};
       // how many times each line has run up to and including this step
       var runs = {};
-      for (var j = 0; j <= k; j++) if (steps[j].line > 0) runs[steps[j].line] = (runs[steps[j].line] || 0) + 1;
+      for (var j = 0; j <= k; j++) if (steps[j].line > 0 && steps[j].ret == null) runs[steps[j].line] = (runs[steps[j].line] || 0) + 1;
       [].forEach.call(codeBox.children, function (row) {
         var n = +row.dataset.n;
-        row.classList.toggle("cur", n === s.line);
+        row.classList.toggle("cur", n === s.line && s.ret == null);
+        row.classList.toggle("ret", n === s.line && s.ret != null);
         row.classList.toggle("bad", s.line === -1 && n === s.errLine);
         row.querySelector(".pt-count").textContent = runs[n] ? "×" + runs[n] : "";
       });
-      if (s.line > 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": about to run <b>line " + s.line + "</b>";
+      // inside a function: say which one, and how many calls deep (for recursion)
+      var inFn = s.fn && s.fn !== "<module>" ? ', inside <code>' + escapeHtml(s.fn) + "()</code>" + (s.depth > 1 ? ", " + s.depth + " calls deep" : "") : "";
+      if (s.line > 0 && s.ret != null) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ': <code>' + escapeHtml(s.fn) + "()</code> " + (s.depth > 1 ? "(" + s.depth + " calls deep) " : "") + 'returns <b class="pt-ret">' + escapeHtml(s.ret) + "</b> from line " + s.line;
+      else if (s.line > 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": about to run <b>line " + s.line + "</b>" + inFn;
       else if (s.line === 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": <b>the program has finished</b>";
       else where.innerHTML = 'Step <b>' + (k + 1) + "</b> of " + steps.length + ': <span class="pt-err">' + err.type + (err.line ? " on line " + err.line : "") + ": " + escapeHtml(err.msg) + "</span>";
+      view.querySelector(".pt-vars th").textContent = inFn && s.line > 0 ? "local variable of " + s.fn + "()" : "variable";
       var names = Object.keys(s.vars);
-      tbody.innerHTML = names.length ? "" : '<tr><td colspan="2" class="pt-none">no variables yet</td></tr>';
+      tbody.innerHTML = names.length ? "" : '<tr><td colspan="2" class="pt-none">' + (s.line === 0 ? "no variables" : "no variables yet") + "</td></tr>";
       names.forEach(function (n) {
         var tr = el("tr", prev[n] === undefined ? "new" : prev[n] !== s.vars[n] ? "changed" : "");
         tr.appendChild(el("td", null, n)); tr.appendChild(el("td", null, s.vars[n]));

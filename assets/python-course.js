@@ -22,7 +22,7 @@ window.PYCOURSE = {
           topics: ["Comparison and logical operators", "if / elif / else", "while", "for and range()", "break, continue, else on loops", "Nested loops"],
           lab: "A number-guessing game; generate every input pattern of a 4-input gate",
           arcade: "Probe Station: steer Bit Bot across the die with loops" },
-        { n: 5, title: "Functions", page: null,
+        { n: 5, title: "Functions", page: "python/p05-functions.html",
           topics: ["def and return", "Parameters, defaults, keyword arguments", "Scope: local and global", "Docstrings", "Recursion, first look", "lambda"],
           lab: "A library of small helpers: parity, Gray code, two's complement",
           arcade: "Reusable Routines: solve big mazes with your own functions" }

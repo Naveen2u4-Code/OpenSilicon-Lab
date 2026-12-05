@@ -78,7 +78,8 @@
   function gridOf(L, v) { return (v && v.$grid) || L.grid; }
   function setup(L, v) {
     var vars = Object.keys(v || {}).filter(function (k) { return k.charAt(0) !== "$"; }).map(function (k) { return k + " = " + (typeof v[k] === "string" ? v[k] : JSON.stringify(v[k])); }).join("\n");
-    return (L.grid ? botSetup(L, v) + "\n" : "") + vars;
+    // L.pre: extra Python for this level only, after Bit Bot is set up (e.g. "del turn_right")
+    return (L.grid ? botSetup(L, v) + "\n" : "") + (L.pre ? L.pre + "\n" : "") + vars;
   }
   // after the program: report the variables the checks look at
   function teardown(L) {
@@ -526,6 +527,18 @@
       return fails;
     }
 
+    // the message when no open level of the world is left: a trophy if the whole world is clear
+    function worldDone(wn) {
+      var all = A.levels.filter(function (x) { return x.world === wn; });
+      var w = A.worlds.filter(function (x) { return x.n === wn; })[0], nw = A.worlds.filter(function (x) { return x.n === wn + 1; })[0];
+      if (all.every(function (x) { return playable(x) && rec(x.id).done; })) {
+        var stars = all.reduce(function (t, x) { return t + rec(x.id).stars; }, 0);
+        return '<p class="pa-done pa-trophy">🏆 <b>' + esc(w.name) + " complete!</b> " + stars + " of " + 3 * all.length + " stars." +
+          (nw ? " World " + nw.n + ", " + esc(nw.name) + ", opens with the " + esc(nw.phase.replace(/ \(.*/, "").toLowerCase()) + " lessons." : "") + "</p>";
+      }
+      return '<p class="pa-done">All open levels of this world are clear. More open with the next lesson.</p>';
+    }
+
     function judge(L, fails, src, hiddenPassed) {
       var box = $(".pa-result"); box.hidden = false;
       var rr = rec(L.id);
@@ -545,7 +558,7 @@
         "<li>" + n + " line" + (n !== 1 ? "s" : "") + " of code (limit " + L.par + ")" + (n > L.par ? ": can you do it in fewer?" : "") + "</li>" +
         (rr.hint ? "<li>The hint was used, so this level's third star is not available.</li>" : "") + "</ul>" +
         (next ? '<button type="button" class="pa-next" data-id="' + next.id + '">Next: ' + next.id + " " + esc(next.title) + " →</button>" :
-          '<p class="pa-done">All open levels of this world are clear. More open with the next lesson.</p>');
+          worldDone(L.world));
       var nb = box.querySelector(".pa-next"); if (nb) nb.onclick = function () { open(nb.dataset.id); };
       $(".pa-best").textContent = "best " + "★★★".slice(0, rr.stars) + "☆☆☆".slice(rr.stars);
       goals(); worldsBar(); levelsBar();
