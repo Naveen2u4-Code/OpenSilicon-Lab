@@ -6,7 +6,7 @@ window.PYCOURSE = {
       id: "basics", title: "Basics", world: 1,
       blurb: "Write and run your first programs: values, text, decisions, loops and functions.",
       lessons: [
-        { n: 1, title: "First steps", page: null,
+        { n: 1, title: "First steps", page: "python/p01-first-steps.html",
           topics: ["Installing Python 3 and VS Code", "The interactive shell (REPL)", "Scripts and running them", "print() and input()", "Comments", "Reading an error message"],
           lab: "A script that greets the user and prints a chip's name, node and die size",
           arcade: "Power-on: wake Bit Bot with its first commands" },

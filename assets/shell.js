@@ -112,7 +112,7 @@
       ["Data structures", ["Lists and tuples", "Dictionaries and sets", "Stacks, queues and heaps", "Searching, sorting and recursion", "Linked lists, trees and graphs"]],
       ["Writing real programs", ["Files, errors and modules", "Object-oriented Python", "Iterators, generators and decorators", "Regular expressions and parsing", "Command-line tools and environments"]],
       ["Advanced Python for engineers", ["NumPy and Matplotlib", "Testing and code quality", "Performance and concurrency", "Python for verification", "Final project: a logic simulator"]]];
-    var PY_PAGES = {};   // lesson number -> page, e.g. 1: "python/p01-first-steps.html"
+    var PY_PAGES = { 1: "python/p01-first-steps.html" };   // lesson number -> page
     function pyMenu() {
       var n = 0, items = PY_PHASES.map(function (g) {
         return '<div class="ac-mhead">' + esc(g[0]) + "</div>" + g[1].map(function (title) {
@@ -125,7 +125,7 @@
       return '<div class="ac-menu" style="--tc:var(--python)"><button type="button" class="ac-link' + (onPy ? " on" : "") + '" aria-haspopup="true">Python</button>' +
         '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'python/index.html" style="display:block;text-decoration:none">Python for chip engineers' +
         "<small>From first steps to data structures and beyond, with the Python Arcade. Open the course home.</small></a>" +
-        '<a class="ac-mi" href="' + ROOT + 'python/index.html#arcade"><span class="ac-n open">▶</span>The Python Arcade</a>' + items + "</div></div>";
+        '<a class="ac-mi" href="' + ROOT + 'python/arcade.html"><span class="ac-n open">▶</span>The Python Arcade (game)</a>' + items + "</div></div>";
     }
 
     function careerMenu() {
