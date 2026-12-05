@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From die to product: yield, cost, test, packaging and qualification · OpenSilicon Lab</title>
+  <meta name="description" content="What happens to a chip after the fab: dies per wafer, defect-limited yield models, the cost of one packaged and tested chip, wafer sort and final test, defect level and fault coverage, process capability Cp and Cpk, packages and their parasitics, thermal resistance, reliability, FIT and qualification (HTOL, ESD, latch-up, AEC-Q100), with live wafer-map, cost, defect-level and Cpk simulations.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/syllabus.js"></script>
+  <script src="assets/shell.js"></script>
+</head>
+<body class="fab">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="index.html">Syllabus</a>
+        <a href="fabrication.html">Fabrication</a>
+        <a href="product.html" class="active">Die to product</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="index.html">Syllabus</a> › <a href="fabrication.html">Device fabrication</a> › From die to product</div>
+      <h1>From die to product: yield, cost, test and packaging</h1>
+      <p class="lede">A finished wafer is not yet a product. It holds hundreds of dies, some of them dead; each must be probed, cut out, packaged, tested again, and proven to survive ten years in the field before anyone will buy it. This page follows a chip from the end of the <a href="fabrication.html">process flow</a> to the reel of parts a customer receives, and shows how each step sets what the chip costs. Several of these steps decide design choices you make on day one: die size, test access, pad ESD, trimming and the package.</p>
+      <div class="tagline">
+        <span>4 live simulations</span><span>Yield, cost, test, reliability</span><span>Pairs with: D17, D20, A11, A17–A19, Shuttles</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#journey">After the fab</a></li>
+          <li><a href="#wafer">Dies per wafer and yield</a></li>
+          <li><a href="#cost">What one chip costs</a></li>
+          <li><a href="#test">Wafer sort and final test</a></li>
+          <li><a href="#cpk">Process capability, Cp and Cpk</a></li>
+          <li><a href="#package">Packaging and heat</a></li>
+          <li><a href="#reliability">Reliability, qualification</a></li>
+          <li><a href="#designer">What it means for the designer</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="journey">
+          <h2>1. After the fab</h2>
+          <p>When the last metal and passivation layers are done, the foundry ships the wafers. From here a chip passes through four more organisations or departments, usually on different continents: the test house, the assembly house (OSAT, outsourced semiconductor assembly and test), the reliability lab and the product engineers who release it.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Step</th><th>What happens</th><th>What it removes or proves</th></tr>
+            <tr><td>Wafer acceptance test (WAT)</td><td>The foundry measures test structures in the scribe lanes: V<sub>TH</sub>, sheet resistances, contact chains, oxide breakdown.</td><td>Wafers whose process drifted out of the PDK's limits.</td></tr>
+            <tr><td>Wafer sort (probe)</td><td>A probe card touches every die's pads; automatic test equipment (ATE) runs a short test. Failing dies are marked in a wafer map.</td><td>Dead dies, before money is spent packaging them.</td></tr>
+            <tr><td>Back-grind, dicing</td><td>The wafer is thinned and sawn (or laser-cut) along the scribe lanes.</td><td>Separates the dies; chipping and cracks are a yield loss of their own.</td></tr>
+            <tr><td>Assembly</td><td>Good dies are attached to a lead frame or substrate, wire-bonded or flip-chip bumped, and moulded.</td><td>Produces the part the customer solders.</td></tr>
+            <tr><td>Final test</td><td>The packaged part is tested again, often at hot and cold temperature, then binned by speed or accuracy.</td><td>Assembly damage, temperature-dependent failures; sorts parts into grades.</td></tr>
+            <tr><td>Qualification</td><td>Hundreds of parts from several lots are stressed for weeks: heat, voltage, humidity, temperature cycling, ESD, latch-up.</td><td>Proves the product will last its specified life.</td></tr>
+          </table></div>
+          <p>Each step has a yield and a cost, and the cost of a good chip is the cost of everything spent on it and on the parts that failed along the way.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="wafer">
+          <h2>2. Dies per wafer and yield</h2>
+          <div class="theory">
+            <div class="panel"><h4>How many dies fit</h4>
+              <p>A wafer of diameter d holds about πd²/4 divided by the die area S, minus the partial dies lost around the edge. A common estimate is</p>
+<div class="eqblock"><math display="block" class="eq"><mi>DPW</mi><mo>≈</mo><mfrac><mrow><mi>π</mi><msup><mi>d</mi><mn>2</mn></msup></mrow><mrow><mn>4</mn><mi>S</mi></mrow></mfrac><mo>−</mo><mfrac><mrow><mi>π</mi><mi>d</mi></mrow><msqrt><mrow><mn>2</mn><mi>S</mi></mrow></msqrt></mfrac></math></div>
+              <p>S includes the scribe lane (about 0.1 mm), and d is reduced by an edge exclusion of a few millimetres where the process is not trusted. A 5 mm × 5 mm die on a 200 mm wafer: about 1050 gross dies.</p></div>
+            <div class="panel"><h4>Defect-limited yield</h4>
+              <p>Particles and pattern defects land at random with an average density D<sub>0</sub> per cm². If a die of area A dies from one defect and defects are independent, the number per die is Poisson-distributed and the fraction with none is</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>Y</mi><mi>Poisson</mi></msub><mo>=</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>A</mi><msub><mi>D</mi><mn>0</mn></msub></mrow></msup></math></div>
+              <p>Real defects cluster, so several often hit one die that was dead anyway. Models that allow for this predict higher yield for large dies:</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>Y</mi><mi>Murphy</mi></msub><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mrow><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>A</mi><msub><mi>D</mi><mn>0</mn></msub></mrow></msup></mrow><mrow><mi>A</mi><msub><mi>D</mi><mn>0</mn></msub></mrow></mfrac><mo>)</mo></mrow><mn>2</mn></msup></math><math display="block" class="eq"><msub><mi>Y</mi><mi>NB</mi></msub><mo>=</mo><msup><mrow><mo>(</mo><mn>1</mn><mo>+</mo><mfrac><mrow><mi>A</mi><msub><mi>D</mi><mn>0</mn></msub></mrow><mi>α</mi></mfrac><mo>)</mo></mrow><mrow><mo>−</mo><mi>α</mi></mrow></msup></math></div>
+              <p>The negative-binomial model's α measures clustering: α → ∞ gives back Poisson, α = 1 is the Seeds model 1/(1 + AD<sub>0</sub>). Fabs fit α to their own data.</p></div>
+            <div class="panel"><h4>Large dies are expensive twice</h4>
+              <p>Doubling the die edge quadruples the area: four times fewer dies per wafer, <i>and</i> each has a lower chance of escaping a defect. At D<sub>0</sub> = 0.5 /cm², a 25 mm² die yields 88 %, a 100 mm² die 62 % (Murphy). That is why large processors are built from several smaller chiplets, and why designers fight for every square millimetre.</p>
+              <p>Defect yield is not the whole story. <b>Parametric yield</b> loses dies that work but miss a specification (speed, offset, leakage) because of process variation: the corners and Monte Carlo of <a href="analog/a07-differential-pairs.html#mismatch">A07</a> predict it.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: wafer map and yield</h3><span class="live">LIVE</span></div>
+            <div data-sim="wafermap"></div>
+          </div>
+          <p class="simnote">Each green square is a good die, each orange one holds at least one defect (black dots). The dashed circle is the 3 mm edge exclusion. Grow the die from 2 mm to 15 mm at D<sub>0</sub> = 0.5 /cm² and watch the yield fall along the curves. Then switch to clustered defects at a large die size: the sampled yield climbs from the Poisson curve toward Murphy and Seeds.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cost">
+          <h2>3. What one chip costs</h2>
+          <div class="theory">
+            <div class="panel"><h4>Recurring cost</h4>
+              <p>Every chip that ships pays for:</p>
+              <ul>
+                <li><b>Silicon</b>: the processed-wafer price divided by the good dies on it.</li>
+                <li><b>Wafer sort</b>: tester time for every die, good or bad. Testers cost a few cents per second.</li>
+                <li><b>Package and assembly</b>: from a few cents for a small QFN to tens of dollars for a large flip-chip BGA.</li>
+                <li><b>Final test</b>: often longer than sort, at more than one temperature.</li>
+                <li><b>Losses</b>: parts that fail in assembly or final test after money was already spent on them.</li>
+              </ul></div>
+            <div class="panel"><h4>Non-recurring engineering (NRE)</h4>
+              <p>Paid once, whatever the volume: the design team's salaries, EDA licences, IP, the <b>mask set</b> and the first engineering wafers, test-program development and qualification. A mask set alone ranges from tens of thousands of dollars at 180 nm to millions at advanced nodes. Spread over the volume N, NRE adds NRE/N to each unit.</p>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>C</mi><mi>unit</mi></msub><mo>=</mo><mfrac><mrow><mfrac><mrow><msub><mi>C</mi><mi>die</mi></msub><mo>+</mo><msub><mi>C</mi><mi>sort</mi></msub><mo>+</mo><msub><mi>C</mi><mi>pkg</mi></msub></mrow><msub><mi>Y</mi><mi>asm</mi></msub></mfrac><mo>+</mo><msub><mi>C</mi><mi>ft</mi></msub></mrow><msub><mi>Y</mi><mi>ft</mi></msub></mfrac><mo>+</mo><mfrac><mi>NRE</mi><mi>N</mi></mfrac></math></div></div>
+            <div class="panel"><h4>Worked example</h4>
+              <p>Illustrative numbers for a mature node: a 200 mm wafer at $2000, a 5 × 5 mm die, D<sub>0</sub> = 0.5 /cm², 0.5 s of sort and 1 s of final test at $0.03/s, a $0.20 package, 99 % assembly and 98 % final-test yield, $1.5 M of NRE.</p>
+              <ul>
+                <li>1051 gross dies, 88.4 % yield: 929 good dies, so the silicon costs $2.15 per die.</li>
+                <li>Made and tested, one part costs $2.47.</li>
+                <li>At 1 million units, NRE adds $1.50: $3.97 per unit. At 10 000 units it adds $150.</li>
+                <li>Double the die edge to 10 mm and the silicon alone rises to $13.08: six times, for four times the area.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: cost per chip against volume</h3><span class="live">LIVE</span></div>
+            <div data-sim="chipcost"></div>
+          </div>
+          <p class="simnote">The default is the worked example. The grey line marks the volume where NRE equals the cost of making one chip: below it, the design and masks dominate the price, which is why low-volume products use FPGAs (<a href="digital/d00-intro-vlsi.html">D00</a>) or shared multi-project wafers (<a href="shuttles.html">shuttles</a>). Push the package to $10 and see how little the silicon then matters.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="test">
+          <h2>4. Wafer sort and final test</h2>
+          <div class="theory">
+            <div class="panel"><h4>The test cell</h4>
+              <p>Automatic test equipment (ATE) has hundreds of pin electronics channels, precision supplies and measurement units, and for mixed-signal parts accurate sources and digitisers. At wafer sort it connects to the die through a <b>probe card</b>, needles or MEMS springs landing on the pads; at final test, through a <b>load board</b> and socket, with a handler moving parts in and out. Testing several dies at once (multi-site) divides the time per part.</p></div>
+            <div class="panel"><h4>A typical test list</h4>
+              <ol>
+                <li><b>Continuity</b> (open/short): every pin's ESD diode is forward-biased with a small current.</li>
+                <li><b>Leakage and supply current</b>, including I<sub>DDQ</sub>: a static CMOS circuit should draw almost nothing at rest; a bridge or gate-oxide defect shows up as extra current.</li>
+                <li><b>Digital</b>: scan patterns from ATPG (D17 in the <a href="index.html#track-digital">digital track</a>), memory BIST, functional vectors.</li>
+                <li><b>Analog and parametric</b>: reference voltage, offset, gain, frequency, ADC linearity.</li>
+                <li><b>Trimming</b>: measure, then blow fuses or write OTP bits to correct a bandgap or oscillator (<a href="analog/a11-references.html">A11</a>), then measure again.</li>
+                <li><b>Binning</b>: sort passing parts into speed or accuracy grades.</li>
+              </ol></div>
+            <div class="panel"><h4>Test escapes</h4>
+              <p>No test is complete. If a test detects a fraction T of possible faults (its <b>fault coverage</b>) and the process yield is Y, the fraction of shipped parts that are actually defective is (Williams and Brown)</p>
+<div class="eqblock"><math display="block" class="eq"><mi>DL</mi><mo>=</mo><mn>1</mn><mo>−</mo><msup><mi>Y</mi><mrow><mn>1</mn><mo>−</mo><mi>T</mi></mrow></msup></math></div>
+              <p>With Y = 80 %, 95 % coverage ships 11 100 defective parts per million (DPPM); 99 % ships 2 200; 99.9 % ships 223. Reaching 100 DPPM needs 99.955 %. That is why DFT and ATPG chase the last tenth of a percent.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: defect level against fault coverage</h3><span class="live">LIVE</span></div>
+            <div data-sim="defectlevel"></div>
+          </div>
+          <div class="theory">
+            <div class="panel"><h4>Known good die</h4>
+              <p>When several dies go into one package (chiplets, stacked memory, multi-chip modules), one bad die scraps all the others. Sort must then be nearly as thorough as final test: the die has to be <b>known good</b> before assembly. This pushes more test, and more test access, into the die itself.</p></div>
+            <div class="panel"><h4>Test time is money</h4>
+              <p>At $0.03 per second, one second of test on 100 million parts costs $3 million. Product engineers shorten test programs by removing redundant tests once the data shows they never fail, and by moving work into on-chip BIST. A test that takes longer than the silicon is worth is a design problem, not a test problem.</p></div>
+            <div class="panel"><h4>Wafer maps tell stories</h4>
+              <p>A ring of failures at the edge points to a thickness or etch non-uniformity; a stripe to a scratch; a cluster to a particle; a fixed pattern repeating every reticle to a mask defect. Yield engineers read sort maps to find the step that caused them.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="cpk">
+          <h2>5. Process capability: C<sub>p</sub> and C<sub>pk</sub></h2>
+          <div class="theory">
+            <div class="panel"><h4>Two indices</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>C</mi><mi>p</mi></msub><mo>=</mo><mfrac><mrow><mi>USL</mi><mo>−</mo><mi>LSL</mi></mrow><mrow><mn>6</mn><mi>σ</mi></mrow></mfrac></math><math display="block" class="eq"><msub><mi>C</mi><mi>pk</mi></msub><mo>=</mo><mfrac><mrow><mi>min</mi><mo stretchy="false">(</mo><mi>USL</mi><mo>−</mo><mi>μ</mi><mo>,</mo><mspace width="0.2em"/><mi>μ</mi><mo>−</mo><mi>LSL</mi><mo stretchy="false">)</mo></mrow><mrow><mn>3</mn><mi>σ</mi></mrow></mfrac></math></div>
+              <p>C<sub>p</sub> compares the width of the specification window with the spread of the parameter; C<sub>pk</sub> also accounts for a mean that is off-centre. C<sub>pk</sub> = 1 puts the nearest limit 3σ from the mean (about 1350 ppm out on that side); 1.33 puts it 4σ away (32 ppm); 1.67, 5σ (0.3 ppm).</p></div>
+            <div class="panel"><h4>Example: a bandgap</h4>
+              <p>A 1.200 V reference with a ±1 % (±12 mV) specification. Production gives μ = 1.203 V and σ = 3 mV. Then C<sub>p</sub> = 24/18 = 1.33, but C<sub>pk</sub> = 9/9 = 1.00, and about 1350 ppm fail the upper limit. Trimming the mean back to 1.200 V raises C<sub>pk</sub> to 1.33 and cuts the failures to about 63 ppm without touching σ.</p></div>
+            <div class="panel"><h4>Where σ comes from</h4>
+              <p>σ is the spread across production: mismatch, process, temperature and test-equipment error combined. The designer predicts it with Monte Carlo and corner simulations (<a href="analog/a07-differential-pairs.html#mismatch">A07</a>, A19), and the product engineer measures it on thousands of parts. Customers ask for C<sub>pk</sub> on every critical parameter in the datasheet.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: C<sub>p</sub>, C<sub>pk</sub> and parts out of spec</h3><span class="live">LIVE</span></div>
+            <div data-sim="cpk"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="package">
+          <h2>6. Packaging and heat</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Package</th><th>Connection</th><th>Pins (typical)</th><th>Lead + bond inductance</th><th>θ<sub>JA</sub> (typical, °C/W)</th><th>Used for</th></tr>
+            <tr><td>SOIC, TSSOP</td><td>lead frame, wire bond</td><td>8–48</td><td>2–8 nH</td><td>70–150</td><td>small analog and interface parts</td></tr>
+            <tr><td>QFN</td><td>lead frame, wire bond, exposed pad</td><td>16–100</td><td>0.5–2 nH</td><td>25–50</td><td>most small mixed-signal and RF chips; common on shuttles</td></tr>
+            <tr><td>QFP</td><td>lead frame, wire bond</td><td>32–256</td><td>3–8 nH</td><td>40–70</td><td>microcontrollers</td></tr>
+            <tr><td>Wire-bond BGA</td><td>laminate substrate</td><td>100–700</td><td>2–5 nH</td><td>20–40</td><td>mid-range SoCs</td></tr>
+            <tr><td>Flip-chip BGA</td><td>solder bumps over the whole die</td><td>500–5000</td><td>0.1–0.5 nH</td><td>10–20 (with heat sink, lower)</td><td>processors, FPGAs, SerDes</td></tr>
+            <tr><td>WLCSP</td><td>solder balls straight on the die</td><td>4–300</td><td>below 0.2 nH</td><td>set by the PCB</td><td>phones, wearables</td></tr>
+            <tr><td>2.5D / 3D</td><td>micro-bumps on a silicon interposer, or stacked dies with TSVs</td><td>thousands of die-to-die links</td><td>tens of pH</td><td>needs active cooling</td><td>chiplets, HBM memory</td></tr>
+          </table></div>
+          <p class="simnote">Ranges are typical orders of magnitude; the exact values come from the assembly house's package data sheet for a given body size and pin.</p>
+          <div class="theory">
+            <div class="panel"><h4>The package is part of the circuit</h4>
+              <p>A bond wire has about 1 nH per millimetre. If ten outputs each switch 10 mA in 1 ns and share one 2 mm ground wire, the ground inside the chip bounces by L·di/dt = 2 nH × 0.1 A/ns = 0.2 V. Hence many supply and ground pads, separate pads for noisy and quiet circuits, and on-chip decoupling. At RF, the bond wire's inductance and the pad capacitance are part of the matching network and must be in the simulation.</p></div>
+            <div class="panel"><h4>Junction temperature</h4>
+<div class="eqblock"><math display="block" class="eq"><msub><mi>T</mi><mi>J</mi></msub><mo>=</mo><msub><mi>T</mi><mi>A</mi></msub><mo>+</mo><mi>P</mi><mspace width="0.15em"/><msub><mi>θ</mi><mi>JA</mi></msub></math></div>
+              <p>A 2 W chip in a 40 °C/W package at 85 °C ambient runs at 165 °C: too hot for a 125 °C rating. It needs θ<sub>JA</sub> ≤ 20 °C/W: an exposed pad soldered to copper, a flip-chip package or a heat sink. Hot junctions leak more, run slower and age faster (section 7), so thermal design starts with the package choice.</p></div>
+            <div class="panel"><h4>Pads and the pad ring</h4>
+              <p>The package decides the pad layout: wire bonding needs pads on the die edge at a minimum pitch (often 60–100 µm), so a small die with many pins becomes <b>pad-limited</b>, larger than its circuits need. Flip-chip places bumps over the whole area. Every pad carries ESD protection (section 7), and the pad ring, seal ring and corner cells are part of the chip assembly in the RTL-to-GDS flow (<a href="index.html#track-digital">D20</a>).</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="reliability">
+          <h2>7. Reliability and qualification</h2>
+          <div class="theory">
+            <div class="panel"><h4>The bathtub curve</h4>
+              <p>The failure rate of a population of chips starts high (<b>infant mortality</b>: weak parts with latent defects), falls to a low, nearly constant level for the useful life, and rises again at <b>wear-out</b> (electromigration, oxide breakdown, hot-carrier and bias-temperature degradation). Burn-in, running parts hot for hours before shipping, removes the infant failures for products that need it.</p>
+              <p>The useful-life failure rate is quoted in <b>FIT</b>: failures per 10<sup>9</sup> device-hours. 10 FIT means one failure per 10<sup>8</sup> hours: with a million parts in the field, about one failure every four days.</p></div>
+            <div class="panel"><h4>Accelerated testing</h4>
+              <p>Ten years cannot be waited for, so tests run hot. Most failure mechanisms speed up with temperature following the Arrhenius law, with an activation energy E<sub>a</sub> typically 0.5–1 eV:</p>
+<div class="eqblock"><math display="block" class="eq"><mi>AF</mi><mo>=</mo><mi>exp</mi><mo>[</mo><mfrac><msub><mi>E</mi><mi>a</mi></msub><mi>k</mi></mfrac><mo>(</mo><mfrac><mn>1</mn><msub><mi>T</mi><mi>use</mi></msub></mfrac><mo>−</mo><mfrac><mn>1</mn><msub><mi>T</mi><mi>stress</mi></msub></mfrac><mo>)</mo><mo>]</mo></math></div>
+              <p>With E<sub>a</sub> = 0.7 eV, 125 °C stress against 55 °C use gives AF = 78: 1000 hours of high-temperature operating life (HTOL) equal about 8.9 years of use.</p></div>
+            <div class="panel"><h4>From a test with no failures to a FIT number</h4>
+              <p>Typical HTOL: 3 lots × 77 parts, 1000 h at 125 °C, zero failures allowed. Zero failures does not mean zero rate; at 60 % confidence the upper bound is</p>
+<div class="eqblock"><math display="block" class="eq"><mi>λ</mi><mo>≤</mo><mfrac><mrow><msup><mi>χ</mi><mn>2</mn></msup><mo stretchy="false">(</mo><mn>0.6</mn><mo>,</mo><mn>2</mn><mo stretchy="false">)</mo></mrow><mrow><mn>2</mn><mo>·</mo><mi>N</mi><mo>·</mo><mi>t</mi><mo>·</mo><mi>AF</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1.83</mn><mrow><mn>2</mn><mo>·</mo><mn>231</mn><mo>·</mo><mn>1000</mn><mo>·</mo><mn>78</mn></mrow></mfrac></math></div>
+              <p>about 51 FIT. A lower FIT claim needs more parts, more hours, or a higher confidence that costs even more of both.</p></div>
+          </div>
+          <div class="table-scroll"><table>
+            <tr><th>Qualification test</th><th>Typical condition</th><th>What it catches</th></tr>
+            <tr><td>HTOL (high-temperature operating life)</td><td>125 °C, maximum supply, 1000 h, 3 lots × 77</td><td>oxide, hot-carrier, BTI and electromigration wear-out, early failures</td></tr>
+            <tr><td>Temperature cycling</td><td>−55/−65 °C to +125/150 °C, 500–1000 cycles</td><td>cracked dies, broken bonds and solder joints from thermal expansion mismatch</td></tr>
+            <tr><td>HAST / THB (humidity)</td><td>130 °C, 85 % RH, biased, 96 h (HAST)</td><td>corrosion, moisture through the mould and passivation</td></tr>
+            <tr><td>Moisture sensitivity (MSL)</td><td>soak, then reflow-solder profile</td><td>package cracking ("popcorning") when absorbed water boils during soldering</td></tr>
+            <tr><td>ESD, human-body model (HBM)</td><td>a 100 pF capacitor through 1.5 kΩ into each pin pair; 2 kV is a common target</td><td>pins without adequate protection</td></tr>
+            <tr><td>ESD, charged-device model (CDM)</td><td>the package itself charged and discharged in under a nanosecond; 250–500 V</td><td>thin gate oxides next to pads, fast internal paths</td></tr>
+            <tr><td>Latch-up</td><td>current injected into each pin (±100 mA) and supply overvoltage, at high temperature</td><td>parasitic PNPN thyristors triggered by pin currents</td></tr>
+          </table></div>
+          <div class="theory">
+            <div class="panel"><h4>Grades</h4>
+              <p>Consumer parts are usually rated 0–70 °C, industrial −40 to 85 °C. Automotive parts follow AEC-Q100, with grades up to −40 to 150 °C (grade 0), stricter sample sizes, single-digit DPPM targets and C<sub>pk</sub> ≥ 1.67 on critical parameters. A chip planned for a car must be designed for it from the start: wider corners, more margin, more test access.</p></div>
+            <div class="panel"><h4>Reliability is designed in</h4>
+              <ul>
+                <li>Electromigration rules set minimum wire widths for each current (A18).</li>
+                <li>Guard rings and substrate taps prevent latch-up (A17, A18).</li>
+                <li>ESD clamps on every pad and between supplies, with short, wide discharge paths.</li>
+                <li>Gate oxides kept within their voltage rating, including during power-up.</li>
+                <li>Hot-carrier and aging models used in sign-off simulation.</li>
+              </ul></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="designer">
+          <h2>8. What this means for the designer</h2>
+          <div class="theory">
+            <div class="panel"><h4>Before tape-out</h4>
+              <ul>
+                <li>Estimate the die area and the package early: they set most of the unit cost.</li>
+                <li>Plan test access: scan chains, BIST, analog test buses, and pads or probe points for trimming.</li>
+                <li>Put ESD on every pad and check the discharge paths; include the package parasitics in simulations of fast and RF pins.</li>
+                <li>Simulate corners and Monte Carlo, and compute the expected C<sub>pk</sub> of each specification.</li>
+                <li>Check temperature: θ<sub>JA</sub> × power plus the worst ambient.</li>
+              </ul></div>
+            <div class="panel"><h4>After silicon returns</h4>
+              <ul>
+                <li>Bring-up on the bench, then correlation with the tester.</li>
+                <li>Characterisation across voltage, temperature and many parts: does the silicon match the simulation?</li>
+                <li>Read the wafer maps and fix the yield detractors.</li>
+                <li>Qualification, then release to production.</li>
+              </ul></div>
+            <div class="panel"><h4>On a shuttle</h4>
+              <p>Course and research chips on a multi-project wafer (<a href="shuttles.html">Tiny Tapeout, IHP, wafer.space and others</a>) skip most of this: the shuttle shares the NRE, the dies often arrive in a standard QFN, and test is done on the bench. Learning what each step would cost is what turns a working prototype into a product plan.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>Check yourself</h2>
+          <details><summary>1. Estimate the gross dies of a 10 mm × 10 mm die (with scribe) on a 300 mm wafer.</summary><p>π × 300²/(4 × 100) − π × 300/√200 = 707 − 67 ≈ 640.</p></details>
+          <details><summary>2. D<sub>0</sub> = 0.2 /cm². What is the Poisson yield of a 50 mm² die?</summary><p>A·D<sub>0</sub> = 0.5 × 0.2 = 0.1, so Y = e<sup>−0.1</sup> ≈ 90.5 %.</p></details>
+          <details><summary>3. Why do clustered defects give a higher yield than the Poisson model predicts for the same defect density?</summary><p>Several defects in one cluster often land on the same die. That die fails once; the extra defects are "wasted" on it, so more dies stay clean than if the same defects were spread evenly.</p></details>
+          <details><summary>4. A product has a making cost of $2.50 per unit and NRE of $5 M. At what volume does NRE add as much as the making cost? What is the unit cost at 100 000 units?</summary><p>N = 5 M / 2.50 = 2 million units. At 100 000 units: 2.50 + 50 = $52.50.</p></details>
+          <details><summary>5. Why is every die probed at wafer sort, when the packaged parts are tested again anyway?</summary><p>So that money is not spent packaging dead dies. Packaging often costs as much as the silicon or more, and for multi-die packages one bad die scraps the others.</p></details>
+          <details><summary>6. Process yield is 90 % and fault coverage 98 %. What is the defect level?</summary><p>DL = 1 − 0.9<sup>0.02</sup> ≈ 0.21 %, about 2100 DPPM.</p></details>
+          <details><summary>7. A parameter has σ = 2 mV, specification ±10 mV, and its mean is 4 mV off centre. Find C<sub>p</sub> and C<sub>pk</sub>.</summary><p>C<sub>p</sub> = 20/12 = 1.67. C<sub>pk</sub> = min(6, 14)/6 = 1.0.</p></details>
+          <details><summary>8. A chip dissipates 1.5 W in a package with θ<sub>JA</sub> = 35 °C/W. What is the junction temperature at 70 °C ambient?</summary><p>T<sub>J</sub> = 70 + 1.5 × 35 = 122.5 °C.</p></details>
+          <details><summary>9. Eight outputs share one ground bond wire of 3 nH and each switches 5 mA in 0.5 ns. Estimate the ground bounce.</summary><p>di/dt = 40 mA / 0.5 ns = 8 × 10<sup>7</sup> A/s; V = 3 nH × 8 × 10<sup>7</sup> = 0.24 V.</p></details>
+          <details><summary>10. With E<sub>a</sub> = 0.7 eV, what acceleration factor does 150 °C stress give over 55 °C use?</summary><p>AF = exp[(0.7/8.617 × 10<sup>−5</sup>)(1/328.15 − 1/423.15)] = exp(5.56) ≈ 260.</p></details>
+          <details><summary>11. What is the difference between the HBM and CDM ESD tests, and why can a chip pass one and fail the other?</summary><p>HBM discharges a charged person (100 pF through 1.5 kΩ) into a pin over about 100 ns. CDM charges the package itself and discharges it through one pin in under a nanosecond, with high peak current. A clamp that is large enough for HBM may be too slow for CDM, which can then rupture a thin gate oxide close to the pad.</p></details>
+          <details><summary>12. A die is pad-limited. What does that mean, and what package change could shrink it?</summary><p>The ring of wire-bond pads at minimum pitch needs more perimeter than the circuits need area, so the die is larger than its contents. Flip-chip or WLCSP place bumps over the whole die area instead of only the edge.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="fabrication.html"><small>← Previous</small>Device fabrication: the CMOS process flow</a>
+            <a class="panel" href="shuttles.html" style="text-align:right"><small>Next →</small>Tape-out shuttles worldwide</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">From die to product · Simulations run in your browser. Costs, inductances and thermal resistances are typical illustrative values, not quotes from a foundry or assembly house.</div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+  <script src="assets/sims/lib/ui.js"></script>
+  <script src="assets/sims/lib/plot.js"></script>
+  <script src="assets/sims/product/wafermap.js"></script>
+  <script src="assets/sims/product/cost.js"></script>
+  <script src="assets/sims/product/testquality.js"></script>
+</body>
+</html>

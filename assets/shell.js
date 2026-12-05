@@ -27,7 +27,7 @@
     var onSkills = isPage("skills.html");
     var onIntern = isPage("internships.html");
     var onShuttle = isPage("shuttles.html");
-    var onFab = isPage("fabrication.html");
+    var onFab = isPage("fabrication.html") || isPage("product.html");
     var onRF = isPage("rf.html");
     var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle && !onFab && !onRF;
 
@@ -69,18 +69,22 @@
       ["Front end of line", [["wafer", "The starting wafer"], ["isolation", "Isolation: LOCOS and STI"], ["wells", "N and P wells"],
         ["gate", "Gate formation"], ["etch", "Etching: selectivity, anisotropy"], ["ldd", "LDD and sidewall spacers"], ["sd", "Source and drain"]]],
       ["Back end of line", [["contacts", "Silicide, local interconnect"], ["metal", "Multilevel metal"]]],
-      ["Wrap-up", [["summary", "The 16 masks, key ideas"], ["pdk", "From flow to PDK layers"], ["quiz", "Check yourself"]]]
+      ["Wrap-up", [["summary", "The 16 masks, key ideas"], ["pdk", "From flow to PDK layers"], ["quiz", "Check yourself"]]],
+      ["From die to product", [["product.html#wafer", "Dies per wafer and yield"], ["product.html#cost", "What one chip costs"],
+        ["product.html#test", "Wafer sort and final test"], ["product.html#cpk", "Process capability, Cp and Cpk"],
+        ["product.html#package", "Packaging and heat"], ["product.html#reliability", "Reliability, qualification"]]]
     ];
     function fabMenu() {
       var n = 0, items = FAB_SECTIONS.map(function (g) {
         return '<div class="ac-mhead">' + esc(g[0]) + "</div>" + g[1].map(function (it) {
           n++;
-          return '<a class="ac-mi" href="' + ROOT + "fabrication.html#" + it[0] + '"><span class="ac-n open">' + n + "</span>" + esc(it[1]) + "</a>";
+          var href = it[0].indexOf(".html") !== -1 ? it[0] : "fabrication.html#" + it[0];   // product.html items carry their own page
+          return '<a class="ac-mi" href="' + ROOT + href + '"><span class="ac-n open">' + n + "</span>" + esc(it[1]) + "</a>";
         }).join("");
       }).join("");
       return '<div class="ac-menu" style="--tc:var(--fpga)"><button type="button" class="ac-link' + (onFab ? " on" : "") + '" aria-haspopup="true">Fabrication</button>' +
         '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'fabrication.html" style="display:block;text-decoration:none">Device fabrication' +
-        "<small>The 16-mask CMOS process flow, step by step. Open the page.</small></a>" + items + "</div></div>";
+        "<small>The 16-mask CMOS process flow, then yield, cost, test, packaging and qualification.</small></a>" + items + "</div></div>";
     }
 
     // RF engineering page: topics r1..r10 come from roles.js when it is loaded; keep in step with rf.html
