@@ -1,0 +1,157 @@
+/* Loop tracer for P04 (and later lessons): runs real Python with sys.settrace and replays it line by line.
+   Mount: <div class="py-trace" data-presets='{"name": "code", ...}'><textarea>code</textarea></div>
+   Needs runtime.js and cells.js (PyEd). Each step is "about to run line N", with the variables at that moment. */
+(function () {
+  "use strict";
+  var LIMIT = 500;
+
+  // Python run before the learner's code: records every line of main.py and the variables before it runs
+  var SETUP = [
+    "import sys as _sys",
+    "_SKIP = ('module', 'function', 'builtin_function_or_method', 'type')",
+    "_N = [0]",
+    "def _vars(d):",
+    "    out = {}",
+    "    for k, v in d.items():",
+    "        if k.startswith('_') or k == 'input' or type(v).__name__ in _SKIP: continue",
+    "        r = repr(v)",
+    "        out[k] = r if len(r) <= 60 else r[:57] + '...'",
+    "    return out",
+    "def _tr(frame, event, arg):",
+    "    if frame.f_code.co_filename != 'main.py': return None",
+    "    if event == 'line':",
+    "        _N[0] += 1",
+    "        if _N[0] > " + LIMIT + ":",
+    "            _sys.settrace(None)",
+    "            raise RuntimeError('the tracer stops after " + LIMIT + " steps (is the loop ending?)')",
+    "        _emit('step', frame.f_lineno, _vars(frame.f_locals))",
+    "    return _tr",
+    "_sys.settrace(_tr)"
+  ].join("\n");
+  var TEARDOWN = "_sys.settrace(None)\n_emit('step', 0, _vars(globals()))";
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function mount(root) {
+    var ta = root.querySelector("textarea"), presets = {};
+    try { presets = JSON.parse(root.dataset.presets || "{}"); } catch (e) { /* no presets */ }
+    var bar = el("div", "pt-bar");
+    Object.keys(presets).forEach(function (name, i) {
+      var b = el("button", "btn small" + (i === 0 ? " on" : ""), name); b.type = "button";
+      b.onclick = function () {
+        [].forEach.call(bar.querySelectorAll(".btn"), function (x) { x.classList.remove("on"); });
+        b.classList.add("on"); ed.set(presets[name]); trace();
+      };
+      bar.appendChild(b);
+    });
+    root.insertBefore(bar, ta);
+    if (!ta.value.trim() && Object.keys(presets).length) ta.value = presets[Object.keys(presets)[0]];
+    var ed = PyEd.make(ta, { minLines: 3 }), edWrap = ta.parentNode;
+    var go = el("button", "btn primary small", "▶ Trace it"); go.type = "button";
+    var tip = el("span", "pt-tip", "Write or change the code, then trace it (Ctrl+Enter).");
+    var edbar = el("div", "pt-edbar"); edbar.appendChild(go); edbar.appendChild(tip);
+    root.appendChild(edbar);
+    // the editor and the step view take turns: while stepping, the code is shown in the step view
+    var editing = true;
+    function editMode(on) {
+      editing = on; edWrap.hidden = !on; view.hidden = on;
+      go.textContent = on ? "▶ Trace it" : "✎ Edit the code";
+      tip.textContent = on ? "Write or change the code, then trace it (Ctrl+Enter)." : "Step with the buttons, the slider or the ← → keys.";
+      if (on) ed.focus();
+    }
+
+    var view = el("div", "pt-view"); view.hidden = true;
+    view.innerHTML =
+      '<div class="pt-left"><div class="pt-code"></div></div>' +
+      '<div class="pt-right">' +
+      '<div class="pt-ctl"><button type="button" class="btn small" data-d="first" title="first step">⏮</button>' +
+      '<button type="button" class="btn small" data-d="-1" title="previous step (←)">◀</button>' +
+      '<button type="button" class="btn small" data-d="1" title="next step (→)">▶</button>' +
+      '<button type="button" class="btn small" data-d="last" title="last step">⏭</button>' +
+      '<input type="range" class="pt-slider" min="0" value="0" aria-label="step"></div>' +
+      '<div class="pt-where"></div>' +
+      '<table class="pt-vars"><thead><tr><th>variable</th><th>value</th></tr></thead><tbody></tbody></table>' +
+      '<div class="pt-outlab">printed so far</div><pre class="pt-out"></pre></div>';
+    root.appendChild(view);
+    var codeBox = view.querySelector(".pt-code"), slider = view.querySelector(".pt-slider"), where = view.querySelector(".pt-where"),
+      tbody = view.querySelector("tbody"), out = view.querySelector(".pt-out");
+    var steps = [], err = null, src = "", k = 0;
+
+    function trace() {
+      src = ed.get();
+      go.disabled = true; go.textContent = PyRT.state() === "ready" ? "Tracing…" : "Starting Python…";
+      PyRT.run(src, { setup: SETUP, teardown: TEARDOWN, timeout: 6000 }).then(function (r) {
+        go.disabled = false;
+        // turn the event list into steps, each with the output printed before it
+        steps = []; var printed = "";
+        (r.events || []).forEach(function (e) {
+          if (e[0] === "out" || e[0] === "err" || e[0] === "in") printed += e[1];
+          if (e[0] === "step") steps.push({ line: e[1], vars: e[2], out: printed });
+        });
+        err = r.error;
+        if (err) steps.push({ line: -1, vars: steps.length ? steps[steps.length - 1].vars : {}, out: printed, errLine: err.line });
+        else if (steps.length) steps[steps.length - 1].out = printed;
+        var lines = src.split("\n");
+        codeBox.innerHTML = "";
+        lines.forEach(function (t, i) {
+          var row = el("div", "pt-line"); row.dataset.n = i + 1;
+          row.appendChild(el("span", "pt-n", String(i + 1)));
+          row.appendChild(el("span", "pt-t", t || " "));
+          row.appendChild(el("span", "pt-count"));
+          codeBox.appendChild(row);
+        });
+        editMode(false);
+        slider.max = Math.max(steps.length - 1, 0);
+        show(0);
+      });
+    }
+    function show(i) {
+      if (!steps.length) { where.textContent = "Nothing to trace: the program has no lines that run."; return; }
+      k = Math.max(0, Math.min(i, steps.length - 1)); slider.value = k;
+      var s = steps[k], prev = k ? steps[k - 1].vars : {};
+      // how many times each line has run up to and including this step
+      var runs = {};
+      for (var j = 0; j <= k; j++) if (steps[j].line > 0) runs[steps[j].line] = (runs[steps[j].line] || 0) + 1;
+      [].forEach.call(codeBox.children, function (row) {
+        var n = +row.dataset.n;
+        row.classList.toggle("cur", n === s.line);
+        row.classList.toggle("bad", s.line === -1 && n === s.errLine);
+        row.querySelector(".pt-count").textContent = runs[n] ? "×" + runs[n] : "";
+      });
+      if (s.line > 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": about to run <b>line " + s.line + "</b>";
+      else if (s.line === 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": <b>the program has finished</b>";
+      else where.innerHTML = 'Step <b>' + (k + 1) + "</b> of " + steps.length + ': <span class="pt-err">' + err.type + (err.line ? " on line " + err.line : "") + ": " + escapeHtml(err.msg) + "</span>";
+      var names = Object.keys(s.vars);
+      tbody.innerHTML = names.length ? "" : '<tr><td colspan="2" class="pt-none">no variables yet</td></tr>';
+      names.forEach(function (n) {
+        var tr = el("tr", prev[n] === undefined ? "new" : prev[n] !== s.vars[n] ? "changed" : "");
+        tr.appendChild(el("td", null, n)); tr.appendChild(el("td", null, s.vars[n]));
+        tbody.appendChild(tr);
+      });
+      out.textContent = s.out || "";
+      out.classList.toggle("empty", !s.out);
+    }
+    function escapeHtml(t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+
+    go.onclick = function () { if (editing) trace(); else editMode(true); };
+    ed.onrun = trace;
+    slider.addEventListener("input", function () { show(+slider.value); });
+    view.querySelector(".pt-ctl").addEventListener("click", function (e) {
+      var d = e.target.dataset && e.target.dataset.d;
+      if (!d) return;
+      show(d === "first" ? 0 : d === "last" ? steps.length - 1 : k + +d);
+    });
+    view.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show(k + (e.key === "ArrowRight" ? 1 : -1)); }
+    });
+    view.tabIndex = 0;
+    // start Python when the tracer comes into view, as the code cells do
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); trace(); } }, { rootMargin: "200px" });
+      io.observe(root);
+    } else trace();
+  }
+
+  function init() { document.querySelectorAll(".py-trace").forEach(mount); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();

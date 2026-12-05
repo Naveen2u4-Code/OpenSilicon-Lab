@@ -112,7 +112,7 @@
       ["Data structures", ["Lists and tuples", "Dictionaries and sets", "Stacks, queues and heaps", "Searching, sorting and recursion", "Linked lists, trees and graphs"]],
       ["Writing real programs", ["Files, errors and modules", "Object-oriented Python", "Iterators, generators and decorators", "Regular expressions and parsing", "Command-line tools and environments"]],
       ["Advanced Python for engineers", ["NumPy and Matplotlib", "Testing and code quality", "Performance and concurrency", "Python for verification", "Final project: a logic simulator"]]];
-    var PY_PAGES = { 1: "python/p01-first-steps.html", 2: "python/p02-numbers-variables.html", 3: "python/p03-strings.html" };   // lesson number -> page
+    var PY_PAGES = { 1: "python/p01-first-steps.html", 2: "python/p02-numbers-variables.html", 3: "python/p03-strings.html", 4: "python/p04-decisions-loops.html" };   // lesson number -> page
     function pyMenu() {
       var n = 0, items = PY_PHASES.map(function (g) {
         return '<div class="ac-mhead">' + esc(g[0]) + "</div>" + g[1].map(function (title) {

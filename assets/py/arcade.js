@@ -25,8 +25,8 @@
   function xp() { var t = 0; for (var k in P.lv) if (P.lv[k].done) t += 50 + 25 * P.lv[k].stars; return t; }
 
   // Python that defines Bit Bot's commands for one level. It runs before the learner's code.
-  function botSetup(L) {
-    var g = L.grid, world = { w: g.w, h: g.h, x: g.bot[0], y: g.bot[1], d: g.bot[2], pads: g.pads, blocks: g.blocks, moves: 0 };
+  function botSetup(L, v) {
+    var g = gridOf(L, v), world = { w: g.w, h: g.h, x: g.bot[0], y: g.bot[1], d: g.bot[2], pads: g.pads, blocks: g.blocks, moves: 0 };
     return [
       "import json as _json",
       "class BumpError(Exception):",
@@ -74,9 +74,11 @@
     ].join("\n");
   }
   // a level's starting variables (values are written as Python source, e.g. "0b1000_0010"), then Bit Bot if the level has a grid
+  // a variant may bring its own die layout in "$grid"; keys starting with $ are not Python variables
+  function gridOf(L, v) { return (v && v.$grid) || L.grid; }
   function setup(L, v) {
-    var vars = Object.keys(v || {}).map(function (k) { return k + " = " + (typeof v[k] === "string" ? v[k] : JSON.stringify(v[k])); }).join("\n");
-    return (L.grid ? botSetup(L) + "\n" : "") + vars;
+    var vars = Object.keys(v || {}).filter(function (k) { return k.charAt(0) !== "$"; }).map(function (k) { return k + " = " + (typeof v[k] === "string" ? v[k] : JSON.stringify(v[k])); }).join("\n");
+    return (L.grid ? botSetup(L, v) + "\n" : "") + vars;
   }
   // after the program: report the variables the checks look at
   function teardown(L) {
@@ -91,8 +93,9 @@
   function Board(svgHost) {
     var b = {}, g, botG, trail, padMarks = {}, bubble, bubbleT, L;
     var ANG = { E: 0, S: 90, W: 180, N: 270 };
-    b.draw = function (lv) {
-      L = lv; var G = L.grid, W = G.w * CELL, H = G.h * CELL;
+    var G0;
+    b.draw = function (lv, v) {
+      L = lv; var G = G0 = gridOf(lv, v), W = G.w * CELL, H = G.h * CELL;
       svgHost.innerHTML = "";
       var s = sv("svg", { viewBox: "-6 -6 " + (W + 12) + " " + (H + 12), width: "100%", role: "img", "aria-label": "The level's die: a grid with Bit Bot, pads and keep-out areas" }, svgHost);
       s.style.maxHeight = "380px";
@@ -121,7 +124,7 @@
       b.reset();
     };
     b.reset = function () {
-      var G = L.grid; b.x = G.bot[0]; b.y = G.bot[1]; b.d = G.bot[2]; b.ang = ANG[b.d]; b.pts = [[b.x, b.y]]; b.probed = {};
+      var G = G0; b.x = G.bot[0]; b.y = G.bot[1]; b.d = G.bot[2]; b.ang = ANG[b.d]; b.pts = [[b.x, b.y]]; b.probed = {};
       Object.keys(padMarks).forEach(function (k) { padMarks[k].setAttribute("opacity", 0); });
       bubble.setAttribute("opacity", 0);
       place(true);
@@ -146,7 +149,7 @@
         g.animate([{ transform: g.style.transform + " translateX(0)" }, { transform: g.style.transform + " translateX(-4px)" }, { transform: g.style.transform + " translateX(4px)" }, { transform: g.style.transform + " translateX(0)" }], { duration: 260, iterations: 2 });
       } else if (k === "say") {
         bubbleT.textContent = ev[1].length > 40 ? ev[1].slice(0, 39) + "…" : ev[1];
-        var w = bubbleT.getComputedTextLength() + 16, bx = Math.min(Math.max(b.x * CELL + CELL / 2 - w / 2, -4), L.grid.w * CELL - w + 4), by = b.y * CELL - 22;
+        var w = bubbleT.getComputedTextLength() + 16, bx = Math.min(Math.max(b.x * CELL + CELL / 2 - w / 2, -4), G0.w * CELL - w + 4), by = b.y * CELL - 22;
         bubble.firstChild.setAttribute("width", w);
         bubble.setAttribute("transform", "translate(" + bx + "," + Math.max(by, -4) + ")"); bubble.setAttribute("opacity", 1);
       }
@@ -414,7 +417,7 @@
       persist();
       $(".pa-run").disabled = true; $(".pa-run").textContent = PyRT.state() === "ready" ? "Running…" : "Starting Python…";
       $(".pa-result").hidden = true; ed.mark(null);
-      board.reset();
+      if (L.grid) board.draw(L, vs[0]); else board.reset();
       var con = $(".pa-console"); con.className = "pa-console"; con.textContent = "";
       PyRT.run(src, { setup: setup(L, vs[0]), teardown: teardown(L), timeout: 4000 }).then(function (r) {
         $(".pa-run").textContent = "Playing…";
@@ -446,8 +449,19 @@
             if (k >= vs.length) return finish([], vs.length - 1);
             PyRT.run(src, { setup: setup(L, vs[k]), teardown: teardown(L), timeout: 4000 }).then(function (r2) {
               var f = evaluate(L, r2, k, [], src);
-              if (f.length) return finish(f.map(function (x) { return "Hidden test with " + describe(vs[k]) + ": " + x; }), k);
-              hidden(k + 1);
+              if (!f.length) return hidden(k + 1);
+              f = f.map(function (x) { return "Hidden test with " + describe(vs[k]) + ": " + x; });
+              if (!L.grid) return finish(f, k);
+              // show the failing layout and play the run on it, so the learner can see what went wrong
+              $(".pa-run").textContent = "Replaying the hidden test…";
+              board.draw(L, vs[k]);
+              var ev2 = (r2.events || []).filter(function (e) { return e[0] !== "out" && e[0] !== "err" && e[0] !== "var"; }), j = 0;
+              (function replay() {
+                if (token !== runToken) return;
+                if (j >= ev2.length) return finish(f.concat(["The board now shows that hidden test's die; the next Run starts on the first die again."]), k);
+                board.apply(ev2[j++]);
+                setTimeout(replay, Math.min(speed, 120));
+              })();
             });
           })(1);
         }
@@ -458,7 +472,11 @@
       });
     }
 
-    function describe(v) { return Object.keys(v).map(function (k) { return k + " = " + v[k]; }).join(", "); }
+    function describe(v) {
+      var ks = Object.keys(v).filter(function (k) { return k.charAt(0) !== "$"; });
+      var g = v.$grid, die = g ? "a die " + g.w + " × " + g.h + " squares" + (g.pads.length === 1 ? " with the pad " + Math.abs(g.pads[0][0] - g.bot[0] + g.pads[0][1] - g.bot[1]) + " squares away" : " with " + g.pads.length + " pads") : "";
+      return ks.map(function (k) { return k + " = " + v[k]; }).concat(die ? [die] : []).join(", ") || "other values";
+    }
     function expected(L, name, vi) {
       var c = (L.checks || []).filter(function (c) { return (c.t === "var" || c.t === "expect") && c.name === name; })[0];
       return c ? c.values[Math.min(vi, c.values.length - 1)] : "?";
@@ -468,8 +486,15 @@
 
     // what is wrong with one run of the learner's program: [] when it passes
     function evaluate(L, r, vi, said, src) {
-      var printed = "", vars = {};
-      (r.events || []).forEach(function (e) { if (e[0] === "out") printed += e[1]; if (e[0] === "var") vars[e[1]] = e[2]; });
+      var printed = "", vars = {}, probed = {}, empty = 0, vs = L.variants || [{}], G = L.grid ? gridOf(L, vs[Math.min(vi, vs.length - 1)]) : null;
+      var pos = G ? [G.bot[0], G.bot[1]] : [0, 0];
+      // everything is judged from the run's own events, so hidden runs (which are not animated) are judged the same way
+      (r.events || []).forEach(function (e) {
+        if (e[0] === "out") printed += e[1];
+        if (e[0] === "var") vars[e[1]] = e[2];
+        if (e[0] === "move") pos = [e[1], e[2]];
+        if (e[0] === "probe") { if (e[3]) probed[e[1] + "," + e[2]] = 1; else empty++; }
+      });
       var lines = printed.split("\n").map(function (s) { return s.replace(/\s+$/, ""); });
       if (r.error) return [r.error.type === "Timeout" ? "Your program did not finish in time." :
         r.error.type === "BumpError" ? "Bit Bot crashed on line " + r.error.line + ". Read the error in the console." :
@@ -491,10 +516,11 @@
         if (c.t === "src" && !new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "nosrc" && new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "pads") {
-          var left = L.grid.pads.filter(function (p) { return !board.probed[p[0] + "," + p[1]]; }).length;
+          var left = G.pads.filter(function (p) { return !probed[p[0] + "," + p[1]]; }).length;
           if (left) fails.push(left + " pad" + (left > 1 ? "s were" : " was") + " not probed. Bit Bot must be on a pad when probe() runs.");
         }
-        if (c.t === "at" && (board.x !== c.x || board.y !== c.y)) fails.push("Bit Bot must finish on the flag.");
+        if (c.t === "noextra" && empty) fails.push("probe() ran " + empty + " time" + (empty > 1 ? "s" : "") + " on a square with no pad. Each probe on bare silicon scratches the die: check on_pad() first.");
+        if (c.t === "at" && (pos[0] !== c.x || pos[1] !== c.y)) fails.push("Bit Bot must finish on the flag.");
         if (c.t === "said" && said.indexOf(c.text) < 0) fails.push("Bit Bot must say: " + c.text);
       });
       return fails;

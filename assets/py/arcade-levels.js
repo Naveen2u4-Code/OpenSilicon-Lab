@@ -2,7 +2,34 @@
    grid: w, h, bot [x, y, dir] (dir E S W N; x to the right, y down), pads [[x, y]], blocks [[x, y]] (keep-out)
    checks: {t:"printed", text} a printed line equals text · {t:"pads"} every pad probed ·
            {t:"at", x, y} Bit Bot ends there · {t:"said", text}
+   {t:"noextra"} probe() never ran on a square without a pad ·
+   a variant's "$grid" replaces the level's grid for that run (hidden tests on other layouts).
    par: the line limit for the second star (lines that are not blank and not comments). */
+var DIE = {
+  // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
+  row: function (n) {
+    var pads = [], blocks = [];
+    for (var x = 1; x <= n; x++) { pads.push([x, 0]); if (x < n) blocks.push([x, 1], [x, 2]); }
+    return { w: n + 1, h: 3, bot: [0, 0, "E"], pads: pads, blocks: blocks };
+  },
+  // a w x h die whose inside is the core (keep-out); pads on the edge squares except the corners and the listed gaps
+  ring: function (w, h, gaps) {
+    var pads = [], blocks = [], gap = {};
+    gaps.forEach(function (g) { gap[g[0] + "," + g[1]] = 1; });
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var edge = x === 0 || y === 0 || x === w - 1 || y === h - 1, corner = (x === 0 || x === w - 1) && (y === 0 || y === h - 1);
+      if (!edge) blocks.push([x, y]);
+      else if (!corner && !gap[x + "," + y]) pads.push([x, y]);
+    }
+    return { w: w, h: h, bot: [0, 0, "E"], pads: pads, blocks: blocks };
+  },
+  // a 10-square channel between two keep-out strips, with one pad k squares ahead of Bit Bot
+  channel: function (k) {
+    var blocks = [];
+    for (var x = 0; x < 10; x++) blocks.push([x, 0], [x, 2]);
+    return { w: 10, h: 3, bot: [0, 1, "E"], pads: [[k, 1]], blocks: blocks };
+  }
+};
 window.ARCADE = {
   worlds: [
     { n: 1, name: "Power-on Island", color: "#1f9d6b", phase: "Basics (P01–P05)" },
@@ -79,9 +106,29 @@ window.ARCADE = {
       par: 2,
       checks: [{ t: "var", name: "label", values: ["N03_CLK", "E12_DATA_IN", "S00_RST_N", "W07_VDD"], why: "Side letter, index as two digits, an underscore, then the net name in capitals." }, { t: "printed", text: "{label}" }],
       hint: "In an f-string, {index:02d} writes a number with at least two digits, padded with zeros, and a method can be called inside the braces: {net.upper()}." },
-    { id: "1-10", world: 1, lesson: 4, title: "Probe the top row" },
-    { id: "1-11", world: 1, lesson: 4, title: "Around the core" },
-    { id: "1-12", world: 1, lesson: 4, title: "Find the pad" },
+    { id: "1-10", world: 1, lesson: 4, title: "Probe the top row",
+      brief: "A row of pads runs along the top edge of the die, one on every square to the right of Bit Bot. The variable <code>count</code> says how many there are. Probe them all with a <code>for</code> loop and <code>range()</code>. Hidden tests use dies with other numbers of pads, so the loop must use <code>count</code>.",
+      grid: DIE.row(5),
+      variants: [{ count: 5, $grid: DIE.row(5) }, { count: 8, $grid: DIE.row(8) }, { count: 3, $grid: DIE.row(3) }, { count: 11, $grid: DIE.row(11) }],
+      start: "# count is already set: the number of pads to the right of Bit Bot\n",
+      par: 3, checks: [{ t: "pads" }, { t: "noextra" }, { t: "src", re: "\\b(for|while)\\b", msg: "Use a loop: the level is about not writing move() and probe() over and over." }],
+      hint: "for i in range(count): then, indented under it, move() and probe(). The loop body runs count times." },
+
+    { id: "1-11", world: 1, lesson: 4, title: "Around the core",
+      brief: "The test pads sit round the edge of the die, but not on every square: some squares are bare silicon, and probing bare silicon scratches the die. Drive Bit Bot all the way round, probing only where <code>on_pad()</code> is True. <code>front_is_clear()</code> tells you when a side ends. Hidden tests use dies of other sizes with the pads in other places.",
+      grid: DIE.ring(6, 5, [[2, 0], [5, 3], [1, 4]]),
+      variants: [{ $grid: DIE.ring(6, 5, [[2, 0], [5, 3], [1, 4]]) }, { $grid: DIE.ring(8, 6, [[4, 0], [6, 0], [7, 2], [3, 5], [0, 3]]) }, { $grid: DIE.ring(5, 4, [[3, 0], [4, 1]]) }, { $grid: DIE.ring(9, 4, [[1, 0], [8, 2], [5, 3], [6, 3]]) }],
+      start: "# Bit Bot starts in the top-left corner, facing east\n",
+      par: 6, checks: [{ t: "pads" }, { t: "noextra" }],
+      hint: "Four sides, so for side in range(4): ... turn_right(). On each side: while front_is_clear(): move(), then if on_pad(): probe(). That is a while loop with an if inside, inside a for loop." },
+
+    { id: "1-12", world: 1, lesson: 4, title: "Find the pad",
+      brief: "One pad is hidden somewhere along this channel, and nobody wrote down where. Roll forward until Bit Bot is on it, probe it, and report how far it was: store the number of squares moved in <code>steps</code> and print exactly <code>Pad found after 6 squares</code> (with the right number). Hidden tests move the pad.",
+      grid: DIE.channel(6),
+      variants: [{ $grid: DIE.channel(6) }, { $grid: DIE.channel(2) }, { $grid: DIE.channel(9) }, { $grid: DIE.channel(4) }],
+      start: "steps = 0\n",
+      par: 6, checks: [{ t: "pads" }, { t: "noextra" }, { t: "var", name: "steps", values: [6, 2, 9, 4], why: "Add 1 to steps every time Bit Bot moves, and only then." }, { t: "printed", text: "Pad found after {steps} squares" }],
+      hint: "while not on_pad(): move() and steps += 1. When the loop ends Bit Bot is on the pad: probe(), then print an f-string with steps in it." },
     { id: "1-13", world: 1, lesson: 5, title: "Routines" },
     { id: "1-14", world: 1, lesson: 5, title: "Spiral in" },
     { id: "1-15", world: 1, lesson: 5, title: "Boss: the full pad ring" }

@@ -59,6 +59,7 @@
     "        line = te.stack[-1].lineno if te.stack else (e.lineno if isinstance(e, SyntaxError) else None)",
     "        err = {'type': type(e).__name__, 'msg': str(e), 'line': line, 'text': ''.join(te.format())}",
     "    finally:",
+    "        sys.settrace(None)",
     "        sys.stdout, sys.stderr = old",
     "    return json.dumps({'events': _EV, 'error': err})"
   ].join("\n");

@@ -18,7 +18,7 @@ window.PYCOURSE = {
           topics: ["Indexing and slicing", "String methods", "f-strings", "Format specs: {x:08b}, {x:#06x}, {t:.3f}", "Escape characters", "Immutability"],
           lab: "Print a truth table and a formatted timing summary",
           arcade: "Signal Decoder: turn bit strings into messages" },
-        { n: 4, title: "Decisions and loops", page: null,
+        { n: 4, title: "Decisions and loops", page: "python/p04-decisions-loops.html",
           topics: ["Comparison and logical operators", "if / elif / else", "while", "for and range()", "break, continue, else on loops", "Nested loops"],
           lab: "A number-guessing game; generate every input pattern of a 4-input gate",
           arcade: "Probe Station: steer Bit Bot across the die with loops" },

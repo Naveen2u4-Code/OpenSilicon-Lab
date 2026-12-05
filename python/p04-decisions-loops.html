@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P04 · Decisions and loops · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P04 of Python for chip engineers: comparisons and logical operators, truthiness, if / elif / else, while loops, for loops with range(), break, continue and else on loops, and nested loops. Runnable code, a line-by-line loop tracer, a lab with a checker (a guessing game and 4-input truth tables) and three Arcade levels.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p04-decisions-loops.html" class="active">P04</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P04 Decisions and loops</div>
+      <h1>P04 · Decisions and loops</h1>
+      <p class="lede">Until now every program ran each line once, top to bottom. This lesson gives programs the two abilities that make them worth writing: choosing what to do (<code>if</code>) and doing something many times (<code>while</code> and <code>for</code>). With them, a script can check every path in a timing report, sweep a supply voltage, or try all 16 input patterns of a gate, and stay the same length whether there are 4 cases or 4 million.</p>
+      <div class="tagline">
+        <span>Phase 1 · Basics</span><span>26 runnable examples</span><span>Loop tracer</span><span>Lab with a checker</span><span>Arcade levels 1-10 to 1-12</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#compare">Comparisons and True/False</a></li>
+          <li><a href="#if">if, elif, else</a></li>
+          <li><a href="#while">while loops</a></li>
+          <li><a href="#for">for loops and range()</a></li>
+          <li><a href="#tracer">Watch a loop run</a></li>
+          <li><a href="#break">break, continue, else</a></li>
+          <li><a href="#nested">Nested loops</a></li>
+          <li><a href="#lab">Lab: guessing game and truth tables</a></li>
+          <li><a href="#arcade">Arcade levels</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="compare">
+          <h2>1. Comparisons and True/False</h2>
+          <p>A <b>comparison</b> asks a question whose answer is <code>True</code> or <code>False</code>, a value of type <code>bool</code>. The operators are <code>==</code> (equal: two equals signs), <code>!=</code> (not equal), <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code> and <code>&gt;=</code>. Strings compare letter by letter, and capitals matter.</p>
+          <div class="pyc" data-title="main.py"><textarea>slack = -0.125
+print(slack &lt; 0, slack == -0.125, slack != 0)
+print(3 == 3.0, "clk" == "CLK", "abc" &lt; "abd")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["True", "False"]' data-answer="1" data-q="Predict first: remember P02&#x27;s floats. Is 0.1 + 0.2 equal to 0.3?"><textarea>print(0.1 + 0.2 == 0.3)</textarea></div>
+          <p>Never test floats for exact equality: <code>0.1 + 0.2</code> is 0.30000000000000004 (P02). Ask instead whether they are <i>close enough</i>:</p>
+          <div class="pyc" data-title="main.py"><textarea>print(abs((0.1 + 0.2) - 0.3) &lt; 1e-9)</textarea></div>
+          <p>Comparisons can be <b>chained</b>, as in maths: <code>0 &lt;= code &lt; 256</code> means "0 &lt;= code and code &lt; 256". This is the natural way to check that a value fits a register.</p>
+          <div class="pyc" data-title="main.py" data-predict='["True\nTrue", "True\nFalse", "False\nFalse"]' data-answer="1"><textarea>code = 200
+print(0 &lt;= code &lt; 256)
+print(1 &lt; 3 &lt; 2)</textarea></div>
+          <p><code>and</code>, <code>or</code> and <code>not</code> combine conditions. <code>and</code> is True only if both sides are; <code>or</code> if at least one is. Python stops as soon as it knows the answer, so in <code>x != 0 and 10 / x &gt; 2</code> the division never runs when x is 0.</p>
+          <div class="pyc" data-title="main.py"><textarea>vdd = 1.8
+temp = 125
+print(vdd &gt;= 1.62 and vdd &lt;= 1.98)
+print(temp &gt; 85 or vdd &lt; 1.62)
+print(not temp &gt; 85)</textarea></div>
+          <p>Every value can be used as a condition. Zero, empty strings and <code>None</code> count as False ("falsy"); everything else counts as True ("truthy"):</p>
+          <div class="pyc" data-title="main.py" data-predict='["False True False False False", "False True False True False", "False True True True False"]' data-answer="1"><textarea>print(bool(0), bool(7), bool(""), bool("0"), bool(0.0))</textarea></div>
+          <p><code>"0"</code> is a string with one character in it, so it is truthy. Text read with <code>input()</code> is always a string: convert it before you test it. The other classic slip is writing <code>=</code> (store) where you meant <code>==</code> (compare). Python refuses it:</p>
+          <div class="pyc" data-title="broken_equals.py"><textarea>width = 8
+if width = 8:
+    print("a byte")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="if">
+          <h2>2. if, elif, else</h2>
+          <p>An <code>if</code> runs a block of lines only when its condition is True. The block is the lines <b>indented</b> under the colon, by 4 spaces. In Python the indentation is the structure, as <code>begin</code>/<code>end</code> are in Verilog.</p>
+          <div class="pyc" data-title="main.py"><textarea>slack = -0.125
+if slack &lt; 0:
+    print("VIOLATED")
+    print("fix the path")
+print("report done")</textarea></div>
+          <p>Change the slack to <code>0.2</code> and run it again: only "report done" is printed. To choose between more than two cases, add <code>elif</code> ("else if") branches and a final <code>else</code>. Python tries them in order and runs <b>only the first</b> one whose condition is True.</p>
+          <div class="pyc" data-title="main.py"><textarea>slack = 0.03
+if slack &lt; 0:
+    status = "VIOLATED"
+elif slack &lt; 0.05:
+    status = "marginal"
+else:
+    status = "met"
+print(f"slack {slack} ns: {status}")</textarea></div>
+          <p>"Only the first" is the point to remember. Here the limits were written in the wrong order:</p>
+          <div class="pyc" data-title="main.py" data-predict='["commercial limit exceeded", "automotive limit exceeded", "ok"]' data-answer="0"><textarea>temp = 130
+if temp &gt; 85:
+    grade = "commercial limit exceeded"
+elif temp &gt; 125:
+    grade = "automotive limit exceeded"
+else:
+    grade = "ok"
+print(grade)</textarea></div>
+          <p>130 is above 85, so the first branch runs and the second is never even tested, even though it is the more serious one. Put the most specific condition first: <code>if temp &gt; 125</code>, then <code>elif temp &gt; 85</code>. Indentation mistakes stop the program before it starts:</p>
+          <div class="pyc" data-title="broken_indent.py"><textarea>vdd = 1.5
+if vdd &lt; 1.62:
+print("undervoltage")</textarea></div>
+          <p>For a simple choice between two values there is a one-line form, the <b>conditional expression</b>:</p>
+          <div class="pyc" data-title="main.py"><textarea>vdd = 1.62
+corner = "slow" if vdd &lt; 1.7 else "typical"
+print(corner)</textarea></div>
+          <div class="callout tip"><b>In hardware terms.</b> An <code>if/elif/else</code> chain is a priority encoder: the first true condition wins, as in a Verilog <code>if / else if</code> in an <code>always</code> block. Python 3.10 also has <code>match</code>, which is closer to <code>case</code>; it is covered with the data structures in phase 2.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="while">
+          <h2>3. while loops</h2>
+          <p>A <code>while</code> loop repeats its block <b>as long as</b> its condition is True. The condition is tested before every pass, so use <code>while</code> when you do not know in advance how many passes are needed. How many times must a value double to pass 1000?</p>
+          <div class="pyc" data-title="main.py" data-predict='["9 512", "10 1024", "10 512"]' data-answer="1"><textarea>size = 1
+steps = 0
+while size &lt; 1000:
+    size *= 2
+    steps += 1
+print(steps, size)</textarea></div>
+          <p><code>while True:</code> loops until a <code>break</code> inside it. It is the usual way to read input until the user signals the end. The input box below types three values and then <code>done</code> for you; change them and run it again:</p>
+          <div class="pyc" data-title="power.py" data-stdin="1.25
+0.5
+3
+done"><textarea>total = 0.0
+while True:
+    text = input("Power in mW (done to stop)? ")
+    if text == "done":
+        break
+    total += float(text)
+print(f"total {total:.2f} mW")</textarea></div>
+          <p>The loop's condition must eventually become False. Here the line that should count <code>n</code> down is not indented, so it is not part of the loop, and <code>n</code> stays 10 for ever. Run it and see how the page stops it, then fix the indentation:</p>
+          <div class="pyc" data-title="broken_forever.py"><textarea>n = 10
+while n &gt; 0:
+    print(n)
+n -= 1</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="for">
+          <h2>4. for loops and range()</h2>
+          <p>A <code>for</code> loop takes the items of a sequence one at a time: the characters of a string, or the numbers of a <code>range</code>. <code>range(5)</code> is 0, 1, 2, 3, 4: five numbers, starting at 0 and <b>stopping before 5</b>, the same rule as slicing. <code>range(start, stop, step)</code> sets all three. <code>end=" "</code> makes <code>print</code> end with a space instead of a new line.</p>
+          <div class="pyc" data-title="main.py"><textarea>for ch in "1011":
+    print(ch, end=" ")
+print()
+for i in range(5):
+    print(i, end=" ")
+print()
+for i in range(2, 10, 3):
+    print(i, end=" ")
+print()</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["7 6 5 4 3 2 1", "7 6 5 4 3 2 1 0", "6 5 4 3 2 1 0"]' data-answer="1" data-q="Predict first: bit numbers of a byte, from the top. What does it print?"><textarea>for i in range(7, -1, -1):
+    print(i, end=" ")</textarea></div>
+          <p>Most loops collect something as they go: a count, a total, a largest value. Start the variable before the loop and update it inside. Counting the 1 bits of a byte, using the shift-and-mask trick from P02:</p>
+          <div class="pyc" data-title="main.py"><textarea>value = 0b1011_0010
+ones = 0
+for bit in range(8):
+    if (value &gt;&gt; bit) &amp; 1:
+        ones += 1
+print(f"{value:08b} has {ones} ones")</textarea></div>
+          <p>Sweeps, the bread and butter of characterisation, are <code>for</code> loops:</p>
+          <div class="pyc" data-title="sweep.py"><textarea>for mhz in range(100, 501, 100):
+    period = 1000 / mhz
+    print(f"{mhz:4} MHz  {period:5.2f} ns")</textarea></div>
+          <div class="callout tip"><b>for or while?</b> If you know the number of passes, or have a sequence to go through, use <code>for</code>: it cannot loop for ever. Use <code>while</code> when the loop ends on a condition, such as "until the pad is found" or "until the error is small enough".</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tracer">
+          <h2>5. Watch a loop run</h2>
+          <p>The tracer runs real Python one line at a time and records each step. Move through the steps with the buttons, the slider or the arrow keys. The highlighted line is the one <b>about to run</b>; the table shows the variables at that moment, with new ones in green and changed ones in blue. The small ×N next to each line counts how often it has run so far.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Loop tracer</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-presets="{&quot;for and range&quot;: &quot;total = 0\nfor i in range(4):\n    total += i\n    print(i, total)\nprint(\&quot;done\&quot;)&quot;, &quot;while: doubling&quot;: &quot;size = 1\nsteps = 0\nwhile size &lt; 20:\n    size *= 2\n    steps += 1\nprint(steps, size)&quot;, &quot;if inside a loop&quot;: &quot;value = 0b1011\nones = 0\nfor bit in range(4):\n    if (value &gt;&gt; bit) &amp; 1:\n        ones += 1\nprint(ones)&quot;, &quot;break and else&quot;: &quot;value = 0b0100\nfor bit in range(4):\n    if (value &gt;&gt; bit) &amp; 1:\n        print(\&quot;lowest set bit:\&quot;, bit)\n        break\nelse:\n    print(\&quot;no bits set\&quot;)&quot;, &quot;nested loops&quot;: &quot;for a in range(2):\n    for b in range(2):\n        print(a, b, a &amp; b)&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">Things to look for. In <b>for and range</b>, the <code>for</code> line runs one more time than the body: that last time it finds no more numbers and the loop ends. In <b>while: doubling</b>, the <code>while</code> line runs six times for five passes: the sixth time <code>size</code> is already 32, the condition is False and the loop ends. In <b>break and else</b>, the <code>else</code> line never runs because the loop was left by <code>break</code>; change <code>value</code> to <code>0</code> and trace it again. Any code can be traced, up to 500 steps.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="break">
+          <h2>6. break, continue and else on loops</h2>
+          <p><code>break</code> leaves the loop at once. <code>continue</code> skips the rest of this pass and goes on to the next. A loop can also have an <code>else</code> block, which runs only if the loop finished <b>without</b> a <code>break</code>: it is the natural place for "searched everything, found nothing".</p>
+          <div class="pyc" data-title="main.py"><textarea>value = 0b0010_1000
+for bit in range(8):
+    if (value &gt;&gt; bit) &amp; 1:
+        print("lowest set bit:", bit)
+        break
+else:
+    print("no bits set")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["lowest set bit: 0", "no bits set", "nothing at all"]' data-answer="1"><textarea>value = 0
+for bit in range(8):
+    if (value &gt;&gt; bit) &amp; 1:
+        print("lowest set bit:", bit)
+        break
+else:
+    print("no bits set")</textarea></div>
+          <p><code>continue</code> keeps the main work of a loop from being buried in nested <code>if</code>s. Skipping comment lines and blank lines in a SPICE netlist:</p>
+          <div class="pyc" data-title="skip_comments.py"><textarea>netlist = """* inverter
+M1 out in vdd vdd pmos
+* the nmos
+M2 out in 0 0 nmos
+
+.end"""
+for line in netlist.split("\n"):
+    if line.startswith("*") or line == "":
+        continue
+    print("-&gt;", line)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nested">
+          <h2>7. Nested loops</h2>
+          <p>A loop inside a loop runs its whole inner loop once for every pass of the outer one. Two loops over <code>range(2)</code> give every combination of two inputs: a truth table.</p>
+          <div class="pyc" data-title="main.py"><textarea>print("a b | and or xor")
+for a in range(2):
+    for b in range(2):
+        print(f"{a} {b} |  {a &amp; b}   {a | b}   {a ^ b}")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["7", "12", "4"]' data-answer="1"><textarea>count = 0
+for row in range(3):
+    for col in range(4):
+        count += 1
+print(count)</textarea></div>
+          <p>Rows and columns are the other classic use: wafer maps, die grids, memory arrays. The inner loop builds one line, the outer loop prints the lines:</p>
+          <div class="pyc" data-title="checkerboard.py"><textarea>for row in range(4):
+    line = ""
+    for col in range(8):
+        line += "#" if (row + col) % 2 == 0 else "."
+    print(line)</textarea></div>
+          <p><code>break</code> leaves only the loop it is in, the innermost one. The outer loop carries on:</p>
+          <div class="pyc" data-title="main.py" data-predict='["0 0", "0 0\n1 0\n2 0", "0 0\n0 2\n1 0\n1 2\n2 0\n2 2"]' data-answer="1"><textarea>for row in range(3):
+    for col in range(3):
+        if col == 1:
+            break
+        print(row, col)</textarea></div>
+          <div class="callout tip"><b>Try it:</b> turn the checkerboard into a wafer map. Use 12 rows and 24 columns, and print <code>#</code> only where <code>(row - 5.5) ** 2 + ((col - 11.5) / 2) ** 2 &lt;= 36</code>, the inside of a circle, and <code>.</code> elsewhere. (Columns are divided by 2 because a character is about twice as tall as it is wide.) Then count the <code>#</code> squares: how many dies fit on this wafer?</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: guessing game and truth tables</h2>
+          <p>Two programs. <code>guess.py</code> is a number-guessing game: a <code>while</code> loop with <code>continue</code> for bad input, <code>if/elif/else</code> for the hints, <code>break</code> for a win and the loop's <code>else</code> for running out of guesses. <code>truth.py</code> prints the 16-row truth table of a 4-input gate chosen by name, with nested loops. The checker plays five games with fixed secrets and checks four gates and an unknown one.</p>
+          <p><b>Files</b> (<a href="../labs/p04/p04_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p04lab" role="tablist"><button type="button" data-tab="t0" role="tab">guess.py</button><button type="button" data-tab="t1" role="tab">truth.py</button><button type="button" data-tab="t2" role="tab">check_p04.py</button></div>
+<div class="tabpanel" data-group="p04lab" data-tab="t0"><pre data-copy># P04 lab, part 1: a number-guessing game.
+#
+# The computer picks a secret whole number from 1 to 100. The player has 7 guesses.
+# After each guess print one line:
+#   Too low            if the guess is smaller than the secret
+#   Too high           if it is bigger
+#   Correct! 4 guesses (with the real count; "Correct! 1 guess" for one) if it is right,
+#                      and the game ends at once
+# If the 7 guesses are used up, print   Out of guesses. It was 42   (with the real secret).
+# If the player types anything but digits (such as "ten", "4.5" or nothing at all),
+# print   Whole numbers only   and ask again: that try does NOT count as a guess.
+#
+# A sample game, secret 42:
+#   Guess? 50
+#   Too high
+#   Guess? ten
+#   Whole numbers only
+#   Guess? 25
+#   Too low
+#   Guess? 42
+#   Correct! 3 guesses
+#
+# Run:  python3 guess.py        Check:  python3 check_p04.py
+
+import os, random
+
+# done for you: the checker sets GUESS_SECRET so that its tests are repeatable
+secret = int(os.environ.get("GUESS_SECRET", random.randint(1, 100)))
+
+guesses = 0
+while guesses &lt; 7:
+    text = input("Guess? ").strip()
+    # TODO: if text is not a whole number: print "Whole numbers only" and go round again (continue)
+    guess = int(text)
+    guesses += 1
+    # TODO: compare guess with secret: Too low / Too high / Correct! N guesses (then stop the loop)
+
+# TODO: if the loop ended because the guesses ran out, print "Out of guesses. It was N"
+#       (hint: a while loop can have an else: block, which runs only if the loop was not ended by break)</pre></div>
+<div class="tabpanel" data-group="p04lab" data-tab="t1" hidden><pre data-copy># P04 lab, part 2: the truth table of a 4-input gate.
+#
+# Ask for a gate name and print its truth table: all 16 combinations of the inputs a, b, c, d,
+# in counting order (0000, 0001, 0010, ... 1111), then how many rows give 1. For "and":
+#
+#   a b c d | y
+#   --------+--
+#   0 0 0 0 | 0
+#   0 0 0 1 | 0
+#   ...           (16 rows in all)
+#   1 1 1 1 | 1
+#   ones: 1
+#
+# The gates:   and  y = 1 when all four inputs are 1
+#              or   y = 1 when at least one input is 1
+#              xor  y = 1 when an odd number of inputs are 1 (the parity of the four bits)
+#              maj  y = 1 when at least three inputs are 1 (majority)
+# Any other name prints   unknown gate: nand   (with the name given) and nothing else.
+# Upper and lower case should both work: "AND" is the same gate as "and".
+#
+# Run:  python3 truth.py        Check:  python3 check_p04.py
+
+gate = input("Gate (and/or/xor/maj)? ").strip().lower()
+
+# TODO: if the gate is unknown, print "unknown gate: ..." and do nothing else
+print("a b c d | y")
+print("--------+--")
+ones = 0
+# TODO: four nested for loops over range(2) (one for each input), or one loop over range(16)
+#       with the bits taken out using &gt;&gt; and &amp; from P02. For each row work out y with
+#       if / elif / else on the gate name, print the row, and count the ones.
+print(f"ones: {ones}")</pre></div>
+<div class="tabpanel" data-group="p04lab" data-tab="t2" hidden><pre data-copy>#!/usr/bin/env python3
+"""P04 lab checker: plays guess.py with set secrets and typed guesses, and runs truth.py for every gate.
+
+usage (in the lab folder):   python3 check_p04.py            checks your programs
+                             python3 check_p04.py solution   checks the reference solutions
+"""
+import os, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+PROMPTS = ["Guess? ", "Gate (and/or/xor/maj)? "]
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+def run(script, answers, secret=None):
+    env = dict(os.environ)
+    if secret is not None:
+        env["GUESS_SECRET"] = str(secret)
+    try:
+        p = subprocess.run([sys.executable, str(FOLDER / script)], input="".join(a + "\n" for a in answers),
+                           capture_output=True, text=True, timeout=10, env=env)
+    except subprocess.TimeoutExpired:
+        return [], "the program was still running after 10 seconds: is a loop never ending?"
+    out = p.stdout
+    for pr in PROMPTS:
+        out = out.replace(pr, "")
+    err = p.stderr.strip()
+    if "EOFError" in err:
+        err = "the program asked for more input than the test typed: it should have stopped earlier\n" + err
+    return out.rstrip("\n").splitlines(), err
+
+
+def compare(name, got, err, want):
+    if err:
+        check(name, False, err.splitlines()[0] if err.startswith("the program") else err.splitlines()[-1])
+        return
+    bad = [f"line {i + 1}: expected {w!r}\n        got {g!r}" for i, (w, g) in enumerate(zip(want, got + [""] * len(want))) if w != g]
+    if len(got) &gt; len(want):
+        bad.append(f"extra lines: {got[len(want):]!r}")
+    check(name, not bad, "\n      ".join(bad[:3]))
+
+
+# ---- guess.py: (secret, what the player types, what must be printed)
+GAMES = [
+    (42, ["50", "ten", "25", "42"], ["Too high", "Whole numbers only", "Too low", "Correct! 3 guesses"]),
+    (7, ["7"], ["Correct! 1 guess"]),
+    (63, ["50", "75", "62", "68", "65", "64", "1"], ["Too low", "Too high", "Too low", "Too high", "Too high", "Too high", "Too low", "Out of guesses. It was 63"]),
+    (100, ["4.5", "", "1e3", "99", "100"], ["Whole numbers only", "Whole numbers only", "Whole numbers only", "Too low", "Correct! 2 guesses"]),
+    (1, ["2", "2", "2", "2", "2", "2", "1"], ["Too high"] * 6 + ["Correct! 7 guesses"]),
+]
+for secret, typed, want in GAMES:
+    got, err = run("guess.py", typed, secret)
+    compare(f"guess.py, secret {secret}, typing {' '.join(t or '(empty)' for t in typed)}", got, err, want)
+
+
+# ---- truth.py
+def table(gate):
+    rule = {"and": lambda n: n == 4, "or": lambda n: n &gt;= 1, "xor": lambda n: n % 2 == 1, "maj": lambda n: n &gt;= 3}[gate]
+    rows, ones = ["a b c d | y", "--------+--"], 0
+    for i in range(16):
+        bits = [(i &gt;&gt; s) &amp; 1 for s in (3, 2, 1, 0)]
+        y = int(rule(sum(bits)))
+        ones += y
+        rows.append(" ".join(map(str, bits)) + f" | {y}")
+    return rows + [f"ones: {ones}"]
+
+
+for typed, gate in [("and", "and"), ("or", "or"), ("XOR", "xor"), ("maj", "maj")]:
+    got, err = run("truth.py", [typed])
+    compare(f"truth.py for {typed}", got, err, table(gate))
+got, err = run("truth.py", ["nand"])
+compare("truth.py for nand (unknown)", got, err, ["unknown gate: nand"])
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p4s1" data-key="p04-s1"><label for="p4s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p04
+python3 check_p04.py</pre>
+<pre class="mini">FAIL  guess.py, secret 42, typing 50 ten 25 42
+      ValueError: invalid literal for int() with base 10: 'ten'
+FAIL  guess.py, secret 7, typing 7
+      the program asked for more input than the test typed: it should have stopped earlier
+...
+0 passed, 10 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p4s2" data-key="p04-s2"><label for="p4s2">Finish guess.py and play it yourself</label></div>
+          <div class="step-body"><p><code>text.isdigit()</code> (P03) is True only for digits, so <code>if not text.isdigit():</code> catches "ten", "4.5" and an empty line. Remember that a bad entry must not count as a guess: the <code>continue</code> has to come before <code>guesses += 1</code>. On Linux or WSL you can set the secret yourself:</p>
+<pre data-copy>GUESS_SECRET=42 python3 guess.py</pre></div>
+          <div class="step"><input type="checkbox" id="p4s3" data-key="p04-s3"><label for="p4s3">Finish truth.py, then run the checker until everything passes</label></div>
+          <div class="step-body">
+<pre data-copy>python3 truth.py
+python3 check_p04.py</pre>
+<pre class="mini">PASS  guess.py, secret 42, typing 50 ten 25 42
+PASS  guess.py, secret 7, typing 7
+PASS  guess.py, secret 63, typing 50 75 62 68 65 64 1
+PASS  guess.py, secret 100, typing 4.5 (empty) 1e3 99 100
+PASS  guess.py, secret 1, typing 2 2 2 2 2 2 1
+PASS  truth.py for and
+PASS  truth.py for or
+PASS  truth.py for XOR
+PASS  truth.py for maj
+PASS  truth.py for nand (unknown)
+
+10 passed, 0 failed</pre>
+            <p>All four gates depend only on <b>how many</b> inputs are 1, so work out <code>a + b + c + d</code> first and the <code>if/elif</code> chain becomes short. The unknown-gate test expects nothing but the one message, so the check must come before the header is printed.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre># P04 lab, part 1: reference solution.
+import os, random
+
+secret = int(os.environ.get("GUESS_SECRET", random.randint(1, 100)))
+
+guesses = 0
+while guesses &lt; 7:
+    text = input("Guess? ").strip()
+    if not text.isdigit():
+        print("Whole numbers only")
+        continue
+    guess = int(text)
+    guesses += 1
+    if guess &lt; secret:
+        print("Too low")
+    elif guess &gt; secret:
+        print("Too high")
+    else:
+        print(f"Correct! {guesses} guess" + ("" if guesses == 1 else "es"))
+        break
+else:
+    print(f"Out of guesses. It was {secret}")</pre><pre># P04 lab, part 2: reference solution.
+gate = input("Gate (and/or/xor/maj)? ").strip().lower()
+
+if gate not in ("and", "or", "xor", "maj"):
+    print(f"unknown gate: {gate}")
+else:
+    print("a b c d | y")
+    print("--------+--")
+    ones = 0
+    for a in range(2):
+        for b in range(2):
+            for c in range(2):
+                for d in range(2):
+                    high = a + b + c + d          # how many inputs are 1
+                    if gate == "and":
+                        y = 1 if high == 4 else 0
+                    elif gate == "or":
+                        y = 1 if high &gt;= 1 else 0
+                    elif gate == "xor":
+                        y = high % 2
+                    else:
+                        y = 1 if high &gt;= 3 else 0
+                    print(f"{a} {b} {c} {d} | {y}")
+                    ones += y
+    print(f"ones: {ones}")</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>guess.py</code> and <code>truth.py</code>, and a screenshot of the checker reporting <b>10 passed</b>.</li>
+            <li>What is the smallest number of guesses that always finds a secret from 1 to 100, if you always guess the middle of what is left? Explain why 7 guesses are enough. (This is binary search, the idea behind a SAR ADC.)</li>
+            <li>Add a gate <code>mux</code> to <code>truth.py</code>: <code>y = b</code> when <code>a</code> is 0 and <code>y = c</code> when <code>a</code> is 1 (<code>d</code> is ignored). How many ones does its table have?</li>
+            <li>Write <code>vsweep.py</code>: for supply voltages from 1.60 V to 2.00 V in steps of 0.05 V, print the voltage and the label <code>low</code>, <code>ok</code> or <code>high</code> for the range 1.62 V to 1.98 V. Use a <code>for</code> over <code>range(9)</code> and compute the voltage from the loop number: why not <code>range(1.60, 2.00, 0.05)</code>?</li>
+            <li>Clear Arcade levels 1-10, 1-11 and 1-12.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>9. Arcade: levels 1-10 to 1-12</h2>
+          <p>Bit Bot needs loops now. Every level is checked on several dies of different sizes, so a program that counts the squares of the first die by hand fails the hidden tests, and the game replays the failing die so you can see why.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-10" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-10</span><span class="py-badge">Play</span></div><h4>Probe the top row</h4><p class="py-line">a for loop over range(count), on dies of different widths</p></a><a class="panel py-card" href="arcade.html?level=1-11" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-11</span><span class="py-badge">Play</span></div><h4>Around the core</h4><p class="py-line">while front_is_clear(), an if on_pad() and a for over the four sides</p></a><a class="panel py-card" href="arcade.html?level=1-12" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-12</span><span class="py-badge">Play</span></div><h4>Find the pad</h4><p class="py-line">a while loop that counts its steps until the pad turns up</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-10">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. What is the difference between <code>=</code> and <code>==</code>?</summary><p><code>=</code> stores a value in a variable; <code>==</code> asks whether two values are equal and gives True or False. Writing <code>if x = 3:</code> is a SyntaxError.</p></details>
+          <details><summary>2. What do <code>5 &gt; 3 &gt; 1</code> and <code>5 &gt; 3 &gt; 4</code> give?</summary><p>True and False. A chain means each pair holds: <code>5 &gt; 3 and 3 &gt; 4</code> is False.</p></details>
+          <details><summary>3. Which of these are falsy: <code>0</code>, <code>"0"</code>, <code>""</code>, <code>" "</code>, <code>0.0</code>, <code>-1</code>?</summary><p><code>0</code>, <code>""</code> and <code>0.0</code>. <code>"0"</code> and <code>" "</code> are non-empty strings and <code>-1</code> is non-zero, so they are truthy.</p></details>
+          <details><summary>4. In an <code>if / elif / elif / else</code> chain, how many branches can run?</summary><p>Exactly one: the first whose condition is True, or the <code>else</code> if none is. That is why the most specific condition must come first.</p></details>
+          <details><summary>5. What numbers does <code>range(3, 12, 4)</code> give? And <code>range(5, 0, -2)</code>?</summary><p>3, 7, 11; and 5, 3, 1. The stop value itself is never included.</p></details>
+          <details><summary>6. When does the <code>else</code> of a loop run?</summary><p>When the loop ends normally: a <code>for</code> runs out of items or a <code>while</code> condition becomes False. It does not run if the loop was left with <code>break</code>.</p></details>
+          <details><summary>7. What is the difference between <code>break</code> and <code>continue</code>?</summary><p><code>break</code> leaves the loop completely; <code>continue</code> skips the rest of the current pass and goes on with the next one.</p></details>
+          <details><summary>8. A loop over <code>range(4)</code> sits inside a loop over <code>range(3)</code>. How many times does the inner body run?</summary><p>12: four times for each of the three outer passes.</p></details>
+          <details><summary>9. This loop never ends. Why? <code>i = 0</code> / <code>while i &lt; 10:</code> / <code>&nbsp;&nbsp;&nbsp;&nbsp;print(i)</code></summary><p>Nothing in the loop changes <code>i</code>, so <code>i &lt; 10</code> stays True. Add <code>i += 1</code> inside the loop, or better, write <code>for i in range(10):</code>.</p></details>
+          <details><summary>10. Write a loop that prints the bit numbers of a 16-bit bus from 15 down to 0 on one line.</summary><p><code>for i in range(15, -1, -1): print(i, end=" ")</code>. The stop must be −1 to include 0.</p></details>
+          <details><summary>11. Why does <code>if "False":</code> run its block?</summary><p>"False" is a non-empty string, which is truthy. Only the bool value <code>False</code> (and other falsy values) would skip it. This bites when a setting is read from a file as text.</p></details>
+          <details><summary>12. How do you check that <code>x</code> is between 1.62 and 1.98, inclusive, in one comparison?</summary><p><code>1.62 &lt;= x &lt;= 1.98</code>.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p03-strings.html"><small>← Previous</small>P03 · Strings and text</a>
+            <a class="panel" href="index.html#p05" style="text-align:right"><small>Next →</small>P05 · Functions (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P04 · Decisions and loops · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+</body>
+</html>
