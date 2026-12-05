@@ -61,7 +61,7 @@ window.ARCADE = {
     { n: 1, name: "Power-on Island", color: "#1f9d6b", phase: "Basics (P01–P05)" },
     { n: 2, name: "Wafer Works", color: "#3776ab", phase: "Data structures (P06–P10)" },
     { n: 3, name: "Tape-out Tower", color: "#c27a00", phase: "Writing real programs (P11–P15)" },
-    { n: 4, name: "Silicon Summit", color: "#be185d", phase: "Advanced (P16–P20)" }
+    { n: 4, name: "Silicon Summit", color: "#be185d", phase: "Advanced (P16–P22)" }
   ],
   levels: [
     { id: "1-1", world: 1, lesson: 1, title: "Wake up",

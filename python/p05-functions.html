@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>P05 · Functions · OpenSilicon Lab</title>
-  <meta name="description" content="Lesson P05 of Python for chip engineers: def and return, parameters, default and keyword arguments, local and global scope, docstrings, functions as values, a first look at recursion, and lambda. Runnable code, a tracer that steps into function calls, a lab that builds a library of bit helpers (parity, Gray code, two's complement) and the World 1 boss level of the Python Arcade.">
+  <meta name="description" content="Lesson P05 of Python for chip engineers: def and return, boolean functions, parameters, default, keyword and variable-length arguments (*args, **kwargs), local and global scope, docstrings, recursion, lambda, map, filter and reduce, and modules: import, math, random, datetime, your own modules and packages. Runnable code, a tracer that steps into function calls, a lab that builds a library of bit helpers (parity, Gray code, two's complement) and the World 1 boss level of the Python Arcade.">
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <link rel="stylesheet" href="../assets/style.css">
   <script src="../assets/syllabus.js"></script>
@@ -25,7 +25,7 @@
       <h1>P05 · Functions</h1>
       <p class="lede">A function is a piece of code with a name. You write it once, test it once, and use it wherever you need it, the same way a standard cell is designed once and placed thousands of times. Functions are how programs stay readable as they grow: instead of 300 lines in one block you have twenty small, named steps. This lesson covers writing them, passing values in, getting results out, and the rules for which variables a function can see. It ends World 1 of the Arcade.</p>
       <div class="tagline">
-        <span>Phase 1 · Basics</span><span>20 runnable examples</span><span>Function tracer</span><span>Lab with a checker</span><span>Arcade levels 1-13 to 1-15 (boss)</span>
+        <span>Phase 1 · Basics</span><span>33 runnable examples</span><span>Function tracer</span><span>Lab with a checker</span><span>Arcade levels 1-13 to 1-15 (boss)</span>
         <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
       </div>
     </section>
@@ -41,7 +41,8 @@
           <li><a href="#tracer">Step into a function</a></li>
           <li><a href="#docs">Docstrings and building up</a></li>
           <li><a href="#recursion">Recursion, a first look</a></li>
-          <li><a href="#lambda">Functions as values, lambda</a></li>
+          <li><a href="#lambda">lambda, map, filter, reduce</a></li>
+          <li><a href="#modules">Modules and packages</a></li>
           <li><a href="#lab">Lab: a library of bit helpers</a></li>
           <li><a href="#arcade">Arcade: the World 1 boss</a></li>
           <li><a href="#quiz">Check yourself</a></li>
@@ -98,6 +99,13 @@ print(area(3, 4) + 1)</textarea></div>
     return "met"
 
 print(grade(-0.1), grade(0.02), grade(0.3))</textarea></div>
+          <p>A function that answers a yes/no question returns <code>True</code> or <code>False</code>; it is called a <b>boolean function</b>, and its name usually starts with <code>is_</code> or <code>has_</code>, so that the call reads like a question in an <code>if</code>:</p>
+          <div class="pyc" data-title="main.py" data-predict='["True True False", "True False False", "False True False"]' data-answer="0"><textarea>def is_palindrome(text):
+    """Return True if text reads the same forwards and backwards, ignoring case and spaces."""
+    t = text.lower().replace(" ", "")
+    return t == t[::-1]
+
+print(is_palindrome("Madam"), is_palindrome("Never odd or even"), is_palindrome("1100"))</textarea></div>
           <p>To return several values, separate them with commas; the caller unpacks them into several variables. (This is a tuple, covered in P06.)</p>
           <div class="pyc" data-title="main.py"><textarea>def split_byte(x):
     return x &gt;&gt; 4, x &amp; 0xF
@@ -126,6 +134,38 @@ print(to_hex(digits=8, value=48879))</textarea></div>
 
 print(to_hex(digits=4))</textarea></div>
           <div class="callout tip"><b>A trap for later:</b> never use a list or dictionary as a default value, as in <code>def add(item, seen=[])</code>. The default is made once, when the function is defined, and shared by every call. P06 shows the effect and the fix (<code>seen=None</code>).</div>
+          <h3>Variable-length arguments: *args and **kwargs</h3>
+          <p>Some functions take any number of arguments: <code>print()</code> and <code>max()</code> do. A parameter written <code>*args</code> collects all the extra <b>positional</b> arguments into a tuple; <code>**kwargs</code> collects all the extra <b>keyword</b> arguments into a dictionary (tuples and dictionaries are P06 and P07; here a loop over them is enough). The names <code>args</code> and <code>kwargs</code> are only a habit; the stars are what matter.</p>
+          <div class="pyc" data-title="main.py" data-predict='["4\n15\n0", "4\n15\nNone", "an error"]' data-answer="0"><textarea>def total_ones(*words):
+    """Count the 1 bits in any number of words."""
+    ones = 0
+    for w in words:
+        ones += bin(w).count("1")
+    return ones
+
+print(total_ones(0b1011, 0b1))
+print(total_ones(0xFF, 0x0F, 0b111))
+print(total_ones())</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>def report(design, **metrics):
+    """Print a design name, then every metric it was given."""
+    print(design)
+    for name, value in metrics.items():
+        print(f"  {name:&lt;8} {value}")
+
+report("uart_tx", cells=412, slack=0.081, power="1.2 mW")
+report("alu", cells=2380)</textarea></div>
+          <p>So there are four kinds of argument, and they can be combined in one function in this order:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Kind</th><th>In the def</th><th>In the call</th></tr>
+            <tr><td>Positional</td><td><code>def f(a, b)</code></td><td><code>f(1, 2)</code>: matched by position</td></tr>
+            <tr><td>Keyword</td><td><code>def f(a, b)</code></td><td><code>f(b=2, a=1)</code>: matched by name</td></tr>
+            <tr><td>Default</td><td><code>def f(a, b=2)</code></td><td><code>f(1)</code>: b is 2 unless given</td></tr>
+            <tr><td>Variable length</td><td><code>def f(*args, **kwargs)</code></td><td><code>f(1, 2, 3, x=4)</code>: extras collected</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py" data-predict='["dut 1 (2, 3) {&#x27;seed&#x27;: 7}", "dut 1 [2, 3] {&#x27;seed&#x27;: 7}", "dut (1, 2, 3) {&#x27;seed&#x27;: 7}"]' data-answer="0"><textarea>def run(name, width=1, *extra, **opts):
+    print(name, width, extra, opts)
+
+run("dut", 1, 2, 3, seed=7)</textarea></div>
         </section>
 
         <!-- ======================================================= -->
@@ -146,7 +186,17 @@ def bump():
     count = count + 1
 
 bump()</textarea></div>
-          <p>Python has a <code>global</code> statement to allow it, but the cleaner fix is to pass the value in and return the new value. The function then depends only on its arguments, which makes it easy to test:</p>
+          <p>The <code>global</code> statement tells Python that a name inside the function means the global variable, so the function may change it:</p>
+          <div class="pyc" data-title="main.py" data-predict='["2", "0", "an UnboundLocalError"]' data-answer="0"><textarea>count = 0
+
+def bump():
+    global count
+    count = count + 1
+
+bump()
+bump()
+print(count)</textarea></div>
+          <p>It works, but the cleaner fix is to pass the value in and return the new value. The function then depends only on its arguments, which makes it easy to test:</p>
           <div class="pyc" data-title="main.py"><textarea>def bump(count):
     return count + 1
 
@@ -218,12 +268,33 @@ countdown(3)</textarea></div>
     return to_bin(n // 2) + str(n % 2)
 
 print(to_bin(5))</textarea></div>
+          <p>The factorial, n! = n × (n − 1)!, with 0! = 1, is the textbook example: the definition is already recursive.</p>
+          <div class="pyc" data-title="main.py"><textarea>def factorial(n):
+    if n == 0:
+        return 1
+    return n * factorial(n - 1)
+
+print(factorial(5), factorial(20))</textarea></div>
+          <p>The <b>Collatz</b> rule is a famous puzzle: if x is odd, make it 3x + 1; if it is even, halve it. Every starting value ever tried reaches 1 in the end, but nobody has proved that all of them do. The function counts the steps, here with a loop:</p>
+          <div class="pyc" data-title="collatz.py" data-predict='["8 16 111", "9 17 112", "8 16 27"]' data-answer="0"><textarea>def collatz(x):
+    """Return the number of steps the Collatz rule takes to bring x to 1."""
+    steps = 0
+    while x != 1:
+        if x % 2 == 1:
+            x = 3 * x + 1
+        else:
+            x = x // 2
+        steps += 1
+    return steps
+
+print(collatz(6), collatz(7), collatz(27))</textarea></div>
+          <div class="callout tip"><b>Try it:</b> write <code>collatz</code> again with recursion: the steps from x are 0 if x is 1, and otherwise 1 + the steps from the next value. Then find the starting value below 1000 that takes the most steps.</div>
           <p>Anything written with recursion can also be written with a loop, and in Python the loop is usually faster. Recursion becomes the natural choice for nested structures, such as a design hierarchy of modules inside modules, which is where it returns in phase 3.</p>
         </section>
 
         <!-- ======================================================= -->
         <section id="lambda">
-          <h2>8. Functions as values, and lambda</h2>
+          <h2>8. Functions as values: lambda, map, filter, reduce</h2>
           <p>A function is a value like any other: it can be stored in a variable or passed to another function. Note the difference between <code>gray</code> (the function itself) and <code>gray(3)</code> (calling it):</p>
           <div class="pyc" data-title="main.py"><textarea>def table(f, bits):
     for n in range(2 ** bits):
@@ -248,12 +319,118 @@ print(max(nets, key=lambda name: name.count("_")))
 square = lambda x: x * x
 print(square(12))</textarea></div>
           <p>Use <code>def</code> for anything you would like to give a name and a docstring; keep <code>lambda</code> for one-line keys and callbacks.</p>
+          <h3>map, filter and reduce</h3>
+          <p>Three classic functions take another function as their first argument and apply it to a whole collection of values:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Call</th><th>Does</th></tr>
+            <tr><td><code>map(f, values)</code></td><td>applies <code>f</code> to every value</td></tr>
+            <tr><td><code>filter(f, values)</code></td><td>keeps only the values for which <code>f</code> is True</td></tr>
+            <tr><td><code>reduce(f, values)</code></td><td>combines the values two at a time into one result: <code>f(f(f(a, b), c), d)</code>. It lives in the <code>functools</code> module.</td></tr>
+          </table></div>
+          <p><code>map</code> and <code>filter</code> hand out their results one at a time, as they are needed; <code>list()</code> collects them all so they can be printed. A list (P06) is written in square brackets.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[2, 10, 4, 0, 13]\n[3, 7, 9]\n1\n31", "[3, 12, 7, 0, 9]\n[3, 7, 9]\n1\n31", "[2, 10, 4, 0, 13]\n[12, 0]\n31\n1"]' data-answer="0"><textarea>from functools import reduce
+
+codes = [3, 12, 7, 0, 9]
+print(list(map(lambda n: n ^ (n &gt;&gt; 1), codes)))     # Gray code of each
+print(list(filter(lambda n: n % 2 == 1, codes)))    # only the odd ones
+print(reduce(lambda a, b: a ^ b, codes))            # XOR of them all
+print(reduce(lambda a, b: a + b, codes))            # their sum</textarea></div>
+          <p>The most common use of <code>map</code> in everyday scripts: turning a line of text into numbers in one go.</p>
+          <div class="pyc" data-title="main.py" data-stdin="1.8 1.62 1.98"><textarea>volts = list(map(float, input("Supply voltages? ").split()))
+print(volts, min(volts), max(volts))
+bits = list(map(int, "1 0 1 1".split()))
+print(bits)</textarea></div>
+          <p>P06 shows <b>list comprehensions</b>, which most Python programmers prefer for the same jobs: <code>[gray(n) for n in codes if n % 2 == 1]</code>. Both are worth being able to read.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="modules">
+          <h2>9. Modules and packages</h2>
+          <p>A <b>module</b> is a file of Python code, usually functions, that other programs <b>import</b>. Python comes with hundreds of them (the <b>standard library</b>), you can write your own, and <code>pip</code> installs more (P01). A <b>package</b> is a folder of modules.</p>
+          <h3>Three ways to import</h3>
+          <div class="pyc" data-title="main.py"><textarea>import math                  # the whole module: write math.sqrt
+print(math.sqrt(2), math.pi)
+
+from math import log10, ceil # chosen names, used without "math."
+print(log10(1e-9), ceil(7 / 2))
+
+import math as m             # a shorter name
+print(m.floor(-2.5))</textarea></div>
+          <p><code>import math</code> is usually the clearest: every use of <code>math.sqrt</code> says where it comes from. <code>from module import *</code> (everything) also exists; avoid it, because it fills your program with names you cannot see. <code>help(math)</code> and <code>dir(math)</code> list what a module offers.</p>
+          <h3>math</h3>
+          <p>Square roots, powers, logarithms, trigonometry and the constants π and e. The <b>normal distribution</b>, the bell curve that describes how a transistor's threshold voltage spreads from die to die, is one line of <code>math</code>:</p>
+          <div class="pyc" data-title="normal.py"><textarea>import math
+
+def normal(x, m=0.0, s=1.0):
+    """Probability density of the normal distribution with mean m and standard deviation s, at x."""
+    return math.exp(-(x - m) ** 2 / (2 * s ** 2)) / (math.sqrt(2 * math.pi) * s)
+
+print(f"{normal(0):.4f}")                       # peak of the standard bell curve
+print(f"{normal(1):.4f} {normal(-1):.4f}")      # symmetric
+# threshold voltage: mean 0.45 V, sigma 0.02 V
+for vth in (0.39, 0.41, 0.43, 0.45, 0.47, 0.49, 0.51):
+    print(f"{vth:.2f} V {normal(vth, 0.45, 0.02):6.2f} " + "#" * round(normal(vth, 0.45, 0.02)))</textarea></div>
+          <h3>random</h3>
+          <p>Random numbers for tests and Monte Carlo runs. <code>random.seed(n)</code> makes the sequence repeat exactly, which you want when a random test finds a bug and you need to run it again.</p>
+          <div class="pyc" data-title="main.py"><textarea>import random
+
+random.seed(2026)
+print(random.randint(1, 99999))          # a whole number from 1 to 99999
+print(random.random())                   # a float from 0 up to 1
+print(random.choice(["tt", "ff", "ss"])) # one item at random
+print(f"{random.gauss(0.45, 0.02):.4f}")  # normally distributed
+word = random.getrandbits(8)
+print(f"{word:08b}")</textarea></div>
+          <h3>datetime</h3>
+          <p>Dates, times and the difference between them. The output of this box changes every day:</p>
+          <div class="pyc" data-title="main.py"><textarea>from datetime import date, datetime, timedelta
+
+today = date.today()
+tapeout = date(2027, 6, 30)
+print("today:", today)
+print("days to tape-out:", (tapeout - today).days)
+print("review in two weeks:", today + timedelta(weeks=2))
+print(datetime.now().strftime("%Y-%m-%d %H:%M"))</textarea></div>
+          <p><code>strftime</code> formats a date: <code>%Y</code> year, <code>%m</code> month, <code>%d</code> day, <code>%H:%M</code> hours and minutes. Log files and report names use it everywhere: <code>f"run_{datetime.now():%Y%m%d_%H%M}.log"</code>.</p>
+          <h3>Your own modules</h3>
+          <p>Any <code>.py</code> file is a module. Put functions in <code>units.py</code>, and another file <b>in the same folder</b> can import them by the file's name without <code>.py</code>. The lab below works exactly like this, with <code>bitlib.py</code>.</p>
+          <div class="tabs" data-group="p05mod" role="tablist"><button type="button" data-tab="u" role="tab">units.py</button><button type="button" data-tab="m" role="tab">main.py</button><button type="button" data-tab="o" role="tab">output</button></div>
+          <div class="tabpanel" data-group="p05mod" data-tab="u"><pre>"""units: conversions between clock period and frequency."""
+
+def period_ns(mhz):
+    """Clock period in ns for a frequency in MHz."""
+    return 1000 / mhz
+
+def freq_mhz(ns):
+    """Frequency in MHz for a clock period in ns."""
+    return 1000 / ns</pre></div>
+          <div class="tabpanel" data-group="p05mod" data-tab="m" hidden><pre>import units
+from units import freq_mhz
+
+print(units.period_ns(250))
+print(freq_mhz(2.5))</pre></div>
+          <div class="tabpanel" data-group="p05mod" data-tab="o" hidden><pre>$ python3 main.py
+4.0
+400.0</pre></div>
+          <p>Python finds a module by looking first in the folder of the program being run, then in the standard library, then among the installed packages. So never name your own file <code>math.py</code> or <code>random.py</code>: it would hide the real one.</p>
+          <h3>Packages</h3>
+          <p>When there are many modules, put them in a folder: that folder is a <b>package</b>. A file called <code>__init__.py</code> in it (it may be empty) marks it as one. Modules inside are imported with a dot:</p>
+<pre>chiptools/
+    __init__.py
+    units.py
+    bits.py
+main.py</pre>
+<pre>from chiptools import units
+from chiptools.bits import gray
+
+print(units.period_ns(100), gray(5))</pre>
+          <p>NumPy, SciPy and pandas, which you installed with <code>pip</code> in P01, are packages too, just bigger ones: <code>import numpy</code> works the same way. P15 shows how to turn your own package into something others can <code>pip install</code>.</p>
         </section>
 
         <!-- ======================================================= -->
         <section id="lab">
-          <h2>9. Lab: a library of bit helpers</h2>
-          <p>A <b>library</b> is a file of functions that other programs use. <code>bitlib.py</code> collects helpers that turn up again and again in hardware scripts: parity, Gray code (used for FIFO pointers that cross clock domains), two's complement and fixed-width binary text. <code>count_ones()</code> is finished as an example. <code>gray_table.py</code> then <b>imports</b> the library and uses it; <code>from bitlib import gray</code> makes the function <code>gray</code> from the file <code>bitlib.py</code> available, and P11 covers modules fully. The checker calls your functions directly, with hundreds of values each.</p>
+          <h2>10. Lab: a library of bit helpers</h2>
+          <p>A <b>library</b> is a file of functions that other programs use. <code>bitlib.py</code> collects helpers that turn up again and again in hardware scripts: parity, Gray code (used for FIFO pointers that cross clock domains), two's complement and fixed-width binary text. <code>count_ones()</code> is finished as an example. <code>gray_table.py</code> then <b>imports</b> the library and uses it; <code>from bitlib import gray</code> makes the function <code>gray</code> from the file <code>bitlib.py</code> available, as in section 9. The checker calls your functions directly, with hundreds of values each.</p>
           <p><b>Files</b> (<a href="../labs/p05/p05_lab.zip" download>download as a zip</a>):</p>
           <div class="tabs" data-group="p05lab" role="tablist"><button type="button" data-tab="t0" role="tab">bitlib.py</button><button type="button" data-tab="t1" role="tab">gray_table.py</button><button type="button" data-tab="t2" role="tab">check_p05.py</button></div>
 <div class="tabpanel" data-group="p05lab" data-tab="t0"><pre data-copy>"""bitlib: small helpers for working with bits, the kind every chip engineer's scripts end up needing.
@@ -534,7 +711,7 @@ for n in range(2 ** bits):
 
         <!-- ======================================================= -->
         <section id="arcade">
-          <h2>10. Arcade: levels 1-13 to 1-15, the World 1 boss</h2>
+          <h2>11. Arcade: levels 1-13 to 1-15, the World 1 boss</h2>
           <p>The last three levels of Power-on Island need your own functions. In 1-13 Bit Bot's right-turn motor has failed, so you build <code>turn_right()</code> yourself. 1-14 drives a spiral with one function and a parameter. The boss, 1-15, probes two rings of pads with a function that <b>returns</b> its count. Clear it to complete World 1.</p>
           <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-13" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-13</span><span class="py-badge">Play</span></div><h4>Routines</h4><p class="py-line">define turn_right() from three left turns, and a climb() routine for a staircase</p></a><a class="panel py-card" href="arcade.html?level=1-14" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-14</span><span class="py-badge">Play</span></div><h4>Spiral in</h4><p class="py-line">one function with a length parameter drives every side of a spiral</p></a><a class="panel py-card" href="arcade.html?level=1-15" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-15</span><span class="py-badge">Play</span></div><h4>Boss: the full pad ring</h4><p class="py-line">ring(length) returns how many pads it probed; add up two rings</p></a></div>
           <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-13">Open the Python Arcade →</a></p>
@@ -542,7 +719,7 @@ for n in range(2 ** bits):
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>11. Check yourself</h2>
+          <h2>12. Check yourself</h2>
           <details><summary>1. What is the difference between a parameter and an argument?</summary><p>A parameter is the name in the <code>def</code> line; an argument is the value given in a call. In <code>def area(w, h)</code> and <code>area(3, 4)</code>, <code>w</code> and <code>h</code> are parameters and 3 and 4 are arguments.</p></details>
           <details><summary>2. What does a function without <code>return</code> give back?</summary><p><code>None</code>.</p></details>
           <details><summary>3. <code>def f(x): print(x * 2)</code>. What does <code>f(3) + 1</code> do?</summary><p>It prints 6, then fails with a TypeError: <code>f(3)</code> is <code>None</code>, and <code>None + 1</code> is not allowed.</p></details>
@@ -555,6 +732,11 @@ for n in range(2 ** bits):
           <details><summary>10. Rewrite <code>lambda w: w.upper()</code> with <code>def</code>.</summary><p><code>def shout(w):</code> / <code>&nbsp;&nbsp;&nbsp;&nbsp;return w.upper()</code>.</p></details>
           <details><summary>11. What does <code>max("clk q data_in".split(), key=len)</code> return?</summary><p><code>'data_in'</code>, the longest name.</p></details>
           <details><summary>12. A function returns <code>a, b</code>. How do you get the two values?</summary><p>Unpack them: <code>x, y = f()</code>.</p></details>
+          <details><summary>13. <code>def f(*args, **kwargs): print(args, kwargs)</code>. What does <code>f(1, 2, x=3)</code> print?</summary><p><code>(1, 2) {'x': 3}</code>: the extra positional arguments are collected in a tuple, the keyword ones in a dictionary.</p></details>
+          <details><summary>14. What do <code>list(map(abs, [-2, 3, -4]))</code> and <code>list(filter(lambda x: x &gt; 0, [-2, 3, -4]))</code> give?</summary><p><code>[2, 3, 4]</code> and <code>[3]</code>.</p></details>
+          <details><summary>15. What is the difference between <code>import math</code> and <code>from math import sqrt</code>?</summary><p>The first makes the module available, used as <code>math.sqrt(2)</code>; the second brings just the name <code>sqrt</code> in, used as <code>sqrt(2)</code>.</p></details>
+          <details><summary>16. Why does a random test call <code>random.seed(…)</code> first?</summary><p>With the same seed the "random" numbers come out the same every run, so a failure can be repeated and debugged.</p></details>
+          <details><summary>17. What turns a folder of modules into a package, and how do you import <code>gray</code> from <code>chiptools/bits.py</code>?</summary><p>An <code>__init__.py</code> file in the folder. <code>from chiptools.bits import gray</code>.</p></details>
         </section>
 
         <section>

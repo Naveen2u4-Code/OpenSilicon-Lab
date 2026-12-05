@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>P03 · Strings and text · OpenSilicon Lab</title>
-  <meta name="description" content="Lesson P03 of Python for chip engineers: strings, escape characters, indexing and slicing, immutability, string methods, split and join, characters as numbers, f-strings and format specifications for binary, hex, alignment and engineering numbers. Runnable code, a slice explorer, a lab with a checker and Arcade levels.">
+  <meta name="description" content="Lesson P03 of Python for chip engineers: strings, escape characters, indexing and slicing, immutability, string methods, split and join, characters as numbers, f-strings and format specifications for binary, hex, alignment and engineering numbers, and the older % and str.format() styles. Runnable code, a slice explorer, a lab with a checker and Arcade levels.">
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <link rel="stylesheet" href="../assets/style.css">
   <script src="../assets/syllabus.js"></script>
@@ -25,7 +25,7 @@
       <h1>P03 · Strings and text</h1>
       <p class="lede">Most of what a chip engineer's scripts handle is text: log files, timing reports, netlists, Verilog. This lesson is about taking text apart and putting it together. You will pick out characters and pieces by position, clean and split lines with string methods, see why text and numbers are different things, and produce neatly formatted output with f-strings, including the binary and hex forms used for registers.</p>
       <div class="tagline">
-        <span>Phase 1 · Basics</span><span>25 runnable examples</span><span>Slice explorer</span><span>Lab with a checker</span><span>Arcade levels 1-8, 1-9</span>
+        <span>Phase 1 · Basics</span><span>30 runnable examples</span><span>Slice explorer</span><span>Lab with a checker</span><span>Arcade levels 1-8, 1-9</span>
         <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
       </div>
     </section>
@@ -43,6 +43,7 @@
           <li><a href="#chars">Characters are numbers</a></li>
           <li><a href="#fstrings">f-strings</a></li>
           <li><a href="#formats">Format specifications</a></li>
+          <li><a href="#oldformat">%, format() and f-strings</a></li>
           <li><a href="#lab">Lab: bit patterns and ports</a></li>
           <li><a href="#arcade">Arcade levels</a></li>
           <li><a href="#quiz">Check yourself</a></li>
@@ -112,6 +113,11 @@ print(s[::-1])</textarea></div>
 print(s[1:100])
 print("[" + s[5:] + "]")</textarea></div>
           <div class="callout tip"><b>Why stop is excluded.</b> It makes the arithmetic clean: <code>s[a:b]</code> has <code>b - a</code> characters, and <code>s[:k] + s[k:]</code> is always the whole string. It is the same convention as Verilog's <code>[7:0]</code> having 8 bits, seen from the other side.</div>
+          <p>Reversing with <code>[::-1]</code> gives a one-line test for a <b>palindrome</b>, text that reads the same both ways. Bit patterns that are palindromes stay the same when the bus is wired in reverse order:</p>
+          <div class="pyc" data-title="palindrome.py" data-predict='["True False True", "True False False", "False False True"]' data-answer="0"><textarea>a = "10011001"
+b = "10110000"
+word = "Malayalam".lower()
+print(a == a[::-1], b == b[::-1], word == word[::-1])</textarea></div>
         </section>
 
         <!-- ======================================================= -->
@@ -173,6 +179,15 @@ print(parts)
 print(parts[-1])
 print(" &gt; ".join(parts))</textarea></div>
           <p>Note <code>39.120000000000005</code> above: the float effect from P02. Section 9 shows how to print it as <code>39.12</code>.</p>
+          <p><code>len()</code>, <code>split()</code> and <code>splitlines()</code> together count the characters, words and lines of a piece of text, the way the Linux command <code>wc</code> does. A text written over several lines goes between triple quotes:</p>
+          <div class="pyc" data-title="wc.py" data-predict='["3 lines, 15 words, 95 characters", "3 lines, 15 words, 93 characters", "1 line, 15 words, 95 characters"]' data-answer="0"><textarea>text = """Moore's law kept chips shrinking.
+Every new node packs more transistors.
+Python reads the logs."""
+lines = len(text.splitlines())
+words = len(text.split())
+chars = len(text)
+print(lines, "lines,", words, "words,", chars, "characters")</textarea></div>
+          <p>The character count includes the two newline characters between the lines. In P11 the same three lines count a whole file read from disk.</p>
         </section>
 
         <!-- ======================================================= -->
@@ -247,8 +262,44 @@ print(f"{'data[0]':&lt;10}{3:&gt;7}{7.0:&gt;10.1f}")</textarea></div>
         </section>
 
         <!-- ======================================================= -->
+        <section id="oldformat">
+          <h2>10. Three ways to format: %, format() and f-strings</h2>
+          <p>Python has three ways of putting values into text. f-strings (Python 3.6, 2016) are the newest and the ones to write. The two older styles are still everywhere, in textbooks, in older scripts and in EDA tool code, so you must be able to read them.</p>
+          <div class="theory">
+            <div class="panel"><h4>1. The % operator</h4>
+              <p>The oldest style, borrowed from C's <code>printf</code>. <code>%d</code> is a whole number, <code>%f</code> a float, <code>%s</code> a string, <code>%x</code> hex; the values follow the <code>%</code> after the string, in a tuple.</p></div>
+            <div class="panel"><h4>2. str.format()</h4>
+              <p><code>{}</code> placeholders, filled by the arguments of <code>.format()</code> in order, by position (<code>{0}</code>) or by name (<code>{net}</code>). It uses the same format specs as f-strings.</p></div>
+            <div class="panel"><h4>3. f-strings</h4>
+              <p>The expression is written inside the braces, right where its value appears. Nothing to count, nothing to match up.</p></div>
+          </div>
+          <p>The same line written all three ways:</p>
+          <div class="pyc" data-title="main.py"><textarea>net, fanout, cap = "clk", 128, 412.53
+
+print("%-6s fanout %4d  cap %7.2f fF" % (net, fanout, cap))
+print("{:&lt;6} fanout {:4d}  cap {:7.2f} fF".format(net, fanout, cap))
+print(f"{net:&lt;6} fanout {fanout:4d}  cap {cap:7.2f} fF")</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>%-style</th><th>Means</th><th>format() / f-string spec</th></tr>
+            <tr><td><code>%d</code></td><td>whole number</td><td><code>{:d}</code></td></tr>
+            <tr><td><code>%5d</code> / <code>%-5d</code> / <code>%05d</code></td><td>5 wide, right / left aligned / zero padded</td><td><code>{:5d}</code> / <code>{:&lt;5d}</code> / <code>{:05d}</code></td></tr>
+            <tr><td><code>%.3f</code></td><td>3 digits after the point</td><td><code>{:.3f}</code></td></tr>
+            <tr><td><code>%e</code></td><td>scientific notation</td><td><code>{:e}</code></td></tr>
+            <tr><td><code>%s</code></td><td>any value, as text</td><td><code>{}</code></td></tr>
+            <tr><td><code>%x</code> / <code>%X</code> / <code>%o</code></td><td>hex / upper-case hex / octal</td><td><code>{:x}</code> / <code>{:X}</code> / <code>{:o}</code></td></tr>
+            <tr><td><code>%%</code></td><td>a literal % sign</td><td><code>%</code> (just write it)</td></tr>
+          </table></div>
+          <p><code>format()</code> can refer to its arguments by position or by name, so a value can be used twice, and <code>%</code> has no binary format at all:</p>
+          <div class="pyc" data-title="main.py" data-predict='["11 = 0x0B = 0b1011\nclk drives 128 loads", "11 = 0x0B = 0b1011\n{net} drives {n} loads", "0x0B = 11 = 0b1011\nclk drives 128 loads"]' data-answer="0"><textarea>print("{0} = 0x{0:02X} = 0b{0:b}".format(11))
+print("{net} drives {n} loads".format(n=128, net="clk"))</textarea></div>
+          <p>The classic mistakes of the old styles are a mismatch between the placeholders and the values, which f-strings make impossible:</p>
+          <div class="pyc" data-title="broken_percent.py"><textarea>print("%s has %d loads and %.1f fF" % ("clk", 128))</textarea></div>
+          <div class="callout tip"><b>Which to use, and why.</b> Compare the three lines above for readability. In the <code>%</code> and <code>format()</code> lines your eye has to jump between a placeholder and a value at the far end of the line, and adding a field means editing two places. In the f-string each value sits where it is printed. Use f-strings in your own code; use <code>%</code> only where a library asks for it (Python's <code>logging</code> module, P15, still does).</div>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="lab">
-          <h2>10. Lab: bit patterns and ports</h2>
+          <h2>11. Lab: bit patterns and ports</h2>
           <p>Two text tools. <code>bitstr.py</code> describes a byte as binary and hex text, using format specifications and slicing. <code>portinfo.py</code> reads a line of a Verilog port list, finds the name, direction and bus range with string methods, and prints them in aligned columns. The checker tries several inputs, including lines with untidy spacing.</p>
           <p><b>Files</b> (<a href="../labs/p03/p03_lab.zip" download>download as a zip</a>):</p>
           <div class="tabs" data-group="p03lab" role="tablist"><button type="button" data-tab="t0" role="tab">bitstr.py</button><button type="button" data-tab="t1" role="tab">portinfo.py</button><button type="button" data-tab="t2" role="tab">check_p03.py</button></div>
@@ -436,7 +487,7 @@ print(f"{name:&lt;12} {direction:&lt;6} {width:&gt;3} bits  [{msb}:{lsb}]")</pre
 
         <!-- ======================================================= -->
         <section id="arcade">
-          <h2>11. Arcade: levels 1-8 and 1-9</h2>
+          <h2>12. Arcade: levels 1-8 and 1-9</h2>
           <p>Text-handling levels. In 1-8 a serial line delivers bits that you turn back into characters; in 1-9 you label pads on the die. Both are checked with hidden tests on other words and other pads.</p>
           <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-8" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-8</span><span class="py-badge">Play</span></div><h4>Signal decoder</h4><p class="py-line">slice a received bit string into bytes and turn them back into text</p></a><a class="panel py-card" href="arcade.html?level=1-9" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-9</span><span class="py-badge">Play</span></div><h4>Label every pad</h4><p class="py-line">build pad labels such as N03_CLK with an f-string</p></a></div>
           <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-8">Open the Python Arcade →</a></p>
@@ -444,7 +495,7 @@ print(f"{name:&lt;12} {direction:&lt;6} {width:&gt;3} bits  [{msb}:{lsb}]")</pre
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>12. Check yourself</h2>
+          <h2>13. Check yourself</h2>
           <details><summary>1. <code>s = "uart_tx"</code>. What are <code>s[0]</code>, <code>s[-1]</code>, <code>s[5:]</code> and <code>s[:4]</code>?</summary><p><code>'u'</code>, <code>'x'</code>, <code>'tx'</code> and <code>'uart'</code>.</p></details>
           <details><summary>2. Why does <code>s[2:5]</code> have exactly 3 characters?</summary><p>The stop index is not included, so the slice has <code>stop − start</code> characters: indices 2, 3 and 4.</p></details>
           <details><summary>3. What is <code>"abc"[5]</code>, and what is <code>"abc"[5:]</code>?</summary><p>The first is an <code>IndexError</code>; the second is the empty string <code>''</code>. Slices never fail.</p></details>
@@ -457,6 +508,9 @@ print(f"{name:&lt;12} {direction:&lt;6} {width:&gt;3} bits  [{msb}:{lsb}]")</pre
           <details><summary>10. How do you print a literal <code>{</code> inside an f-string?</summary><p>Double it: <code>f"{{a, b}}"</code> prints <code>{a, b}</code>, and <code>f"{{{x}}}"</code> prints the value of x inside braces.</p></details>
           <details><summary>11. A log line is <code>"Slack (VIOLATED) : -0.125"</code>. How do you get the number as a float?</summary><p><code>float(line.split(":")[1])</code>, or <code>float(line.split()[-1])</code>. <code>float()</code> ignores spaces at the ends.</p></details>
           <details><summary>12. What is the difference between <code>s.find("x")</code> and <code>"x" in s</code>?</summary><p><code>find</code> gives the position (or −1 if absent); <code>in</code> only says True or False. Use <code>in</code> when you only need to know whether it is there.</p></details>
+          <details><summary>13. Write <code>print("%s: %5.2f ns" % (net, t))</code> with <code>format()</code> and as an f-string.</summary><p><code>print("{}: {:5.2f} ns".format(net, t))</code> and <code>print(f"{net}: {t:5.2f} ns")</code>.</p></details>
+          <details><summary>14. What does <code>"{1}{0}{1}".format("a", "b")</code> give?</summary><p><code>'bab'</code>: the numbers are positions in the argument list, and each can be used more than once.</p></details>
+          <details><summary>15. How do you test in one line whether the string <code>w</code> is a palindrome, ignoring upper and lower case?</summary><p><code>w.lower() == w.lower()[::-1]</code>.</p></details>
         </section>
 
         <section>

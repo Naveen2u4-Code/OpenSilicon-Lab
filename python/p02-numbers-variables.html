@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>P02 · Numbers, variables and operators · OpenSilicon Lab</title>
-  <meta name="description" content="Lesson P02 of Python for chip engineers: int, float and bool; variables; arithmetic, floor division and remainder; precedence; floating-point surprises; unlimited integers and fixed-width hardware; binary and hex; bitwise operators for registers. Runnable code, a bit explorer, a lab with a checker and Arcade levels.">
+  <meta name="description" content="Lesson P02 of Python for chip engineers: int, float and bool; variables; arithmetic, floor division and remainder; precedence; floating-point surprises; implicit and explicit type conversion; unlimited integers and fixed-width hardware; binary and hex; bitwise operators for registers; membership, identity and assignment operators. Runnable code, a bit explorer, a lab with a checker and Arcade levels.">
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <link rel="stylesheet" href="../assets/style.css">
   <script src="../assets/syllabus.js"></script>
@@ -25,7 +25,7 @@
       <h1>P02 · Numbers, variables and operators</h1>
       <p class="lede">Engineering is calculation, and this lesson makes Python your calculator: whole numbers and decimals, variables to keep results in, the arithmetic operators and the order Python applies them in. Then the part that matters most for chip work: why decimals are never quite exact, why Python's integers never overflow when hardware's always do, and how to read and change single bits of a register with binary, hex and the bitwise operators.</p>
       <div class="tagline">
-        <span>Phase 1 · Basics</span><span>24 runnable examples</span><span>Bit explorer</span><span>Lab with a checker</span><span>Arcade levels 1-6, 1-7</span>
+        <span>Phase 1 · Basics</span><span>31 runnable examples</span><span>Bit explorer</span><span>Lab with a checker</span><span>Arcade levels 1-6, 1-7</span>
         <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
       </div>
     </section>
@@ -38,11 +38,11 @@
           <li><a href="#vars">Variables</a></li>
           <li><a href="#arith">Arithmetic</a></li>
           <li><a href="#prec">Order of operations</a></li>
-          <li><a href="#floats">Decimals and conversions</a></li>
+          <li><a href="#floats">Decimals and type conversion</a></li>
           <li><a href="#bigint">Integers without limits</a></li>
           <li><a href="#bases">Binary, hex, octal</a></li>
           <li><a href="#bitwise">Bitwise operators</a></li>
-          <li><a href="#bool">True, False and comparisons</a></li>
+          <li><a href="#bool">Comparisons, membership, identity</a></li>
           <li><a href="#lab">Lab: clocks and registers</a></li>
           <li><a href="#arcade">Arcade levels</a></li>
           <li><a href="#quiz">Check yourself</a></li>
@@ -135,7 +135,7 @@ print(2 ** 3 ** 2)</textarea></div>
 
         <!-- ======================================================= -->
         <section id="floats">
-          <h2>5. Decimals and conversions</h2>
+          <h2>5. Decimals and type conversion</h2>
           <p>A <code>float</code> is stored in binary with about 16 significant digits. Most decimal fractions, like 0.1, have no exact binary form (just as 1/3 has no exact decimal form), so they are stored as the nearest binary value. Usually you never notice. Sometimes you do:</p>
           <div class="pyc" data-title="main.py" data-predict='["True", "False"]' data-answer="1"><textarea>print(0.1 + 0.2 == 0.3)</textarea></div>
           <div class="pyc" data-title="main.py"><textarea>print(0.1 + 0.2)
@@ -160,6 +160,16 @@ print(round(2.5))</textarea></div>
 b = int(input("Second number? "))
 print(a + b)</textarea></div>
           <p>Type <code>1.5</code> as one of the answers and run again: <code>int("1.5")</code> is an error, because the text is not a whole number. Use <code>float()</code> when the user may type a decimal.</p>
+          <h3>Implicit and explicit conversion</h3>
+          <p>Changing a value from one type to another is called <b>type conversion</b> or <b>type casting</b>. Python does it by itself (<b>implicit</b> conversion) only when nothing can be lost: an <code>int</code> mixed with a <code>float</code> becomes a float, and a <code>bool</code> mixed with an <code>int</code> becomes an int. Every other conversion you ask for yourself (<b>explicit</b> conversion) with <code>int()</code>, <code>float()</code>, <code>str()</code> or <code>bool()</code>. <code>type()</code> tells you what you have.</p>
+          <div class="pyc" data-title="main.py" data-predict='["&lt;class &#x27;float&#x27;&gt; 5.0\n&lt;class &#x27;int&#x27;&gt; 2", "&lt;class &#x27;int&#x27;&gt; 5\n&lt;class &#x27;int&#x27;&gt; 2", "&lt;class &#x27;float&#x27;&gt; 5.0\n&lt;class &#x27;bool&#x27;&gt; True"]' data-answer="0"><textarea>print(type(3 + 2.0), 3 + 2.0)
+print(type(True + 1), True + 1)</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>print(int(" 42 "), int("101", 2), int(-3.7))
+print(float("1e-9"), float(3), str(3.30))
+print(bool(0), bool(3), bool(""), bool("0"))</textarea></div>
+          <p>Python never turns text into a number, or a number into text, on its own, because it cannot know which you meant. Joining a string and a number is an error; convert one side, or let an f-string (P03) do it:</p>
+          <div class="pyc" data-title="broken_cast.py"><textarea>vdd = 1.8
+print("VDD = " + vdd + " V")</textarea></div>
         </section>
 
         <!-- ======================================================= -->
@@ -172,7 +182,7 @@ print(2 ** 100)</textarea></div>
           <div class="pyc" data-title="main.py" data-predict='["256", "0"]' data-answer="1"><textarea>count = 255
 count = (count + 1) &amp; 0xFF
 print(count)</textarea></div>
-          <p><code>&amp; 0xFF</code> keeps the low 8 bits and throws away the rest, exactly as the 8 flip-flops would. You will use this in every Python model of a digital block, including the cocotb testbenches of P19.</p>
+          <p><code>&amp; 0xFF</code> keeps the low 8 bits and throws away the rest, exactly as the 8 flip-flops would. You will use this in every Python model of a digital block, including the cocotb testbenches of P21.</p>
         </section>
 
         <!-- ======================================================= -->
@@ -234,11 +244,47 @@ print("version", version, "count", count)</textarea></div>
 
         <!-- ======================================================= -->
         <section id="bool">
-          <h2>9. True, False and comparisons</h2>
+          <h2>9. Comparisons, membership and identity</h2>
           <p>Comparisons give a <code>bool</code>: <code>==</code> equal, <code>!=</code> not equal, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>. Remember that <code>=</code> gives a name a value and <code>==</code> asks whether two values are equal. <code>and</code>, <code>or</code> and <code>not</code> combine them; P04 uses all of these to make decisions.</p>
           <div class="pyc" data-title="main.py" data-predict='["True True False\n2", "True False False\nTrueTrue", "True True False\nTrue"]' data-answer="0"><textarea>print(3 &gt; 2, 0.5 == 1/2, "a" == "A")
 print(True + True)</textarea></div>
           <p><code>True</code> and <code>False</code> behave as 1 and 0 in arithmetic. That is occasionally handy (counting how many conditions hold) and occasionally a surprise.</p>
+          <h3>Membership: in, not in</h3>
+          <p><code>in</code> asks whether a value is part of a collection; <code>not in</code> asks the opposite. With strings it looks for a piece of text; with a <code>range</code> it asks whether a number is in it. It works the same way for lists, tuples, sets and dictionaries (P06, P07).</p>
+          <div class="pyc" data-title="main.py" data-predict='["True False True\nTrue False", "True True True\nTrue False", "True False True\nFalse True"]' data-answer="0"><textarea>name = "u_uart_tx"
+print("tx" in name, "rx" in name, "x" not in "1011")
+print(200 in range(256), 256 in range(256))</textarea></div>
+          <h3>Identity: is, is not</h3>
+          <p><code>==</code> asks whether two values are <b>equal</b>. <code>is</code> asks whether two names refer to the <b>same object</b> in memory. Two lists (P06) can hold equal values and still be two separate objects:</p>
+          <div class="pyc" data-title="main.py" data-predict='["True True True", "True False True", "False False True"]' data-answer="1"><textarea>a = [1, 0, 1]
+b = [1, 0, 1]
+c = a
+print(a == b, a is b, a is c)</textarea></div>
+          <p>In everyday code, <code>is</code> has one main use: checking for <code>None</code>, the "no value" value (P05). Write <code>x is None</code> and <code>x is not None</code>, and use <code>==</code> for everything else. Comparing numbers or strings with <code>is</code> sometimes appears to work and sometimes does not, depending on how Python stores them, so never rely on it.</p>
+          <div class="pyc" data-title="main.py"><textarea>result = None
+print(result is None, result is not None)
+result = 0.125
+print(result is None, result is not None)</textarea></div>
+          <h3>Assignment operators</h3>
+          <p>Every arithmetic and bitwise operator has a short assignment form that updates a variable in place: <code>x op= y</code> means <code>x = x op y</code>. They are the usual way to update a register model:</p>
+          <div class="pyc" data-title="main.py" data-predict='["0b111100\n0b111101", "0b1111\n0b11111", "0b111100\n0b11101"]' data-answer="0"><textarea>reg = 0b1111
+reg &lt;&lt;= 2        # reg = reg &lt;&lt; 2
+print(bin(reg))
+reg |= 0b1       # set bit 0
+reg &amp;= 0x3F      # keep the low 6 bits
+print(bin(reg))</textarea></div>
+          <h3>All of Python's operators in one table</h3>
+          <div class="table-scroll"><table>
+            <tr><th>Kind</th><th>Operators</th><th>Example</th><th>Result</th></tr>
+            <tr><td>Arithmetic</td><td><code>+ - * / // % **</code></td><td><code>7 // 2, 7 % 2, 2 ** 10</code></td><td><code>3, 1, 1024</code></td></tr>
+            <tr><td>Relational (comparison)</td><td><code>== != &lt; &gt; &lt;= &gt;=</code></td><td><code>3 &lt;= 3</code></td><td><code>True</code></td></tr>
+            <tr><td>Logical</td><td><code>and or not</code></td><td><code>True and not False</code></td><td><code>True</code></td></tr>
+            <tr><td>Assignment</td><td><code>= += -= *= /= //= %= **= &amp;= |= ^= &lt;&lt;= &gt;&gt;=</code></td><td><code>x = 5; x *= 3</code></td><td><code>x</code> is 15</td></tr>
+            <tr><td>Bitwise</td><td><code>&amp; | ^ ~ &lt;&lt; &gt;&gt;</code></td><td><code>0b1100 ^ 0b1010</code></td><td><code>6</code> (0b0110)</td></tr>
+            <tr><td>Membership</td><td><code>in, not in</code></td><td><code>"clk" in "clk_div"</code></td><td><code>True</code></td></tr>
+            <tr><td>Identity</td><td><code>is, is not</code></td><td><code>x is None</code></td><td><code>True</code> or <code>False</code></td></tr>
+          </table></div>
+          <p>When several kinds appear in one expression, arithmetic is done first, then the shifts <code>&lt;&lt; &gt;&gt;</code>, then <code>&amp;</code>, <code>^</code> and <code>|</code> (in that order), then comparisons (including <code>in</code> and <code>is</code>), then <code>not</code>, <code>and</code> and <code>or</code>. Brackets make the order obvious; use them whenever you have to think about it.</p>
         </section>
 
         <!-- ======================================================= -->
@@ -451,6 +497,10 @@ print("with error cleared:", hex(cleared))</pre></details>
           <details><summary>10. What do <code>int("1F", 16)</code>, <code>int("0x1F", 16)</code> and <code>int("1F")</code> give?</summary><p>31, 31, and a <code>ValueError</code>: without a base, <code>int()</code> expects decimal digits.</p></details>
           <details><summary>11. A Python model of an 8-bit counter does <code>count += 1</code>. What goes wrong at 255, and how do you fix it?</summary><p>It becomes 256, which an 8-bit register cannot hold. Write <code>count = (count + 1) &amp; 0xFF</code> to wrap to 0 as the hardware does.</p></details>
           <details><summary>12. Which are valid names: <code>2nd_stage</code>, <code>stage_2</code>, <code>stage-2</code>, <code>_tmp</code>, <code>class</code>?</summary><p>Only <code>stage_2</code> and <code>_tmp</code>. A name cannot start with a digit or contain <code>-</code> (that is a minus), and <code>class</code> is a keyword.</p></details>
+          <details><summary>13. What are <code>type(2 + 3.0)</code> and <code>"Vdd=" + str(1.8)</code>? What does <code>"Vdd=" + 1.8</code> do?</summary><p><code>&lt;class 'float'&gt;</code> (implicit conversion of the int), and <code>'Vdd=1.8'</code> (explicit conversion with <code>str()</code>). The third is a <code>TypeError</code>: Python will not join text and a number by itself.</p></details>
+          <details><summary>14. What do <code>"1" in "1011"</code> and <code>8 in range(8)</code> give?</summary><p><code>True</code>, and <code>False</code>: <code>range(8)</code> is 0 to 7.</p></details>
+          <details><summary>15. What is the difference between <code>a == b</code> and <code>a is b</code>, and when should you use <code>is</code>?</summary><p><code>==</code> compares values; <code>is</code> asks whether both names refer to the same object. Use <code>is</code> (and <code>is not</code>) for <code>None</code>, and <code>==</code> for everything else.</p></details>
+          <details><summary>16. After <code>x = 6</code>, <code>x **= 2</code>, <code>x //= 5</code>, <code>x %= 4</code>, what is <code>x</code>?</summary><p>36, then 7, then 3.</p></details>
         </section>
 
         <section>

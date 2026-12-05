@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>P04 · Decisions and loops · OpenSilicon Lab</title>
-  <meta name="description" content="Lesson P04 of Python for chip engineers: comparisons and logical operators, truthiness, if / elif / else, while loops, for loops with range(), break, continue and else on loops, and nested loops. Runnable code, a line-by-line loop tracer, a lab with a checker (a guessing game and 4-input truth tables) and three Arcade levels.">
+  <meta name="description" content="Lesson P04 of Python for chip engineers: comparisons and logical operators, truthiness, if / elif / else, nested conditions, while loops, for loops with range(), break, continue, pass and else on loops, nested loops, and number and text problems (primes, perfect numbers, hidden messages). Runnable code, a line-by-line loop tracer, a lab with a checker (a guessing game and 4-input truth tables) and three Arcade levels.">
   <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <link rel="stylesheet" href="../assets/style.css">
   <script src="../assets/syllabus.js"></script>
@@ -25,7 +25,7 @@
       <h1>P04 · Decisions and loops</h1>
       <p class="lede">Until now every program ran each line once, top to bottom. This lesson gives programs the two abilities that make them worth writing: choosing what to do (<code>if</code>) and doing something many times (<code>while</code> and <code>for</code>). With them, a script can check every path in a timing report, sweep a supply voltage, or try all 16 input patterns of a gate, and stay the same length whether there are 4 cases or 4 million.</p>
       <div class="tagline">
-        <span>Phase 1 · Basics</span><span>26 runnable examples</span><span>Loop tracer</span><span>Lab with a checker</span><span>Arcade levels 1-10 to 1-12</span>
+        <span>Phase 1 · Basics</span><span>33 runnable examples</span><span>Loop tracer</span><span>Lab with a checker</span><span>Arcade levels 1-10 to 1-12</span>
         <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
       </div>
     </section>
@@ -39,8 +39,9 @@
           <li><a href="#while">while loops</a></li>
           <li><a href="#for">for loops and range()</a></li>
           <li><a href="#tracer">Watch a loop run</a></li>
-          <li><a href="#break">break, continue, else</a></li>
+          <li><a href="#break">break, continue, pass, else</a></li>
           <li><a href="#nested">Nested loops</a></li>
+          <li><a href="#puzzles">Number and text problems</a></li>
           <li><a href="#lab">Lab: guessing game and truth tables</a></li>
           <li><a href="#arcade">Arcade levels</a></li>
           <li><a href="#quiz">Check yourself</a></li>
@@ -107,6 +108,17 @@ print(grade)</textarea></div>
           <div class="pyc" data-title="broken_indent.py"><textarea>vdd = 1.5
 if vdd &lt; 1.62:
 print("undervoltage")</textarea></div>
+          <p>An <code>if</code> can sit inside another <code>if</code>: a <b>nested condition</b>. The inner test is made only when the outer one is True, and the extra indentation shows which <code>else</code> belongs to which <code>if</code>:</p>
+          <div class="pyc" data-title="nested_if.py" data-predict='["hold violation", "setup violation", "timing met"]' data-answer="0"><textarea>slack = -0.02
+check = "hold"
+if slack &lt; 0:
+    if check == "setup":
+        print("setup violation")
+    else:
+        print("hold violation")
+else:
+    print("timing met")</textarea></div>
+          <p>Two levels are easy to follow; four are not. When the nesting gets deep, combine the conditions with <code>and</code> into an <code>elif</code> chain (<code>if slack &lt; 0 and check == "setup":</code> …), or move the inner part into a function (P05).</p>
           <p>For a simple choice between two values there is a one-line form, the <b>conditional expression</b>:</p>
           <div class="pyc" data-title="main.py"><textarea>vdd = 1.62
 corner = "slow" if vdd &lt; 1.7 else "typical"
@@ -184,7 +196,7 @@ print(f"{value:08b} has {ones} ones")</textarea></div>
 
         <!-- ======================================================= -->
         <section id="break">
-          <h2>6. break, continue and else on loops</h2>
+          <h2>6. break, continue, pass and else on loops</h2>
           <p><code>break</code> leaves the loop at once. <code>continue</code> skips the rest of this pass and goes on to the next. A loop can also have an <code>else</code> block, which runs only if the loop finished <b>without</b> a <code>break</code>: it is the natural place for "searched everything, found nothing".</p>
           <div class="pyc" data-title="main.py"><textarea>value = 0b0010_1000
 for bit in range(8):
@@ -211,6 +223,17 @@ for line in netlist.split("\n"):
     if line.startswith("*") or line == "":
         continue
     print("-&gt;", line)</textarea></div>
+          <h3>pass: a statement that does nothing</h3>
+          <p>Python needs at least one statement in every indented block. <code>pass</code> is that statement when there is nothing to do: a branch you have not written yet, or a case you want to show you thought about and deliberately ignore. Unlike <code>continue</code>, it does not skip anything; the loop simply carries on with the next line.</p>
+          <div class="pyc" data-title="main.py" data-predict='["X: unknown\ndone", "0\n1\nX: unknown\ndone", "X: unknown\nZ\ndone"]' data-answer="0"><textarea>for level in "01XZ":
+    if level in "01":
+        pass            # a valid logic level: nothing to report
+    elif level == "Z":
+        pass            # TODO: report floating nets later
+    else:
+        print(level + ": unknown")
+print("done")</textarea></div>
+          <p>Delete the first <code>pass</code> and run it: an empty block is an <code>IndentationError</code>.</p>
         </section>
 
         <!-- ======================================================= -->
@@ -242,8 +265,75 @@ print(count)</textarea></div>
         </section>
 
         <!-- ======================================================= -->
+        <section id="puzzles">
+          <h2>8. Number and text problems</h2>
+          <p>With loops and decisions together you can already solve real problems. Each one below is a pattern you will reuse: test every candidate, add up what you find, or walk through a text word by word.</p>
+          <h3>Primes below n</h3>
+          <p>A number is <b>prime</b> if nothing from 2 up to its square root divides it. The inner loop looks for a divisor and <code>break</code>s when it finds one; the loop's <code>else</code> runs only if no divisor was found, which is exactly "it is prime".</p>
+          <div class="pyc" data-title="primes.py" data-stdin="50"><textarea>n = int(input("Primes below? "))
+for num in range(2, n):
+    d = 2
+    while d * d &lt;= num:
+        if num % d == 0:
+            break
+        d += 1
+    else:
+        print(num, end=" ")
+print()</textarea></div>
+          <h3>Factors and perfect numbers</h3>
+          <p>The factors of a number are the numbers that divide it with no remainder. A <b>perfect number</b> equals the sum of its factors, not counting itself: 6 = 1 + 2 + 3.</p>
+          <div class="pyc" data-title="perfect.py" data-stdin="28" data-predict='["1 2 4 7 14\nsum 28: 28 is a perfect number", "1 2 4 7 14 28\nsum 56: 28 is not perfect", "2 4 7 14\nsum 27: 28 is not perfect"]' data-answer="0"><textarea>num = int(input("Number? "))
+total = 0
+for f in range(1, num):
+    if num % f == 0:
+        print(f, end=" ")
+        total += f
+print()
+if total == num:
+    print(f"sum {total}: {num} is a perfect number")
+else:
+    print(f"sum {total}: {num} is not perfect")</textarea></div>
+          <div class="callout tip"><b>Try it:</b> put the test inside a loop over 1 to 10000 and print every perfect number on the way. There are only four.</div>
+          <h3>Words that match a rule</h3>
+          <p><code>split()</code> gives the words of a text, and a <code>for</code> loop visits each one. Print every word of a chosen length that begins with a vowel (<code>strip</code> removes the punctuation stuck to a word):</p>
+          <div class="pyc" data-title="vowel_words.py" data-stdin="5"><textarea>text = """An inverter is the simplest logic gate. Every input
+is inverted at its output, and an array of inverters
+in a ring makes an oscillator used in on-chip clocks."""
+n = int(input("Word length? "))
+for word in text.split():
+    word = word.strip(".,").lower()
+    if len(word) == n and word[0] in "aeiou":
+        print(word)</textarea></div>
+          <h3>A hidden message</h3>
+          <p>A secret message is hidden in this paragraph: read the first letter of every word. Build the answer up one character at a time with <code>+=</code>:</p>
+          <div class="pyc" data-title="secret.py" data-predict='["SILICON WORKS", "SILICONWORKS", "silicon works"]' data-answer="1"><textarea>paragraph = """Some interns love inspecting circuits on nights,
+while others read kernel sources."""
+message = ""
+for word in paragraph.split():
+    message += word[0]
+print(message.upper())</textarea></div>
+          <div class="callout tip"><b>Try it:</b> hide your own message in a sentence and decode it. Then try a second kind of code: the message is made of the capital letters in a text, so test each character with <code>ch.isupper()</code>.</div>
+          <h3>A histogram of word lengths</h3>
+          <p>How many words have 1 letter, 2 letters, 3 letters…? The outer loop goes over the lengths, the inner loop counts the words of that length, and a row of <code>*</code> draws the bar:</p>
+          <div class="pyc" data-title="word_hist.py"><textarea>text = """the clock tree feeds every flip flop on the chip so the skew
+between any two flops must stay small or the design fails timing"""
+words = text.split()
+longest = 0
+for w in words:
+    if len(w) &gt; longest:
+        longest = len(w)
+for length in range(1, longest + 1):
+    count = 0
+    for w in words:
+        if len(w) == length:
+            count += 1
+    print(f"{length:2} | {'*' * count} {count}")</textarea></div>
+          <p>P06 makes this shorter with lists, P11 reads the text from a file, and P16 draws it as a real histogram with Matplotlib.</p>
+        </section>
+
+        <!-- ======================================================= -->
         <section id="lab">
-          <h2>8. Lab: guessing game and truth tables</h2>
+          <h2>9. Lab: guessing game and truth tables</h2>
           <p>Two programs. <code>guess.py</code> is a number-guessing game: a <code>while</code> loop with <code>continue</code> for bad input, <code>if/elif/else</code> for the hints, <code>break</code> for a win and the loop's <code>else</code> for running out of guesses. <code>truth.py</code> prints the 16-row truth table of a 4-input gate chosen by name, with nested loops. The checker plays five games with fixed secrets and checks four gates and an unknown one.</p>
           <p><b>Files</b> (<a href="../labs/p04/p04_lab.zip" download>download as a zip</a>):</p>
           <div class="tabs" data-group="p04lab" role="tablist"><button type="button" data-tab="t0" role="tab">guess.py</button><button type="button" data-tab="t1" role="tab">truth.py</button><button type="button" data-tab="t2" role="tab">check_p04.py</button></div>
@@ -493,7 +583,7 @@ else:
 
         <!-- ======================================================= -->
         <section id="arcade">
-          <h2>9. Arcade: levels 1-10 to 1-12</h2>
+          <h2>10. Arcade: levels 1-10 to 1-12</h2>
           <p>Bit Bot needs loops now. Every level is checked on several dies of different sizes, so a program that counts the squares of the first die by hand fails the hidden tests, and the game replays the failing die so you can see why.</p>
           <div class="py-cards"><a class="panel py-card" href="arcade.html?level=1-10" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-10</span><span class="py-badge">Play</span></div><h4>Probe the top row</h4><p class="py-line">a for loop over range(count), on dies of different widths</p></a><a class="panel py-card" href="arcade.html?level=1-11" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-11</span><span class="py-badge">Play</span></div><h4>Around the core</h4><p class="py-line">while front_is_clear(), an if on_pad() and a for over the four sides</p></a><a class="panel py-card" href="arcade.html?level=1-12" style="border-top-color:#1f9d6b"><div class="py-card-top"><span class="py-num" style="color:#1f9d6b">Level 1-12</span><span class="py-badge">Play</span></div><h4>Find the pad</h4><p class="py-line">a while loop that counts its steps until the pad turns up</p></a></div>
           <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=1-10">Open the Python Arcade →</a></p>
@@ -501,7 +591,7 @@ else:
 
         <!-- ======================================================= -->
         <section id="quiz" class="quiz">
-          <h2>10. Check yourself</h2>
+          <h2>11. Check yourself</h2>
           <details><summary>1. What is the difference between <code>=</code> and <code>==</code>?</summary><p><code>=</code> stores a value in a variable; <code>==</code> asks whether two values are equal and gives True or False. Writing <code>if x = 3:</code> is a SyntaxError.</p></details>
           <details><summary>2. What do <code>5 &gt; 3 &gt; 1</code> and <code>5 &gt; 3 &gt; 4</code> give?</summary><p>True and False. A chain means each pair holds: <code>5 &gt; 3 and 3 &gt; 4</code> is False.</p></details>
           <details><summary>3. Which of these are falsy: <code>0</code>, <code>"0"</code>, <code>""</code>, <code>" "</code>, <code>0.0</code>, <code>-1</code>?</summary><p><code>0</code>, <code>""</code> and <code>0.0</code>. <code>"0"</code> and <code>" "</code> are non-empty strings and <code>-1</code> is non-zero, so they are truthy.</p></details>
@@ -514,6 +604,9 @@ else:
           <details><summary>10. Write a loop that prints the bit numbers of a 16-bit bus from 15 down to 0 on one line.</summary><p><code>for i in range(15, -1, -1): print(i, end=" ")</code>. The stop must be −1 to include 0.</p></details>
           <details><summary>11. Why does <code>if "False":</code> run its block?</summary><p>"False" is a non-empty string, which is truthy. Only the bool value <code>False</code> (and other falsy values) would skip it. This bites when a setting is read from a file as text.</p></details>
           <details><summary>12. How do you check that <code>x</code> is between 1.62 and 1.98, inclusive, in one comparison?</summary><p><code>1.62 &lt;= x &lt;= 1.98</code>.</p></details>
+          <details><summary>13. What is the difference between <code>pass</code> and <code>continue</code> inside a loop?</summary><p><code>pass</code> does nothing and the loop goes on with the next line of the body; <code>continue</code> skips the rest of the body and starts the next pass.</p></details>
+          <details><summary>14. In a nested <code>if</code>, how does Python know which <code>if</code> an <code>else</code> belongs to?</summary><p>By indentation: the <code>else</code> belongs to the <code>if</code> at the same indentation level.</p></details>
+          <details><summary>15. Why does the prime test only try divisors while <code>d * d &lt;= num</code>?</summary><p>If <code>num</code> has a divisor bigger than its square root, it also has one smaller than it (their product is <code>num</code>), which would already have been found.</p></details>
         </section>
 
         <section>
