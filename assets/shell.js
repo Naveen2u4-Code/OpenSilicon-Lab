@@ -26,10 +26,11 @@
     var onInstall = isPage("install.html") || isPage("install-native.html") || isPage("install-vscode.html") || isPage("tool-tour.html");
     var onSkills = isPage("skills.html");
     var onIntern = isPage("internships.html");
+    var onCareer = onSkills || onIntern || isPage("interview.html") || isPage("etiquette.html");
     var onShuttle = isPage("shuttles.html");
     var onFab = isPage("fabrication.html") || isPage("product.html");
     var onRF = isPage("rf.html");
-    var onIndex = !cur && !onInstall && !onSkills && !onIntern && !onShuttle && !onFab && !onRF;
+    var onIndex = !cur && !onInstall && !onCareer && !onShuttle && !onFab && !onRF;
 
     function menu(t) {
       var items = t.phases.map(function (ph) {
@@ -104,6 +105,16 @@
         "<small>From electronics engineer to RF engineer: topics, tools and job skills. Open the page.</small></a>" + items + "</div></div>";
     }
 
+    function careerMenu() {
+      var it = [["skills.html", "S", "Job-skills map", "every role and the modules that teach its skills"],
+        ["internships.html", "I", "Internships", "when and where to apply"],
+        ["interview.html", "Q", "Interview preparation", "question bank and mock interview"],
+        ["etiquette.html", "E", "A designer's etiquette", "how to work well on a chip team"]];
+      return '<div class="ac-menu" style="--tc:var(--accent)"><button type="button" class="ac-link' + (onCareer ? " on" : "") + '" aria-haspopup="true">Careers</button>' +
+        '<div class="ac-drop"><span class="ac-dtitle" style="display:block">Careers<small>From the course to a job: skills, internships, interviews and working on a team.</small></span>' +
+        it.map(function (x) { return '<a class="ac-mi" href="' + ROOT + x[0] + '"><span class="ac-n open">' + x[1] + "</span>" + esc(x[2]) + "</a>"; }).join("") + "</div></div>";
+    }
+
     if (!document.querySelector('link[rel="icon"]')) {
       var ic = document.createElement("link");
       ic.rel = "icon"; ic.type = "image/svg+xml"; ic.href = ROOT + "assets/favicon.svg";
@@ -121,8 +132,7 @@
       edcMenu() +
       fabMenu() +
       rfMenu() +
-      '<a class="ac-link' + (onSkills ? " on" : "") + '" href="' + ROOT + 'skills.html">Job skills</a>' +
-      '<a class="ac-link' + (onIntern ? " on" : "") + '" href="' + ROOT + 'internships.html">Internships</a>' +
+      careerMenu() +
       '<a class="ac-link' + (onShuttle ? " on" : "") + '" href="' + ROOT + 'shuttles.html">Shuttles</a>' +
       "</nav>" +
       '<a class="ac-cta" href="' + ROOT + (onIndex && first ? esc(first.page) : "index.html#path") + '">' + (onIndex ? "Start learning" : "Learning path") + "</a>" +
