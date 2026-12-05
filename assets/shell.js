@@ -94,6 +94,8 @@
       var items = '<div class="ac-mhead">Roadmap</div>' + RF_TOPICS.map(function (title, i) {
         return '<a class="ac-mi" href="' + ROOT + "rf.html#r" + (i + 1) + '"><span class="ac-n open">' + (i + 1) + "</span>" + esc(title) + "</a>";
       }).join("") +
+        '<div class="ac-mhead">In a real product</div>' +
+        '<a class="ac-mi" href="' + ROOT + 'rf.html#phone"><span class="ac-n open">P</span>Inside a phone\'s RF front end</a>' +
         '<div class="ac-mhead">Careers</div>' +
         '<a class="ac-mi" href="' + ROOT + 'rf.html#tools"><span class="ac-n open">T</span>Open-source RF toolkit</a>' +
         '<a class="ac-mi" href="' + ROOT + 'rf.html#roles"><span class="ac-n open">J</span>RF job roles and skills</a>';

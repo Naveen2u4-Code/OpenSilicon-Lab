@@ -29,7 +29,7 @@
       <h1>RF engineering: from electronics engineer to RF engineer</h1>
       <p class="lede">RF engineers design, simulate, build and test the circuits that send and receive radio signals: the part of every phone, Wi-Fi router, base station, satellite and radar between the antenna and the data converters. An electronics graduate already has most of the foundation. This page lays out the ten steps that turn it into RF skill, each with the theory to learn, the open-source tools to practise with and the industry tool it stands in for, and then maps four RF job roles to those steps.</p>
       <div class="tagline">
-        <span>10 topics</span><span>3 live simulations</span><span>4 job roles</span><span>Pairs with: A01, A08, A09, A16</span>
+        <span>10 topics</span><span>6 live simulations</span><span>4 job roles</span><span>Pairs with: A01, A08, A09, A16</span>
       </div>
     </section>
 
@@ -44,6 +44,7 @@
           <li><a href="#r3">R3 · Impedance matching</a></li>
           <li><a href="#r4">R4 · RF components</a></li>
           <li><a href="#r5">R5 · RF system architecture</a></li>
+          <li><a href="#phone">Inside a phone's RF front end</a></li>
           <li><a href="#r6">R6 · RF simulation</a></li>
           <li><a href="#r7">R7 · RF PCB design</a></li>
           <li><a href="#r8">R8 · Testing and validation</a></li>
@@ -131,6 +132,23 @@
             <div class="panel"><h4>Skin effect and the Smith chart</h4>
               <p>At high frequency current crowds into a skin depth δ = √(ρ/πfμ), about 1.3 µm in copper at 2.4 GHz, so conductor loss rises as √f. The Smith chart maps every impedance onto the Γ plane: the centre is a perfect match, the rim is a pure reactance. It is the working tool for <a href="#r3">matching</a>.</p></div>
           </div>
+          <div class="theory">
+            <div class="panel"><h4>Nonlinearity: compression and intermodulation</h4>
+              <p>Any real amplifier is slightly nonlinear: y = a<sub>1</sub>x + a<sub>2</sub>x² + a<sub>3</sub>x³ + … With one large signal, a negative a<sub>3</sub> makes the gain fall: the <b>1 dB compression point</b> P1dB is the input where the gain has dropped by 1 dB. With two signals at f<sub>1</sub> and f<sub>2</sub>, the cubic term creates <b>third-order intermodulation</b> products at 2f<sub>1</sub> − f<sub>2</sub> and 2f<sub>2</sub> − f<sub>1</sub>. They sit right next to the wanted signals, where no filter can remove them.</p></div>
+            <div class="panel"><h4>The intercept point</h4>
+              <p>Each 1 dB increase of input raises the wanted tones by 1 dB but the IM3 products by 3 dB. Extended on a dB plot, the two lines meet at the <b>third-order intercept</b>: IIP3 at the input, OIP3 = IIP3 + G at the output. It is a fictitious point (the amplifier compresses long before), but it predicts IM3 at any lower level:</p>
+              <div class="eqblock">
+                <math display="block"><mtext>IMD</mtext><mo>=</mo><msub><mi>P</mi><mtext>tone</mtext></msub><mo>−</mo><msub><mi>P</mi><mtext>IM3</mtext></msub><mo>=</mo><mn>2</mn><mo stretchy="false">(</mo><mtext>IIP3</mtext><mo>−</mo><msub><mi>P</mi><mtext>in</mtext></msub><mo stretchy="false">)</mo></math>
+                <math display="block"><mtext>IIP3</mtext><mo>=</mo><msub><mi>P</mi><mtext>in</mtext></msub><mo>+</mo><mfrac><mtext>IMD</mtext><mn>2</mn></mfrac><mspace width="1.2em"/><msub><mtext>P</mtext><mtext>1dB,in</mtext></msub><mo>≈</mo><mtext>IIP3</mtext><mo>−</mo><mn>9.6</mn><mtext>&#160;dB</mtext></math>
+              </div>
+              <p>An LNA with IIP3 = −5 dBm, driven by two −30 dBm tones, produces IM3 products 50 dB below the tones.</p></div>
+            <div class="panel"><h4>Why it matters</h4>
+              <p>Two strong signals on nearby channels (two cell towers, a TV transmitter and its neighbour) can create an IM3 product exactly on the weak channel you want to receive. A receiver's blocking and intermodulation specifications in 3GPP and Wi-Fi standards are tests of IIP3. In transmitters the same distortion spreads a signal into the neighbouring channels (ACLR).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: two-tone test and IIP3</h3><span class="live">LIVE</span></div>
+            <div data-sim="rf-twotone"></div>
+          </div>
         </section>
 
         <!-- ======================================================= -->
@@ -205,6 +223,48 @@
             <div data-sim="rf-cascade"></div>
           </div>
           <p>Standards turn these numbers into requirements: 3GPP sets sensitivity, blocking and ACLR for LTE and 5G NR; IEEE 802.11 sets them for Wi-Fi; the Bluetooth SIG for BLE. An RF systems engineer reads the standard and writes the budget each block must meet.</p>
+          <div class="theory">
+            <div class="panel"><h4>Beyond free space</h4>
+              <p>Free space loses 20 dB per decade of distance. Near the ground, indoors or in a city, reflections and obstructions make it worse. A simple, widely used model keeps free space up to 1 m and then uses a path-loss exponent n:</p>
+              <div class="eqblock">
+                <math display="block"><mtext>PL</mtext><mo stretchy="false">(</mo><mi>d</mi><mo stretchy="false">)</mo><mo>=</mo><mn>20</mn><msub><mi>log</mi><mn>10</mn></msub><mfrac><mrow><mn>4</mn><mi>π</mi><mo>·</mo><mn>1</mn><mtext>&#160;m</mtext></mrow><mi>λ</mi></mfrac><mo>+</mo><mn>10</mn><mi>n</mi><msub><mi>log</mi><mn>10</mn></msub><mfrac><mi>d</mi><mrow><mn>1</mn><mtext>&#160;m</mtext></mrow></mfrac></math>
+              </div>
+              <p>n is about 2 in free space, 2.7–3.5 in cities and 3–4 inside buildings, plus a few dB per wall. Fading (multipath, people moving) needs a margin of 10 dB or more on top.</p></div>
+            <div class="panel"><h4>Worked example: BLE</h4>
+              <p>0 dBm transmit, 0 dBi antennas, 2.44 GHz. The receiver has NF = 8 dB in a 1 MHz channel and needs 12 dB SNR: sensitivity = −174 + 60 + 8 + 12 = −94 dBm. At 1 m the path loss is 40.2 dB. With a 10 dB fade margin, the allowed path loss is 84 dB: about 155 m in free space, and much less indoors.</p></div>
+            <div class="panel"><h4>Three ways to reach further</h4>
+              <ul>
+                <li><b>More power or antenna gain</b>: every 6 dB doubles the free-space range.</li>
+                <li><b>Narrower bandwidth</b>: noise power falls 10 dB per decade of bandwidth, at the cost of data rate.</li>
+                <li><b>Lower required SNR</b>: spreading and strong coding (LoRa, GNSS) decode signals below the noise.</li>
+              </ul></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: link budget and range</h3><span class="live">LIVE</span></div>
+            <div data-sim="rf-link"></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="phone">
+          <h2>Inside a smartphone's RF front end</h2>
+          <p>A phone is the densest RF system most people own: one device receives and transmits on dozens of cellular bands, Wi-Fi, Bluetooth, GNSS, NFC and often UWB, sometimes several at once, from antennas a few centimetres apart. The blocks between the antennas and the transceiver chip are called the <b>RF front end</b>. Teardown photos and the published repair schematics of phones show the same building blocks again and again; the diagram below is a generic version of them, not any particular model.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Explorer: signal paths through a phone's front end</h3><span class="live">LIVE</span></div>
+            <div data-sim="rf-frontend"></div>
+          </div>
+          <div class="theory">
+            <div class="panel"><h4>What makes it hard</h4>
+              <ul>
+                <li><b>Coexistence</b>: a +23 dBm transmitter a few centimetres from a GNSS receiver listening for −130 dBm.</li>
+                <li><b>Carrier aggregation</b>: several bands received or transmitted at once, so filters, switches and PAs must not create intermodulation that lands in another active band.</li>
+                <li><b>Size and battery</b>: every component is a module of a few square millimetres, and every dB after the PA costs battery life.</li>
+              </ul></div>
+            <div class="panel"><h4>Who designs what</h4>
+              <p>The transceiver and modem come from the chipset vendor; the PA modules, switches and acoustic filters from specialist RF companies; the antennas and the tuning from the phone maker's own RF team. Each of these is a job family in the <a href="#roles">roles</a> section below, and each block maps to a module of this course.</p></div>
+            <div class="panel"><h4>Try it yourself</h4>
+              <p>Find a published teardown or repair schematic of any recent phone and locate each block of the diagram: the PA modules, the antenna switch, the diversity module, the Wi-Fi front end. Then put the numbers from the explorer into the cascade and link-budget simulations above.</p></div>
+          </div>
         </section>
 
         <!-- ======================================================= -->
@@ -368,6 +428,10 @@
           <details><summary>8. Why must every RF trace on a 1.6 mm FR-4 two-layer board be about 3 mm wide, and what is the usual fix?</summary><p>Z<sub>0</sub> depends on W/h; for ε<sub>r</sub> = 4.4 a 50 Ω microstrip needs W ≈ 1.9 h. With h = 1.6 mm that is 3 mm, much wider than component pads. A 4-layer board with ground on layer 2 (h ≈ 0.2 mm) gives a 50 Ω line about 0.4 mm wide.</p></details>
           <details><summary>9. Why is a VNA calibrated before each measurement, and what does SOLT stand for?</summary><p>Calibration removes the loss, delay and mismatch of the cables and adapters, moving the reference plane to the device. SOLT: short, open, load, through, the four known standards measured at the cable ends.</p></details>
           <details><summary>10. An amplifier has K = 0.8 at 300 MHz but K &gt; 1 at its 2.4 GHz operating frequency. Is there a problem?</summary><p>Yes. It is only conditionally stable at 300 MHz and can oscillate there with the wrong source or load, even though nothing in the design looks at 300 MHz. A small series resistor at the gate or a resistive load at low frequency usually fixes it.</p></details>
+          <details><summary>11. An amplifier has IIP3 = +5 dBm. Two tones of −25 dBm each enter it. How far below the tones are the IM3 products? What if the tones rise to −15 dBm?</summary><p>IMD = 2(IIP3 − P<sub>in</sub>) = 2 × 30 = 60 dBc. At −15 dBm: 2 × 20 = 40 dBc. Raising the input by 10 dB costs 20 dB of IMD.</p></details>
+          <details><summary>12. A spectrum analyser shows two −10 dBm tones at an amplifier's output and IM3 products at −70 dBm. The gain is 20 dB. Find OIP3 and IIP3.</summary><p>IMD = 60 dB, so OIP3 = P<sub>out</sub> + IMD/2 = −10 + 30 = +20 dBm and IIP3 = OIP3 − G = 0 dBm.</p></details>
+          <details><summary>13. A link has 20 dB of margin in free space. How much further can it reach, and how much if the path-loss exponent is 3?</summary><p>Free space: 20 dB at 20 dB per decade is a factor of 10 in distance. With n = 3: 20/30 decades, a factor of 4.6.</p></details>
+          <details><summary>14. Why does an FDD phone band need a duplexer, while a TDD band uses a switch?</summary><p>In FDD the phone transmits and receives at the same time on two frequencies, so the receiver must be protected from the transmitter continuously by filtering: the duplexer. In TDD they take turns on one frequency, so a switch can connect the antenna to one or the other.</p></details>
         </section>
       </article>
     </div>
@@ -383,6 +447,9 @@
   <script src="assets/sims/rf/match.js"></script>
   <script src="assets/sims/rf/cascade.js"></script>
   <script src="assets/sims/rf/microstrip.js"></script>
+  <script src="assets/sims/rf/twotone.js"></script>
+  <script src="assets/sims/rf/link.js"></script>
+  <script src="assets/sims/rf/frontend.js"></script>
   <script>
     // RF roles, built from assets/roles.js (the same data feeds the Job skills page)
     (function () {
