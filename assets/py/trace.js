@@ -50,7 +50,7 @@
     "def _vars(d):",
     "    names, objs = {}, {}",
     "    def ref(v, depth):",
-    "        if type(v) in (list, tuple, dict, set, frozenset) and depth < 4:",
+    "        if (type(v) in (list, tuple, dict, set, frozenset) or type(v).__name__ == 'deque') and depth < 4:",
     "            i = 'o' + str(id(v))",
     "            if i not in objs:",
     "                objs[i] = None",
@@ -194,7 +194,7 @@
       ob.innerHTML = '<div class="ph-h">objects</div>' + (ids.length ? ids.map(function (id) {
         var o = objs[id], ch = !po[id] ? " new" : JSON.stringify(po[id]) !== JSON.stringify(o) ? " changed" : "";
         var dict = o[0] === "dict", unordered = o[0] === "set" || o[0] === "frozenset";
-        return '<div class="ph-obj ' + o[0] + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" || o[0] === "frozenset" ? " · cannot change" : unordered ? " · no order" : "") + "</div>" +
+        return '<div class="ph-obj ' + o[0] + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" || o[0] === "frozenset" ? " · cannot change" : unordered ? " · no order" : o[0] === "deque" ? " · both ends" : "") + "</div>" +
           '<div class="ph-items">' + (o[1].length ? o[1].map(function (r, i) {
             return '<div class="ph-it">' + (dict ? '<span class="ph-key">' + escapeHtml(r[0]) + "</span>" + cell(r[1]) : unordered ? cell(r) : '<span class="ph-ix">' + i + "</span>" + cell(r)) + "</div>";
           }).join("") : '<span class="ph-empty">empty</span>') +

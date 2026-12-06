@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P08 · Stacks, queues and heaps · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P08 of Python for chip engineers: a list as a stack, collections.deque as a queue (FIFO, rolling windows, round-robin), heapq as a priority queue, bisect for sorted tables, Big-O, and timing your own code with perf_counter and timeit. Runnable code, a heap explorer that follows CPython's heapq step by step, the names-and-objects tracer with deques, a lab that finds the broken bracket in a Verilog file and schedules EDA jobs on a few licences, and Arcade levels 2-7 to 2-9.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p08-stacks-queues-heaps.html" class="active">P08</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P08 Stacks, queues and heaps</div>
+      <h1>P08 · Stacks, queues and heaps</h1>
+      <p class="lede">Lists, dictionaries and sets hold data. This lesson is about the <b>order</b> in which you take it out again. A <b>stack</b> gives back the newest item first, like a pile of trays, and is how you check brackets or undo an edit. A <b>queue</b> gives back the oldest first, like a FIFO in hardware, and is how jobs wait their turn. A <b>priority queue</b> gives back the most important first, wherever it was added, and is how a scheduler, a timing engine or a router picks what to do next. Along the way you will learn to say how fast an operation is (Big-O) and to measure it.</p>
+      <div class="tagline">
+        <span>Phase 2 · Data structures</span><span>22 runnable examples</span><span>Heap explorer</span><span>Names-and-objects tracer</span><span>Lab with a checker</span><span>Arcade levels 2-7 to 2-9</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#stack">A list as a stack</a></li>
+          <li><a href="#brackets">A stack at work: brackets</a></li>
+          <li><a href="#queue">Queues: collections.deque</a></li>
+          <li><a href="#objs">Watch them work</a></li>
+          <li><a href="#heap">Priority queues: heapq</a></li>
+          <li><a href="#bisect">Sorted lists and bisect</a></li>
+          <li><a href="#bigo">Big-O: why it matters</a></li>
+          <li><a href="#timing">Timing your own code</a></li>
+          <li><a href="#lab">Lab: brackets and licences</a></li>
+          <li><a href="#arcade">Arcade: the Job Scheduler</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="stack">
+          <h2>1. A list as a stack</h2>
+          <p>A <b>stack</b> is a collection where you add and remove at the same end, the <b>top</b>. The last item in is the first out (LIFO). A Python list is already a good stack: <code>append()</code> pushes onto the end, <code>pop()</code> takes the end off and returns it, and <code>xs[-1]</code> looks at the top without removing it. All three are fast, whatever the size of the list.</p>
+          <div class="pyc" data-title="main.py"><textarea>stack = []
+stack.append("top.v")         # push
+stack.append("alu.v")
+stack.append("adder.v")
+print(stack)
+print(stack[-1])              # peek: look at the top without taking it off
+print(stack.pop())            # pop: take the top off
+print(stack.pop(), stack)</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["4 2 [1]", "1 2 [4]", "4 3 [1, 2]"]' data-answer="0"><textarea>s = []
+for x in [1, 2, 3]:
+    s.append(x)
+s.pop()
+s.append(4)
+print(s.pop(), s.pop(), s)</textarea></div>
+          <p>Popping an empty stack is an error, so check first with <code>if stack:</code> (an empty list is false):</p>
+          <div class="pyc" data-title="broken_stack.py"><textarea>stack = ["top.v"]
+stack.pop()
+stack.pop()</textarea></div>
+          <p>Stacks are everywhere once you look. An editor's undo keeps a stack of old states, and the newest change is the first one undone:</p>
+          <div class="pyc" data-title="main.py"><textarea>history = []                  # a stack of old values
+value = 0
+for op, amount in [("add", 5), ("add", 3), ("mul", 4)]:
+    history.append(value)     # remember the value before the change
+    value = value + amount if op == "add" else value * amount
+    print(op, amount, "-&gt;", value)
+
+while history:
+    value = history.pop()     # undo: the newest change first
+    print("undo -&gt;", value)</textarea></div>
+          <div class="theory">
+            <div class="panel"><h4>Last in, first out</h4>
+              <p>Use a stack when the most recent thing must be dealt with first: the innermost open bracket, the latest edit, the most recent module you descended into while walking a design hierarchy.</p></div>
+            <div class="panel"><h4>Python's own stack</h4>
+              <p>Python keeps a stack of the function calls in progress. Each call pushes a frame; each <code>return</code> pops one. A traceback is a print-out of that stack, and the recursion limit of P05 is its maximum height.</p></div>
+            <div class="panel"><h4>In hardware terms</h4>
+              <p>A processor's return-address stack works the same way: a call pushes the return address and a return pops it. A list-based stack is that, with no fixed depth.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="brackets">
+          <h2>2. A stack at work: matching brackets</h2>
+          <p>Every <code>(</code> must be closed by a <code>)</code>, every <code>[</code> by a <code>]</code>, and in the right order: the innermost first. That is exactly last-in-first-out. Push each opening bracket. At each closing bracket, pop the top: it must be the matching opening bracket, otherwise the text is broken. At the end, nothing may be left open.</p>
+          <div class="pyc" data-title="main.py"><textarea>PAIRS = {")": "(", "]": "[", "}": "{"}
+
+def balanced(text):
+    stack = []
+    for ch in text:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in PAIRS:
+            if not stack or stack.pop() != PAIRS[ch]:
+                return False
+    return not stack            # a bracket still open is an error too
+
+for t in ["assign y = (a &amp; b) | c;", "x[(i+1)*8-1 : i*8]", "f(a[3)]", "{a, b}}", "((a)"]:
+    print(f"{balanced(t)!s:5}  {t}")</textarea></div>
+          <p>A compiler does this as part of reading your code, which is why a missing bracket produces a "syntax error" a few lines later. For the lab's broken Verilog file, Icarus Verilog says only <code>fifo_ctrl.v:29: syntax error</code>. In the lab you will write a checker that says exactly which bracket is wrong and where it was opened.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="queue">
+          <h2>3. Queues: collections.deque</h2>
+          <p>A <b>queue</b> adds at one end and removes at the other: first in, first out (FIFO), like a FIFO between two blocks of a chip. A list can do it with <code>append()</code> and <code>pop(0)</code>, but <code>pop(0)</code> is slow: after removing the first item, every other item moves down one place. The standard library's <code>collections.deque</code> (say "deck", a double-ended queue) adds and removes at <b>both</b> ends quickly.</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+q = deque()
+q.append("synth")             # join the back
+q.append("sta")
+q.append("drc")
+print(q)
+print(q.popleft())            # leave from the front: first in, first out
+print(q[0], len(q))           # peek at the front
+q.appendleft("hotfix")        # a deque works at both ends
+print(q)</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["1 4", "4 4", "1 1"]' data-answer="0" data-q="Predict first: the same four items, a queue and a stack."><textarea>from collections import deque
+q = deque([1, 2, 3])
+s = [1, 2, 3]
+q.append(4)
+s.append(4)
+print(q.popleft(), s.pop())</textarea></div>
+          <p>How much faster? Emptying 50,000 items from the front:</p>
+          <div class="pyc" data-title="race.py" data-timeout="30000"><textarea>import time
+from collections import deque
+n = 50_000
+xs = list(range(n))
+t0 = time.perf_counter()
+while xs:
+    xs.pop(0)                 # every remaining item moves down one place
+t1 = time.perf_counter()
+dq = deque(range(n))
+t2 = time.perf_counter()
+while dq:
+    dq.popleft()
+t3 = time.perf_counter()
+print(f"list.pop(0):     {(t1 - t0) * 1000:7.1f} ms")
+print(f"deque.popleft(): {(t3 - t2) * 1000:7.1f} ms")</textarea></div>
+          <p>Doubling the list makes <code>pop(0)</code> about four times slower overall (twice as many pops, each moving twice as many items), while the deque just takes twice as long. Section 7 gives this a name.</p>
+          <h3>Two more deque tricks</h3>
+          <p>A deque with a <code>maxlen</code> keeps only the newest items: when it is full, adding at one end drops the oldest at the other. That is a <b>sliding window</b>, the usual way to smooth a stream of measurements, here a supply voltage sampled once per microsecond:</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+last = deque(maxlen=4)                 # keeps only the newest 4 samples
+for t, v in enumerate([1.80, 1.79, 1.81, 1.62, 1.58, 1.77, 1.80]):
+    last.append(v)                     # when full, the oldest falls out of the other end
+    avg = sum(last) / len(last)
+    flag = "  &lt;-- droop" if avg &lt; 1.75 else ""
+    print(f"t={t}  {list(last)}  avg {avg:.3f}{flag}")</textarea></div>
+          <p><code>rotate(-1)</code> moves the front item to the back: a <b>round-robin</b> arbiter, which gives each bus master a turn in a fixed rotation.</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+masters = deque(["cpu", "dma", "gpu"])
+for cycle in range(5):
+    print(cycle, "bus granted to", masters[0])
+    masters.rotate(-1)                 # the one just served goes to the back</textarea></div>
+          <div class="callout tip"><b>Coming up.</b> Breadth-first search, the way a maze router finds the shortest path around blockages, is a queue of squares still to visit. It is the main tool of P10.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="objs">
+          <h2>4. Watch them work</h2>
+          <p>The names-and-objects tracer from P06 and P07 also draws deques (teal). Step through a stack, the bracket check, a queue and a heap, and watch which end each operation works at.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Names and objects</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-mode="heap" data-presets="{&quot;stack&quot;: &quot;stack = []\nfor f in [\&quot;top.v\&quot;, \&quot;alu.v\&quot;, \&quot;adder.v\&quot;]:\n    stack.append(f)\nlast = stack.pop()\nprint(last, stack)&quot;, &quot;brackets&quot;: &quot;stack = []\nfor ch in \&quot;a[(i+1)]\&quot;:\n    if ch in \&quot;([\&quot;:\n        stack.append(ch)\n    elif ch in \&quot;)]\&quot;:\n        opened = stack.pop()\nprint(stack)&quot;, &quot;queue&quot;: &quot;from collections import deque\nq = deque([\&quot;synth\&quot;, \&quot;sta\&quot;])\nq.append(\&quot;drc\&quot;)\nfirst = q.popleft()\nq.appendleft(\&quot;hotfix\&quot;)\nprint(first, q)&quot;, &quot;heap&quot;: &quot;import heapq\nh = []\nfor x in [5, 3, 8, 1]:\n    heapq.heappush(h, x)\nsmallest = heapq.heappop(h)\nprint(smallest, h)&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>stack</b>, items go on and come off the right-hand end. In <b>brackets</b>, the stack grows with each opening bracket and shrinks with each closing one, and it is empty at the end, so the text is balanced. In <b>queue</b>, <code>popleft()</code> takes from the left while <code>append()</code> adds on the right. In <b>heap</b>, look at the list after each push: it is not sorted, but its first item is always the smallest. The next section shows why.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="heap">
+          <h2>5. Priority queues: heapq</h2>
+          <p>A <b>priority queue</b> always hands out the smallest item next, however the items arrived: the most urgent job, the path with the worst slack, the next event in time. Sorting the whole list after every addition would work, but it is slow. The <code>heapq</code> module keeps an ordinary list in a special order called a <b>heap</b>, in which the smallest item is always at position 0, and adding or removing an item takes only a few steps.</p>
+          <div class="pyc" data-title="main.py"><textarea>import heapq
+h = []
+for slack in [0.12, -0.05, 0.30, -0.21, 0.02]:
+    heapq.heappush(h, slack)
+print(h)                      # a heap: NOT a sorted list
+print(h[0])                   # but the smallest is always at position 0
+print(heapq.heappop(h), heapq.heappop(h))
+print(h)</textarea></div>
+          <p>The list is <i>not</i> sorted, and it does not need to be. A heap is a binary tree stored in a list: the children of position i are at positions 2i + 1 and 2i + 2, and the only rule is that <b>every parent is no bigger than its children</b>. So the smallest is at the top. A push adds the item at the end and lets it rise while it is smaller than its parent; a pop takes the top, moves the last item up there and lets it sink back down. Each step moves one level, and a tree of a million items has only 20 levels.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Heap explorer</h3><span class="live">LIVE</span></div>
+            <div class="py-heap"></div>
+          </div>
+          <p class="simnote">Push a 2: it goes at the end and rises past bigger parents. Pop: the top comes out, the last item takes its place, and the smaller child moves up at each level. (Python's <code>heappop</code> first slides that item all the way down and then lets it rise again, which needs fewer comparisons on average; the explorer does exactly what <code>heapq</code> does, so its list matches what Python prints.) Try <b>a random list → heapify</b>, then <b>pop them all</b>: the numbers come out in sorted order. That is <b>heap sort</b>.</p>
+          <h3>Tuples as items: priorities</h3>
+          <p>Push tuples and the heap compares them item by item, so <code>(priority, name)</code> orders by priority first:</p>
+          <div class="pyc" data-title="main.py" data-predict='["1 synth_dsp\n2 sta_ss\n1 synth_top\n3 lint_all", "1 synth_top\n1 synth_dsp\n2 sta_ss\n3 lint_all", "1 synth_dsp\n1 synth_top\n2 sta_ss\n3 lint_all"]' data-answer="2" data-q="Predict first: two jobs have priority 1. Which comes out first?"><textarea>import heapq
+jobs = []
+heapq.heappush(jobs, (2, "sta_ss"))
+heapq.heappush(jobs, (1, "synth_top"))
+heapq.heappush(jobs, (3, "lint_all"))
+heapq.heappush(jobs, (1, "synth_dsp"))
+while jobs:
+    priority, name = heapq.heappop(jobs)
+    print(priority, name)</textarea></div>
+          <p>When two priorities are equal, the names are compared, so <code>synth_dsp</code> beats <code>synth_top</code> only because "d" comes before "t". A scheduler should be fair and run equal jobs in the order they were submitted. Put a counter between the priority and the item: it breaks every tie, and the item itself is never compared.</p>
+          <div class="pyc" data-title="main.py"><textarea>import heapq
+jobs = []
+for i, (name, priority) in enumerate([("sta_ss", 2), ("synth_top", 1), ("lint_all", 3), ("synth_dsp", 1)]):
+    heapq.heappush(jobs, (priority, i, name))    # i: submission order breaks a tie
+while jobs:
+    priority, i, name = heapq.heappop(jobs)
+    print(priority, name)</textarea></div>
+          <p>The counter matters even more when the items cannot be compared at all. Two dictionaries with equal priorities stop the program:</p>
+          <div class="pyc" data-title="broken_heap.py"><textarea>import heapq
+h = []
+heapq.heappush(h, (1, {"name": "synth"}))
+heapq.heappush(h, (1, {"name": "sta"}))</textarea></div>
+          <h3>More from heapq</h3>
+          <p><code>heapify()</code> turns an existing list into a heap in place. <code>nsmallest(k, ...)</code> and <code>nlargest(k, ...)</code> return the k smallest or largest items of any collection, and take a <code>key=</code> like <code>sorted()</code>: the three endpoints with the worst slack in a timing report, without sorting all of them. For a <b>max-heap</b>, push the negated values.</p>
+          <div class="pyc" data-title="main.py"><textarea>import heapq
+slack = {"u1/D": 0.12, "u7/D": -0.05, "u3/D": 0.30, "u9/D": -0.21, "u4/D": 0.02, "u2/D": 0.08}
+print(heapq.nsmallest(3, slack, key=slack.get))    # the three worst endpoints
+print(heapq.nlargest(2, slack.values()))
+xs = [9, 4, 7, 1, 8]
+heapq.heapify(xs)             # turns a list into a heap, in place
+print(xs)</textarea></div>
+          <div class="pyc" data-title="main.py"><textarea>import heapq
+h = []
+for delay in [1.2, 3.4, 0.7]:
+    heapq.heappush(h, -delay)  # store minus the value...
+print(-heapq.heappop(h))       # ...so the LARGEST comes out first</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bisect">
+          <h2>6. Sorted lists and bisect</h2>
+          <p>For a list that is already sorted, the <code>bisect</code> module finds where a value belongs by <b>binary search</b>: look at the middle, keep the half that must contain the value, and repeat. <code>bisect_left(xs, x)</code> returns the first position where x could go, before any equal items; <code>bisect()</code> (also called <code>bisect_right</code>) returns the position after them. That makes a lookup table for ranges, such as speed bins:</p>
+          <div class="pyc" data-title="main.py" data-predict='["0.93 A+\n0.95 A+\n0.99 A\n1.07 C\n1.3 reject", "0.93 A+\n0.95 A\n0.99 A\n1.07 C\n1.3 reject", "0.93 A\n0.95 A\n0.99 B\n1.07 reject\n1.3 reject"]' data-answer="0" data-q="Predict first: 0.95 is exactly the first limit. Which bin does it go in?"><textarea>import bisect
+limits = [0.95, 1.00, 1.05, 1.10]          # sorted upper limits of the speed bins, in ns
+names = ["A+", "A", "B", "C", "reject"]
+for d in [0.93, 0.95, 0.99, 1.07, 1.30]:
+    print(d, names[bisect.bisect_left(limits, d)])</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["[3, 8, 10, 12, 20]\n4 3", "[3, 8, 12, 20, 10]\n3 3", "[3, 8, 10, 12, 20]\n3 4"]' data-answer="0"><textarea>import bisect
+arrivals = [3, 8, 12, 20]
+bisect.insort(arrivals, 10)                 # insert, keeping the list sorted
+print(arrivals)
+print(bisect.bisect(arrivals, 12), bisect.bisect_left(arrivals, 12))</textarea></div>
+          <p><code>insort()</code> finds the place quickly, but inserting still moves every later item up, so it is only fast for small lists. The search itself is the remarkable part. Here it is written out, counting comparisons in a sorted list of a million word addresses:</p>
+          <div class="pyc" data-title="main.py"><textarea>def search(xs, x):
+    """Binary search in the sorted list xs; returns (position or None, comparisons)."""
+    lo, hi, steps = 0, len(xs), 0
+    while lo &lt; hi:
+        mid = (lo + hi) // 2
+        steps += 1
+        if xs[mid] == x:
+            return mid, steps
+        if xs[mid] &lt; x:
+            lo = mid + 1
+        else:
+            hi = mid
+    return None, steps
+
+addresses = list(range(0, 4_000_000, 4))     # a million word addresses
+print(search(addresses, 2_222_220))
+print(search(addresses, 3))                  # not a word address</textarea></div>
+          <p>Twenty comparisons for a million items, because 2<sup>20</sup> is just over a million. A plain <code>in</code> on the list could need a million. Binary search returns in P09, together with the sorting that makes it possible.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bigo">
+          <h2>7. Big-O: why it matters</h2>
+          <p><b>Big-O</b> describes how the work an operation does grows with the size n of the data, ignoring constant factors. O(1) means the same work whatever n is; O(n) means work in proportion to n; O(n²) means doubling n makes it four times more work. Constant factors do matter in practice, but growth matters more: at a million items, an O(n²) loop is a million times slower than an O(n) one.</p>
+          <div class="pyc" data-title="main.py"><textarea>import math
+print(f"{'n':&gt;12} {'log2 n':&gt;7} {'n log2 n':&gt;14} {'n squared':&gt;22}")
+for n in [10, 1_000, 100_000, 10_000_000]:
+    print(f"{n:&gt;12,} {math.log2(n):&gt;7.1f} {n * math.log2(n):&gt;14,.0f} {n * n:&gt;22,}")</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Operation</th><th>Cost</th><th>Why</th></tr>
+            <tr><td><code>xs[i]</code>, <code>xs.append(x)</code>, <code>xs.pop()</code></td><td>O(1)</td><td>the end of a list is easy to reach</td></tr>
+            <tr><td><code>xs.pop(0)</code>, <code>xs.insert(0, x)</code></td><td>O(n)</td><td>every other item moves one place</td></tr>
+            <tr><td><code>x in xs</code>, <code>xs.index(x)</code>, <code>xs.count(x)</code></td><td>O(n)</td><td>a search, item by item</td></tr>
+            <tr><td><code>sorted(xs)</code>, <code>xs.sort()</code></td><td>O(n log n)</td><td>the best a general sort can do (P09)</td></tr>
+            <tr><td><code>x in s</code>, <code>d[k]</code>, <code>d[k] = v</code> for a set or dict</td><td>O(1) on average</td><td>the hash leads straight there (P07)</td></tr>
+            <tr><td><code>dq.append(x)</code>, <code>dq.popleft()</code> for a deque</td><td>O(1)</td><td>both ends are easy to reach</td></tr>
+            <tr><td><code>heappush</code>, <code>heappop</code></td><td>O(log n)</td><td>one step per level of the tree</td></tr>
+            <tr><td><code>heapify(xs)</code></td><td>O(n)</td><td>most items are near the bottom and move little</td></tr>
+            <tr><td><code>bisect(xs, x)</code></td><td>O(log n)</td><td>halving the range at each step</td></tr>
+            <tr><td><code>insort(xs, x)</code></td><td>O(n)</td><td>finding the place is quick, making room is not</td></tr>
+          </table></div>
+          <p>The danger is an O(n) operation inside a loop over n items, which makes O(n²) without looking like it: <code>pop(0)</code> in a loop, <code>x in a_list</code> for every net of a netlist, <code>insert(0, ...)</code> to build a list backwards. Each is fine for a hundred items and hopeless for a million. The fix is nearly always a better data structure: a deque, a set, a heap.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="timing">
+          <h2>8. Timing your own code</h2>
+          <p>Big-O predicts; measurement confirms. <code>time.perf_counter()</code> is a clock made for timing: take it before and after, and subtract. For a short statement, the <code>timeit</code> module runs it many times and reports the total, which smooths out the noise:</p>
+          <div class="pyc" data-title="main.py" data-timeout="20000"><textarea>import timeit
+setup = "xs = list(range(10_000)); s = set(xs)"
+t_list = timeit.timeit("9_999 in xs", setup=setup, number=1000)
+t_set = timeit.timeit("9_999 in s", setup=setup, number=1000)
+print(f"list: {t_list * 1000:.2f} ms for 1000 searches")
+print(f"set:  {t_set * 1000:.3f} ms for 1000 searches")</textarea></div>
+          <p>The best test of a Big-O claim is a <b>doubling experiment</b>: run with n, 2n, 4n, ... and look at the ratio between one time and the next. A ratio near 2 means O(n), near 4 means O(n²), near 1 means O(1).</p>
+          <div class="pyc" data-title="doubling.py" data-timeout="30000"><textarea>import time
+
+def measure(n):
+    xs = list(range(n))
+    t0 = time.perf_counter()
+    for _ in range(300):
+        xs.insert(0, -1)          # O(n): every item moves up one place
+    return (time.perf_counter() - t0) * 1000
+
+prev = None
+for n in [50_000, 100_000, 200_000, 400_000]:
+    t = min(measure(n) for _ in range(3))      # the best of 3 runs: less noise
+    print(f"n = {n:&gt;7,}: {t:6.2f} ms" + (f"   x{t / prev:.1f}" if prev else ""))
+    prev = t</textarea></div>
+          <p><code>insert(0, ...)</code> moves every item, so each doubling of n about doubles the time: O(n). The last step may jump more than that: once the list is too big for the processor's cache, every item has to come from the slower main memory. That is real hardware showing through, and a reason to measure rather than only predict.</p>
+          <div class="callout tip"><b>Timing well.</b> Run each measurement a few times and keep the smallest (other programs only ever make it slower). Do not time <code>print()</code>, which is slow and has nothing to do with your algorithm. Build the data before starting the clock. From a terminal, <code>python3 -m timeit "sum(range(1000))"</code> times one statement with no script at all.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: brackets and licences</h2>
+          <p>Two jobs from a real design team's day. First, someone has broken <code>fifo_ctrl.v</code>, and the simulator only says "syntax error". In <code>brackets.py</code> you write <code>first_error()</code>, which finds the first bracket problem and says exactly what and where, while ignoring brackets in comments and strings (the file has both, and a checker that does not skip them reports the wrong line). <code>is_balanced()</code> is finished, as an example. Second, tonight's jobs are queued for the team's two tool licences. In <code>scheduler.py</code> you write <code>schedule()</code>, which hands out the licences most urgent job first with two heaps, and <code>makespan()</code>. <code>by_priority()</code> is finished, as an example of heapq with tie-breaking. <code>report.py</code> prints both results.</p>
+          <p><b>Files</b> (<a href="../labs/p08/p08_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p08lab" role="tablist"><button type="button" data-tab="t0" role="tab">brackets.py</button><button type="button" data-tab="t1" role="tab">scheduler.py</button><button type="button" data-tab="t2" role="tab">report.py</button><button type="button" data-tab="t3" role="tab">jobs.py</button><button type="button" data-tab="t4" role="tab">fifo_ctrl.v</button><button type="button" data-tab="t5" role="tab">check_p08.py</button></div>
+<div class="tabpanel" data-group="p08lab" data-tab="t0"><pre data-copy>"""brackets: check that the brackets of a Verilog (or C, or Python) text match.
+
+P08 lab, part 1. is_balanced() is finished, as an example: a stack of the brackets still open.
+Write first_error(), which says WHERE the first problem is, and skips comments and strings.
+Check:  python3 check_p08.py
+"""
+
+OPEN = "([{"
+PAIRS = {")": "(", "]": "[", "}": "{"}
+
+
+def is_balanced(text):
+    """Return True if every bracket in text is closed by the right kind, in the right order. Ignores comments and strings."""
+    stack = []
+    for ch in text:
+        if ch in OPEN:
+            stack.append(ch)
+        elif ch in PAIRS:
+            if not stack or stack.pop() != PAIRS[ch]:
+                return False
+    return not stack
+
+
+def first_error(text):
+    """Return None if the brackets of text match, otherwise (line, col, message) for the first problem.
+
+    Lines and columns count from 1. Brackets inside // comments, /* */ comments and "strings" do not count
+    (inside a string, a backslash skips the next character). The messages are exactly:
+        "unexpected ')'"                              a closing bracket with nothing open
+        "')' does not match '[' from line 3 col 7"    a closing bracket of the wrong kind
+        "'(' is never closed"                         at the end of the text, for the last bracket still open,
+                                                      reported at that bracket's own line and column
+    """
+    stack = []                 # push (bracket, line, col), so an error can say where the bracket was opened
+    line, col = 1, 0
+    # TODO, step 1: walk through text one character at a time, keeping line and col up to date
+    #               (a "\n" starts a new line at col 0; every character, "\n" included, first adds 1 to col).
+    #               Push opening brackets; for a closing one, check the top of the stack as is_balanced() does.
+    # TODO, step 2: skip comments and strings. A while loop with an index i lets you look at text[i + 1] too;
+    #               a variable such as mode = "code" / "line comment" / "block comment" / "string" remembers
+    #               where you are. Remember to count columns for the characters you skip.
+    return None</pre></div>
+<div class="tabpanel" data-group="p08lab" data-tab="t1" hidden><pre data-copy>"""scheduler: share a few tool licences between many jobs, most urgent first.
+
+P08 lab, part 2. by_priority() is finished, as an example of heapq as a priority queue: the heap holds
+tuples, and tuples compare item by item, so (priority, submission number, name) puts the most urgent job
+first and breaks a tie by submission order. Write schedule() and makespan().
+Check:  python3 check_p08.py
+"""
+import heapq
+
+
+def by_priority(jobs):
+    """jobs: a list of (name, priority, minutes). Return the names in the order they would run on ONE licence:
+    lowest priority number first, and jobs with the same priority in the order they were submitted."""
+    heap = [(priority, i, name) for i, (name, priority, minutes) in enumerate(jobs)]
+    heapq.heapify(heap)
+    return [heapq.heappop(heap)[2] for _ in range(len(heap))]
+
+
+def schedule(jobs, licences):
+    """Run every job on one of `licences` licences, numbered 1, 2, ...; all jobs are waiting at minute 0.
+
+    Whenever a licence becomes free, the waiting job that comes first by priority (ties: submission order)
+    starts on it at once. If several licences are free at the same minute, the lowest-numbered one is used.
+    Return a list of (name, licence, start, end) tuples, in the order the jobs start. jobs must not change.
+    """
+    pass   # TODO: TWO heaps. One holds the waiting jobs, as in by_priority(). The other holds the licences
+           #       as (minute it becomes free, licence number): at the start, (0, 1), (0, 2), ...
+           #       Take the next job and the licence that is free first; the job runs from that minute;
+           #       push the licence back with the minute the job ends.
+
+
+def makespan(plan):
+    """Return the minute at which the last job of plan ends (0 for an empty plan)."""
+    pass   # TODO: one line; max() has a default= for an empty sequence</pre></div>
+<div class="tabpanel" data-group="p08lab" data-tab="t2" hidden><pre data-copy># P08 lab, part 3: check a Verilog file's brackets, then plan tonight's licence queue, using your functions.
+#
+# Print exactly these lines:
+#
+#     fifo_ctrl.v line 29 col 35: ')' does not match '[' from line 29 col 28      (or "fifo_ctrl.v: brackets OK")
+#     8 jobs on 2 licences:
+#       synth_top    licence 1    0 to  45 min          name in 12 columns, start and end in 3
+#       synth_dsp    licence 2    0 to  35 min
+#       ...                                             one line per job, in the order they start
+#     all done at 135 min
+#
+# The first part is written for you. Run:  python3 report.py      Check:  python3 check_p08.py
+
+from brackets import first_error
+from jobs import JOBS, LICENCES
+from scheduler import makespan, schedule
+
+with open("fifo_ctrl.v") as f:
+    err = first_error(f.read())
+if err is None:
+    print("fifo_ctrl.v: brackets OK")
+else:
+    line, col, message = err
+    print(f"fifo_ctrl.v line {line} col {col}: {message}")
+
+# TODO: plan = schedule(JOBS, LICENCES), then the heading, one line per job, and the last line</pre></div>
+<div class="tabpanel" data-group="p08lab" data-tab="t3" hidden><pre data-copy>"""jobs: the EDA jobs waiting for tool licences tonight, in the order they were submitted.
+
+Each job is a tuple (name, priority, minutes): priority 1 is the most urgent, and minutes is how long the
+job holds a licence once it starts. The team has LICENCES licences of the tool.
+Do not edit this file: report.py and the checker both import it.
+"""
+
+LICENCES = 2
+
+JOBS = [
+    ("lint_all", 3, 10),
+    ("synth_top", 1, 45),
+    ("sta_ss", 2, 30),
+    ("sim_regress", 4, 60),
+    ("synth_dsp", 1, 35),
+    ("sta_ff", 2, 25),
+    ("drc_full", 3, 40),
+    ("doc_build", 5, 5),
+]</pre></div>
+<div class="tabpanel" data-group="p08lab" data-tab="t4" hidden><pre data-copy>// fifo_ctrl.v: read and write pointers of a small synchronous FIFO (P08 lab input).
+// Someone edited this file in a hurry. Your bracket checker will find what they broke.
+// Brackets in comments, like this one ), do not count.
+
+module fifo_ctrl #(parameter AW = 4) (
+    input  wire          clk,
+    input  wire          rst_n,
+    input  wire          wr_en,
+    input  wire          rd_en,
+    output wire [AW-1:0] wr_addr,
+    output wire [AW-1:0] rd_addr,
+    output wire          full,
+    output wire          empty
+);
+    reg [AW:0] wr_ptr, rd_ptr;     // one extra bit tells full from empty
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            wr_ptr &lt;= {(AW+1){1'b0}};
+            rd_ptr &lt;= {(AW+1){1'b0}};
+        end else begin
+            if (wr_en &amp;&amp; !full)  wr_ptr &lt;= wr_ptr + 1'b1;
+            if (rd_en &amp;&amp; !empty) rd_ptr &lt;= rd_ptr + 1'b1;
+            if (wr_en &amp;&amp; full)   $display("write while full :( dropped at %t", $time);
+        end
+    end
+
+    assign wr_addr = wr_ptr[AW-1:0];
+    assign rd_addr = rd_ptr[AW-1:0);
+    assign empty   = (wr_ptr == rd_ptr);
+    assign full    = (wr_ptr[AW] != rd_ptr[AW]) &amp;&amp; (wr_ptr[AW-1:0] == rd_ptr[AW-1:0]);
+endmodule</pre></div>
+<div class="tabpanel" data-group="p08lab" data-tab="t5" hidden><pre data-copy>#!/usr/bin/env python3
+"""P08 lab checker: calls first_error() with hundreds of generated texts, schedule() and makespan() with
+hundreds of job lists, then runs report.py and compares its output line by line.
+
+usage (in the lab folder):   python3 check_p08.py            checks your programs
+                             python3 check_p08.py solution   checks the reference solutions
+"""
+import contextlib, copy, importlib.util, io, random, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+libs = {}
+for name in ("brackets", "scheduler"):
+    try:
+        libs[name] = load(name)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+
+
+# ---------------------------------------------------------------- reference answers, written independently
+def blank_out(text):
+    """The text with every character of comments and strings (quotes and comment markers included) made a
+    space, except newlines, so positions do not move."""
+    out, i, n = list(text), 0, len(text)
+    while i &lt; n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j &lt; 0 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j &lt; 0 else j + 2
+        elif text[i] == '"':
+            j = i + 1
+            while j &lt; n and text[j] != '"':
+                j += 2 if text[j] == "\\" and j + 1 &lt; n and text[j + 1] != "\n" else 1
+            j = min(j + 1, n)
+        else:
+            i += 1
+            continue
+        for k in range(i, j):
+            if out[k] != "\n":
+                out[k] = " "
+        i = j
+    return "".join(out)
+
+
+def r_first_error(text):
+    code = blank_out(text)
+
+    def where(k):
+        return code.count("\n", 0, k) + 1, k - (code.rfind("\n", 0, k) + 1) + 1
+    opened = []
+    for k, ch in enumerate(code):
+        if ch in "([{":
+            opened.append(k)
+        elif ch in ")]}":
+            if not opened:
+                return (*where(k), f"unexpected '{ch}'")
+            o = opened.pop()
+            if "([{".index(code[o]) != ")]}".index(ch):
+                return (*where(k), f"'{ch}' does not match '{code[o]}' from line {where(o)[0]} col {where(o)[1]}")
+    if opened:
+        return (*where(opened[-1]), f"'{code[opened[-1]]}' is never closed")
+    return None
+
+
+def r_schedule(jobs, licences):
+    order = sorted(range(len(jobs)), key=lambda i: jobs[i][1])          # sorted() is stable: ties keep submission order
+    free_at = [0] * licences
+    plan = []
+    for i in order:
+        lic = min(range(licences), key=lambda k: (free_at[k], k))
+        name, _, minutes = jobs[i]
+        plan.append((name, lic + 1, free_at[lic], free_at[lic] + minutes))
+        free_at[lic] += minutes
+    return plan
+
+
+# ---------------------------------------------------------------- generated inputs
+rng = random.Random(808)
+
+
+def nested(depth):
+    """A balanced run of brackets and words, with newlines now and then."""
+    parts = []
+    for _ in range(rng.randint(1, 4)):
+        r = rng.random()
+        if r &lt; 0.45 and depth &lt; 4:
+            o = rng.choice("([{")
+            parts.append(o + nested(depth + 1) + ")]}"["([{".index(o)])
+        elif r &lt; 0.6:
+            parts.append("\n" + " " * rng.randint(0, 6))
+        else:
+            parts.append(rng.choice(["a", "wr_ptr", " + 1", ":0", "x;", "1'b0", " &amp;&amp; ", "if "]))
+    return "".join(parts)
+
+
+def noise():
+    return rng.choice(['// note (\n', '/* old: a[3:0) */', '"(%d"', '"a \\" ]"', '// } done\n', '/* {\n ( */', '"}"', "/* ) */"])
+
+
+def damage(t):
+    """Usually break one bracket: delete it, add a stray one, or change its kind."""
+    spots = [i for i, ch in enumerate(t) if ch in "()[]{}"]
+    r = rng.random()
+    if r &lt; 0.25 or not spots:
+        return t
+    i = rng.choice(spots)
+    if r &lt; 0.5:
+        return t[:i] + t[i + 1:]
+    if r &lt; 0.75:
+        return t[:i] + rng.choice("()[]{}") + t[i:]
+    return t[:i] + rng.choice("()[]{}".replace(t[i], "")) + t[i + 1:]
+
+
+plain = [damage(nested(0)) for _ in range(400)] + ["", "abc", ")", "(", "([)]", "a\n  (b]\n", "{\n\n  [\n"]
+with_noise = []
+for _ in range(400):
+    t = nested(0)
+    for _ in range(rng.randint(1, 3)):
+        k = rng.randint(0, len(t))
+        t = t[:k] + noise() + t[k:]
+    with_noise.append(damage(t))
+with_noise += ['// (\n)', '"(" )', 'a /* ( */ )', '"\\"(" (', "/* never ends (", '"a\\', "x // }"]
+
+
+def show(x):
+    return repr(x) if len(repr(x)) &lt; 120 else repr(x)[:110] + "...'"
+
+
+def test(lib, fname, cases, label, kind):
+    f = getattr(libs[lib], fname, None)
+    if f is None:
+        check(label, False, f"{lib}.py has no function called {fname}")
+        return
+    printed = io.StringIO()
+    for args, want in cases:
+        before = copy.deepcopy(args)
+        call = f"{fname}({', '.join(show(a) for a in args)})"
+        try:
+            with contextlib.redirect_stdout(printed):
+                got = f(*args)
+        except Exception as e:
+            check(label, False, f"{call}\n      stopped with {type(e).__name__}: {e}")
+            return
+        if args != before:
+            check(label, False, f"{fname}() changed what it was given: build a new list, and keep the jobs as they are.")
+            return
+        if got != want:
+            extra = "  (None means the function has no return, or returned nothing)" if got is None and want is not None else ""
+            check(label, False, f"{call}\n      returned {got!r}, expected {want!r}{extra}")
+            return
+    if printed.getvalue():
+        check(label, False, f"{fname} printed {printed.getvalue()[:40]!r}: it should only return its answer")
+        return
+    check(f"{label} ({len(cases)} {kind})", True)
+
+
+plain.sort(key=len)
+with_noise.sort(key=len)
+test("brackets", "is_balanced", [((t,), r_first_error(t) is None) for t in plain], "is_balanced", "texts")
+test("brackets", "first_error", [((t,), r_first_error(t)) for t in plain], "first_error, brackets only", "texts")
+test("brackets", "first_error", [((t,), r_first_error(t)) for t in with_noise], "first_error, with comments and strings", "texts")
+
+job_lists = []
+for _ in range(300):
+    jobs = [(f"job{i}", rng.randint(1, 4), rng.choice([5, 10, 15, 20, 30, 45, 60])) for i in range(rng.randint(1, 12))]
+    job_lists.append((jobs, rng.randint(1, 4)))
+job_lists += [([], 2), ([("a", 1, 10)], 3), ([("a", 2, 10), ("b", 1, 10), ("c", 2, 10)], 1)]
+job_lists.sort(key=lambda c: len(c[0]))
+test("scheduler", "by_priority", [((j,), [x[0] for x in r_schedule(j, 1)]) for j, _ in job_lists], "by_priority", "job lists")
+test("scheduler", "schedule", [((j, n), r_schedule(j, n)) for j, n in job_lists], "schedule", "job lists")
+test("scheduler", "makespan", [((r_schedule(j, n),), max([e for *_, e in r_schedule(j, n)], default=0)) for j, n in job_lists], "makespan", "plans")
+
+
+# ---------------------------------------------------------------- report.py, run in the folder being checked
+def expected_report():
+    m = load("jobs")
+    err = r_first_error((FOLDER / "fifo_ctrl.v").read_text())
+    lines = ["fifo_ctrl.v: brackets OK" if err is None else f"fifo_ctrl.v line {err[0]} col {err[1]}: {err[2]}"]
+    plan = r_schedule(m.JOBS, m.LICENCES)
+    lines.append(f"{len(m.JOBS)} jobs on {m.LICENCES} licences:")
+    lines += [f"  {n:12} licence {lic}  {s:3} to {e:3} min" for n, lic, s, e in plan]
+    lines.append(f"all done at {max(e for *_, e in plan)} min")
+    return lines
+
+
+try:
+    p = subprocess.run([sys.executable, "report.py"], cwd=FOLDER, capture_output=True, text=True, timeout=10)
+    got, err = p.stdout.rstrip("\n").splitlines(), p.stderr.strip()
+except subprocess.TimeoutExpired:
+    got, err = [], "still running after 10 seconds"
+want = expected_report()
+if err:
+    check("report.py", False, err.splitlines()[-1])
+else:
+    bad = [f"line {i + 1}: expected {w!r}, got {g!r}" for i, (w, g) in enumerate(zip(want, got + [""] * len(want))) if w.rstrip() != g.rstrip()]
+    if len(got) &gt; len(want):
+        bad.append(f"extra lines: {got[len(want):][:2]!r}")
+    check("report.py", not bad, "\n      ".join(bad[:3]))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p8s1" data-key="p08-s1"><label for="p8s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p08
+python3 check_p08.py</pre>
+<pre class="mini">PASS  is_balanced (407 texts)
+FAIL  first_error, brackets only
+      first_error(')')
+      returned None, expected (1, 1, "unexpected ')'")  (None means the function has no return, or returned nothing)
+...
+2 passed, 5 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p8s2" data-key="p08-s2"><label for="p8s2">Write first_error() in two steps</label></div>
+          <div class="step-body"><p>Step 1: the stack of <code>is_balanced()</code>, but push <code>(bracket, line, col)</code> so that an error can say where the bracket was opened, and keep <code>line</code> and <code>col</code> up to date as you go. That passes <b>first_error, brackets only</b>. Step 2: skip comments and strings. Change the <code>for</code> loop into a <code>while</code> loop with an index, so you can look at the next character to spot <code>//</code> and <code>/*</code>, and keep a <code>mode</code> variable that says whether you are in code, a line comment, a block comment or a string. That passes the second check, and <code>report.py</code> then finds the real bug instead of the bracket in the comment on line 3.</p></div>
+          <div class="step"><input type="checkbox" id="p8s3" data-key="p08-s3"><label for="p8s3">Write schedule() and makespan(), finish report.py, and run the checker until everything passes</label></div>
+          <div class="step-body">
+            <p>Two heaps: the waiting jobs as <code>(priority, submission number, name, minutes)</code>, and the licences as <code>(minute it becomes free, licence number)</code>. Pop a job, pop the licence that is free first, record the job, push the licence back with the job's end time. Because a tuple compares its first items first, equal free times are broken by the lower licence number for you.</p>
+<pre data-copy>python3 report.py
+python3 check_p08.py</pre>
+<pre class="mini">fifo_ctrl.v line 29 col 35: ')' does not match '[' from line 29 col 28
+8 jobs on 2 licences:
+  synth_top    licence 1    0 to  45 min
+  synth_dsp    licence 2    0 to  35 min
+  sta_ss       licence 2   35 to  65 min
+  sta_ff       licence 1   45 to  70 min
+  lint_all     licence 2   65 to  75 min
+  drc_full     licence 1   70 to 110 min
+  sim_regress  licence 2   75 to 135 min
+  doc_build    licence 1  110 to 115 min
+all done at 135 min
+
+PASS  is_balanced (407 texts)
+PASS  first_error, brackets only (407 texts)
+PASS  first_error, with comments and strings (407 texts)
+PASS  by_priority (303 job lists)
+PASS  schedule (303 job lists)
+PASS  makespan (303 plans)
+PASS  report.py
+
+7 passed, 0 failed</pre>
+            <p>Read the schedule as the team lead. The two urgent synthesis runs start at once, and the regression simulation, priority 4, waits until minute 75 and then holds a licence for an hour. It decides when the night ends. Is that the order you want? Task 3 below tries another.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre>"""brackets: check that the brackets of a Verilog (or C, or Python) text match. P08 lab, reference solution."""
+
+OPEN = "([{"
+PAIRS = {")": "(", "]": "[", "}": "{"}
+
+
+def is_balanced(text):
+    """Return True if every bracket in text is closed by the right kind, in the right order. Ignores comments and strings."""
+    stack = []
+    for ch in text:
+        if ch in OPEN:
+            stack.append(ch)
+        elif ch in PAIRS:
+            if not stack or stack.pop() != PAIRS[ch]:
+                return False
+    return not stack
+
+
+def first_error(text):
+    """Return None if the brackets of text match, otherwise (line, col, message) for the first problem.
+
+    Lines and columns count from 1. Brackets inside // comments, /* */ comments and "strings" do not count
+    (inside a string, a backslash skips the next character). The messages are exactly:
+        "unexpected ')'"                              a closing bracket with nothing open
+        "')' does not match '[' from line 3 col 7"    a closing bracket of the wrong kind
+        "'(' is never closed"                         at the end of the text, for the last bracket still open,
+                                                      reported at that bracket's own line and column
+    """
+    stack = []                 # (bracket, line, col) of every bracket still open
+    line, col, i, n = 1, 0, 0, len(text)
+    mode = "code"              # or "line comment", "block comment", "string"
+    while i &lt; n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 &lt; n else ""
+        col += 1
+        if mode == "code":
+            if ch == "/" and nxt == "/":
+                mode = "line comment"
+            elif ch == "/" and nxt == "*":
+                mode, i, col = "block comment", i + 1, col + 1
+            elif ch == '"':
+                mode = "string"
+            elif ch in OPEN:
+                stack.append((ch, line, col))
+            elif ch in PAIRS:
+                if not stack:
+                    return line, col, f"unexpected '{ch}'"
+                b, bl, bc = stack.pop()
+                if b != PAIRS[ch]:
+                    return line, col, f"'{ch}' does not match '{b}' from line {bl} col {bc}"
+        elif mode == "string":
+            if ch == "\\" and nxt and nxt != "\n":
+                i, col = i + 1, col + 1
+            elif ch == '"':
+                mode = "code"
+        elif mode == "block comment" and ch == "*" and nxt == "/":
+            mode, i, col = "code", i + 1, col + 1
+        if ch == "\n":
+            line, col = line + 1, 0
+            if mode == "line comment":
+                mode = "code"
+        i += 1
+    if stack:
+        b, bl, bc = stack[-1]
+        return bl, bc, f"'{b}' is never closed"
+    return None</pre><pre>"""scheduler: share a few tool licences between many jobs, most urgent first. P08 lab, reference solution."""
+import heapq
+
+
+def by_priority(jobs):
+    """jobs: a list of (name, priority, minutes). Return the names in the order they would run on ONE licence:
+    lowest priority number first, and jobs with the same priority in the order they were submitted."""
+    heap = [(priority, i, name) for i, (name, priority, minutes) in enumerate(jobs)]
+    heapq.heapify(heap)
+    return [heapq.heappop(heap)[2] for _ in range(len(heap))]
+
+
+def schedule(jobs, licences):
+    """Run every job on one of `licences` licences, numbered 1, 2, ...; all jobs are waiting at minute 0.
+
+    Whenever a licence becomes free, the waiting job that comes first by priority (ties: submission order)
+    starts on it at once. If several licences are free at the same minute, the lowest-numbered one is used.
+    Return a list of (name, licence, start, end) tuples, in the order the jobs start. jobs must not change.
+    """
+    waiting = [(priority, i, name, minutes) for i, (name, priority, minutes) in enumerate(jobs)]
+    heapq.heapify(waiting)
+    free = [(0, lic) for lic in range(1, licences + 1)]     # (minute it becomes free, licence number)
+    plan = []
+    while waiting:
+        priority, i, name, minutes = heapq.heappop(waiting)
+        t, lic = heapq.heappop(free)
+        plan.append((name, lic, t, t + minutes))
+        heapq.heappush(free, (t + minutes, lic))
+    return plan
+
+
+def makespan(plan):
+    """Return the minute at which the last job of plan ends (0 for an empty plan)."""
+    return max((end for name, lic, start, end in plan), default=0)</pre><pre># P08 lab, part 3: reference solution.
+from brackets import first_error
+from jobs import JOBS, LICENCES
+from scheduler import makespan, schedule
+
+with open("fifo_ctrl.v") as f:
+    err = first_error(f.read())
+if err is None:
+    print("fifo_ctrl.v: brackets OK")
+else:
+    line, col, message = err
+    print(f"fifo_ctrl.v line {line} col {col}: {message}")
+
+plan = schedule(JOBS, LICENCES)
+print(f"{len(JOBS)} jobs on {LICENCES} licences:")
+for name, lic, start, end in plan:
+    print(f"  {name:12} licence {lic}  {start:3} to {end:3} min")
+print(f"all done at {makespan(plan)} min")</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>brackets.py</code>, <code>scheduler.py</code> and <code>report.py</code>, and a screenshot of the checker reporting <b>7 passed</b>.</li>
+            <li>Fix line 29 of a copy of <code>fifo_ctrl.v</code>, run your checker on it, then compile it with <code>iverilog fifo_ctrl.v</code> to confirm. Then teach <code>first_error()</code> about Verilog's <code>begin</code> and <code>end</code>: they are brackets too, just spelled as words.</li>
+            <li>Schedule the same jobs <b>longest first</b> instead of by priority (use <code>-minutes</code> as the priority). Does the night end earlier? Explain why giving the long jobs a head start usually helps the makespan, and why a team might still prefer priorities.</li>
+            <li>Add <code>waiting(plan)</code>, the average minute at which the jobs start. Compare priority order with shortest-job-first on the same jobs.</li>
+            <li>In a short paragraph: <code>schedule()</code> could find the free licence with <code>min()</code> over a list instead of a heap. What is the Big-O of each version for n jobs and k licences? When would the difference matter?</li>
+            <li>Clear Arcade levels 2-7, 2-8 and 2-9.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>10. Arcade: the Job Scheduler</h2>
+          <p>The Wafer Works compute farm is jammed: every team wants the licences at once. In 2-7 you replay a day of the simulator queue with a deque. In 2-8 the jobs have priorities, and you run them most urgent first with heapq, ties in fair order. In 2-9 there are two or three licences, and a heap of free times tells you when the night's work is done; the board draws the licences as a timeline and marks your answer on it. Every level has hidden tests with other queues.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=2-7" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-7</span><span class="py-badge">Play</span></div><h4>Licence queue</h4><p class="py-line">a deque: jobs join at the back and get the licence from the front</p></a><a class="panel py-card" href="arcade.html?level=2-8" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-8</span><span class="py-badge">Play</span></div><h4>Urgent first</h4><p class="py-line">heapq with (priority, submission order, name): ties done right</p></a><a class="panel py-card" href="arcade.html?level=2-9" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-9</span><span class="py-badge">Play</span></div><h4>Licence farm</h4><p class="py-line">a heap of free times shares 2 or 3 licences; when is everything done?</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=2-7">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>11. Check yourself</h2>
+          <details><summary>1. What do LIFO and FIFO stand for, and which is a stack?</summary><p>Last in, first out (a stack) and first in, first out (a queue).</p></details>
+          <details><summary>2. Push 1, 2, 3 onto a stack, pop once, push 4. What is on top?</summary><p>4. The stack is <code>[1, 2, 4]</code>.</p></details>
+          <details><summary>3. How do you look at the top of a list-based stack without removing it?</summary><p><code>stack[-1]</code> (after checking that the stack is not empty).</p></details>
+          <details><summary>4. Why is a list a poor queue, and what should you use instead?</summary><p><code>pop(0)</code> moves every remaining item down one place, so it is O(n). <code>collections.deque</code> has <code>popleft()</code>, which is O(1).</p></details>
+          <details><summary>5. What does <code>deque(maxlen=3)</code> do when a fourth item is appended?</summary><p>It drops the item at the other end, the oldest, and keeps the newest three.</p></details>
+          <details><summary>6. After <code>heapq.heappush</code> of 5, 1, 4 and 2 onto an empty list, what is <code>h[0]</code>? Is the list sorted?</summary><p><code>1</code>, the smallest. The list is a heap, not necessarily sorted (it is <code>[1, 2, 4, 5]</code> here, but in general it is not).</p></details>
+          <details><summary>7. What rule does every heap obey?</summary><p>Each parent is no bigger than its children: <code>h[i] &lt;= h[2*i + 1]</code> and <code>h[i] &lt;= h[2*i + 2]</code>. So the smallest item is at position 0.</p></details>
+          <details><summary>8. Why push <code>(priority, counter, item)</code> rather than <code>(priority, item)</code>?</summary><p>The counter breaks ties in arrival order, so equal priorities are served fairly, and the items themselves are never compared, which would fail for dictionaries and other values that cannot be ordered.</p></details>
+          <details><summary>9. How do you get a max-heap from heapq?</summary><p>Push the negated values (or a negated key in a tuple) and negate again when you pop.</p></details>
+          <details><summary>10. <code>bisect_left([10, 20, 30], 20)</code> and <code>bisect([10, 20, 30], 20)</code>?</summary><p><code>1</code> and <code>2</code>: before the equal item, and after it.</p></details>
+          <details><summary>11. About how many comparisons does binary search need for a sorted list of a billion items?</summary><p>About 30, since 2<sup>30</sup> is just over a billion.</p></details>
+          <details><summary>12. Put in order from fastest-growing to slowest: O(n), O(1), O(n²), O(log n), O(n log n).</summary><p>O(n²), O(n log n), O(n), O(log n), O(1).</p></details>
+          <details><summary>13. A loop runs over n nets and does <code>if net in seen_list:</code> each time. What is its Big-O, and how do you fix it?</summary><p>O(n²): each <code>in</code> on a list is O(n). Make <code>seen</code> a set, and the loop is O(n).</p></details>
+          <details><summary>14. A doubling experiment gives 10 ms, 40 ms, 160 ms. What is the likely Big-O?</summary><p>O(n²): each doubling of n multiplies the time by 4.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p07-dicts-sets.html"><small>← Previous</small>P07 · Dictionaries and sets</a>
+            <a class="panel" href="index.html#p09" style="text-align:right"><small>Next →</small>P09 · Searching, sorting and recursion (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P08 · Stacks, queues and heaps · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/heapx.js"></script>
+</body>
+</html>

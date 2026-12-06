@@ -8,6 +8,8 @@
    the answer variable drawn on the board; lists come back from the run as their repr, so "var" checks compare that text.
    kind "netlist" (World 2, P07): L.net names a dict of cells (name -> [input nets], [type, [inputs], output] or type),
    given as JSON-style Python source; L.show is drawn on it: the chosen net(s) or the cells of the chosen type.
+   kind "jobs" (World 2, P08): L.list names a list of job names / "next" events, or of (name, priority) or (name, minutes)
+   tuples; a list answer is drawn as the run order on the cards, a number answer (makespan) as a Gantt chart of the licences.
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -238,7 +240,33 @@ window.ARCADE = {
       checks: [{ t: "var", name: "top", values: ["NOR2", "MUX2", "NOR2", "NAND2"], why: "Count the cells of each type; top is the type with the largest count." },
         { t: "var", name: "total", values: [50.02, 116.34, 98.82, 33.76], why: "Look up each cell's type in area and add them all up: sum(area[t] for t in netlist.values()), then round(..., 2)." },
         { t: "expect", name: "line", values: ["10 cells, 50.02 um2, mostly NOR2", "13 cells, 116.34 um2, mostly MUX2", "14 cells, 98.82 um2, mostly NOR2", "7 cells, 33.76 um2, mostly NAND2"] }, { t: "printed", text: "{line}" }],
-      hint: "Counter(netlist.values()).most_common(1)[0][0] is the most common type (from collections import Counter), or count with a dict and use max(counts, key=counts.get). Print with f\"{len(netlist)} cells, {total:.2f} um2, mostly {top}\"." }
+      hint: "Counter(netlist.values()).most_common(1)[0][0] is the most common type (from collections import Counter), or count with a dict and use max(counts, key=counts.get). Print with f\"{len(netlist)} cells, {total:.2f} um2, mostly {top}\"." },
+    { id: "2-7", world: 2, lesson: 8, title: "Licence queue", kind: "jobs", list: "events", show: "started",
+      brief: "Welcome to the Job Scheduler. The team has one simulator licence and a queue for it. <code>events</code> is what happened today, in order: a job name means that job joined the <b>back</b> of the queue; <code>\"next\"</code> means the licence became free and the job at the <b>front</b> of the queue got it (if the queue was empty, nothing happens). Build <code>started</code>, the list of the jobs in the order they got the licence, and print how many are still waiting, like <code>3 still waiting</code>. Use a <code>collections.deque</code>. Hidden tests replay other days.",
+      variants: [{"events": "[\"sim\", \"next\", \"lvs\", \"lint\", \"synth\", \"fv\", \"next\", \"pex\", \"power\", \"gls\"]"}, {"events": "[\"gls\", \"pex\", \"fv\", \"next\", \"next\", \"next\", \"docs\", \"cdc\", \"drc\", \"synth\", \"sim\", \"next\"]"}, {"events": "[\"cdc\", \"lvs\", \"power\", \"next\", \"next\", \"docs\", \"pex\", \"next\"]"}, {"events": "[\"next\", \"pex\", \"next\", \"lvs\", \"synth\", \"power\", \"next\", \"docs\", \"sta\"]"}],
+      start: "from collections import deque\n# events is already set: a list of job names and \"next\"\n",
+      par: 9,
+      checks: [{ t: "var", name: "started", values: ["['sim', 'lvs']", "['gls', 'pex', 'fv', 'docs']", "['cdc', 'lvs', 'power']", "['pex', 'lvs']"], why: "First in, first out: each \"next\" takes the job at the front of the queue, the one that has waited longest." },
+        { t: "expect", name: "left", values: [6, 4, 2, 4] }, { t: "printed", text: "{left} still waiting" }],
+      hint: "queue = deque() and started = []. For each event: if it is \"next\" and the queue is not empty, started.append(queue.popleft()); otherwise (a name) queue.append(event). At the end, len(queue) jobs are still waiting." },
+
+    { id: "2-8", world: 2, lesson: 8, title: "Urgent first", kind: "jobs", list: "jobs", show: "order",
+      brief: "Tonight the queue has priorities. <code>jobs</code> is a list of <code>(name, priority)</code> tuples in the order they were submitted; priority 1 is the most urgent. With one licence, the jobs run most urgent first, and jobs of the same priority in the order they were submitted. Build <code>order</code>, the list of names in the order they run, with <code>heapq</code>, and print it. Hidden tests have other queues, with plenty of ties.",
+      variants: [{"jobs": "[(\"gls\", 2), (\"synth\", 1), (\"pex\", 3), (\"cdc\", 3), (\"lint\", 3), (\"lvs\", 3)]"}, {"jobs": "[(\"gls\", 2), (\"cdc\", 3), (\"drc\", 3), (\"power\", 2), (\"sta\", 1), (\"lvs\", 2)]"}, {"jobs": "[(\"synth\", 3), (\"lvs\", 1), (\"lint\", 2), (\"sim\", 3), (\"pex\", 3)]"}, {"jobs": "[(\"power\", 2), (\"pex\", 2), (\"sim\", 2), (\"synth\", 2), (\"drc\", 3), (\"lint\", 3), (\"docs\", 2), (\"gls\", 3)]"}],
+      start: "import heapq\n# jobs is already set: a list of (name, priority) tuples, priority 1 = most urgent\n",
+      par: 5,
+      checks: [{ t: "var", name: "order", values: ["['synth', 'gls', 'pex', 'cdc', 'lint', 'lvs']", "['sta', 'gls', 'power', 'lvs', 'cdc', 'drc']", "['lvs', 'lint', 'synth', 'sim', 'pex']", "['power', 'pex', 'sim', 'synth', 'docs', 'drc', 'lint', 'gls']"], why: "Smallest priority number first; for a tie, the job submitted earlier (put its position in the tuple you push, before the name)." },
+        { t: "printed", text: "{order}" }],
+      hint: "heap = [(p, i, name) for i, (name, p) in enumerate(jobs)], heapq.heapify(heap), then pop len(jobs) times: order = [heapq.heappop(heap)[2] for _ in range(len(jobs))]. The i in the middle breaks ties by submission order." },
+
+    { id: "2-9", world: 2, lesson: 8, title: "Licence farm", kind: "jobs", list: "jobs", show: "makespan",
+      brief: "Now there are <code>licences</code> licences (2 or 3), and <code>jobs</code> is a queue of <code>(name, minutes)</code> tuples, run in queue order. Each job starts the moment a licence is free, on the licence that frees first. All the jobs are waiting at minute 0. When does the last one finish? Put that minute in <code>makespan</code> and print <code>all done at 95 min</code>. A heap of the minutes at which each licence becomes free does it in a few lines. Hidden tests use other queues and licence counts.",
+      variants: [{"jobs": "[(\"power\", 30), (\"pex\", 60), (\"lint\", 40), (\"drc\", 45), (\"sim\", 45), (\"gls\", 25), (\"sta\", 10)]", "licences": 2}, {"jobs": "[(\"lint\", 30), (\"synth\", 25), (\"gls\", 40), (\"sta\", 60), (\"cdc\", 20), (\"sim\", 60), (\"lvs\", 25)]", "licences": 3}, {"jobs": "[(\"lint\", 10), (\"docs\", 15), (\"drc\", 30), (\"gls\", 20), (\"lvs\", 15), (\"cdc\", 25)]", "licences": 2}, {"jobs": "[(\"power\", 45), (\"fv\", 45), (\"gls\", 45), (\"pex\", 10), (\"drc\", 30), (\"lint\", 25), (\"sta\", 20)]", "licences": 3}],
+      start: "import heapq\n# jobs and licences are already set: jobs is a list of (name, minutes) tuples\n",
+      par: 7,
+      checks: [{ t: "var", name: "makespan", values: [130, 100, 65, 75], why: "Keep a heap of the minute each licence becomes free, starting with licences zeros. For each job, pop the earliest, push it back plus the job's minutes. The makespan is the largest finishing time." },
+        { t: "printed", text: "all done at {makespan} min" }],
+      hint: "free = [0] * licences (a list of zeros is already a heap). For name, minutes in jobs: t = heapq.heappop(free), then heapq.heappush(free, t + minutes). At the end, makespan = max(free)." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

@@ -40,7 +40,7 @@ window.PYCOURSE = {
           topics: ["Keys and values", "get(), setdefault(), items(), update(), pop()", "Dictionary comprehensions", "Iterating over keys, values and items", "Counting with dicts and Counter", "Nested dicts", "Sets: add, remove, union, intersection, difference", "Lists versus sets: how fast is searching?"],
           lab: "A tiny netlist as a dict: fan-out of every net, nets with no driver",
           arcade: "Netlist Librarian: find the busiest net" },
-        { n: 8, title: "Stacks, queues and heaps", page: null,
+        { n: 8, title: "Stacks, queues and heaps", page: "python/p08-stacks-queues-heaps.html",
           topics: ["A list as a stack", "collections.deque as a queue", "heapq: a priority queue", "bisect", "Big-O: why it matters", "Timing your own code"],
           lab: "Check bracket balance in a Verilog file; schedule jobs by priority",
           arcade: "Job Scheduler: keep the licence queue moving" },

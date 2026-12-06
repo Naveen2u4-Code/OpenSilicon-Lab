@@ -426,6 +426,70 @@
     return b;
   }
 
+  // World 2, P08: a queue of jobs. L.list is drawn as cards in submission order ("next" events as small
+  // markers). A list answer (the run order) puts #1, #2, ... on the cards: green where the position is right.
+  // A number answer (the makespan) draws the licences as a Gantt chart, with the learner's minute marked.
+  function JobBoard(host) {
+    var b = {}, L, items, want, res, root, gantt, lic;
+    function parse(x) { try { return JSON.parse(String(x).replace(/'/g, '"').replace(/\(/g, "[").replace(/\)/g, "]")); } catch (e) { return null; } }
+    function nameOf(it) { return Array.isArray(it) ? it[0] : it; }
+    b.draw = function (lv, v) {
+      L = lv; items = parse(v[L.list]) || []; want = expectedOf(L, L.show, 0); lic = v.licences != null ? num(v.licences) : 1;
+      var h = items.map(function (it, i) {
+        if (it === "next") return '<div class="pa-job next" title="the licence is free: the front job gets it">next ▸</div>';
+        var name = nameOf(it), extra = Array.isArray(it) ? (L.show === "order" ? "priority " + it[1] : it[1] + " min") : "";
+        return '<div class="pa-job" data-name="' + esc(name) + '"><span class="pa-jrank"></span><b>' + esc(name) + "</b>" + (extra ? "<small>" + esc(extra) + "</small>" : "") + "</div>";
+      }).join("");
+      host.innerHTML = '<div class="pa-jobs" role="img" aria-label="The job queue, in the order the jobs were submitted">' + h + '</div><div class="pa-gantt"></div>' +
+        '<div class="pa-diecap"><span>' + (L.list === "events" ? items.length + " events" : items.length + " jobs") + (v.licences != null ? " · licences = " + esc(v.licences) : "") + '</span><span class="pa-dieres"></span></div>';
+      root = host.querySelector(".pa-jobs"); gantt = host.querySelector(".pa-gantt"); res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () {
+      res.textContent = ""; res.className = "pa-dieres"; gantt.innerHTML = "";
+      [].forEach.call(root.querySelectorAll(".pa-job"), function (e) { e.classList.remove("mk-ok", "mk-bad", "mk-miss"); var r = e.querySelector(".pa-jrank"); if (r) r.textContent = ""; });
+    };
+    // the right schedule, for the Gantt chart: each job in queue order on the licence that is free first
+    function plan() {
+      var free = [], out = [];
+      for (var k = 0; k < lic; k++) free.push(0);
+      items.forEach(function (it) {
+        var best = 0;
+        for (var k = 1; k < lic; k++) if (free[k] < free[best]) best = k;
+        out.push([nameOf(it), best, free[best], free[best] + num(it[1])]);
+        free[best] += num(it[1]);
+      });
+      return out;
+    }
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var v = ev[2], ok = typeof v === "number" ? v === want : v === want;
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + v;
+      res.className = "pa-dieres " + (ok ? "ok" : "bad");
+      if (v === "__missing__") return;
+      if (L.show === "makespan") {
+        var pl = plan(), end = Math.max.apply(null, pl.map(function (x) { return x[3]; })), span = Math.max(end, typeof v === "number" ? v : 0) || 1;
+        var W = 560, x = function (t) { return 70 + (W - 110) * t / span; }, H = 26 * lic + 34, s = "";
+        for (var k = 0; k < lic; k++) s += '<text x="4" y="' + (26 * k + 30) + '" class="lab">licence ' + (k + 1) + "</text>";
+        pl.forEach(function (j) {
+          s += '<rect x="' + x(j[2]) + '" y="' + (26 * j[1] + 14) + '" width="' + Math.max(1, x(j[3]) - x(j[2]) - 2) + '" height="22" rx="4"/>' +
+            '<text x="' + (x(j[2]) + 4) + '" y="' + (26 * j[1] + 29) + '">' + esc(j[0]) + "</text>";
+        });
+        if (typeof v === "number") s += '<line class="' + (ok ? "ok" : "bad") + '" x1="' + x(v) + '" y1="6" x2="' + x(v) + '" y2="' + (H - 12) + '"/><text class="mark ' + (ok ? "ok" : "bad") + '" x="' + x(v) + '" y="' + (H - 1) + '">' + v + " min</text>";
+        gantt.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="When each job runs on each licence">' + s + "</svg>";
+        return;
+      }
+      var got = parse(v), should = parse(want) || [];
+      if (!Array.isArray(got)) return;
+      [].forEach.call(root.querySelectorAll(".pa-job[data-name]"), function (e) {
+        var n = e.dataset.name, mine = got.indexOf(n), right = should.indexOf(n);
+        e.querySelector(".pa-jrank").textContent = mine >= 0 ? "#" + (mine + 1) : "";
+        var cls = mine >= 0 ? (mine === right ? "mk-ok" : "mk-bad") : right >= 0 ? "mk-miss" : "";
+        if (cls) e.classList.add(cls);
+      });
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -522,7 +586,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
