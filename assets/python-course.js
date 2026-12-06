@@ -44,7 +44,7 @@ window.PYCOURSE = {
           topics: ["A list as a stack", "collections.deque as a queue", "heapq: a priority queue", "bisect", "Big-O: why it matters", "Timing your own code"],
           lab: "Check bracket balance in a Verilog file; schedule jobs by priority",
           arcade: "Job Scheduler: keep the licence queue moving" },
-        { n: 9, title: "Searching, sorting and recursion", page: null,
+        { n: 9, title: "Searching, sorting and recursion", page: "python/p09-search-sort-recursion.html",
           topics: ["Linear and binary search", "Selection, insertion and merge sort", "Recursion done properly", "Comparing algorithms by measurement", "sorted() and its guarantees"],
           lab: "Race four sorting algorithms and plot their running times",
           arcade: "Sort Race: beat the clock with the right algorithm" },

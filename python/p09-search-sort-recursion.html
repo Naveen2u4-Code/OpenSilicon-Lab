@@ -1,0 +1,1013 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P09 · Searching, sorting and recursion · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P09 of Python for chip engineers: linear and binary search, recursion with base cases and the call stack, selection, insertion and merge sort written by hand, comparing algorithms by counting and by timing, and what sorted() guarantees (key, reverse, stability, Timsort). Runnable code, a four-lane sort race, a tracer for recursion, a lab that races four sorting algorithms, and Arcade levels 2-10 to 2-12.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p09-search-sort-recursion.html" class="active">P09</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P09 Searching, sorting and recursion</div>
+      <h1>P09 · Searching, sorting and recursion</h1>
+      <p class="lede">You have been calling <code>sorted()</code> and <code>in</code> since P03. This lesson opens them up. You will write the classic searching and sorting algorithms yourself, see why some are thousands of times faster than others on the same data, and learn <b>recursion</b>: a function that solves a problem by calling itself on a smaller piece of it, which is how merge sort works and how you walk a design hierarchy of any depth. Then you will measure, because a prediction is only a guess until the clock agrees, and finish with what Python's own <code>sorted()</code> promises.</p>
+      <div class="tagline">
+        <span>Phase 2 · Data structures</span><span>24 runnable examples</span><span>Sort race</span><span>Recursion tracer</span><span>Lab with a checker</span><span>Arcade levels 2-10 to 2-12</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#search">Linear and binary search</a></li>
+          <li><a href="#recursion">Recursion done properly</a></li>
+          <li><a href="#trace">Watch it run</a></li>
+          <li><a href="#sorts">Three sorts by hand</a></li>
+          <li><a href="#race">The sort race</a></li>
+          <li><a href="#measure">Comparing by measurement</a></li>
+          <li><a href="#sorted">sorted() and its guarantees</a></li>
+          <li><a href="#lab">Lab: the sorting race</a></li>
+          <li><a href="#arcade">Arcade: the Sort Race</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="search">
+          <h2>1. Linear and binary search</h2>
+          <p>To find something in a list you know nothing about, the only way is to look at every item in turn until you find it: <b>linear search</b>. It is what <code>in</code>, <code>index()</code> and <code>count()</code> do. It works on any list, and in the worst case (the item is last, or missing) it looks at all n items: O(n).</p>
+          <div class="pyc" data-title="main.py"><textarea>def linear_search(xs, x):
+    """Look at every item in turn. Returns (position or -1, items looked at)."""
+    for i, item in enumerate(xs):
+        if item == x:
+            return i, i + 1
+    return -1, len(xs)
+
+nets = ["clk", "rst_n", "a", "b", "sum", "carry", "en", "q"]
+print(linear_search(nets, "a"))
+print(linear_search(nets, "q"))
+print(linear_search(nets, "d"))      # not there: every item was looked at</textarea></div>
+          <p>If the list is <b>sorted</b>, you can do far better. Look at the middle item. If it is too small, the item you want can only be in the right half; if it is too big, only in the left half. Either way, one look throws away half of what is left. That is <b>binary search</b>, the same idea as the <code>bisect</code> module of P08, written out:</p>
+          <div class="pyc" data-title="main.py"><textarea>def binary_search(xs, x):
+    """xs must be sorted. Keep lo..hi around the part that could still hold x."""
+    lo, hi = 0, len(xs) - 1
+    while lo &lt;= hi:
+        mid = (lo + hi) // 2
+        print(f"  lo={lo:2} hi={hi:2} mid={mid:2} xs[mid]={xs[mid]}")
+        if xs[mid] == x:
+            return mid
+        if xs[mid] &lt; x:
+            lo = mid + 1         # x can only be to the right of mid
+        else:
+            hi = mid - 1         # x can only be to the left of mid
+    return -1                    # lo has passed hi: nothing left to look at
+
+ids = [102, 117, 131, 140, 166, 173, 188, 191, 205, 230, 247, 251, 266, 280, 299]
+print("found at", binary_search(ids, 247))
+print("found at", binary_search(ids, 150))</textarea></div>
+          <p>The two variables <code>lo</code> and <code>hi</code> always mark the part of the list that could still hold the item. Each step moves one of them past <code>mid</code>, so the part shrinks by half, and when <code>lo</code> passes <code>hi</code> nothing is left: the item is not there. How many steps can that take?</p>
+          <div class="pyc" data-title="main.py" data-predict='["9", "10", "500"]' data-answer="0" data-q="Predict first: how many times can you halve 1000 (rounding down) before only 1 is left?"><textarea>n, steps = 1000, 0
+while n &gt; 1:
+    n //= 2
+    steps += 1
+print(steps)</textarea></div>
+          <p>Each step halves the range, so the number of steps is about log<sub>2</sub> n: 10 for a thousand items, 20 for a million, 30 for a billion. That is O(log n), and the reason sorted data is so valuable.</p>
+          <div class="callout warn"><b>Binary search on unsorted data gives wrong answers, not errors.</b> It never checks that the list is sorted (that would cost O(n) and defeat the point). It just throws away the wrong half and reports something that looks reasonable:</div>
+          <div class="pyc" data-title="main.py"><textarea>import bisect
+ids = [205, 117, 299, 102, 166, 140]      # NOT sorted
+i = bisect.bisect_left(ids, 102)
+print(i, ids[i] if i &lt; len(ids) else None)
+print(102 in ids)</textarea></div>
+          <p>Since Python 3.10, <code>bisect</code> takes a <code>key=</code>, so you can search a list of tuples or records by one field, as long as the list is sorted by that field:</p>
+          <div class="pyc" data-title="main.py"><textarea>import bisect
+# (delay in ns, path name), sorted by delay
+paths = [(0.41, "u3/Y"), (0.58, "u9/Y"), (0.77, "u1/Y"), (0.92, "u7/Y"), (1.08, "u4/Y"), (1.31, "u2/Y")]
+limit = 0.9
+i = bisect.bisect_left(paths, limit, key=lambda p: p[0])    # key= needs Python 3.10 or newer
+print("paths at or over", limit, "ns:", paths[i:])</textarea></div>
+          <div class="theory">
+            <div class="panel"><h4>The classic bugs</h4>
+              <p>Binary search is famous for being easy to get almost right. <code>hi = mid</code> instead of <code>mid - 1</code> with <code>while lo &lt;= hi</code> can loop for ever; <code>len(xs)</code> instead of <code>len(xs) - 1</code> reads past the end. Pick one convention (here: <code>lo</code> and <code>hi</code> are both inside the range) and keep it.</p></div>
+            <div class="panel"><h4>Search or sort first?</h4>
+              <p>Sorting costs O(n log n), more than one linear search. It pays when you search the same data many times. For many lookups of exact values, a set or dict (P07) is better still: O(1) each, and no sorting needed.</p></div>
+            <div class="panel"><h4>In hardware terms</h4>
+              <p>A successive-approximation ADC is binary search in silicon: each clock decides one bit by comparing against the middle of the remaining range. A 12-bit SAR ADC needs 12 comparisons, not 4096.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="recursion">
+          <h2>2. Recursion done properly</h2>
+          <p>A function may call itself. That is <b>recursion</b>, and it is the natural way to solve a problem that contains smaller copies of itself. Every correct recursive function has two parts:</p>
+          <ol>
+            <li>a <b>base case</b>: a problem small enough to answer directly, without calling itself;</li>
+            <li>a <b>recursive case</b>: a call on a <i>smaller</i> problem, whose answer is used to build this one's.</li>
+          </ol>
+          <p>Here is n! = n × (n−1) × ... × 1, written as "n! is n times (n−1)!, and 1! is 1". The indentation shows each call waiting for the one inside it:</p>
+          <div class="pyc" data-title="main.py"><textarea>def factorial(n, depth=0):
+    pad = "    " * depth
+    print(f"{pad}factorial({n}) called")
+    if n &lt;= 1:                                   # base case: answered without calling itself
+        print(f"{pad}factorial({n}) returns 1")
+        return 1
+    result = n * factorial(n - 1, depth + 1)     # a smaller copy of the same problem
+    print(f"{pad}factorial({n}) returns {result}")
+    return result
+
+print(factorial(4))</textarea></div>
+          <p>Each call has its own <code>n</code>. Python keeps a stack of the calls in progress (the call stack of P08): <code>factorial(4)</code> is suspended while <code>factorial(3)</code> runs, and so on down to the base case, then the answers come back up in reverse order.</p>
+          <div class="pyc" data-title="main.py" data-predict='["3\n2\n1\ngo", "go\n1\n2\n3", "3\n2\n1\n0\ngo"]' data-answer="0"><textarea>def count_down(n):
+    if n == 0:
+        return "go"
+    print(n)
+    return count_down(n - 1)
+
+print(count_down(3))</textarea></div>
+          <p>Without a base case, or with a recursive call that does not get smaller, the calls never stop. Python refuses to grow the call stack past a limit, normally 1000 frames, and stops the program:</p>
+          <div class="pyc" data-title="broken_recursion.py"><textarea>def factorial(n):
+    return n * factorial(n - 1)      # no base case: it never stops
+
+print(factorial(4))</textarea></div>
+          <h3>Where recursion shines: trees</h3>
+          <p>A chip design is a tree: the top module contains submodules, which contain submodules, to any depth. A loop cannot easily follow a structure whose depth you do not know, but a recursive function just does the same job on each submodule. The base case is a module with no submodules, where the <code>for</code> loop and the <code>sum()</code> have nothing to do:</p>
+          <div class="pyc" data-title="main.py"><textarea>design = {"name": "top", "cells": 40, "subs": [
+    {"name": "cpu", "cells": 120, "subs": [
+        {"name": "alu", "cells": 310, "subs": []},
+        {"name": "regfile", "cells": 540, "subs": []}]},
+    {"name": "uart", "cells": 85, "subs": [
+        {"name": "fifo", "cells": 64, "subs": []}]}]}
+
+def show(m, depth=0):
+    print("    " * depth + f"{m['name']} ({m['cells']} cells)")
+    for s in m["subs"]:
+        show(s, depth + 1)          # the same job, one level down
+
+def total(m):
+    return m["cells"] + sum(total(s) for s in m["subs"])
+
+show(design)
+print("total:", total(design), "cells")</textarea></div>
+          <p>This is the problem of Arcade level 2-12. Directory trees, nested expressions, the hierarchy of a netlist and the JSON of P07 all have the same shape.</p>
+          <h3>When recursion goes wrong</h3>
+          <p>Some recursive definitions repeat the same work an enormous number of times. Fibonacci, "fib(n) = fib(n−1) + fib(n−2)", computes fib(23) twice, fib(22) three times, and so on: the calls grow exponentially. <code>functools.cache</code> remembers each answer the first time, and the problem shrinks to n calls:</p>
+          <div class="pyc" data-title="main.py" data-timeout="20000"><textarea>import functools
+
+calls = 0
+def fib(n):
+    global calls
+    calls += 1
+    return n if n &lt; 2 else fib(n - 1) + fib(n - 2)
+
+print(fib(25), "after", f"{calls:,}", "calls")
+
+@functools.cache                     # remember every answer already worked out
+def fib_fast(n):
+    return n if n &lt; 2 else fib_fast(n - 1) + fib_fast(n - 2)
+
+print(fib_fast(25), "with a cache:", fib_fast.cache_info().misses, "calls that did any work")</textarea></div>
+          <p>And because of the recursion limit, a recursion as deep as the data is long fails on big data. Walking a list one item at a time by recursion is a job for a loop:</p>
+          <div class="pyc" data-title="too_deep.py"><textarea>import sys
+print("recursion limit:", sys.getrecursionlimit())
+
+def length(xs):                      # fine for 10 items, not for 100,000
+    return 0 if not xs else 1 + length(xs[1:])
+
+print(length(list(range(10))))
+print(length(list(range(100_000))))</textarea></div>
+          <div class="callout tip"><b>Recursion done properly.</b> (1) Write the base case first. (2) Make sure each call is on a strictly smaller problem, so you must reach the base case. (3) Trust the recursive call: assume it returns the right answer for the smaller problem, and only ask how to build this answer from it. (4) Keep the depth small, like log n for halving or the depth of a tree, and use a loop when the depth would be n.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="trace">
+          <h2>3. Watch it run</h2>
+          <p>The loop tracer from P04 also follows function calls. Pick <b>factorial</b> and step: watch the calls go deeper and the return values come back up. <b>binary search</b> shows <code>lo</code>, <code>hi</code> and <code>mid</code> closing in; <b>insertion sort</b> shows the gap moving left; <b>merge sort</b> shows recursion and merging together.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Loop and call tracer</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-presets="{&quot;factorial&quot;: &quot;def factorial(n):\n    if n &lt;= 1:\n        return 1\n    return n * factorial(n - 1)\n\nprint(factorial(4))&quot;, &quot;binary search&quot;: &quot;xs = [3, 8, 12, 20, 31, 47, 52, 68]\nx = 47\nlo, hi = 0, len(xs) - 1\nwhile lo &lt;= hi:\n    mid = (lo + hi) // 2\n    if xs[mid] == x:\n        break\n    if xs[mid] &lt; x:\n        lo = mid + 1\n    else:\n        hi = mid - 1\nprint(mid)&quot;, &quot;insertion sort&quot;: &quot;a = [5, 2, 8, 1]\nfor i in range(1, len(a)):\n    item = a[i]\n    j = i - 1\n    while j &gt;= 0 and item &lt; a[j]:\n        a[j + 1] = a[j]\n        j -= 1\n    a[j + 1] = item\nprint(a)&quot;, &quot;merge sort&quot;: &quot;def merge_sort(xs):\n    if len(xs) &lt;= 1:\n        return xs\n    mid = len(xs) // 2\n    left = merge_sort(xs[:mid])\n    right = merge_sort(xs[mid:])\n    out = []\n    while left and right:\n        out.append(left.pop(0) if left[0] &lt;= right[0] else right.pop(0))\n    return out + left + right\n\nprint(merge_sort([5, 2, 8, 1]))&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>factorial</b>, the trace says "inside factorial(), 4 calls deep" at the base case, and then each call returns in turn: 1, 2, 6, 24. In <b>merge sort</b>, count how many calls run before the first merge: the list is split all the way down to single items first.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sorts">
+          <h2>4. Three sorts by hand</h2>
+          <p>There are dozens of sorting algorithms. Three are worth knowing by heart, because each shows a different idea. The lab adds a fourth, bubble sort, as a finished example.</p>
+          <h3>Selection sort</h3>
+          <p>Find the smallest item and swap it to the front. Then find the smallest of the rest and swap it to second place, and so on. Simple, and always the same amount of work: for n items it makes about n²/2 comparisons, whatever the data looks like.</p>
+          <div class="pyc" data-title="main.py"><textarea>def selection_sort(xs):
+    a = list(xs)                     # work on a copy
+    for i in range(len(a)):
+        m = i                        # position of the smallest so far
+        for j in range(i + 1, len(a)):
+            if a[j] &lt; a[m]:
+                m = j
+        a[i], a[m] = a[m], a[i]      # swap it to the front of the unsorted part
+        print(i, a)
+    return a
+
+selection_sort([5, 2, 8, 1, 9, 3])</textarea></div>
+          <h3>Insertion sort</h3>
+          <p>The way you sort a hand of cards: take the next card, move the bigger ones before it one place right, and drop it into the gap. On random data it is also O(n²), but it stops moving a card as soon as it meets a smaller one, so on data that is <b>already nearly sorted</b> it does almost nothing: O(n). It is also <b>stable</b>: equal items never pass each other, because it moves an item only past <i>bigger</i> ones (<code>&lt;</code>, never <code>&lt;=</code>).</p>
+          <div class="pyc" data-title="main.py"><textarea>def insertion_sort(xs):
+    a = list(xs)
+    for i in range(1, len(a)):
+        item = a[i]                  # the next card to place
+        j = i - 1
+        while j &gt;= 0 and item &lt; a[j]:
+            a[j + 1] = a[j]          # move a bigger one right, to make a gap
+            j -= 1
+        a[j + 1] = item              # drop the card into the gap
+        print(i, a)
+    return a
+
+insertion_sort([5, 2, 8, 1, 9, 3])</textarea></div>
+          <h3>Merge sort</h3>
+          <p>A different idea: <b>divide and conquer</b>. Split the list in half, sort each half (by calling merge sort itself: recursion), then <b>merge</b> the two sorted halves by repeatedly taking the smaller front item. The base case is a list of 0 or 1 items, which is already sorted.</p>
+          <div class="pyc" data-title="main.py"><textarea>def merge(left, right):
+    out, i, j = [], 0, 0
+    while i &lt; len(left) and j &lt; len(right):
+        if right[j] &lt; left[i]:
+            out.append(right[j]); j += 1
+        else:                        # on a tie, left first: that keeps it stable
+            out.append(left[i]); i += 1
+    return out + left[i:] + right[j:]   # one of these is empty
+
+def merge_sort(xs, depth=0):
+    if len(xs) &lt;= 1:                 # base case: 0 or 1 items are already sorted
+        return list(xs)
+    mid = len(xs) // 2
+    left, right = merge_sort(xs[:mid], depth + 1), merge_sort(xs[mid:], depth + 1)
+    out = merge(left, right)
+    print("  " * depth + f"merge {left} + {right} -&gt; {out}")
+    return out
+
+print(merge_sort([5, 2, 8, 1, 9, 3, 7]))</textarea></div>
+          <p>The list is halved log<sub>2</sub> n times, and at each level of halving the merges together touch all n items once. So merge sort is O(n log n), whatever the data, and stable (on a tie, the merge takes from the left half first). Its cost is memory: it builds new lists rather than sorting in place. Counting comparisons shows the difference in growth:</p>
+          <div class="pyc" data-title="comparisons.py" data-timeout="20000"><textarea>import random
+
+def insertion_count(xs):
+    a, n = list(xs), 0
+    for i in range(1, len(a)):
+        item, j = a[i], i - 1
+        while j &gt;= 0:
+            n += 1                   # one comparison
+            if not item &lt; a[j]:
+                break
+            a[j + 1] = a[j]; j -= 1
+        a[j + 1] = item
+    return n
+
+def merge_count(xs):
+    if len(xs) &lt;= 1:
+        return list(xs), 0
+    mid = len(xs) // 2
+    (left, n1), (right, n2) = merge_count(xs[:mid]), merge_count(xs[mid:])
+    out, i, j, n = [], 0, 0, n1 + n2
+    while i &lt; len(left) and j &lt; len(right):
+        n += 1
+        if right[j] &lt; left[i]: out.append(right[j]); j += 1
+        else: out.append(left[i]); i += 1
+    return out + left[i:] + right[j:], n
+
+print(f"{'n':&gt;6} {'insertion':&gt;10} {'merge':&gt;8}")
+for n in [100, 200, 400, 800, 1600]:
+    xs = [random.random() for _ in range(n)]
+    print(f"{n:&gt;6} {insertion_count(xs):&gt;10,} {merge_count(xs)[1]:&gt;8,}")</textarea></div>
+          <p>Double n and insertion sort does about four times the comparisons (n²); merge sort does a bit more than twice (n log n). At 1600 items the gap is already forty times; at a million it would be about fifty thousand times.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Algorithm</th><th>Comparisons, random data</th><th>Already sorted</th><th>Stable</th><th>Extra memory</th></tr>
+            <tr><td>bubble</td><td>O(n²)</td><td>O(n), with the "no swaps" stop</td><td>yes</td><td>none</td></tr>
+            <tr><td>selection</td><td>O(n²)</td><td>O(n²)</td><td>no</td><td>none</td></tr>
+            <tr><td>insertion</td><td>O(n²)</td><td>O(n)</td><td>yes</td><td>none</td></tr>
+            <tr><td>merge</td><td>O(n log n)</td><td>O(n log n)</td><td>yes</td><td>O(n)</td></tr>
+            <tr><td><code>sorted()</code> (Timsort)</td><td>O(n log n)</td><td>O(n)</td><td>yes</td><td>up to O(n)</td></tr>
+          </table></div>
+          <p>No sort that works only by comparing items can beat O(n log n) on random data: there are n! possible orders, and each comparison at best halves the possibilities, which takes log<sub>2</sub>(n!) ≈ n log<sub>2</sub> n comparisons.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="race">
+          <h2>5. The sort race</h2>
+          <p>Four algorithms, the same data, one operation per lane per tick. Every comparison and every write counts as one step, so the lanes finish in the order of the work they do.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Sort race</h3><span class="live">LIVE</span></div>
+            <div class="py-sort"></div>
+          </div>
+          <p class="simnote">On <b>random</b> data, merge sort wins clearly, and the gap grows as you raise n. Switch to <b>nearly sorted</b>: insertion sort and bubble sort now win, because they notice the data is almost in order and stop early, while selection sort still scans everything. <b>Reversed</b> is the worst case for insertion sort: every card moves all the way left. Watch bubble sort: each pass carries the largest remaining bar to the right end (green).</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="measure">
+          <h2>6. Comparing algorithms by measurement</h2>
+          <p>Counting operations is a model. Time is what users feel, and it includes everything the model leaves out: the speed of Python itself, memory, caches. The doubling experiment of P08 measures growth directly. Here the three sorts race in real time; the number in brackets is the ratio to the size before:</p>
+          <div class="pyc" data-title="race.py" data-timeout="60000"><textarea>import random, time
+
+def insertion_sort(xs):
+    a = list(xs)
+    for i in range(1, len(a)):
+        item, j = a[i], i - 1
+        while j &gt;= 0 and item &lt; a[j]:
+            a[j + 1] = a[j]; j -= 1
+        a[j + 1] = item
+    return a
+
+def merge_sort(xs):
+    if len(xs) &lt;= 1:
+        return list(xs)
+    mid = len(xs) // 2
+    left, right = merge_sort(xs[:mid]), merge_sort(xs[mid:])
+    out, i, j = [], 0, 0
+    while i &lt; len(left) and j &lt; len(right):
+        if right[j] &lt; left[i]: out.append(right[j]); j += 1
+        else: out.append(left[i]); i += 1
+    return out + left[i:] + right[j:]
+
+def best_time(fn, data, repeats=3):
+    best = float("inf")
+    for _ in range(repeats):
+        arg = list(data)                       # a fresh copy each time, made before the clock starts
+        t0 = time.perf_counter()
+        fn(arg)
+        best = min(best, time.perf_counter() - t0)
+    return best
+
+prev = {}
+for n in [250, 500, 1000, 2000]:
+    data = [random.random() for _ in range(n)]
+    row = f"n={n:5}"
+    for name, fn in [("insertion", insertion_sort), ("merge", merge_sort), ("sorted", sorted)]:
+        t = best_time(fn, data)
+        row += f"  {name} {t * 1000:7.2f} ms" + (f" (x{t / prev[name]:.1f})" if prev.get(name) else "       ")
+        prev[name] = t
+    print(row)</textarea></div>
+          <p>The ratios tell the story without any theory: insertion sort about ×4 per doubling (O(n²)), merge sort a little over ×2 (O(n log n)). And <code>sorted()</code> is in another league: the same O(n log n) as merge sort, but written in C, and 20 to 30 times faster. A better algorithm beats faster code as n grows; the best is both.</p>
+          <p>(In the browser, the clock is rounded to protect your privacy, so very short times can show as 0.00 ms and their ratios are missing or rough. The lab runs on your own Python, where the clock is exact.)</p>
+          <p>The shape of the data matters as much as its size:</p>
+          <div class="pyc" data-title="shapes.py" data-timeout="60000"><textarea>import random, time
+
+def insertion_sort(xs):
+    a = list(xs)
+    for i in range(1, len(a)):
+        item, j = a[i], i - 1
+        while j &gt;= 0 and item &lt; a[j]:
+            a[j + 1] = a[j]; j -= 1
+        a[j + 1] = item
+    return a
+
+n = 2000
+shapes = {"random": random.sample(range(n), n), "sorted": list(range(n)), "reversed": list(range(n, 0, -1))}
+nearly = list(range(n))
+for _ in range(20):                    # 20 random neighbour swaps
+    i = random.randrange(n - 1)
+    nearly[i], nearly[i + 1] = nearly[i + 1], nearly[i]
+shapes["nearly sorted"] = nearly
+for name, xs in shapes.items():
+    t0 = time.perf_counter(); insertion_sort(xs); t1 = time.perf_counter(); sorted(xs); t2 = time.perf_counter()
+    print(f"{name:14} insertion {(t1 - t0) * 1000:8.2f} ms   sorted() {(t2 - t1) * 1000:6.3f} ms")</textarea></div>
+          <div class="callout tip"><b>Measuring fairly.</b> Give every algorithm the same data, and a <b>fresh copy</b> of it on every run: a sort that changes its argument would otherwise hand the next run a list that is already sorted, and that run would look miraculously fast. Make the copy before starting the clock. Repeat and keep the best time. Try several sizes, and several shapes. The lab's <code>best_time()</code> does all of this.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sorted">
+          <h2>7. sorted() and its guarantees</h2>
+          <p>In real code you will almost always use <code>sorted()</code> (a new list) or <code>list.sort()</code> (in place). Both use <b>Timsort</b>, a merge sort that first looks for runs that are already in order, which is why it is O(n) on sorted or reversed data. Both take <code>key=</code> (a function giving each item's sort value) and <code>reverse=True</code>. A tuple key sorts by several fields at once; negate a number to reverse just that field:</p>
+          <div class="pyc" data-title="main.py"><textarea>slack = {"u1/D": 0.12, "u7/D": -0.05, "u3/D": 0.30, "u9/D": -0.21, "u4/D": 0.02}
+print(sorted(slack))                                   # the keys, alphabetically
+print(sorted(slack, key=slack.get))                    # by slack, worst first
+print(sorted(slack.items(), key=lambda kv: kv[1], reverse=True)[:2])   # the two best
+cells = [("NAND2", 2, 1.2), ("INV", 1, 0.6), ("DFF", 1, 4.5), ("NOR2", 2, 1.4), ("BUF", 1, 0.8)]
+print(sorted(cells, key=lambda c: (-c[1], c[0])))     # inputs high to low, then name A to Z</textarea></div>
+          <h3>Stability</h3>
+          <p>Python guarantees that its sort is <b>stable</b>: items with equal keys keep the order they had before. It is a promise you can build on.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[&#x27;lint_all&#x27;, &#x27;drc&#x27;, &#x27;synth_top&#x27;, &#x27;sta_ss&#x27;]", "[&#x27;drc&#x27;, &#x27;lint_all&#x27;, &#x27;sta_ss&#x27;, &#x27;synth_top&#x27;]", "[&#x27;lint_all&#x27;, &#x27;drc&#x27;, &#x27;sta_ss&#x27;, &#x27;synth_top&#x27;]"]' data-answer="0" data-q="Predict first: two jobs have priority 1, and two have priority 2. In what order do they come out?"><textarea>jobs = [("synth_top", 2), ("lint_all", 1), ("sta_ss", 2), ("drc", 1)]   # in submission order
+print([name for name, pri in sorted(jobs, key=lambda j: j[1])])</textarea></div>
+          <p>Stability lets you sort by several keys in separate passes: sort by the <i>least</i> important key first, then by the more important one. The second sort keeps the first sort's order within each group. Here, by clock domain, and within each clock by delay, highest first:</p>
+          <div class="pyc" data-title="main.py"><textarea>paths = [("u3/Y", "clk_b", 0.41), ("u9/Y", "clk_a", 0.58), ("u1/Y", "clk_b", 0.58), ("u7/Y", "clk_a", 0.41)]
+by_delay = sorted(paths, key=lambda p: p[2], reverse=True)     # sort by the LESS important key first...
+by_clock = sorted(by_delay, key=lambda p: p[1])                # ...then by the more important one
+for p in by_clock:
+    print(p)</textarea></div>
+          <h3>Three traps</h3>
+          <p>Strings compare character by character, so "reg10" comes before "reg2" ('1' is less than '2'):</p>
+          <div class="pyc" data-title="main.py" data-predict='["[&#x27;reg1&#x27;, &#x27;reg10&#x27;, &#x27;reg2&#x27;, &#x27;reg9&#x27;]", "[&#x27;reg1&#x27;, &#x27;reg2&#x27;, &#x27;reg9&#x27;, &#x27;reg10&#x27;]", "[&#x27;reg10&#x27;, &#x27;reg9&#x27;, &#x27;reg2&#x27;, &#x27;reg1&#x27;]"]' data-answer="0" data-q="Predict first: strings are compared character by character."><textarea>print(sorted(["reg10", "reg9", "reg1", "reg2"]))</textarea></div>
+          <p>A key that turns runs of digits into numbers gives the "natural" order that people expect:</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+def natural(name):
+    """'reg10' -&gt; ['reg', 10, '']: the digit runs become numbers, so they compare as numbers."""
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name)]
+
+regs = ["reg10", "reg9", "reg1", "reg2", "data_in[12]", "data_in[3]"]
+print(sorted(regs, key=natural))</textarea></div>
+          <p><code>list.sort()</code> changes the list and returns <code>None</code>, like every method that changes something in place:</p>
+          <div class="pyc" data-title="main.py" data-predict='["None [0.4, 0.7, 0.9]", "[0.4, 0.7, 0.9] [0.4, 0.7, 0.9]", "[0.4, 0.7, 0.9] [0.9, 0.4, 0.7]"]' data-answer="0"><textarea>delays = [0.9, 0.4, 0.7]
+result = delays.sort()
+print(result, delays)</textarea></div>
+          <p>And Python 3 refuses to compare things that have no natural order, such as a number and a string:</p>
+          <div class="pyc" data-title="broken_sort.py"><textarea>values = [3, "7", 1.5]
+print(sorted(values))</textarea></div>
+          <div class="callout tip"><b>Which one to use?</b> <code>sorted(xs)</code> when you need a new list and want to keep the old one; <code>xs.sort()</code> to save memory when the old order does not matter. <code>min()</code>/<code>max()</code> when you need only the extreme, and <code>heapq.nsmallest(k, ...)</code> (P08) when you need only the first few: both are cheaper than sorting everything.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: the sorting race</h2>
+          <p>You write the algorithms and the stopwatch; <code>race.py</code>, which is finished, races them. In <code>sorts.py</code>: <code>selection_sort()</code>, <code>insertion_sort()</code>, <code>merge()</code>, <code>merge_sort()</code> and <code>binary_search()</code>. <code>bubble_sort()</code> is finished, as an example of the rules they all follow: return a new list, leave the argument alone, and take a <code>key=</code> like <code>sorted()</code>. In <code>measure.py</code>: <code>best_time()</code> and <code>ratios()</code>. The checker tests each sort on hundreds of lists (including stability), counts the items <code>binary_search()</code> reads, and times <code>merge_sort()</code> on 20,000 items to make sure it really is O(n log n).</p>
+          <p><b>Files</b> (<a href="../labs/p09/p09_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p09lab" role="tablist"><button type="button" data-tab="t0" role="tab">sorts.py</button><button type="button" data-tab="t1" role="tab">measure.py</button><button type="button" data-tab="t2" role="tab">race.py</button><button type="button" data-tab="t3" role="tab">check_p09.py</button></div>
+<div class="tabpanel" data-group="p09lab" data-tab="t0"><pre data-copy>"""sorts: four sorting algorithms and a binary search, written by hand.
+
+P09 lab, part 1. bubble_sort() is finished, as an example of the rules every function here follows:
+  * it returns a NEW sorted list: a = list(xs) first, and work on a; xs itself must not change;
+  * it compares items by key(item), as sorted() does; with no key, by the items themselves.
+Do not call sorted() or .sort() here: the point is to write the algorithms yourself.
+Check:  python3 check_p09.py
+"""
+
+
+def bubble_sort(xs, key=None):
+    """Repeatedly swap neighbours that are out of order. O(n^2). Stable."""
+    k = key or (lambda x: x)
+    a = list(xs)
+    for end in range(len(a) - 1, 0, -1):
+        swapped = False
+        for i in range(end):
+            if k(a[i + 1]) &lt; k(a[i]):
+                a[i], a[i + 1] = a[i + 1], a[i]
+                swapped = True
+        if not swapped:            # a pass with no swaps: already sorted
+            break
+    return a
+
+
+def selection_sort(xs, key=None):
+    """Find the smallest of the unsorted part and swap it to the front of that part. O(n^2). Not stable."""
+    pass   # TODO: for each position i, find the position m of the smallest item from i onwards, then swap a[i] and a[m]
+
+
+def insertion_sort(xs, key=None):
+    """Take each item in turn and slide it left past the bigger items before it. O(n^2), fast on nearly sorted data. Stable."""
+    pass   # TODO: for i from 1: item = a[i]; move every bigger item before it one place right; put item in the gap.
+           #       Use &lt; (not &lt;=) when comparing, so equal items never pass each other: that keeps it stable.
+
+
+def merge(left, right, key=None):
+    """Merge two sorted lists into one sorted list. On a tie, the item from left comes first (that keeps merge_sort stable)."""
+    pass   # TODO: two positions i and j; repeatedly append the smaller front item; then add whatever is left over
+
+
+def merge_sort(xs, key=None):
+    """Split in half, sort each half (recursively), merge the two sorted halves. O(n log n). Stable."""
+    pass   # TODO: base case: a list of 0 or 1 items is sorted (return a copy). Otherwise sort xs[:mid] and xs[mid:]
+           #       with merge_sort itself, and merge the results. Pass key on to both.
+
+
+def binary_search(xs, x):
+    """Return the position of x in the sorted list xs, or -1 if it is not there. O(log n).
+    If x appears more than once, any of its positions will do."""
+    pass   # TODO: lo and hi mark the part of xs that could still hold x; look at the middle and keep one half</pre></div>
+<div class="tabpanel" data-group="p09lab" data-tab="t1" hidden><pre data-copy>"""measure: time a function fairly.
+
+P09 lab, part 2. race.py uses these two functions to time your sorts.
+Check:  python3 check_p09.py
+"""
+import time
+
+
+def best_time(fn, data, repeats=3):
+    """Call fn(copy of data) `repeats` times and return the shortest time taken, in seconds.
+
+    Each call gets its own fresh copy (list(data)), so a function that changes its argument cannot
+    hand the next call data that is already sorted, and data itself never changes.
+    """
+    pass   # TODO: make the copy BEFORE starting the clock, and time only the call: time.perf_counter() before and after
+
+
+def ratios(times):
+    """For a doubling experiment: each time divided by the one before. [1, 2, 8] -&gt; [2.0, 4.0]."""
+    pass   # TODO: one line; zip(times, times[1:]) pairs each time with the next one</pre></div>
+<div class="tabpanel" data-group="p09lab" data-tab="t2" hidden><pre data-copy>"""race: four sorting algorithms against each other, and against Python's own sorted(). P09 lab, part 3.
+
+This file is complete: it only uses your sorts.py and measure.py. Run it once they pass the checker:
+    python3 race.py            the full race, under a minute
+    python3 race.py quick      small sizes, a few seconds
+"""
+import random
+import sys
+
+from measure import best_time, ratios
+from sorts import bubble_sort, insertion_sort, merge_sort, selection_sort
+
+QUICK = "quick" in sys.argv[1:]
+SIZES = [50, 100, 200, 400] if QUICK else [250, 500, 1000, 2000]
+ALGOS = [("bubble", bubble_sort), ("selection", selection_sort), ("insertion", insertion_sort),
+         ("merge", merge_sort), ("sorted()", sorted)]
+
+rng = random.Random(9)
+data = {n: [rng.random() for _ in range(n)] for n in SIZES}
+
+# 1. random data, each size twice the one before: the doubling experiment
+print("random data, best of 3 runs, in milliseconds")
+print(f"{'algorithm':10}" + "".join(f"{'n=' + str(n):&gt;11}" for n in SIZES) + f"{'last x2':&gt;10}")
+results = {}
+for name, fn in ALGOS:
+    times = [best_time(fn, data[n]) for n in SIZES]
+    results[name] = times
+    print(f"{name:10}" + "".join(f"{t * 1000:11.2f}" for t in times) + f"{ratios(times)[-1]:9.1f}x")
+
+# 2. a text bar chart of the largest size, each bar scaled to the slowest
+n = SIZES[-1]
+slowest = max(t[-1] for t in results.values())
+print(f"\nn = {n}, random data")
+for name, times in results.items():
+    t = times[-1]
+    print(f"{name:10} {'#' * max(1, round(50 * t / slowest)):50} {t * 1000:8.2f} ms")
+
+# 3. the same size, already sorted and reversed: which algorithms notice?
+print(f"\nn = {n}, already sorted and reversed data, in milliseconds")
+ordered = sorted(data[n])
+for name, fn in ALGOS:
+    print(f"{name:10} sorted {best_time(fn, ordered) * 1000:9.2f}   reversed {best_time(fn, ordered[::-1]) * 1000:9.2f}")</pre></div>
+<div class="tabpanel" data-group="p09lab" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+"""P09 lab checker: tests every sort on hundreds of lists (with and without key=, for stability, and that the
+list given is left alone), checks that binary_search reads only a few items, that merge_sort is fast, and that
+best_time and ratios measure properly; then runs race.py with small sizes.
+
+usage (in the lab folder):   python3 check_p09.py            checks your programs
+                             python3 check_p09.py solution   checks the reference solutions
+"""
+import ast, contextlib, copy, importlib.util, io, math, random, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+    return cond
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+try:
+    S = load("sorts")
+    M = load("measure")
+except Exception as e:
+    print(f"FAIL  a file does not load: {type(e).__name__}: {e}")
+    sys.exit(1)
+
+rng = random.Random(909)
+
+
+def show(x):
+    r = repr(x)
+    return r if len(r) &lt; 100 else r[:90] + "...]"
+
+
+def run_cases(fname, cases):
+    """cases: list of (args, kwargs, expected). Returns an error message, or None if every case is right."""
+    f = getattr(S, fname, None)
+    if f is None:
+        return f"sorts.py has no function called {fname}"
+    printed = io.StringIO()
+    for args, kw, want in cases:
+        kw = dict(kw)
+        exact = kw.pop("exact", False)
+        before = copy.deepcopy(args)
+        call = f"{fname}({', '.join(show(a) for a in args)}{''.join(f', {k}={v.__name__}' for k, v in kw.items())})"
+        try:
+            with contextlib.redirect_stdout(printed):
+                got = f(*args, **kw)
+        except RecursionError:
+            return f"{call}\n      never stopped calling itself (RecursionError): check the base case"
+        except Exception as e:
+            return f"{call}\n      stopped with {type(e).__name__}: {e}"
+        if args != before:
+            return f"{call}\n      changed the list it was given. Work on a copy: a = list(xs)."
+        k = kw.get("key")
+        right = got == want if k is None or exact else (
+            isinstance(got, list) and [k(x) for x in got] == [k(x) for x in want] and sorted(got, key=repr) == sorted(want, key=repr))
+        if not right:
+            extra = "  (None means the function has no return, or returned nothing)" if got is None else ""
+            return f"{call}\n      returned {show(got)}, expected {show(want)}{extra}"
+        if isinstance(got, list) and args and got is args[0]:
+            return f"{call}\n      returned the very list it was given: return a new list"
+    if printed.getvalue():
+        return f"{fname} printed {printed.getvalue()[:40]!r}: it should only return its answer"
+    return None
+
+
+def first(xs):
+    return xs[0]
+
+
+lists = []
+for _ in range(250):
+    n = rng.randint(0, 25)
+    kind = rng.random()
+    if kind &lt; 0.4:
+        lists.append([rng.randint(-20, 20) for _ in range(n)])          # duplicates
+    elif kind &lt; 0.7:
+        lists.append([round(rng.uniform(0, 2), 3) for _ in range(n)])
+    else:
+        lists.append([rng.choice(["clk", "rst_n", "a", "b", "data_in", "q", "sel", "en"]) + str(rng.randint(0, 3)) for _ in range(n)])
+lists.sort(key=len)
+plain = [((xs,), {}, sorted(xs)) for xs in lists]
+keyed = [((xs,), {"key": abs}, sorted(xs, key=abs)) for xs in lists if xs and isinstance(xs[0], int)]
+keyed += [((xs,), {"key": len}, sorted(xs, key=len)) for xs in lists if xs and isinstance(xs[0], str)]
+# stability: pairs (value, submission number) sorted by value only; a stable sort keeps the numbers in order
+pairs = [[(rng.randint(0, 4), i) for i in range(rng.randint(2, 20))] for _ in range(150)]
+stable = [((p,), {"key": first, "exact": True}, sorted(p, key=first)) for p in pairs]
+
+for fname in ("bubble_sort", "selection_sort", "insertion_sort"):
+    err = run_cases(fname, plain + keyed)
+    check(f"{fname} ({len(plain) + len(keyed)} lists)" if not err else fname, not err, err)
+err = run_cases("insertion_sort", stable)
+check(f"insertion_sort is stable ({len(stable)} lists)" if not err else "insertion_sort is stable", not err,
+      err and err + ("" if "returned [" not in err else "\n      equal items must keep their order: compare with &lt;, never &lt;="))
+
+mcases = []
+for _ in range(200):
+    a, b = sorted(rng.randint(0, 30) for _ in range(rng.randint(0, 8))), sorted(rng.randint(0, 30) for _ in range(rng.randint(0, 8)))
+    mcases.append(((a, b), {}, sorted(a + b)))
+mcases.append((([(1, "L")], [(1, "R")]), {"key": first, "exact": True}, [(1, "L"), (1, "R")]))
+err = run_cases("merge", mcases)
+check(f"merge ({len(mcases)} pairs of lists)" if not err else "merge", not err, err)
+err = run_cases("merge_sort", plain + keyed)
+merge_ok = check(f"merge_sort ({len(plain) + len(keyed)} lists)" if not err else "merge_sort", not err, err)
+err = run_cases("merge_sort", stable)
+check(f"merge_sort is stable ({len(stable)} lists)" if not err else "merge_sort is stable", not err,
+      err and err + ("" if "returned [" not in err else "\n      on a tie, merge must take the item from the LEFT half first"))
+
+# merge_sort must really be O(n log n): 20,000 items take an O(n^2) sort many seconds
+if merge_ok:
+    big = [rng.random() for _ in range(20000)]
+    t0 = time.perf_counter()
+    S.merge_sort(big)
+    t = time.perf_counter() - t0
+    check("merge_sort sorts 20,000 items quickly" if t &lt; 2 else "merge_sort is fast", t &lt; 2,
+          f"20,000 items took {t:.1f} s: that is O(n^2) behaviour. Split in half, sort each half with merge_sort, merge.")
+else:
+    check("merge_sort is fast", False, "fix merge_sort first")
+
+# the sorts must be written by hand
+tree = ast.parse((FOLDER / "sorts.py").read_text(encoding="utf-8"))
+used = sorted({node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call) and (
+    (isinstance(node.func, ast.Name) and node.func.id == "sorted") or (isinstance(node.func, ast.Attribute) and node.func.attr == "sort"))})
+check("sorts.py does not call sorted() or .sort()", not used, f"line {', '.join(map(str, used))}: write the algorithm yourself")
+
+
+# binary_search, on a list that counts how many items are read
+class Counted(list):
+    reads = 0
+
+    def __getitem__(self, i):
+        Counted.reads += len(range(*i.indices(len(self)))) if isinstance(i, slice) else 1
+        return list.__getitem__(self, i)
+
+    def __iter__(self):
+        Counted.reads += len(self)
+        return list.__iter__(self)
+
+    def __contains__(self, x):
+        Counted.reads += len(self)
+        return list.__contains__(self, x)
+
+    def index(self, *a):
+        Counted.reads += len(self)
+        return list.index(self, *a)
+
+    def count(self, x):
+        Counted.reads += len(self)
+        return list.count(self, x)
+
+
+def test_search():
+    f = getattr(S, "binary_search", None)
+    if f is None:
+        return "sorts.py has no function called binary_search"
+    for t in range(400):
+        n = rng.choice([0, 1, 2, 3, 7, 8, 100, 1000, 5000])
+        xs = sorted(rng.sample(range(3 * n + 5), n))
+        x = rng.choice(xs) if xs and t % 3 else rng.randint(-2, 3 * n + 6)
+        c = Counted(xs)
+        Counted.reads = 0
+        try:
+            got = f(c, x)
+        except Exception as e:
+            return f"binary_search({show(xs)}, {x}) stopped with {type(e).__name__}: {e}"
+        want_in = x in xs
+        if want_in and (not isinstance(got, int) or not 0 &lt;= got &lt; n or xs[got] != x):
+            return f"binary_search({show(xs)}, {x}) returned {got!r}, but {x} is at position {xs.index(x)}"
+        if not want_in and got != -1:
+            return f"binary_search({show(xs)}, {x}) returned {got!r}, expected -1: {x} is not in the list"
+        limit = 2 * (math.floor(math.log2(n)) + 1) + 2 if n else 2
+        if Counted.reads &gt; limit:
+            return f"binary_search read {Counted.reads} items of a list of {n} to look for {x}; binary search needs at most about {limit}. Look only at the middle item, and halve."
+    return None
+
+
+err = test_search()
+check("binary_search (400 searches, counting the items read)" if not err else "binary_search", not err, err)
+
+
+# best_time: a function that sleeps for different times on each call, and records what it was given
+def test_best_time():
+    f = getattr(M, "best_time", None)
+    if f is None:
+        return "measure.py has no function called best_time"
+    calls, waits = [], [0.03, 0.01, 0.02, 0.025]
+    data = [3, 1, 2]
+
+    def fake(arg):
+        calls.append((arg is data, list(arg)))
+        time.sleep(waits[len(calls) - 1])
+        arg.sort()                        # changes its argument, as a sort might
+    try:
+        got = f(fake, data, 3)
+    except Exception as e:
+        return f"best_time stopped with {type(e).__name__}: {e}"
+    if len(calls) != 3:
+        return f"best_time(fn, data, 3) called fn {len(calls)} times, expected 3"
+    if any(same for same, _ in calls) or any(arg != [3, 1, 2] for _, arg in calls) or data != [3, 1, 2]:
+        return "each call must get its own fresh copy of data (list(data)), and data itself must not change"
+    if not isinstance(got, float) or not 0.009 &lt;= got &lt; 0.02:
+        return f"three calls took about 0.03, 0.01 and 0.02 s, so the best time is about 0.01 s; best_time returned {got!r}"
+    return None
+
+
+err = test_best_time()
+check("best_time" if err else "best_time (copies, repeats, keeps the best)", not err, err)
+rcases = [[rng.uniform(0.1, 5) for _ in range(rng.randint(1, 6))] for _ in range(100)]
+
+
+def test_ratios():
+    f = getattr(M, "ratios", None)
+    if f is None:
+        return "measure.py has no function called ratios"
+    for t in rcases:
+        want = [b / a for a, b in zip(t, t[1:])]
+        try:
+            got = f(t)
+        except Exception as e:
+            return f"ratios({show(t)}) stopped with {type(e).__name__}: {e}"
+        if not isinstance(got, list) or len(got) != len(want) or any(abs(g - w) &gt; 1e-9 * w for g, w in zip(got, want)):
+            return f"ratios({show(t)}) returned {got!r}, expected {want!r}"
+    return None
+
+
+err = test_ratios()
+check("ratios (100 lists)" if not err else "ratios", not err, err)
+
+# race.py with small sizes: it must run and report every algorithm
+try:
+    p = subprocess.run([sys.executable, "race.py", "quick"], cwd=FOLDER, capture_output=True, text=True, timeout=120)
+    out, err = p.stdout.splitlines(), p.stderr.strip()
+except subprocess.TimeoutExpired:
+    out, err = [], "still running after 2 minutes"
+if err:
+    check("race.py quick", False, err.splitlines()[-1])
+else:
+    rows = [l for l in out[2:7]]
+    good = len(out) &gt; 7 and all(r.split()[0] == n for r, n in zip(rows, ["bubble", "selection", "insertion", "merge", "sorted()"])) and all(len(r.split()) == 6 for r in rows)
+    check("race.py quick", good, "the first table should have a row for each of the five algorithms: " + repr(out[:7]))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p9s1" data-key="p09-s1"><label for="p9s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p09
+python3 check_p09.py</pre>
+<pre class="mini">PASS  bubble_sort (420 lists)
+FAIL  selection_sort
+      selection_sort([])
+      returned None, expected []  (None means the function has no return, or returned nothing)
+...
+2 passed, 11 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p9s2" data-key="p09-s2"><label for="p9s2">Write the sorts and binary_search(), one at a time, checking after each</label></div>
+          <div class="step-body"><p>Start each sort like <code>bubble_sort()</code>: <code>k = key or (lambda x: x)</code> and <code>a = list(xs)</code>, then compare <code>k(a[j]) &lt; k(a[m])</code> rather than the items themselves. Write <code>merge()</code> before <code>merge_sort()</code> and get it passing on its own; <code>merge_sort()</code> is then four lines. If the checker says a sort "is not stable", look for a <code>&lt;=</code> that should be <code>&lt;</code>. If it says <code>binary_search</code> read too many items, you are scanning: look only at the middle, and halve.</p></div>
+          <div class="step"><input type="checkbox" id="p9s3" data-key="p09-s3"><label for="p9s3">Write best_time() and ratios(), then run the race</label></div>
+          <div class="step-body">
+<pre data-copy>python3 check_p09.py
+python3 race.py</pre>
+<pre class="mini">PASS  bubble_sort (420 lists)
+...
+PASS  race.py quick
+
+13 passed, 0 failed
+
+random data, best of 3 runs, in milliseconds
+algorithm       n=250      n=500     n=1000     n=2000   last x2
+bubble           3.62      15.74      67.71     280.36      4.1x
+selection        2.55      10.84      44.83     176.78      3.9x
+insertion        1.78       7.90      32.62     136.66      4.2x
+merge            0.49       1.09       2.38       5.20      2.2x
+sorted()         0.01       0.03       0.07       0.16      2.3x
+
+n = 2000, random data
+bubble     ##################################################   280.36 ms
+selection  ################################                     176.78 ms
+insertion  ########################                             136.66 ms
+merge      #                                                      5.20 ms
+sorted()   #                                                      0.16 ms
+
+n = 2000, already sorted and reversed data, in milliseconds
+bubble     sorted      0.21   reversed    338.03
+selection  sorted    183.90   reversed    190.05
+insertion  sorted      0.33   reversed    267.36
+merge      sorted      3.57   reversed      4.44
+sorted()   sorted      0.01   reversed      0.02</pre>
+            <p>Your times will differ from these, but the ratios should not: about 4× per doubling for the three O(n²) sorts, a little over 2× for merge sort and <code>sorted()</code>. Read the last table carefully. Selection sort takes as long on sorted data as on random data; bubble and insertion sort finish sorted data almost instantly but suffer most on reversed data.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre>"""sorts: four sorting algorithms and a binary search, written by hand. P09 lab, reference solution.
+
+Every sort returns a NEW sorted list and leaves xs alone; key works as in sorted(): items are compared by key(item).
+"""
+
+
+def bubble_sort(xs, key=None):
+    """Repeatedly swap neighbours that are out of order. O(n^2). Stable."""
+    k = key or (lambda x: x)
+    a = list(xs)
+    for end in range(len(a) - 1, 0, -1):
+        swapped = False
+        for i in range(end):
+            if k(a[i + 1]) &lt; k(a[i]):
+                a[i], a[i + 1] = a[i + 1], a[i]
+                swapped = True
+        if not swapped:            # a pass with no swaps: already sorted
+            break
+    return a
+
+
+def selection_sort(xs, key=None):
+    """Find the smallest of the unsorted part and swap it to the front of that part. O(n^2). Not stable."""
+    k = key or (lambda x: x)
+    a = list(xs)
+    for i in range(len(a)):
+        m = i
+        for j in range(i + 1, len(a)):
+            if k(a[j]) &lt; k(a[m]):
+                m = j
+        a[i], a[m] = a[m], a[i]
+    return a
+
+
+def insertion_sort(xs, key=None):
+    """Take each item in turn and slide it left past the bigger items before it. O(n^2), fast on nearly sorted data. Stable."""
+    k = key or (lambda x: x)
+    a = list(xs)
+    for i in range(1, len(a)):
+        item = a[i]
+        j = i - 1
+        while j &gt;= 0 and k(item) &lt; k(a[j]):
+            a[j + 1] = a[j]
+            j -= 1
+        a[j + 1] = item
+    return a
+
+
+def merge(left, right, key=None):
+    """Merge two sorted lists into one sorted list. On a tie, the item from left comes first (that keeps merge_sort stable)."""
+    k = key or (lambda x: x)
+    out, i, j = [], 0, 0
+    while i &lt; len(left) and j &lt; len(right):
+        if k(right[j]) &lt; k(left[i]):
+            out.append(right[j])
+            j += 1
+        else:
+            out.append(left[i])
+            i += 1
+    return out + left[i:] + right[j:]
+
+
+def merge_sort(xs, key=None):
+    """Split in half, sort each half (recursively), merge the two sorted halves. O(n log n). Stable."""
+    if len(xs) &lt;= 1:
+        return list(xs)
+    mid = len(xs) // 2
+    return merge(merge_sort(xs[:mid], key), merge_sort(xs[mid:], key), key)
+
+
+def binary_search(xs, x):
+    """Return the position of x in the sorted list xs, or -1 if it is not there. O(log n).
+    If x appears more than once, any of its positions will do."""
+    lo, hi = 0, len(xs) - 1
+    while lo &lt;= hi:
+        mid = (lo + hi) // 2
+        if xs[mid] == x:
+            return mid
+        if xs[mid] &lt; x:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1</pre><pre>"""measure: time a function fairly. P09 lab, reference solution."""
+import time
+
+
+def best_time(fn, data, repeats=3):
+    """Call fn(copy of data) `repeats` times and return the shortest time taken, in seconds.
+
+    Each call gets its own fresh copy (list(data)), so a function that changes its argument cannot
+    hand the next call data that is already sorted, and data itself never changes.
+    """
+    best = float("inf")
+    for _ in range(repeats):
+        arg = list(data)
+        t0 = time.perf_counter()
+        fn(arg)
+        best = min(best, time.perf_counter() - t0)
+    return best
+
+
+def ratios(times):
+    """For a doubling experiment: each time divided by the one before. [1, 2, 8] -&gt; [2.0, 4.0]."""
+    return [b / a for a, b in zip(times, times[1:])]</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>sorts.py</code> and <code>measure.py</code>, a screenshot of the checker reporting <b>13 passed</b>, and the output of <code>race.py</code> on your computer.</li>
+            <li>Plot the times. With matplotlib (<code>pip install matplotlib</code>), draw time against n for the five algorithms, once on ordinary axes and once with <code>plt.loglog()</code>. On log-log axes, O(n²) is a straight line of slope 2 and O(n log n) of slope just over 1: measure the slopes.</li>
+            <li>Extend the race to 4000 and 8000 items for <code>merge</code> and <code>sorted()</code> only. Roughly how long would bubble sort take on 8000 items? Predict from the ratios, then check (with patience).</li>
+            <li>Sort the jobs of P08's lab by priority with each of your four sorts and <code>key=</code>. Which ones keep jobs of equal priority in submission order? Explain why selection sort does not, with a three-item example.</li>
+            <li>Write <code>quick_sort()</code>: pick a pivot, make lists of the items smaller, equal and bigger, and sort the smaller and bigger lists recursively. Race it. Then race it on already sorted data with the first item as the pivot, and explain what happens.</li>
+            <li>Clear Arcade levels 2-10, 2-11 and 2-12.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>9. Arcade: the Sort Race</h2>
+          <p>Wafer Works' test floor runs against the clock. In 2-10 the prober must find one die among 200 sorted IDs, and its probe may move only 8 times: the board numbers each probe as your code reads it, so linear search runs out of moves halfway across the first row. In 2-11 the speed-binning machine needs its delays sorted in place, by hand, and the board redraws the bars at every write your insertion sort makes. In 2-12 you total the cells of a design hierarchy of unknown depth with a recursive function. Every level has hidden tests: other wafers, a bin that is already sorted, a hierarchy five levels deep.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=2-10" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-10</span><span class="py-badge">Play</span></div><h4>Find the die</h4><p class="py-line">binary search with a probe that may move only 8 times</p></a><a class="panel py-card" href="arcade.html?level=2-11" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-11</span><span class="py-badge">Play</span></div><h4>Sort the bin</h4><p class="py-line">insertion sort, in place, every write drawn as it happens</p></a><a class="panel py-card" href="arcade.html?level=2-12" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-12</span><span class="py-badge">Play</span></div><h4>Design hierarchy</h4><p class="py-line">recursion: total cells and depth of a tree of modules</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=2-10">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. What must be true of a list before you can use binary search on it?</summary><p>It must be sorted (by the same order you search with). On unsorted data binary search silently gives wrong answers.</p></details>
+          <details><summary>2. About how many items does binary search look at in a sorted list of 1,000,000? Linear search, in the worst case?</summary><p>About 20 (2<sup>20</sup> ≈ a million). Linear search: all 1,000,000.</p></details>
+          <details><summary>3. In binary search with <code>lo</code> and <code>hi</code> both inside the range, when do you know the item is missing?</summary><p>When <code>lo</code> becomes greater than <code>hi</code>: there is nothing left that could hold it.</p></details>
+          <details><summary>4. What are the two parts of every correct recursive function?</summary><p>A base case, answered without recursion, and a recursive case that calls the function on a strictly smaller problem.</p></details>
+          <details><summary>5. What happens when a recursive function has no base case?</summary><p>It calls itself until the call stack reaches Python's recursion limit (normally 1000) and stops with a <code>RecursionError</code>.</p></details>
+          <details><summary>6. Why is naive recursive Fibonacci so slow, and what fixes it?</summary><p>It solves the same smaller problems again and again, so the calls grow exponentially. <code>@functools.cache</code> remembers each answer, leaving about n calls.</p></details>
+          <details><summary>7. When is recursion a bad choice in Python?</summary><p>When the depth grows with the size of the data (one call per item of a long list): it hits the recursion limit. Use a loop there; keep recursion for trees and halving.</p></details>
+          <details><summary>8. Which of selection, insertion and merge sort is fast on data that is already nearly sorted, and why?</summary><p>Insertion sort: each item stops moving as soon as it meets a smaller one, so almost no work is done. O(n).</p></details>
+          <details><summary>9. What does "stable" mean for a sort? Is Python's <code>sorted()</code> stable?</summary><p>Items with equal keys keep their original order. Yes, Python guarantees it.</p></details>
+          <details><summary>10. Why is merge sort O(n log n)?</summary><p>The list is halved log<sub>2</sub> n times, and at each level the merges together handle all n items once.</p></details>
+          <details><summary>11. A doubling experiment gives 2 ms, 4.3 ms, 9.1 ms, 19 ms. Which sort is it more likely to be: insertion or merge?</summary><p>Merge sort (or <code>sorted()</code>): a ratio a little over 2 means O(n log n). Insertion sort would be about 4 each time.</p></details>
+          <details><summary>12. Why must <code>best_time()</code> give each run a fresh copy of the data?</summary><p>An in-place sort would leave the data sorted, and every later run would time a different, easier problem. The copy is made before starting the clock so that copying is not timed.</p></details>
+          <details><summary>13. What does <code>sorted(["b10", "b9", "b1"])</code> return, and how do you get b1, b9, b10?</summary><p><code>['b1', 'b10', 'b9']</code>, because strings compare character by character. Use a key that turns the digit runs into numbers (a "natural" sort key).</p></details>
+          <details><summary>14. How do you sort records by clock domain, and within each clock by delay from highest to lowest, in one call? In two?</summary><p>One call: <code>sorted(paths, key=lambda p: (p.clock, -p.delay))</code>. Two: sort by delay with <code>reverse=True</code> first, then by clock; stability keeps the delay order inside each clock.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p08-stacks-queues-heaps.html"><small>← Previous</small>P08 · Stacks, queues and heaps</a>
+            <a class="panel" href="index.html#p10" style="text-align:right"><small>Next →</small>P10 · Linked lists, trees and graphs (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P09 · Searching, sorting and recursion · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/sortx.js"></script>
+</body>
+</html>

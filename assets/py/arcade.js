@@ -78,8 +78,9 @@
   function gridOf(L, v) { return (v && v.$grid) || L.grid; }
   function setup(L, v) {
     var vars = Object.keys(v || {}).filter(function (k) { return k.charAt(0) !== "$"; }).map(function (k) { return k + " = " + (typeof v[k] === "string" ? v[k] : JSON.stringify(v[k])); }).join("\n");
-    // L.pre: extra Python for this level only, after Bit Bot is set up (e.g. "del turn_right")
-    return (L.grid ? botSetup(L, v) + "\n" : "") + (L.pre ? L.pre + "\n" : "") + vars;
+    // L.pre: extra Python for this level only, after Bit Bot is set up (e.g. "del turn_right");
+    // L.post: extra Python after the variables are set (e.g. wrap a list so that every read is counted and shown)
+    return (L.grid ? botSetup(L, v) + "\n" : "") + (L.pre ? L.pre + "\n" : "") + vars + (L.post ? "\n" + L.post : "");
   }
   // after the program: report the variables the checks look at
   function teardown(L) {
@@ -490,6 +491,82 @@
     return b;
   }
 
+  // World 2, P09: algorithms. L.view "search": the sorted ids as a grid, each probe ("read" event) numbered on it;
+  // "bars": a list drawn as bars, redrawn at each write ("set"/"all" events) while the learner's sort runs;
+  // "tree": a design hierarchy as an indented tree, with the learner's total and depth below.
+  function AlgoBoard(host) {
+    var b = {}, L, v0, data, res, box, want;
+    function parse(x) { try { return JSON.parse(String(x).replace(/'/g, '"')); } catch (e) { return null; } }
+    b.draw = function (lv, v) {
+      L = lv; v0 = v; data = parse(v[L.list]); want = expectedOf(L, L.show, 0);
+      var h = "", cap = "";
+      if (L.view === "search") {
+        h = '<div class="pa-ids">' + data.map(function (d, i) { return '<span data-i="' + i + '">' + d + "</span>"; }).join("") + "</div>";
+        cap = data.length + " die IDs · target = " + esc(v.target) + " · probes left: 8";
+      } else if (L.view === "bars") {
+        h = '<div class="pa-bars"></div>';
+        cap = data.length + " delays, in ps";
+      } else {
+        var rows = [];
+        (function walk(m, d) {
+          rows.push('<div class="pa-mod" style="padding-left:' + (d * 1.3) + 'rem"><span class="pa-tw">' + (d ? "└ " : "") + "</span><b>" + esc(m.name) + "</b> <small>" + m.cells + " cells</small></div>");
+          m.subs.forEach(function (sm) { walk(sm, d + 1); });
+        })(data, 0);
+        h = '<div class="pa-tree">' + rows.join("") + "</div>";
+        cap = rows.length + " modules";
+      }
+      host.innerHTML = h + '<div class="pa-diecap"><span class="pa-cap">' + cap + '</span><span class="pa-dieres"></span></div>';
+      box = host.firstChild; res = host.querySelector(".pa-dieres");
+      if (L.view === "bars") bars(data, -1);
+    };
+    function bars(a, hot) {
+      var max = Math.max.apply(null, data), min = Math.min.apply(null, data);
+      box.innerHTML = a.map(function (x, i) {
+        var hgt = 18 + 82 * (x - min) / Math.max(1, max - min);
+        return '<div class="pa-bar' + (i === hot ? " hot" : "") + '"><i style="height:' + hgt + '%"></i><small>' + x + "</small></div>";
+      }).join("");
+    }
+    var cur = null, reads = 0;
+    b.reset = function () {
+      res.textContent = ""; res.className = "pa-dieres"; reads = 0;
+      if (L.view === "search") {
+        [].forEach.call(box.children, function (c) { c.className = ""; c.removeAttribute("data-n"); });
+        host.querySelector(".pa-cap").textContent = data.length + " die IDs · target = " + v0.target + " · probes left: 8";
+      }
+      if (L.view === "bars") { cur = data.slice(); bars(cur, -1); }
+    };
+    b.apply = function (ev) {
+      if (L.view === "search" && ev[0] === "read") {
+        var c = box.children[ev[1]];
+        if (c) { c.className = "rd"; c.setAttribute("data-n", ev[2]); }
+        reads = ev[2];
+        host.querySelector(".pa-cap").textContent = data.length + " die IDs · target = " + v0.target + " · probes left: " + Math.max(0, 8 - reads);
+        return;
+      }
+      if (L.view === "bars" && (ev[0] === "set" || ev[0] === "all")) {
+        if (!cur) cur = data.slice();
+        if (ev[0] === "set") cur[ev[1]] = ev[2]; else cur = parse(ev[1]) || cur;
+        bars(cur, ev[0] === "set" ? ev[1] : -1);
+        return;
+      }
+      if (ev[0] !== "var") return;
+      var v = ev[2];
+      if (L.view === "tree") {
+        if (ev[1] !== "total" && ev[1] !== "depth") return;
+        var w = expectedOf(L, ev[1], 0), ok = v === w;
+        res.textContent = (res.textContent ? res.textContent + "  " : "") + (v === "__missing__" ? "no " + ev[1] + " yet" : ev[1] + " = " + v);
+        res.className = "pa-dieres " + (ok && res.className.indexOf("bad") < 0 ? "ok" : "bad");
+        return;
+      }
+      if (ev[1] !== L.show) return;
+      var good = v === want;
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : (L.view === "bars" ? L.show + (good ? " is sorted" : " is not sorted yet") : L.show + " = " + v);
+      res.className = "pa-dieres " + (good ? "ok" : "bad");
+      if (L.view === "search" && typeof v === "number" && v >= 0 && box.children[v]) box.children[v].className = good ? "hit" : "miss";
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -586,7 +663,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();

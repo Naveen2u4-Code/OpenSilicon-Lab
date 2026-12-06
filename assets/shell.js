@@ -112,7 +112,7 @@
       ["Data structures", ["Lists and tuples", "Dictionaries and sets", "Stacks, queues and heaps", "Searching, sorting and recursion", "Linked lists, trees and graphs"]],
       ["Writing real programs", ["Files and exceptions", "Object-oriented Python", "Iterators, generators and decorators", "Regular expressions and parsing", "Command-line tools and environments"]],
       ["Advanced Python for engineers", ["NumPy, SciPy and Matplotlib", "Data analysis with pandas", "Python on a Raspberry Pi: GPIO and sensors", "Testing and code quality", "Performance and concurrency", "Python for verification", "Final project: a logic simulator"]]];
-    var PY_PAGES = { 1: "python/p01-first-steps.html", 2: "python/p02-numbers-variables.html", 3: "python/p03-strings.html", 4: "python/p04-decisions-loops.html", 5: "python/p05-functions.html", 6: "python/p06-lists-tuples.html", 7: "python/p07-dicts-sets.html", 8: "python/p08-stacks-queues-heaps.html" };   // lesson number -> page
+    var PY_PAGES = { 1: "python/p01-first-steps.html", 2: "python/p02-numbers-variables.html", 3: "python/p03-strings.html", 4: "python/p04-decisions-loops.html", 5: "python/p05-functions.html", 6: "python/p06-lists-tuples.html", 7: "python/p07-dicts-sets.html", 8: "python/p08-stacks-queues-heaps.html", 9: "python/p09-search-sort-recursion.html" };   // lesson number -> page
     function pyMenu() {
       var n = 0, items = PY_PHASES.map(function (g) {
         return '<div class="ac-mhead">' + esc(g[0]) + "</div>" + g[1].map(function (title) {
