@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P07 · Dictionaries and sets · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P07 of Python for chip engineers: dictionaries (keys and values, get, setdefault, pop, update, looping over keys, values and items, dictionary comprehensions, counting with dicts and Counter, grouping, nested dicts, JSON, tuples as keys) and sets (add, discard, union, intersection, difference, set comprehensions), and why searching a set is thousands of times faster than searching a list. Runnable code, a names-and-objects tracer that now draws dicts and sets, a list-versus-set search race, a lab that lints a small gate-level netlist, and Arcade levels 2-4 to 2-6.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p07-dicts-sets.html" class="active">P07</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P07 Dictionaries and sets</div>
+      <h1>P07 · Dictionaries and sets</h1>
+      <p class="lede">A list finds things by position: item 0, item 1, item 2. Most questions an engineer asks are not like that. What drives net <code>n42</code>? What is the address of the <code>STATUS</code> register? How many NAND2 cells are in the design? A <b>dictionary</b> finds a value by a <b>key</b>, such as a net name or a register name, and it finds it straight away, however big it is. A <b>set</b> is a collection of keys with no values: it answers "is this one of them?" just as quickly, and it does union, intersection and difference like the sets in a maths class. Together with lists, these two cover most of the data structures you will need in everyday scripts.</p>
+      <div class="tagline">
+        <span>Phase 2 · Data structures</span><span>30 runnable examples</span><span>Names-and-objects tracer</span><span>List versus set search race</span><span>Lab with a checker</span><span>Arcade levels 2-4 to 2-6</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#make">Keys and values</a></li>
+          <li><a href="#change">Changing a dictionary</a></li>
+          <li><a href="#loop">Looping: keys, values, items</a></li>
+          <li><a href="#comp">Dictionary comprehensions</a></li>
+          <li><a href="#count">Counting and grouping</a></li>
+          <li><a href="#nested">Nested dictionaries</a></li>
+          <li><a href="#objs">Names and objects, again</a></li>
+          <li><a href="#keys">What can be a key?</a></li>
+          <li><a href="#sets">Sets</a></li>
+          <li><a href="#speed">List or set: how fast is searching?</a></li>
+          <li><a href="#lab">Lab: lint a netlist</a></li>
+          <li><a href="#arcade">Arcade: the Netlist Library</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="make">
+          <h2>1. Keys and values</h2>
+          <p>A dictionary (type <code>dict</code>) is written between curly brackets as <code>key: value</code> pairs, separated by commas. You look a value up by writing its key in square brackets, where a list would take an index. <code>len()</code> counts the pairs, and <code>in</code> asks whether a key is there.</p>
+          <div class="pyc" data-title="main.py" data-predict='["output\n4\nTrue False", "output\n8\nTrue True", "data_out\n4\nTrue False"]' data-answer="0" data-q="Predict first: what does in ask about, the keys or the values?"><textarea>ports = {"clk": "input", "rst_n": "input", "data_in": "input", "data_out": "output"}
+print(ports["data_out"])
+print(len(ports))
+print("rst_n" in ports, "input" in ports)</textarea></div>
+          <p><code>in</code> looks at the keys only. <code>"input" in ports</code> is False even though <code>"input"</code> is one of the values. Asking for a key that is not there is an error, a <code>KeyError</code>, and the message names the missing key:</p>
+          <div class="pyc" data-title="broken_key.py"><textarea>ports = {"clk": "input", "rst_n": "input", "data_in": "input", "data_out": "output"}
+print(ports["enable"])</textarea></div>
+          <p>Every key appears only once. Writing a key a second time does not add a second pair. It replaces the value of the first, which keeps its place:</p>
+          <div class="pyc" data-title="main.py" data-predict='["{&#x27;CTRL&#x27;: 12, &#x27;STATUS&#x27;: 4, &#x27;DATA&#x27;: 8}\n3", "{&#x27;CTRL&#x27;: 0, &#x27;STATUS&#x27;: 4, &#x27;DATA&#x27;: 8, &#x27;CTRL&#x27;: 12}\n4", "{&#x27;STATUS&#x27;: 4, &#x27;DATA&#x27;: 8, &#x27;CTRL&#x27;: 12}\n3"]' data-answer="0" data-q="Predict first: the key CTRL is written twice."><textarea>regs = {"CTRL": 0x00, "STATUS": 0x04, "DATA": 0x08, "CTRL": 0x0C}
+print(regs)
+print(len(regs))</textarea></div>
+          <p>Other ways to make a dictionary: <code>{}</code> is an empty one, <code>dict()</code> takes keyword arguments, and <code>dict(zip(keys, values))</code> pairs up two lists (<code>zip</code> was in P06).</p>
+          <div class="pyc" data-title="main.py"><textarea>empty = {}
+supply = dict(vdd=1.8, vss=0.0)
+pins = ["A", "B", "Y"]
+nets = ["n1", "n2", "n7"]
+conn = dict(zip(pins, nets))
+print(empty, supply)
+print(conn)
+print(list(conn), list(conn.values()))</textarea></div>
+          <div class="theory">
+            <div class="panel"><h4>Keys map to values</h4>
+              <p>Each key leads to exactly one value. The values can be anything, including lists and other dictionaries; the keys are usually strings or numbers (section 8 says exactly what is allowed).</p></div>
+            <div class="panel"><h4>Insertion order is kept</h4>
+              <p>Since Python 3.7 a dictionary remembers the order in which keys were first added, and loops and <code>print</code> use that order. It has no other order: <code>d[0]</code> means "the value for the key 0", not "the first pair".</p></div>
+            <div class="panel"><h4>In hardware terms</h4>
+              <p>A list is like a RAM: you give an address and get the data. A dictionary is like a content-addressable memory (a CAM, as in a cache's tag lookup or a network switch's MAC table): you give the tag itself and get its data. Or think of a register map: name in, address out.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="change">
+          <h2>2. Changing a dictionary</h2>
+          <p>Like a list, a dictionary is mutable. Assigning to a key adds the pair if the key is new and replaces the value if it is not; <code>del</code> removes a pair.</p>
+          <div class="pyc" data-title="main.py"><textarea>caps = {"n1": 2.1, "n2": 3.4}       # net -&gt; load capacitance, in fF
+caps["n3"] = 1.7                    # a new key: added at the end
+caps["n1"] = 2.6                    # a key that exists: its value is replaced
+del caps["n2"]                      # removed
+print(caps)</textarea></div>
+          <p>To read a key that might be missing without an error, use <code>get()</code>. It returns <code>None</code>, or the default you give it, when the key is not there:</p>
+          <div class="pyc" data-title="main.py" data-predict='["2.6\nNone\n0.0", "2.6\n0.0\n0.0", "2.6, then a KeyError"]' data-answer="0" data-q="Predict first: get() asks for a key that is not there."><textarea>caps = {"n1": 2.6, "n3": 1.7}
+print(caps.get("n1"))
+print(caps.get("n9"))
+print(caps.get("n9", 0.0))</textarea></div>
+          <p><code>pop(key)</code> removes a pair and returns its value; with a default it does not mind a missing key. <code>update()</code> copies in all the pairs of another dictionary, replacing values whose keys already exist. The <code>|</code> operator does the same, but builds a new dictionary and leaves both sides alone.</p>
+          <div class="pyc" data-title="main.py"><textarea>cfg = {"vdd": 1.8, "temp": 25}
+old = cfg.pop("temp")
+print(old, cfg)
+print(cfg.pop("corner", "tt"))      # a default instead of a KeyError
+cfg.update({"vdd": 1.62, "corner": "ss"})
+print(cfg)
+print(cfg | {"temp": 125})            # | makes a NEW merged dict
+print(cfg)</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Write</th><th>Does</th><th>Missing key?</th></tr>
+            <tr><td><code>d[k]</code></td><td>the value for k</td><td>KeyError</td></tr>
+            <tr><td><code>d.get(k, default)</code></td><td>the value for k</td><td>returns default (None if not given)</td></tr>
+            <tr><td><code>d[k] = v</code></td><td>sets the value for k</td><td>adds the pair</td></tr>
+            <tr><td><code>del d[k]</code></td><td>removes the pair</td><td>KeyError</td></tr>
+            <tr><td><code>d.pop(k, default)</code></td><td>removes the pair and returns its value</td><td>returns default (KeyError if not given)</td></tr>
+            <tr><td><code>d.setdefault(k, v)</code></td><td>the value for k</td><td>adds k: v first, then returns v</td></tr>
+            <tr><td><code>d.update(other)</code></td><td>copies other's pairs into d, returns None</td><td>adds them</td></tr>
+            <tr><td><code>d | other</code></td><td>a new dict with the pairs of both (other wins a tie)</td><td>adds them</td></tr>
+            <tr><td><code>k in d</code></td><td>True if k is a key</td><td>False</td></tr>
+          </table></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="loop">
+          <h2>3. Looping over a dictionary: keys, values, items</h2>
+          <p>A <code>for</code> loop over a dictionary gives its keys. <code>values()</code> gives the values, and <code>items()</code> gives (key, value) tuples, which the loop unpacks into two names. <code>items()</code> is the one you will use most.</p>
+          <div class="pyc" data-title="main.py"><textarea>fanout = {"clk": 64, "rst_n": 40, "en": 3, "data_in": 1}
+for net in fanout:                  # a dict loops over its keys
+    print(net, end=" ")
+print()
+for net, n in fanout.items():       # items() gives (key, value) tuples
+    print(f"{net:8} {n:3}")
+print(list(fanout.values()), sum(fanout.values()))</textarea></div>
+          <p><code>sorted()</code> of a dictionary is a sorted list of its keys. To sort the keys by their values, pass <code>key=d.get</code>: the function <code>get</code> turns each key into its value, and that is what gets compared. The same works with <code>max()</code> and <code>min()</code>.</p>
+          <div class="pyc" data-title="main.py" data-predict='["[&#x27;clk&#x27;, &#x27;data_in&#x27;, &#x27;en&#x27;, &#x27;rst_n&#x27;]\n[&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;en&#x27;, &#x27;data_in&#x27;]\nclk", "[1, 3, 40, 64]\n[64, 40, 3, 1]\n64", "[&#x27;clk&#x27;, &#x27;data_in&#x27;, &#x27;en&#x27;, &#x27;rst_n&#x27;]\n[&#x27;clk&#x27;, &#x27;rst_n&#x27;, &#x27;en&#x27;, &#x27;data_in&#x27;]\nrst_n"]' data-answer="0"><textarea>fanout = {"clk": 64, "rst_n": 40, "en": 3, "data_in": 1}
+print(sorted(fanout))
+print(sorted(fanout, key=fanout.get, reverse=True))
+print(max(fanout, key=fanout.get))</textarea></div>
+          <p>One rule: do not add or remove keys while looping over the same dictionary. Python notices and stops:</p>
+          <div class="pyc" data-title="broken_loop.py"><textarea>fanout = {"clk": 64, "rst_n": 40, "en": 3, "data_in": 1}
+for net in fanout:
+    if fanout[net] &lt; 5:
+        del fanout[net]</textarea></div>
+          <p>Loop over a copy (<code>for net in list(fanout):</code>), or, better, build a new dictionary with only the pairs you want, as in the next section.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="comp">
+          <h2>4. Dictionary comprehensions</h2>
+          <p>A dictionary comprehension is written like a list comprehension, but in curly brackets and with <code>key: value</code> at the front. It builds a dictionary in one line: from a list, from another dictionary, with a filter.</p>
+          <div class="pyc" data-title="main.py"><textarea>names = ["CTRL", "STATUS", "DATA", "IRQ"]
+regmap = {name: 4 * i for i, name in enumerate(names)}
+print(regmap)
+by_addr = {addr: name for name, addr in regmap.items()}   # swap keys and values
+print(by_addr[8])
+print({k: f"0x{v:02X}" for k, v in regmap.items() if v &gt;= 8})</textarea></div>
+          <p>Swapping keys and values (an inverted dictionary) is a common trick: here it turns a name-to-address map into an address-to-name decoder. It only works if no two keys share a value, otherwise later ones replace earlier ones. The comprehension is also the right way to drop the pairs you do not want:</p>
+          <div class="pyc" data-title="main.py"><textarea>fanout = {"clk": 64, "rst_n": 40, "en": 3, "data_in": 1}
+fanout = {net: n for net, n in fanout.items() if n &gt;= 5}
+print(fanout)</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["{&#x27;addr&#x27;: 4, &#x27;data&#x27;: 8, &#x27;be&#x27;: 1}", "[4, 8, 1]", "{&#x27;addr&#x27;: 32, &#x27;data&#x27;: 64, &#x27;be&#x27;: 8}"]' data-answer="0"><textarea>widths = {"addr": 32, "data": 64, "be": 8}
+print({k: w // 8 for k, w in widths.items()})</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="count">
+          <h2>5. Counting and grouping</h2>
+          <p>Counting things is one of the most common jobs for a dictionary: how many cells of each type, how many loads on each net, how many violations per clock. The pattern is one line: look up the count so far, with 0 if the key is new, and add one.</p>
+          <div class="pyc" data-title="main.py" data-predict='["{&#x27;INV&#x27;: 3, &#x27;NAND2&#x27;: 2, &#x27;DFF&#x27;: 1, &#x27;MUX2&#x27;: 1}", "{&#x27;DFF&#x27;: 1, &#x27;INV&#x27;: 3, &#x27;MUX2&#x27;: 1, &#x27;NAND2&#x27;: 2}", "{&#x27;INV&#x27;: 1, &#x27;NAND2&#x27;: 1, &#x27;DFF&#x27;: 1, &#x27;MUX2&#x27;: 1}"]' data-answer="0"><textarea>cells = ["INV", "NAND2", "INV", "DFF", "NAND2", "INV", "MUX2"]
+counts = {}
+for c in cells:
+    counts[c] = counts.get(c, 0) + 1
+print(counts)</textarea></div>
+          <p>Counting is common enough that the standard library has a dictionary made for it: <code>collections.Counter</code>. Give it anything you can loop over and it counts the items. A missing key counts as 0 instead of raising a KeyError, and <code>most_common(n)</code> gives the n largest counts in order.</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import Counter
+cells = ["INV", "NAND2", "INV", "DFF", "NAND2", "INV", "MUX2"]
+counts = Counter(cells)
+print(counts)
+print(counts["INV"], counts["XOR2"])     # a missing key counts as 0
+print(counts.most_common(2))
+print(Counter("1101001110"))</textarea></div>
+          <p>The other common job is <b>grouping</b>: collecting a list of items for each key, such as the cells on each net. <code>setdefault(key, [])</code> returns the list for the key, adding an empty one first if the key is new, so you can append to it straight away. <code>collections.defaultdict(list)</code> does the same thing automatically.</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import defaultdict
+pins = [("u1", "clk"), ("u2", "clk"), ("u1", "d"), ("u3", "clk"), ("u2", "d")]
+
+loads = {}
+for cell, net in pins:
+    loads.setdefault(net, []).append(cell)
+print(loads)
+
+loads2 = defaultdict(list)            # a missing key starts as list()
+for cell, net in pins:
+    loads2[net].append(cell)
+print(dict(loads2))</textarea></div>
+          <div class="callout tip"><b>Try it:</b> use a Counter on the characters of <code>bin(2026)</code> to count its ones and zeros. Then count the words in a sentence with <code>Counter(text.split())</code>.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nested">
+          <h2>6. Nested dictionaries</h2>
+          <p>Values can be lists and dictionaries, so a dictionary can describe structured data: a cell library, where each cell name leads to a dictionary of its properties. Read it from the outside in: <code>lib["NAND2"]</code> is a dictionary, and <code>["delay_ps"]</code> then looks up a key in that one.</p>
+          <div class="pyc" data-title="main.py"><textarea>lib = {
+    "INV":   {"area": 3.75, "pins": ["A", "Y"], "delay_ps": 22},
+    "NAND2": {"area": 3.75, "pins": ["A", "B", "Y"], "delay_ps": 31},
+    "DFF":   {"area": 20.02, "pins": ["CLK", "D", "Q"], "delay_ps": 95},
+}
+print(lib["NAND2"]["delay_ps"])
+print(lib["DFF"]["pins"][-1])
+for name, cell in lib.items():
+    print(f"{name:6} {cell['area']:6.2f} um2  {len(cell['pins'])} pins")</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["2 2 3", "2 3 3", "3 2 3"]' data-answer="0"><textarea>lib = {"INV": {"area": 3.75, "pins": ["A", "Y"]},
+       "BUF": {"area": 3.75, "pins": ["A", "X"]}}
+lib["BUF"]["pins"].append("EN")
+print(len(lib), len(lib["BUF"]), len(lib["BUF"]["pins"]))</textarea></div>
+          <p>This is the shape of most data that tools exchange. A Liberty (<code>.lib</code>) timing library, a JSON netlist written by Yosys (<code>write_json</code>), the configuration of an OpenLane run: all of them are, or read naturally into, dictionaries of dictionaries and lists. The <code>json</code> module turns such a structure into text and back; P11 reads and writes it as files.</p>
+          <div class="pyc" data-title="main.py"><textarea>import json
+lib = {"INV": {"area": 3.75, "pins": ["A", "Y"]}}
+text = json.dumps(lib, indent=2)     # a dict as text, ready for a file
+print(text)
+back = json.loads(text)              # and back again
+print(back == lib, back["INV"]["pins"])</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="objs">
+          <h2>7. Names and objects, again</h2>
+          <p>Everything P06 said about names and objects is true of dictionaries and sets. <code>b = a</code> makes a second name for the same dictionary, <code>copy()</code> makes a shallow copy, and a function that changes a dictionary it was given changes the caller's. The tracer now draws dictionaries (purple, one row per key) and sets (amber) as well as lists and tuples.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Names and objects</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-mode="heap" data-presets="{&quot;two names, one dict&quot;: &quot;regs = {\&quot;CTRL\&quot;: 0}\nalias = regs\nalias[\&quot;STATUS\&quot;] = 4\nprint(regs)&quot;, &quot;copy&quot;: &quot;regs = {\&quot;CTRL\&quot;: 0}\nmine = regs.copy()\nmine[\&quot;STATUS\&quot;] = 4\nprint(regs, mine)&quot;, &quot;counting&quot;: &quot;counts = {}\nfor c in [\&quot;INV\&quot;, \&quot;DFF\&quot;, \&quot;INV\&quot;]:\n    counts[c] = counts.get(c, 0) + 1\nprint(counts)&quot;, &quot;nested copy&quot;: &quot;lib = {\&quot;INV\&quot;: {\&quot;area\&quot;: 3.75, \&quot;pins\&quot;: [\&quot;A\&quot;, \&quot;Y\&quot;]}}\nshallow = lib.copy()\nshallow[\&quot;INV\&quot;][\&quot;area\&quot;] = 4.0\nprint(lib[\&quot;INV\&quot;][\&quot;area\&quot;])&quot;, &quot;sets&quot;: &quot;a = {1, 2, 3}\nb = a | {4}\nc = a\nc.add(9)\nprint(a, b)&quot;, &quot;tuple keys&quot;: &quot;wafer = {}\nwafer[(0, 1)] = \&quot;P\&quot;\nwafer[(2, 3)] = \&quot;F\&quot;\nprint(wafer[(2, 3)])&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>two names, one dict</b>, adding a key through <code>alias</code> changes the dictionary <code>regs</code> refers to, because it is the same one. In <b>copy</b>, there are two dictionaries. In <b>counting</b>, watch each key appear the first time it is seen and its count go up after that. In <b>nested copy</b>, <code>copy()</code> makes a new outer dictionary, but both share the inner one, so changing the area through <code>shallow</code> changes <code>lib</code> too (use <code>copy.deepcopy()</code>, as for lists). In <b>sets</b>, <code>a | {4}</code> builds a new set and <code>c = a</code> does not. In <b>tuple keys</b>, the keys are tuples, which section 8 explains.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="keys">
+          <h2>8. What can be a key?</h2>
+          <p>A key can be any value that cannot change: a number, a string, a tuple of those, <code>True</code> or <code>False</code>. A tuple key is how you index by two things at once, such as a die's row and column on a wafer. Unlike the list of rows in P06, a dictionary of positions can have gaps, and <code>get()</code> handles positions off the edge.</p>
+          <div class="pyc" data-title="main.py"><textarea>wafer = {(0, 0): "P", (0, 1): "F", (1, 0): "P", (1, 1): "P"}   # (row, col) -&gt; result
+print(wafer[(0, 1)])
+print(wafer.get((5, 5), "."))            # off the wafer
+fails = [xy for xy, r in wafer.items() if r == "F"]
+print(fails)</textarea></div>
+          <p>A list cannot be a key, because it can change:</p>
+          <div class="pyc" data-title="broken_key_type.py"><textarea>seen = {}
+seen[["clk", "rst_n"]] = 1</textarea></div>
+          <p>The reason is the trick that makes dictionaries fast. When you store a pair, Python works out a number from the key, its <b>hash</b>, and uses it to choose where in memory the pair goes. Looking the key up later computes the same hash and goes straight to that place, without searching. If the key could change after it was stored, its hash would change, and Python would look in the wrong place. So only <b>hashable</b> values, the ones that cannot change, are allowed as keys. <code>hash("clk")</code> shows the number; for strings it is different every time Python starts, which is one reason never to depend on it.</p>
+          <div class="callout tip"><b>The error message</b> says <code>unhashable type: 'list'</code> (newer versions of Python add "cannot use 'list' as a dict key"). When you see it, you have used a list where a key or a set item was needed: turn it into a tuple with <code>tuple(xs)</code>.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sets">
+          <h2>9. Sets</h2>
+          <p>A set is a collection with no duplicates and no order: keys without values. It is written in curly brackets, like a dictionary without the colons, or made from anything you can loop over with <code>set()</code>. Making a set is the quickest way to remove duplicates, and <code>in</code> on a set is as fast as on a dictionary.</p>
+          <div class="pyc" data-title="main.py" data-predict='["6 4\n[&#x27;a&#x27;, &#x27;b&#x27;, &#x27;clk&#x27;, &#x27;y&#x27;]\nTrue", "6 6\n[&#x27;a&#x27;, &#x27;a&#x27;, &#x27;b&#x27;, &#x27;clk&#x27;, &#x27;clk&#x27;, &#x27;y&#x27;]\nTrue", "6 4\n[&#x27;clk&#x27;, &#x27;a&#x27;, &#x27;b&#x27;, &#x27;y&#x27;]\nTrue"]' data-answer="0"><textarea>nets = ["clk", "a", "b", "clk", "a", "y"]
+unique = set(nets)
+print(len(nets), len(unique))
+print(sorted(unique))
+print("clk" in unique)</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='["&lt;class &#x27;dict&#x27;&gt; &lt;class &#x27;set&#x27;&gt; &lt;class &#x27;set&#x27;&gt;", "&lt;class &#x27;set&#x27;&gt; &lt;class &#x27;set&#x27;&gt; &lt;class &#x27;set&#x27;&gt;", "&lt;class &#x27;dict&#x27;&gt; &lt;class &#x27;set&#x27;&gt; &lt;class &#x27;dict&#x27;&gt;"]' data-answer="0" data-q="Predict first: which of these are sets?"><textarea>print(type({}), type(set()), type({1, 2}))</textarea></div>
+          <p><code>{}</code> is an empty dictionary, not an empty set, because dictionaries were in Python first. An empty set is written <code>set()</code>. A set has no index (<code>s[0]</code> is an error), and when it is printed the order is whatever Python's hashes produce, which can differ from one run of Python to the next for strings. When the order matters, as in a report, print <code>sorted(s)</code>, a list.</p>
+          <h3>Adding and removing</h3>
+          <div class="pyc" data-title="main.py"><textarea>probed = set()
+probed.add(3)
+probed.add(7)
+probed.add(3)          # already there: nothing happens
+print(probed, len(probed))
+probed.discard(9)      # not there: discard() does not mind
+probed.remove(7)
+print(probed)</textarea></div>
+          <p><code>add()</code> puts one item in, and adding one that is already there does nothing. <code>remove(x)</code> raises a KeyError if x is missing; <code>discard(x)</code> does not. <code>update()</code> adds every item of another collection, and <code>pop()</code> removes and returns an arbitrary one.</p>
+          <h3>Set algebra</h3>
+          <p>The real strength of sets is comparing collections. Which signals are used in both clock domains, and so cross between them? Which nets are read but never driven? These are set operations, written with operators (or methods with names):</p>
+          <div class="pyc" data-title="main.py"><textarea>domain_a = {"clk_a", "req", "data", "ack"}
+domain_b = {"clk_b", "ack", "data", "grant"}
+print(sorted(domain_a &amp; domain_b))   # in both
+print(sorted(domain_a | domain_b))   # in either
+print(sorted(domain_a - domain_b))   # in a but not b
+print(sorted(domain_a ^ domain_b))   # in exactly one
+print({"req", "ack"} &lt;= domain_a)    # is the left a subset of the right?</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Operator</th><th>Method</th><th>The items that are</th></tr>
+            <tr><td><code>a | b</code></td><td><code>a.union(b)</code></td><td>in a or b or both</td></tr>
+            <tr><td><code>a &amp; b</code></td><td><code>a.intersection(b)</code></td><td>in both</td></tr>
+            <tr><td><code>a - b</code></td><td><code>a.difference(b)</code></td><td>in a but not in b</td></tr>
+            <tr><td><code>a ^ b</code></td><td><code>a.symmetric_difference(b)</code></td><td>in exactly one of them</td></tr>
+            <tr><td><code>a &lt;= b</code></td><td><code>a.issubset(b)</code></td><td>True if every item of a is in b</td></tr>
+            <tr><td><code>a.isdisjoint(b)</code></td><td></td><td>True if they have no items in common</td></tr>
+          </table></div>
+          <p>The methods also accept a list or any other collection, where the operators need two sets. The operators read like the logic you already know: <code>|</code> is OR, <code>&amp;</code> is AND and <code>^</code> is XOR of "is this item in the set?".</p>
+          <div class="pyc" data-title="main.py" data-predict='["5 2 {1, 2} {5}", "7 2 {1, 2} {5}", "5 2 {1, 2, 5} {1, 2, 5}"]' data-answer="0"><textarea>a = {1, 2, 3, 4}
+b = {3, 4, 5}
+print(len(a | b), len(a &amp; b), a - b, b - a)</textarea></div>
+          <p>A <b>set comprehension</b> is a list comprehension in curly brackets, without a colon. It is the natural way to collect "every net that appears anywhere":</p>
+          <div class="pyc" data-title="main.py"><textarea>cells = {"u1": ["a", "b"], "u2": ["n1", "c"], "u3": ["a", "n1"]}
+read = {net for ins in cells.values() for net in ins}    # a set comprehension
+print(sorted(read))
+print(len(read), "different nets are read")</textarea></div>
+          <p>The items of a set must be hashable, for the same reason as dictionary keys. A <code>frozenset</code> is a set that cannot change, so it can itself be a key or an item of another set.</p>
+          <div class="pyc" data-title="broken_set.py"><textarea>nets = {"clk", "rst_n"}
+nets.add(("u1", "A"))          # a tuple is fine
+print(len(nets))
+nets.add(["u1", "A"])          # a list is not</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="speed">
+          <h2>10. List or set: how fast is searching?</h2>
+          <p><code>x in a_list</code> has no shortcut: Python compares x with the first item, then the second, and so on, until it finds x or runs out. A list of a million nets needs up to a million comparisons. <code>x in a_set</code> computes x's hash, goes to the place it points to, and compares with the one or two items there. The size of the set hardly matters. Race the two:</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Search race: list versus set</h3><span class="live">LIVE</span></div>
+            <div class="py-hash"></div>
+          </div>
+          <p class="simnote">Find <b>cout</b>, near the end of the list: the list compares item after item, while the set goes straight to its bucket and finds it with one comparison. Find <b>q</b>: its bucket also holds two other nets, a <b>collision</b>, so the set needs three comparisons, still far fewer than the list's twelve. Find <b>seln</b>, a net that is not there: the list must check every item to be sure, while the set finds its bucket empty and answers without comparing anything. Add nets of your own and watch where they land. Then move the slider: at a million nets the list needs half a million comparisons for each search. (The picture is simplified. CPython uses its own hash function, keeps its table at most two-thirds full and grows it as needed, and puts a colliding item in another free slot rather than in a bucket, but the effect is the same.)</p>
+          <p>Measure it for real. This builds a list and a set of 100,000 net names and looks up 100 of them in each; the run takes a second or two:</p>
+          <div class="pyc" data-title="race.py" data-timeout="20000"><textarea>import time
+n = 100_000
+net_list = [f"n{i}" for i in range(n)]
+net_set = set(net_list)
+wanted = [f"n{i}" for i in range(n - 100, n)]    # near the end: the slow case for a list
+
+t0 = time.perf_counter()
+hits = sum(1 for w in wanted if w in net_list)
+t1 = time.perf_counter()
+hits2 = sum(1 for w in wanted if w in net_set)
+t2 = time.perf_counter()
+print(f"list: {hits} found in {(t1 - t0) * 1000:.1f} ms")
+print(f"set:  {hits2} found in {(t2 - t1) * 1000:.3f} ms")
+print(f"the set was about {(t1 - t0) / (t2 - t1):,.0f} times faster")</textarea></div>
+          <p>The exact numbers depend on your computer, but the set wins by a factor of thousands, and the factor grows with the size. A program that checks every net of a large netlist against a list can take hours where the same program with a set takes a second. Dictionary lookups are just as fast, because a dictionary is the same kind of hash table with a value next to each key. P08 gives this a name, Big-O: <code>in</code> on a list is O(n), on a set O(1).</p>
+          <p>One more use of a dictionary: removing duplicates while keeping the order. <code>set()</code> loses the order; <code>dict.fromkeys()</code> makes a dictionary whose keys are the items in first-seen order.</p>
+          <div class="pyc" data-title="main.py"><textarea>nets = ["clk", "a", "b", "clk", "a", "y"]
+print(list(dict.fromkeys(nets)))     # unique, in first-seen order
+print(sorted(set(nets)))             # unique, in alphabetical order</textarea></div>
+          <h3>Which one should I use?</h3>
+          <div class="theory">
+            <div class="panel"><h4>A list</h4>
+              <p>When order matters, duplicates are allowed, or you get items by position: the delays of the dies, the lines of a file, the steps of a flow.</p></div>
+            <div class="panel"><h4>A dictionary</h4>
+              <p>When you look things up by a name or another key: net to driver, register to address, cell type to area, (row, col) to result. And for counting and grouping.</p></div>
+            <div class="panel"><h4>A set</h4>
+              <p>When you only need to know whether something is there, want no duplicates, or compare two collections: nets seen so far, ports of two versions of a module, signals in each clock domain.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>11. Lab: lint a netlist</h2>
+          <p>Synthesis turns RTL into a <b>netlist</b>: a list of cell instances and the nets that connect their pins. <code>netlist.py</code> holds a small one as dictionaries: <code>CELLS</code> maps each instance name to a dictionary with its <code>"type"</code>, the list of nets on its inputs <code>"in"</code>, and the net its output drives <code>"out"</code>. <code>INPUTS</code> and <code>OUTPUTS</code> are sets of port names, and <code>AREA</code> maps each cell type to its area. Someone has edited this netlist by hand and broken it. In <code>netstats.py</code> you write the checks a <b>lint</b> tool runs: the fan-out of every net, the busiest net, nets that nothing drives, nets that nothing uses, nets driven twice, and the total area. <code>count_types()</code> is finished, as an example of the counting pattern. The checker calls your functions with 300 random netlists and checks that none of them changes what it was given.</p>
+          <p><b>Files</b> (<a href="../labs/p07/p07_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p07lab" role="tablist"><button type="button" data-tab="t0" role="tab">netstats.py</button><button type="button" data-tab="t1" role="tab">report.py</button><button type="button" data-tab="t2" role="tab">netlist.py</button><button type="button" data-tab="t3" role="tab">check_p07.py</button></div>
+<div class="tabpanel" data-group="p07lab" data-tab="t0"><pre data-copy>"""netstats: facts about a netlist held as a dictionary.
+
+P07 lab, part 1. count_types() is finished, as an example of the counting pattern. Write the other
+functions so that each one RETURNS its answer (none of them should print anything) and NONE of them
+changes the dictionaries or sets it is given.
+`cells` is a dict like CELLS in netlist.py: instance name -&gt; {"type": ..., "in": [nets], "out": net}.
+Check:  python3 check_p07.py
+"""
+
+
+def count_types(cells):
+    """Return a dict: cell type -&gt; how many cells of that type the netlist has."""
+    counts = {}
+    for cell in cells.values():
+        counts[cell["type"]] = counts.get(cell["type"], 0) + 1
+    return counts
+
+
+def fanout(cells):
+    """Return a dict: net -&gt; the number of input pins it is connected to (its loads).
+
+    Only nets that feed at least one input appear. A net on two pins of the same cell counts twice.
+    """
+    pass   # TODO: the same counting pattern as count_types, over every net in every cell's "in" list
+
+
+def busiest(cells):
+    """Return (net, loads) for the net with the most loads. If several nets tie, the one first in alphabetical order."""
+    pass   # TODO: use fanout(); a key= function can return a tuple: compare by loads first, then by name
+
+
+def undriven(cells, inputs):
+    """Return the set of nets that some cell reads but nothing drives: no cell's output, and not a primary input."""
+    pass   # TODO: a set of every net read, a set of every net driven, then set difference
+
+
+def unused(cells, outputs):
+    """Return the set of nets that a cell drives but nothing uses: no cell reads them, and they are not primary outputs."""
+    pass   # TODO: the mirror image of undriven()
+
+
+def multi_driven(cells):
+    """Return the set of nets driven by more than one cell output (a short circuit in real hardware)."""
+    pass   # TODO: count how many cells drive each net, then keep the nets with a count above 1
+
+
+def total_area(cells, area):
+    """Return the total area of all the cells, looking each cell's type up in the dict area."""
+    pass   # TODO: one line with sum()</pre></div>
+<div class="tabpanel" data-group="p07lab" data-tab="t1" hidden><pre data-copy># P07 lab, part 2: a netlist report, the first thing a lint tool prints, using your netstats.py.
+#
+# Print exactly these lines (everything comes from netlist.py, through your functions):
+#
+#     12 cells, 83.82 um2                                     total area, 2 decimals
+#     by type: AND2 2, DFF 1, INV 4, MUX2 1, NAND2 1, NOR2 1, XOR2 2      types in alphabetical order
+#     busiest net: p (4 loads)                                unpack the tuple from busiest()
+#     fan-out: p 4, a 2, b 2, cin 2, g 2, clk 1, cout_n 1, en 1, m 1, q 1, s0 1, sel 1, seln 1, t 1
+#                                                             most loads first; a tie in alphabetical order
+#     undriven: en, seln                                      sets have no order: sort them to print them
+#     unused: pn, sel_n
+#     multiply driven: t                                      an empty set prints as: none
+#
+# The first two lines are written for you. Run:  python3 report.py      Check:  python3 check_p07.py
+
+from netlist import AREA, CELLS, INPUTS, OUTPUTS
+from netstats import busiest, count_types, fanout, multi_driven, total_area, undriven, unused
+
+
+def names(nets):
+    """The nets in alphabetical order, joined with ", "; or "none" for an empty set."""
+    return ", ".join(sorted(nets)) or "none"
+
+
+print(f"{len(CELLS)} cells, {total_area(CELLS, AREA):.2f} um2")
+counts = count_types(CELLS)
+print("by type:", ", ".join(f"{t} {counts[t]}" for t in sorted(counts)))
+# TODO: busiest net
+# TODO: fan-out: sorted(loads, key=...) gives the nets in the right order; the key can be a tuple (-loads[k], k)
+# TODO: undriven, unused and multiply driven, each with names()</pre></div>
+<div class="tabpanel" data-group="p07lab" data-tab="t2" hidden><pre data-copy>"""netlist: a small gate-level netlist, the kind synthesis writes out, held in Python dictionaries and sets.
+
+CELLS maps each cell instance's name to a dictionary describing it:
+    "type"  the library cell it is (INV, NAND2, ...)
+    "in"    the list of nets connected to its input pins, in pin order
+    "out"   the net its output pin drives
+INPUTS and OUTPUTS are the sets of the design's primary input and output nets (its ports).
+AREA maps each cell type to its area in square microns (close to a 130 nm high-density library).
+
+Somebody edited this netlist by hand, and it has bugs. Your netstats.py will find them.
+Do not edit this file: report.py and the checker both import it.
+"""
+
+INPUTS = {"a", "b", "cin", "sel", "clk"}
+OUTPUTS = {"sum", "cout", "q"}
+
+CELLS = {
+    "u1": {"type": "XOR2", "in": ["a", "b"], "out": "p"},
+    "u2": {"type": "XOR2", "in": ["p", "cin"], "out": "s0"},
+    "u3": {"type": "AND2", "in": ["a", "b"], "out": "g"},
+    "u4": {"type": "AND2", "in": ["p", "cin"], "out": "t"},
+    "u5": {"type": "NOR2", "in": ["g", "t"], "out": "cout_n"},
+    "u6": {"type": "INV", "in": ["cout_n"], "out": "cout"},
+    "u7": {"type": "INV", "in": ["sel"], "out": "sel_n"},
+    "u8": {"type": "MUX2", "in": ["s0", "p", "seln"], "out": "m"},
+    "u9": {"type": "DFF", "in": ["m", "clk"], "out": "q"},
+    "u10": {"type": "NAND2", "in": ["q", "en"], "out": "sum"},
+    "u11": {"type": "INV", "in": ["p"], "out": "pn"},
+    "u12": {"type": "INV", "in": ["g"], "out": "t"},
+}
+
+AREA = {"INV": 3.75, "NAND2": 3.75, "NOR2": 3.75, "AND2": 6.26, "XOR2": 8.76, "MUX2": 11.26, "DFF": 20.02}</pre></div>
+<div class="tabpanel" data-group="p07lab" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+"""P07 lab checker: calls every function in netstats.py with many random netlists, checks that none of them
+changes what it was given, then runs report.py and compares its output line by line.
+
+usage (in the lab folder):   python3 check_p07.py            checks your programs
+                             python3 check_p07.py solution   checks the reference solutions
+"""
+import contextlib, copy, importlib.util, io, random, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+ok = fail = 0
+
+
+def check(name, cond, detail=""):
+    global ok, fail
+    ok += bool(cond)
+    fail += not cond
+    print(f"{'PASS' if cond else 'FAIL'}  {name}" + (f"\n      {detail}" if detail and not cond else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+try:
+    lib = load("netstats")
+except Exception as e:
+    print(f"FAIL  netstats.py does not load: {type(e).__name__}: {e}")
+    sys.exit(1)
+
+
+# reference answers, written independently of the reference solution (plain loops, no sets or Counter)
+def r_reads(cells):
+    return [n for c in cells.values() for n in c["in"]]
+
+
+def r_drives(cells):
+    return [c["out"] for c in cells.values()]
+
+
+def r_fanout(cells):
+    r = r_reads(cells)
+    return {n: r.count(n) for n in r}
+
+
+def r_busiest(cells):
+    f = r_fanout(cells)
+    top = max(f.values())
+    return sorted(n for n in f if f[n] == top)[0], top
+
+
+def r_undriven(cells, inputs):
+    d = r_drives(cells)
+    return {n for n in r_reads(cells) if n not in d and n not in inputs}
+
+
+def r_unused(cells, outputs):
+    r = r_reads(cells)
+    return {n for n in r_drives(cells) if n not in r and n not in outputs}
+
+
+def r_multi(cells):
+    d = r_drives(cells)
+    return {n for n in d if d.count(n) &gt; 1}
+
+
+TYPES = {"INV": 1, "BUF": 1, "NAND2": 2, "NOR2": 2, "AND2": 2, "XOR2": 2, "NAND3": 3, "MUX2": 3, "DFF": 2}
+AREA = {"INV": 3.75, "BUF": 3.75, "NAND2": 3.75, "NOR2": 3.75, "AND2": 6.26, "XOR2": 8.76, "NAND3": 5.0, "MUX2": 11.26, "DFF": 20.02}
+
+
+def random_netlist(rng):
+    """A random netlist with a few primary inputs and outputs, and now and then an undriven, unused or doubly driven net."""
+    n = rng.randint(1, 14)
+    pis = rng.sample(["a", "b", "c", "d", "clk", "rst_n", "en", "sel"], rng.randint(1, 4))
+    nets, cells = list(pis), {}
+    for i in range(1, n + 1):
+        t = rng.choice(sorted(TYPES))
+        ins = [rng.choice(nets + ["x" + str(rng.randint(0, 3))] if rng.random() &lt; 0.1 else nets) for _ in range(TYPES[t])]
+        out = rng.choice(nets[len(pis):]) if rng.random() &lt; 0.08 and len(nets) &gt; len(pis) else f"n{i}"
+        cells[f"u{i}"] = {"type": t, "in": ins, "out": out}
+        nets.append(out)
+    drives = r_drives(cells)
+    outs = set(rng.sample(drives, rng.randint(0, min(2, len(drives)))))
+    return cells, set(pis), outs
+
+
+def close(a, b):
+    if isinstance(a, float) or isinstance(b, float):
+        return isinstance(a, (int, float)) and abs(a - b) &lt;= 1e-9 * max(1, abs(b))
+    return type(a) is type(b) and a == b
+
+
+def test(fname, cases, kind):
+    """cases: list of (args, expected). Reports the first wrong answer, any printing, and any change to the arguments."""
+    f = getattr(lib, fname, None)
+    if f is None:
+        check(fname, False, f"netstats.py has no function called {fname}")
+        return
+    printed = io.StringIO()
+    for args, want in cases:
+        before = copy.deepcopy(args)
+        call = f"{fname}({', '.join(repr(a) for a in args)})"
+        try:
+            with contextlib.redirect_stdout(printed):
+                got = f(*args)
+        except Exception as e:
+            check(fname, False, f"{call}\n      stopped with {type(e).__name__}: {e}")
+            return
+        if args != before:
+            check(fname, False, f"{fname}() changed what it was given. Build new dicts and sets; do not add to or remove from the arguments.")
+            return
+        if not close(got, want):
+            if got is None:
+                extra = "  (None means the function has no return, or returned nothing)"
+            elif type(got) is not type(want):
+                extra = f"  (it should return a {type(want).__name__}, not a {type(got).__name__})"
+            else:
+                extra = ""
+            check(fname, False, f"{call}\n      returned {got!r}, expected {want!r}{extra}")
+            return
+    if printed.getvalue():
+        check(fname, False, f"{fname} printed {printed.getvalue()[:40]!r}: it should only return its answer")
+        return
+    check(f"{fname} ({len(cases)} {kind})", True)
+
+
+rng = random.Random(707)
+cases = [random_netlist(rng) for _ in range(300)]
+cases.append(({"u1": {"type": "NAND2", "in": ["a", "a"], "out": "y"}}, {"a"}, {"y"}))
+cases.append(({"u1": {"type": "INV", "in": ["b"], "out": "y"}, "u2": {"type": "INV", "in": ["a"], "out": "z"}}, {"a", "b"}, {"y", "z"}))
+
+test("count_types", [((c,), {t: [x["type"] for x in c.values()].count(t) for t in {x["type"] for x in c.values()}}) for c, _, _ in cases], "netlists")
+test("fanout", [((c,), r_fanout(c)) for c, _, _ in cases], "netlists")
+test("busiest", [((c,), r_busiest(c)) for c, _, _ in cases], "netlists")
+test("undriven", [((c, i), r_undriven(c, i)) for c, i, _ in cases], "netlists")
+test("unused", [((c, o), r_unused(c, o)) for c, _, o in cases], "netlists")
+test("multi_driven", [((c,), r_multi(c)) for c, _, _ in cases], "netlists")
+test("total_area", [((c, AREA), sum(AREA[x["type"]] for x in c.values())) for c, _, _ in cases], "netlists")
+
+
+# report.py, run in the folder being checked so that it imports that folder's netstats.py
+def expected_report():
+    m = load("netlist")
+    c = m.CELLS
+    f = r_fanout(c)
+    types = [x["type"] for x in c.values()]
+
+    def names(s):
+        return ", ".join(sorted(s)) or "none"
+    net, n = r_busiest(c)
+    return [f"{len(c)} cells, {sum(m.AREA[t] for t in types):.2f} um2",
+            "by type: " + ", ".join(f"{t} {types.count(t)}" for t in sorted(set(types))),
+            f"busiest net: {net} ({n} loads)",
+            "fan-out: " + ", ".join(f"{k} {f[k]}" for k in sorted(f, key=lambda k: (-f[k], k))),
+            "undriven: " + names(r_undriven(c, m.INPUTS)),
+            "unused: " + names(r_unused(c, m.OUTPUTS)),
+            "multiply driven: " + names(r_multi(c))]
+
+
+try:
+    p = subprocess.run([sys.executable, "report.py"], cwd=FOLDER, capture_output=True, text=True, timeout=10)
+    got, err = p.stdout.rstrip("\n").splitlines(), p.stderr.strip()
+except subprocess.TimeoutExpired:
+    got, err = [], "still running after 10 seconds"
+want = expected_report()
+if err:
+    check("report.py", False, err.splitlines()[-1])
+else:
+    bad = [f"line {i + 1}: expected {w!r}, got {g!r}" for i, (w, g) in enumerate(zip(want, got + [""] * len(want))) if w.rstrip() != g.rstrip()]
+    if len(got) &gt; len(want):
+        bad.append(f"extra lines: {got[len(want):][:2]!r}")
+    check("report.py", not bad, "\n      ".join(bad[:3]))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p7s1" data-key="p07-s1"><label for="p7s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p07
+python3 check_p07.py</pre>
+<pre class="mini">PASS  count_types (302 netlists)
+FAIL  fanout
+      fanout({'u1': {'type': 'XOR2', 'in': ['a', 'a'], 'out': 'n1'}})
+      returned None, expected {'a': 2}  (None means the function has no return, or returned nothing)
+...
+1 passed, 7 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p7s2" data-key="p07-s2"><label for="p7s2">Write the functions in netstats.py, one at a time</label></div>
+          <div class="step-body"><p>Run the checker after each one, and try each function by hand first: start <code>python3</code> in the lab folder, then <code>from netlist import CELLS</code>, <code>from netstats import fanout</code> and <code>fanout(CELLS)</code>. <code>fanout</code> is <code>count_types</code> with one more loop, over the nets of each cell. For <code>busiest</code>, a <code>key=</code> function can return a tuple, and tuples compare item by item: <code>key=lambda n: (-loads[n], n)</code> with <code>min()</code> puts the most loads first and breaks a tie by name. <code>undriven</code> and <code>unused</code> are each one line of set difference once you have a set of the nets read and a set of the nets driven (set comprehensions). <code>multi_driven</code> counts the drivers of each net. A function that must return a set should return a set, even an empty one: <code>set()</code>, not <code>[]</code>.</p></div>
+          <div class="step"><input type="checkbox" id="p7s3" data-key="p07-s3"><label for="p7s3">Finish report.py, then run the checker until everything passes</label></div>
+          <div class="step-body">
+<pre data-copy>python3 report.py
+python3 check_p07.py</pre>
+<pre class="mini">PASS  count_types (302 netlists)
+PASS  fanout (302 netlists)
+PASS  busiest (302 netlists)
+PASS  undriven (302 netlists)
+PASS  unused (302 netlists)
+PASS  multi_driven (302 netlists)
+PASS  total_area (302 netlists)
+PASS  report.py
+
+8 passed, 0 failed</pre>
+            <p>Now read the report as the person who has to fix the netlist. <code>seln</code> is read but never driven, and <code>sel_n</code> is driven but never read: one typo makes both, and the mux's select input is floating. <code>en</code> is read but is not a port: an input someone forgot to declare. <code>pn</code> drives nothing, so the inverter <code>u11</code> is wasted area. And <code>t</code> has two drivers, <code>u4</code> and <code>u12</code>, which in silicon is a short circuit whenever they disagree. Real lint and synthesis tools (Verilator's lint, Yosys's <code>check</code> command) report exactly these problems, using exactly these data structures.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre>"""netstats: facts about a netlist held as a dictionary. P07 lab, reference solution."""
+from collections import Counter
+
+
+def count_types(cells):
+    """Return a dict: cell type -&gt; how many cells of that type the netlist has."""
+    counts = {}
+    for cell in cells.values():
+        counts[cell["type"]] = counts.get(cell["type"], 0) + 1
+    return counts
+
+
+def fanout(cells):
+    """Return a dict: net -&gt; the number of input pins it is connected to (its loads).
+
+    Only nets that feed at least one input appear. A net on two pins of the same cell counts twice.
+    """
+    loads = {}
+    for cell in cells.values():
+        for net in cell["in"]:
+            loads[net] = loads.get(net, 0) + 1
+    return loads
+
+
+def busiest(cells):
+    """Return (net, loads) for the net with the most loads. If several nets tie, the one first in alphabetical order."""
+    loads = fanout(cells)
+    net = min(loads, key=lambda n: (-loads[n], n))
+    return net, loads[net]
+
+
+def undriven(cells, inputs):
+    """Return the set of nets that some cell reads but nothing drives: no cell's output, and not a primary input."""
+    read = {net for cell in cells.values() for net in cell["in"]}
+    driven = {cell["out"] for cell in cells.values()}
+    return read - driven - inputs
+
+
+def unused(cells, outputs):
+    """Return the set of nets that a cell drives but nothing uses: no cell reads them, and they are not primary outputs."""
+    read = {net for cell in cells.values() for net in cell["in"]}
+    driven = {cell["out"] for cell in cells.values()}
+    return driven - read - outputs
+
+
+def multi_driven(cells):
+    """Return the set of nets driven by more than one cell output (a short circuit in real hardware)."""
+    drivers = Counter(cell["out"] for cell in cells.values())
+    return {net for net, n in drivers.items() if n &gt; 1}
+
+
+def total_area(cells, area):
+    """Return the total area of all the cells, looking each cell's type up in the dict area."""
+    return sum(area[cell["type"]] for cell in cells.values())</pre><pre># P07 lab, part 2: reference solution.
+from netlist import AREA, CELLS, INPUTS, OUTPUTS
+from netstats import busiest, count_types, fanout, multi_driven, total_area, undriven, unused
+
+
+def names(nets):
+    """The nets in alphabetical order, joined with ", "; or "none" for an empty set."""
+    return ", ".join(sorted(nets)) or "none"
+
+
+print(f"{len(CELLS)} cells, {total_area(CELLS, AREA):.2f} um2")
+counts = count_types(CELLS)
+print("by type:", ", ".join(f"{t} {counts[t]}" for t in sorted(counts)))
+net, n = busiest(CELLS)
+print(f"busiest net: {net} ({n} loads)")
+loads = fanout(CELLS)
+print("fan-out:", ", ".join(f"{net} {loads[net]}" for net in sorted(loads, key=lambda k: (-loads[k], k))))
+print("undriven:", names(undriven(CELLS, INPUTS)))
+print("unused:", names(unused(CELLS, OUTPUTS)))
+print("multiply driven:", names(multi_driven(CELLS)))</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>netstats.py</code> and <code>report.py</code>, and a screenshot of the checker reporting <b>8 passed</b>.</li>
+            <li>Add <code>drivers(cells)</code>, which returns a dictionary from each net to the <b>list</b> of cells that drive it (grouping, section 5). Use it to print which cells drive the multiply-driven nets: <code>t: u4, u12</code>.</li>
+            <li>Add <code>loads(cells)</code>, a dictionary from each net to the set of cells it feeds. Which cells would have to change if net <code>p</code> were renamed?</li>
+            <li>Fix the netlist in a copy of <code>netlist.py</code> (rename <code>seln</code>, add <code>en</code> to <code>INPUTS</code>, remove <code>u11</code> and <code>u12</code>) and show that the report then says <code>none</code> three times.</li>
+            <li>In a short paragraph: <code>undriven</code> could be written with two lists and <code>in</code> instead of sets. For a netlist of a million cells, why would that version be far slower? Estimate the number of comparisons for each.</li>
+            <li>Clear Arcade levels 2-4, 2-5 and 2-6.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>12. Arcade: the Netlist Library</h2>
+          <p>Deeper inside Wafer Works is the Netlist Library, where every design that has passed through the fab is kept as dictionaries. The librarian has three jobs for you. In 2-4 you count the loads on every net and name the busiest. In 2-5 the cells carry their outputs as well, and you use sets to find the inputs that float. In 2-6 you take a census of the cell types and add up the area with a lookup table. The board draws the netlist as cards and marks your answer on it; every level has hidden tests on other netlists.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=2-4" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-4</span><span class="py-badge">Play</span></div><h4>Busiest net</h4><p class="py-line">count every net's loads with a dictionary, and name the busiest</p></a><a class="panel py-card" href="arcade.html?level=2-5" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-5</span><span class="py-badge">Play</span></div><h4>Floating inputs</h4><p class="py-line">nets that are read but driven by nothing: set difference does it</p></a><a class="panel py-card" href="arcade.html?level=2-6" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-6</span><span class="py-badge">Play</span></div><h4>Cell census</h4><p class="py-line">the most common cell type, and the total area from a lookup table</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=2-4">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>13. Check yourself</h2>
+          <details><summary>1. <code>d = {"a": 1, "b": 2}</code>. What are <code>d["b"]</code>, <code>len(d)</code>, <code>"a" in d</code> and <code>1 in d</code>?</summary><p><code>2</code>, <code>2</code>, <code>True</code> and <code>False</code>: <code>in</code> looks at the keys, not the values.</p></details>
+          <details><summary>2. What is the difference between <code>d["x"]</code> and <code>d.get("x")</code> when "x" is not a key?</summary><p><code>d["x"]</code> raises a KeyError; <code>d.get("x")</code> returns None (or the default given as its second argument).</p></details>
+          <details><summary>3. What does <code>{"a": 1, "a": 2}</code> evaluate to?</summary><p><code>{'a': 2}</code>: a key appears once, and the later value replaces the earlier one.</p></details>
+          <details><summary>4. Write the one-line counting pattern for adding one to the count of <code>x</code> in the dictionary <code>counts</code>.</summary><p><code>counts[x] = counts.get(x, 0) + 1</code>. Or use <code>collections.Counter</code>.</p></details>
+          <details><summary>5. How do you loop over a dictionary's keys and values together?</summary><p><code>for k, v in d.items():</code>. A plain <code>for k in d:</code> gives only the keys.</p></details>
+          <details><summary>6. Give the key of the largest value in <code>d</code>, in one expression.</summary><p><code>max(d, key=d.get)</code>.</p></details>
+          <details><summary>7. Write a dictionary comprehension that maps each name in <code>names</code> to its length.</summary><p><code>{n: len(n) for n in names}</code>.</p></details>
+          <details><summary>8. Why can <code>(3, 4)</code> be a dictionary key but <code>[3, 4]</code> cannot?</summary><p>Keys must be hashable: their hash decides where they are stored, so they must never change. A tuple cannot change; a list can.</p></details>
+          <details><summary>9. What is the type of <code>{}</code>? How do you make an empty set?</summary><p><code>{}</code> is an empty dict. An empty set is <code>set()</code>.</p></details>
+          <details><summary>10. <code>a = {1, 2, 3}</code>, <code>b = {2, 3, 4}</code>. What are <code>a &amp; b</code>, <code>a | b</code>, <code>a - b</code> and <code>a ^ b</code>?</summary><p><code>{2, 3}</code>, <code>{1, 2, 3, 4}</code>, <code>{1}</code> and <code>{1, 4}</code>.</p></details>
+          <details><summary>11. Why print <code>sorted(s)</code> rather than <code>s</code> for a set of names in a report?</summary><p>A set has no order. The order it prints in depends on the hashes, which for strings change from one run of Python to the next, so the report would not be repeatable. <code>sorted(s)</code> is a list in a fixed order.</p></details>
+          <details><summary>12. Why is <code>x in a_set</code> so much faster than <code>x in a_list</code> for a large collection?</summary><p>The list is searched item by item, up to n comparisons. The set uses x's hash to go straight to the right place and compares with only one or two items, whatever its size.</p></details>
+          <details><summary>13. <code>regs2 = regs</code>, then <code>regs2["X"] = 0</code>. Does <code>regs</code> have the key "X"? What should you have written?</summary><p>Yes: both names refer to the same dictionary. <code>regs2 = regs.copy()</code> (or <code>copy.deepcopy(regs)</code> if the values are lists or dictionaries you will change).</p></details>
+          <details><summary>14. Remove the duplicates from a list <code>xs</code>, keeping the first-seen order.</summary><p><code>list(dict.fromkeys(xs))</code>. <code>list(set(xs))</code> also removes them, but loses the order.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p06-lists-tuples.html"><small>← Previous</small>P06 · Lists and tuples</a>
+            <a class="panel" href="index.html#p08" style="text-align:right"><small>Next →</small>P08 · Stacks, queues and heaps (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P07 · Dictionaries and sets · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/hashx.js"></script>
+</body>
+</html>

@@ -379,6 +379,53 @@
   }
 
   // ---------------------------------------------------------------- the game
+  // World 2, P07: a netlist. Each cell is a card with its inputs on the left and its output on the right.
+  // The learner's answer (L.show) is drawn on it: a net name or a list of nets is outlined wherever it appears,
+  // and a cell type (L.show "top") outlines every cell of that type. Green: right; red: wrong; yellow: what was missed.
+  function NetBoard(host) {
+    var b = {}, L, cells, want, res, root;
+    function parse(x) { try { return JSON.parse(String(x).replace(/'/g, '"')); } catch (e) { return null; } }
+    function chip(n) { return '<span class="pa-net" data-net="' + esc(n) + '">' + esc(n) + "</span>"; }
+    b.draw = function (lv, v) {
+      L = lv; cells = parse(v[L.net]) || {}; want = expectedOf(L, L.show, 0);
+      var names = Object.keys(cells);
+      var h = names.map(function (k) {
+        var c = cells[k], type = typeof c === "string" ? c : c.length === 3 && Array.isArray(c[1]) ? c[0] : "",
+          ins = typeof c === "string" ? null : Array.isArray(c[1]) ? c[1] : c, out = Array.isArray(c) && c.length === 3 && Array.isArray(c[1]) ? c[2] : null;
+        return '<div class="pa-cell" data-type="' + esc(type) + '"><div class="pa-ch"><b>' + esc(k) + "</b>" + (type ? "<span>" + esc(type) + "</span>" : "") + "</div>" +
+          (ins ? '<div class="pa-pins"><span class="pa-ins">' + ins.map(chip).join("") + "</span>" + (out ? '<span class="pa-arrow">→</span><span class="pa-out">' + chip(out) + "</span>" : "") + "</div>" : "") + "</div>";
+      }).join("");
+      var extra = Object.keys(v).filter(function (k) { return k !== L.net && k.charAt(0) !== "$"; }).map(function (k) {
+        var t = String(v[k]);   // a long lookup table is cut short in the caption
+        return k + " = " + esc(t.length > 40 ? t.slice(0, 34) + " …" + t.slice(-1) : t);
+      }).join(" · ");
+      host.innerHTML = '<div class="pa-netlist" role="img" aria-label="The netlist: one card per cell, with its input and output nets">' + h + "</div>" +
+        '<div class="pa-diecap"><span>' + names.length + " cells" + (extra ? " · " + extra : "") + '</span><span class="pa-dieres"></span></div>';
+      root = host.querySelector(".pa-netlist"); res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () {
+      res.textContent = ""; res.className = "pa-dieres";
+      [].forEach.call(root.querySelectorAll(".mk-ok, .mk-bad, .mk-miss"), function (e) { e.classList.remove("mk-ok", "mk-bad", "mk-miss"); });
+    };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var v = ev[2], ok = typeof v === "number" ? Math.abs(v - want) < 1e-9 : v === want;
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + (typeof v === "string" && L.show !== "floating" ? '"' + v + '"' : v);
+      res.className = "pa-dieres " + (ok ? "ok" : "bad");
+      if (v === "__missing__") return;
+      // a set instead of a list still gets its nets marked: {'a', 'b'} is read as ['a', 'b']
+      var got = L.show === "floating" ? parse(typeof v === "string" && v.charAt(0) === "{" ? "[" + v.slice(1, -1) + "]" : v) : [v], should = L.show === "floating" ? parse(want) || [] : [want];
+      if (!Array.isArray(got)) return;
+      var sel = L.show === "top" ? ".pa-cell" : ".pa-net", attr = L.show === "top" ? "type" : "net";
+      [].forEach.call(root.querySelectorAll(sel), function (e) {
+        var x = e.dataset[attr], mine = got.indexOf(x) >= 0, right = should.indexOf(x) >= 0;
+        var cls = mine ? (right ? "mk-ok" : "mk-bad") : right ? "mk-miss" : "";
+        if (cls) e.classList.add(cls);
+      });
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -475,7 +522,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();

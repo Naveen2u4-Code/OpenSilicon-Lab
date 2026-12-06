@@ -1,7 +1,7 @@
 /* Loop tracer for P04 (and later lessons): runs real Python with sys.settrace and replays it line by line.
    Mount: <div class="py-trace" data-presets='{"name": "code", ...}'><textarea>code</textarea></div>
-   data-mode="heap" (P06 on): instead of a table of values, draw names, the list and tuple objects they refer to,
-   and arrows between them, so that aliasing (two names, one list) and copying can be seen.
+   data-mode="heap" (P06 on): instead of a table of values, draw names, the list, tuple, dict and set objects they
+   refer to, and arrows between them, so that aliasing (two names, one list) and copying can be seen.
    Needs runtime.js and cells.js (PyEd). Each step is "about to run line N", with the variables at that moment. */
 (function () {
   "use strict";
@@ -42,19 +42,25 @@
     "_sys.settrace(_tr)"
   ].join("\n");
   // heap mode: _vars returns [names, objects]. A name or a list item is ['val', repr] or ['ref', 'o<id>'];
-  // an object is [type name, items, length]. Only lists and tuples are drawn as objects (up to 10 items, 4 levels deep).
+  // an object is [type name, items, length]; a dict's items are [key repr, ref]. Lists, tuples, dicts and sets are
+  // drawn as objects (up to 10 items, 4 levels deep); a set's items are shown in the order Python iterates them.
   var HEAP_VARS = [
+    "def _short(r):",
+    "    return r if len(r) <= 24 else r[:21] + '...'",
     "def _vars(d):",
     "    names, objs = {}, {}",
     "    def ref(v, depth):",
-    "        if type(v) in (list, tuple) and depth < 4:",
+    "        if type(v) in (list, tuple, dict, set, frozenset) and depth < 4:",
     "            i = 'o' + str(id(v))",
     "            if i not in objs:",
     "                objs[i] = None",
-    "                objs[i] = [type(v).__name__, [ref(x, depth + 1) for x in v[:10]], len(v)]",
+    "                if type(v) is dict:",
+    "                    its = [[_short(repr(k)), ref(x, depth + 1)] for k, x in list(v.items())[:10]]",
+    "                else:",
+    "                    its = [ref(x, depth + 1) for x in list(v)[:10]]",
+    "                objs[i] = [type(v).__name__, its, len(v)]",
     "            return ['ref', i]",
-    "        r = repr(v)",
-    "        return ['val', r if len(r) <= 24 else r[:21] + '...']",
+    "        return ['val', _short(repr(v))]",
     "    for k, v in d.items():",
     "        if k.startswith('_') or k == 'input' or type(v).__name__ in _SKIP: continue",
     "        names[k] = ref(v, 0)",
@@ -187,10 +193,13 @@
       var ids = Object.keys(objs).sort(function (a, b) { return objNo[a] - objNo[b]; });
       ob.innerHTML = '<div class="ph-h">objects</div>' + (ids.length ? ids.map(function (id) {
         var o = objs[id], ch = !po[id] ? " new" : JSON.stringify(po[id]) !== JSON.stringify(o) ? " changed" : "";
-        return '<div class="ph-obj ' + o[0] + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" ? " · cannot change" : "") + "</div>" +
-          '<div class="ph-items">' + (o[1].length ? o[1].map(function (r, i) { return '<div class="ph-it"><span class="ph-ix">' + i + "</span>" + cell(r) + "</div>"; }).join("") : '<span class="ph-empty">empty</span>') +
+        var dict = o[0] === "dict", unordered = o[0] === "set" || o[0] === "frozenset";
+        return '<div class="ph-obj ' + o[0] + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" || o[0] === "frozenset" ? " · cannot change" : unordered ? " · no order" : "") + "</div>" +
+          '<div class="ph-items">' + (o[1].length ? o[1].map(function (r, i) {
+            return '<div class="ph-it">' + (dict ? '<span class="ph-key">' + escapeHtml(r[0]) + "</span>" + cell(r[1]) : unordered ? cell(r) : '<span class="ph-ix">' + i + "</span>" + cell(r)) + "</div>";
+          }).join("") : '<span class="ph-empty">empty</span>') +
           (o[2] > o[1].length ? '<div class="ph-it more">… ' + (o[2] - o[1].length) + " more</div>" : "") + "</div></div>";
-      }).join("") : '<div class="pt-none">no lists or tuples</div>');
+      }).join("") : '<div class="pt-none">no lists, tuples, dicts or sets</div>');
       // arrows, once the boxes have their positions
       var box = hp.getBoundingClientRect(), d = "";
       svg.setAttribute("width", box.width); svg.setAttribute("height", box.height);

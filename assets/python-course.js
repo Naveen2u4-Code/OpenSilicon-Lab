@@ -36,7 +36,7 @@ window.PYCOURSE = {
           topics: ["Creating, indexing, slicing", "append, insert, pop, remove and other methods", "Sorting with key=", "List comprehensions", "Tuples: properties, unpacking, count() and index()", "Iterating with enumerate() and zip()", "Aliasing versus copying"],
           lab: "A wafer report: mean, median, fastest dies, outliers and a histogram of measured delays, without changing the data",
           arcade: "Wafer Sorter: bin dies by test result" },
-        { n: 7, title: "Dictionaries and sets", page: null,
+        { n: 7, title: "Dictionaries and sets", page: "python/p07-dicts-sets.html",
           topics: ["Keys and values", "get(), setdefault(), items(), update(), pop()", "Dictionary comprehensions", "Iterating over keys, values and items", "Counting with dicts and Counter", "Nested dicts", "Sets: add, remove, union, intersection, difference", "Lists versus sets: how fast is searching?"],
           lab: "A tiny netlist as a dict: fan-out of every net, nets with no driver",
           arcade: "Netlist Librarian: find the busiest net" },
