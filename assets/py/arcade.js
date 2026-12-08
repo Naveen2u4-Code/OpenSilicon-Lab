@@ -92,7 +92,7 @@
   function teardown(L) {
     var names = [];
     (L.checks || []).forEach(function (c) { if ((c.t === "var" || c.t === "route") && names.indexOf(c.name) < 0) names.push(c.name); });
-    return names.map(function (n) {
+    return (L.after ? L.after + "\n" : "") + names.map(function (n) {
       return "_v = globals().get(" + JSON.stringify(n) + ", '__missing__')\n_emit('var', " + JSON.stringify(n) + ", _v if isinstance(_v, (int, float, str, bool)) else repr(_v))";
     }).concat((L.checks || []).filter(function (c) { return c.t === "json"; }).map(function (c) {
       return "try:\n    with open(" + JSON.stringify(c.name) + ", encoding='utf-8') as _f: _emit('file', " + JSON.stringify(c.name) + ", _f.read())\nexcept OSError:\n    _emit('file', " + JSON.stringify(c.name) + ", None)";
@@ -697,6 +697,60 @@
     return canon(got) === canon(want) ? "" : name + " holds " + canon(got) + ", but it should hold " + canon(want) + ".";
   }
 
+  // World 3, P12: an XOR built from four NANDs, and the truth table the learner's classes give
+  function GatesBoard(host) {
+    var b = {}, L, res, WANT = [0, 1, 1, 0];
+    function nand(x, y, n) { return '<path class="g" d="M' + x + " " + (y - 22) + " h24 a22 22 0 0 1 0 44 h-24 Z\"/><circle class=\"g\" cx=\"" + (x + 51) + '" cy="' + y + '" r="5"/><text x="' + (x + 20) + '" y="' + (y + 5) + '">' + n + "</text>"; }
+    function table(t, used) {
+      return '<table class="pa-tt"><tr><th>a</th><th>b</th><th>out</th></tr>' + WANT.map(function (w, i) {
+        var v = t ? t[i] : null;
+        return "<tr><td>" + (i >> 1) + "</td><td>" + (i & 1) + '</td><td class="' + (v == null ? "" : v === w ? "ok" : "bad") + '">' + (v == null ? "?" : esc(v)) + "</td></tr>";
+      }).join("") + "</table>";
+    }
+    b.draw = function (lv) {
+      L = lv;
+      host.innerHTML = '<div class="pa-gates"><svg viewBox="0 0 400 190" width="100%" role="img" aria-label="Inputs a and b go to NAND 0. Its output goes to NAND 1 with a, and to NAND 2 with b. Their outputs go to NAND 3.">' +
+        '<path d="M22 40 H205 M22 150 H205 M50 40 V83 H85 M50 150 V107 H85 M141 95 H175 M175 62 V128 M175 62 H205 M175 128 H205 M261 51 H285 V83 H300 M261 139 H285 V107 H300 M356 95 H390"/>' +
+        '<text x="12" y="45">a</text><text x="12" y="155">b</text>' + nand(85, 95, 0) + nand(205, 51, 1) + nand(205, 139, 2) + nand(300, 95, 3) + '</svg><div class="pa-ttbox">' + table(null) + "</div></div>" +
+        '<div class="pa-diecap"><span>the numbers are places in the list gates</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; host.querySelector(".pa-ttbox").innerHTML = table(null); };
+    b.apply = function (ev) {
+      if (ev[0] !== "var") return;
+      var v = pyjson(ev[2]);
+      if (ev[1] === "table") host.querySelector(".pa-ttbox").innerHTML = table(Array.isArray(v) ? v : null);
+      if (ev[1] === "used" && Array.isArray(v)) { res.textContent = "uses of gates 0 to " + (v.length - 1) + ": " + v.join(", "); res.className = "pa-dieres " + (ev[2] === "[4, 4, 4, 4]" ? "ok" : "bad"); }
+    };
+    return b;
+  }
+
+  // World 3, P12: a block of cells, macros and fillers drawn to scale, side by side
+  function FloorBoard(host) {
+    var b = {}, L, want, res;
+    b.draw = function (lv, v) {
+      L = lv; want = expectedOf(L, L.show, Math.max(0, (L.variants || []).indexOf(v)));
+      var rows = pyjson(v[L.list]) || [], U = 16, x = 0, hmax = 2, s = "";
+      rows.forEach(function (r) { hmax = Math.max(hmax, r[0] === "macro" ? r[3] : 2); });
+      rows.forEach(function (r) {
+        var w = r[2], h = r[0] === "macro" ? r[3] : 2;
+        s += '<g class="' + esc(r[0]) + '"><rect x="' + (x * U + 1) + '" y="' + ((hmax - h) * U + 1) + '" width="' + (w * U - 2) + '" height="' + (h * U - 2) + '" rx="2"/><text x="' + ((x + w / 2) * U) + '" y="' + (hmax * U + 12) + '">' + esc(r[1]) + "</text></g>";
+        x += w;
+      });
+      var W = Math.max(x, 20) * U;
+      host.innerHTML = '<svg class="pa-floor" viewBox="-6 -6 ' + (W + 12) + " " + (hmax * U + 26) + '" width="100%" role="img" aria-label="The block\'s cells, macros and fillers, drawn to scale"><rect class="bg" x="-6" y="-6" width="' + (W + 12) + '" height="' + (hmax * U + 26) + '" rx="10"/>' + s + "</svg>" +
+        '<div class="pa-diecap"><span><i class="pa-key c"></i> cell <i class="pa-key m"></i> macro <i class="pa-key f"></i> filler</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      res.textContent = ev[2] === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + ev[2];
+      res.className = "pa-dieres " + (ev[2] === want ? "ok" : "bad");
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -793,7 +847,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();

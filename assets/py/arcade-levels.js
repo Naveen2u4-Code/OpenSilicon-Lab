@@ -16,6 +16,8 @@
    list of nodes marked on it. kind "maze" (P10): grid, start, goal, and a check {t:"route", name, length}: any shortest path.
    kind "files" (World 3, P11): a variant's "$files" {name: text} are in the program's folder; L.show is a variable shown
    under them; a check {t:"json", name, values} compares a JSON file the program must write.
+   kind "gates" and "floor" (World 3, P12): an XOR made of NANDs; a block of cells drawn to scale. L.after is Python run
+   after the learner's program, to try out its classes; it sets variables for the "var" checks.
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -360,7 +362,28 @@ window.ARCADE = {
       start: "import csv, json\n",
       par: 9,
       checks: [{ t: "json", name: "summary.json", values: [{"tests": 4, "failed": ["fifo, full", "spi, mode 3"]}, {"tests": 0, "failed": []}, {"tests": 0, "failed": []}, {"tests": 2, "failed": ["FAIL_safe"]}] }],
-      hint: "In a try: with open(\"results.csv\", newline=\"\") as f: rows = list(csv.DictReader(f)). Then except FileNotFoundError: rows = []. Each row is a dict, so row[\"status\"] works whatever the column order. Finally, with open(\"summary.json\", \"w\") as f: json.dump({...}, f)." }
+      hint: "In a try: with open(\"results.csv\", newline=\"\") as f: rows = list(csv.DictReader(f)). Then except FileNotFoundError: rows = []. Each row is a dict, so row[\"status\"] works whatever the column order. Finally, with open(\"summary.json\", \"w\") as f: json.dump({...}, f)." },
+
+    { id: "3-4", world: 3, lesson: 12, title: "Gate builder", kind: "gates", show: "table",
+      brief: "Third floor. The gate machine makes everything out of NANDs. Write a class <code>Nand</code>: <code>Nand()</code> makes a gate, its method <code>out(a, b)</code> returns 0 if both inputs are 1 and otherwise 1, and its attribute <code>uses</code> counts how often <b>that</b> gate's <code>out</code> has been called. Then write a class <code>Xor</code>. Each <code>Xor</code> object owns a list <code>gates</code> of four <code>Nand</code> objects of its own, and its <code>out(a, b)</code> works out the exclusive OR with them, joined as in the drawing, using each one once. The tower makes two <code>Xor</code> objects, and uses only one of them.",
+      start: "class Nand:\n    def __init__(self):\n        self.uses = 0\n",
+      par: 13, after: "def _t4():\n    g = globals()\n    if not isinstance(g.get('Nand'), type) or not isinstance(g.get('Xor'), type):\n        return 'write the classes Nand and Xor', '', ''\n    x, y = Xor(), Xor()\n    t = [x.out(a, b) for a in (0, 1) for b in (0, 1)]\n    ok = all(isinstance(k, Nand) for k in x.gates)\n    return t, [k.uses for k in x.gates] if ok else 'gates must hold Nand objects', [k.uses for k in y.gates]\ntable, used, unused = _t4()",
+      checks: [{ t: "var", name: "table", values: ["[0, 1, 1, 0]"], why: "Those are the outputs of an Xor object for inputs 00, 01, 10 and 11." },
+        { t: "var", name: "used", values: ["[4, 4, 4, 4]"], why: "Those are the uses of the first Xor's four gates after four calls of its out()." },
+        { t: "var", name: "unused", values: ["[0, 0, 0, 0]"], why: "The second Xor has never been used. Are the gates made in __init__, one set for each object?" }],
+      hint: "In Nand.out: self.uses += 1, then return 0 if a and b else 1. In Xor.__init__: self.gates = [Nand(), Nand(), Nand(), Nand()]. In Xor.out: p, q, r, s = self.gates, then n = p.out(a, b), and return s.out(q.out(a, n), r.out(b, n))." },
+
+    { id: "3-5", world: 3, lesson: 12, title: "Family business", kind: "floor", list: "data", show: "total",
+      brief: "Fourth floor. The floorplanner knows only ordinary cells, which are all 2 units high: the class <code>Cell</code> is written for you. Add two subclasses. A <code>Macro</code> is made with a name, a width <b>and a height</b>, and its area is width times height. A <code>Filler</code> is made like a <code>Cell</code>, but its area counts as 0. Then turn <code>data</code>, a list of tuples such as <code>(\"macro\", \"ram\", 12, 6)</code> and <code>(\"cell\", \"u1\", 3)</code>, into a list <code>block</code> of objects of the right classes, in the same order. Add up their areas in <code>total</code>, and print it. Hidden tests use other blocks.",
+      variants: [{"data": "[(\"cell\", \"u1\", 3), (\"cell\", \"u2\", 5), (\"macro\", \"ram\", 12, 6), (\"filler\", \"f1\", 2), (\"cell\", \"u3\", 4)]"}, {"data": "[(\"macro\", \"rom\", 4, 4), (\"cell\", \"big\", 9), (\"filler\", \"f1\", 30)]"}, {"data": "[(\"filler\", \"f1\", 1), (\"filler\", \"f2\", 8)]"}, {"data": "[(\"cell\", \"a\", 1), (\"macro\", \"m1\", 2, 10), (\"macro\", \"m2\", 5, 3), (\"cell\", \"b\", 7), (\"cell\", \"c\", 2)]"}],
+      start: "class Cell:\n    def __init__(self, name, width):\n        self.name, self.width = name, width\n    def area(self):\n        return self.width * 2\n\n# data is already set. Write Macro and Filler here, then make block.\n",
+      par: 18, after: "def _t5():\n    g = globals()\n    if not isinstance(g.get('block'), list): return 'make the list block', ''\n    fam = all(isinstance(x, Cell) for x in block) and all(isinstance(g.get(c), type) and Cell in g[c].__bases__ for c in ('Macro', 'Filler'))\n    return [type(x).__name__ for x in block] if fam else 'Macro and Filler must inherit from Cell', [x.area() for x in block]\nkinds, areas = _t5()",
+      checks: [{ t: "src", re: "super\\s*\\(\\s*\\)\\s*\\.\\s*__init__", msg: "Let Cell do its part: call super().__init__(name, width) in Macro's __init__." },
+        { t: "var", name: "kinds", values: ["['Cell', 'Cell', 'Macro', 'Filler', 'Cell']", "['Macro', 'Cell', 'Filler']", "['Filler', 'Filler']", "['Cell', 'Macro', 'Macro', 'Cell', 'Cell']"], why: "Those are the classes of the objects in block." },
+        { t: "var", name: "areas", values: ["[6, 10, 72, 0, 8]", "[16, 18, 0]", "[0, 0]", "[2, 20, 15, 14, 4]"], why: "Those are the areas of the objects in block, from their own area() methods." },
+        { t: "var", name: "total", values: [96, 34, 0, 55], why: "The sum of x.area() for every x in block." },
+        { t: "printed", text: "{total}" }],
+      hint: "class Macro(Cell): def __init__(self, name, width, height): super().__init__(name, width), then self.height = height; and def area(self): return self.width * self.height. A class is a value like any other, so KIND = {\"cell\": Cell, \"macro\": Macro, \"filler\": Filler} and block = [KIND[k](*rest) for k, *rest in data]." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

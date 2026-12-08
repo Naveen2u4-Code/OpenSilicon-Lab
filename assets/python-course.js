@@ -62,7 +62,7 @@ window.PYCOURSE = {
           topics: ["open() and with", "File modes: r, w, a, x, b", "read(), readline(), readlines(), write(), seek()", "Reading, writing and appending", "CSV and JSON files", "pathlib", "try / except / else / finally", "Built-in exceptions", "Raising your own errors", "Running a module as a script: __name__"],
           lab: "Count the lines, words and characters of a text file and list its longest words; read a CSV of test results and write a JSON summary",
           arcade: "Log Miner: dig the failures out of a simulation log" },
-        { n: 12, title: "Object-oriented Python", page: null,
+        { n: 12, title: "Object-oriented Python", page: "python/p12-classes-objects.html",
           topics: ["Classes, objects, attributes and methods", "The constructor __init__ and self", "Inheritance: single, multiple, multilevel, hierarchical", "Method overriding and super()", "Method overloading in Python", "Encapsulation: private attributes and properties", "Polymorphism", "Special methods and dataclasses"],
           lab: "Gate, Net and Circuit classes that evaluate a small circuit; a basic calculator built from classes",
           arcade: "Gate Builder: assemble working logic from your own classes" },

@@ -1,0 +1,1144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P12 · Object-oriented Python · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P12 of Python for chip engineers: classes and objects, self, special methods, encapsulation and properties, inheritance, overriding and super, polymorphism, composition and dataclasses. Runnable code, an object tracer, an inheritance explorer, a lab that builds a calculator and a logic simulator, and Arcade levels 3-4 and 3-5.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p12-classes-objects.html" class="active">P12</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P12 Object-oriented Python</div>
+      <h1>P12 · Object-oriented Python</h1>
+      <p class="lede">Strings, lists and dictionaries are types that Python gives you. In this lesson you make <b>your own</b>: a gate that knows its delay, a register that refuses a value it cannot hold, a circuit that can simulate itself. You will write classes, build new ones out of old ones by <b>inheritance</b>, and learn the four words that come up in every interview: encapsulation, inheritance, polymorphism and abstraction.</p>
+      <div class="tagline">
+        <span>Phase 3 · Writing real programs</span><span>21 runnable examples</span><span>Object tracer</span><span>Inheritance explorer</span><span>Lab with a checker</span><span>Arcade levels 3-4 and 3-5</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#classes">Classes and objects</a></li>
+          <li><a href="#shared">Class attributes</a></li>
+          <li><a href="#trace">Watch it run</a></li>
+          <li><a href="#special">Special methods</a></li>
+          <li><a href="#private">Encapsulation</a></li>
+          <li><a href="#inherit">Inheritance</a></li>
+          <li><a href="#explorer">Inheritance explorer</a></li>
+          <li><a href="#poly">Polymorphism</a></li>
+          <li><a href="#design">has-a, dataclasses</a></li>
+          <li><a href="#lab">Lab: calculator and circuit</a></li>
+          <li><a href="#arcade">Arcade: Gate builder</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="classes">
+          <h2>1. Classes and objects</h2>
+          <p>Suppose a program keeps track of a hundred gates, each with a name, a type and a delay. You could use three lists, or a list of dictionaries, and write functions that take a dictionary and hope it has the right keys. <b>Object-oriented programming</b> offers something better: make your own type of value, with its data and its functions in one place.</p>
+          <p>You have used objects all along. A list is an object. It holds data (its items) and has functions of its own (<code>append</code>, <code>sort</code>), called <b>methods</b>. A <b>class</b> describes a new kind of object:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Gate:
+    def __init__(self, name, delay):
+        self.name = name
+        self.delay = delay           # in ps
+
+    def describe(self):
+        return f"{self.name}: {self.delay} ps"
+
+    def slow_down(self, percent):
+        self.delay = self.delay * (1 + percent / 100)
+
+u1 = Gate("u1", 20)
+u2 = Gate("u2", 35)
+u1.slow_down(50)
+print(u1.describe())
+print(u2.describe())</textarea></div>
+          <ul><li><code>class Gate:</code> starts the description. Class names are written <code>LikeThis</code>.</li><li><code>Gate("u1", 20)</code> makes an <b>object</b>, also called an <b>instance</b> of the class. You can make as many as you like.</li><li><code>__init__</code> is the <b>constructor</b>. Python calls it when an object is made, to fill it in. (The name has two underscores on each side.)</li><li><code>self.name</code> and <code>self.delay</code> are <b>attributes</b>: variables that belong to the object. Each object has its own, so slowing <code>u1</code> leaves <code>u2</code> alone.</li><li><code>describe</code> and <code>slow_down</code> are methods: functions inside the class.</li></ul>
+          <h3>What is self?</h3>
+          <p><code>self</code> is <b>the object the method was called on</b>. When you write <code>u1.slow_down(50)</code>, Python calls <code>Gate.slow_down(u1, 50)</code>: the thing before the dot becomes the first argument. That is why every method has one more parameter than you pass:</p>
+          <div class="pyc" data-title="broken_self.py"><textarea>class Gate:
+    def __init__(self, name):
+        self.name = name
+
+    def hello():                 # forgot self
+        print("hello")
+
+g = Gate("u1")
+g.hello()</textarea></div>
+          <p>"Takes 0 positional arguments but 1 was given" always means this mistake. The other one everybody makes is to forget <code>self.</code> when using an attribute:</p>
+          <div class="pyc" data-title="broken_attr.py"><textarea>class Counter:
+    def __init__(self):
+        count = 0                # not self.count
+
+    def step(self):
+        self.count += 1
+
+c = Counter()
+c.step()</textarea></div>
+          <p>Here <code>count</code> was an ordinary local variable, and vanished when <code>__init__</code> ended.</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;0 0&quot;, &quot;1 0&quot;, &quot;1 1&quot;]" data-answer="1" data-q="Predict first: how many objects are there?"><textarea>class Net:
+    def __init__(self, name):
+        self.name = name
+        self.value = 0
+
+a = Net("clk")
+b = Net("clk")
+c = a
+c.value = 1
+print(a.value, b.value)</textarea></div>
+          <p>Two. <code>Net("clk")</code> was called twice, so <code>a</code> and <code>b</code> are different objects, even though they hold the same name. <code>c = a</code> makes no object: <code>c</code> is another name for the first one, as you saw with lists in P06.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="shared">
+          <h2>2. Attributes of the class itself</h2>
+          <p>A variable assigned in the class, outside any method, is a <b>class attribute</b>. There is one, shared by all the objects. Use it for a constant, or for something that concerns the class as a whole:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Pad:
+    width_um = 60                # shared: the same for every pad
+    made = 0
+
+    def __init__(self, name):
+        self.name = name         # one for each object
+        Pad.made += 1
+
+pads = [Pad("clk"), Pad("rst"), Pad("rx")]
+print(Pad.made, "pads,", Pad.made * Pad.width_um, "um in all")
+print(pads[0].width_um)          # not found in the object, so Python looks in the class</textarea></div>
+          <p>That last line is how Python always looks for <code>x.something</code>: <b>first in the object, then in its class</b>. It has a trap:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;[&#x27;lint&#x27;]&quot;, &quot;[&#x27;lint&#x27;, &#x27;route&#x27;]&quot;, &quot;[]&quot;]" data-answer="1" data-q="Predict first: there are two queues."><textarea>class Queue:
+    jobs = []                    # a class attribute!
+
+    def add(self, job):
+        self.jobs.append(job)
+
+fast = Queue()
+slow = Queue()
+fast.add("lint")
+slow.add("route")
+print(fast.jobs)</textarea></div>
+          <p>Both objects share one list. Move it into <code>__init__</code> as <code>self.jobs = []</code> and each gets its own. As a rule: <b>anything that changes belongs in <code>__init__</code>.</b></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="trace">
+          <h2>3. Watch it run</h2>
+          <p>The tracer draws each object with its attributes. In <b>two objects</b>, look at what <code>self</code> refers to while a method is running. In <b>objects in objects</b>, two gates share the net between them.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Names, objects and self</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-mode="heap" data-presets="{&quot;two objects&quot;: &quot;class Gate:\n    def __init__(self, name, delay):\n        self.name = name\n        self.delay = delay\n\n    def slow_down(self, ps):\n        self.delay += ps\n\nu1 = Gate(\&quot;u1\&quot;, 20)\nu2 = Gate(\&quot;u2\&quot;, 35)\nu1.slow_down(5)\nsame = u2\nsame.slow_down(100)\nprint(u1.delay, u2.delay)&quot;, &quot;objects in objects&quot;: &quot;class Net:\n    def __init__(self, name):\n        self.name = name\n        self.value = 0\n\nclass Gate:\n    def __init__(self, a, y):\n        self.a = a\n        self.y = y\n\n    def invert(self):\n        self.y.value = 1 - self.a.value\n\nn1 = Net(\&quot;in\&quot;)\nn2 = Net(\&quot;mid\&quot;)\nn3 = Net(\&quot;out\&quot;)\nu1 = Gate(n1, n2)\nu2 = Gate(n2, n3)\nu1.invert()\nu2.invert()\nprint(n3.value)&quot;, &quot;list in each&quot;: &quot;class Queue:\n    def __init__(self):\n        self.jobs = []\n\n    def add(self, job):\n        self.jobs.append(job)\n\nfast = Queue()\nslow = Queue()\nfast.add(\&quot;lint\&quot;)\nslow.add(\&quot;route\&quot;)\nslow.add(\&quot;sta\&quot;)&quot;, &quot;inheritance&quot;: &quot;class Cell:\n    def __init__(self, name):\n        self.name = name\n\n    def area(self):\n        return 2\n\nclass Macro(Cell):\n    def area(self):\n        return 50\n\ntotal = 0\nfor x in [Cell(\&quot;u1\&quot;), Macro(\&quot;ram\&quot;), Cell(\&quot;u2\&quot;)]:\n    total += x.area()\nprint(total)&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">Making an object counts as one step: the tracer does not go into <code>__init__</code>. Come back to <b>inheritance</b> after section 6.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="special">
+          <h2>4. Special methods</h2>
+          <p>Print one of our objects, and you get something like <code>&lt;__main__.Gate object at 0x10a3&gt;</code>. Python does not know what you would like to see, until you tell it. Methods whose names begin and end with two underscores are <b>special methods</b>, or "dunder" methods, for "double underscore". You hardly ever call them: Python calls them for you.</p>
+          <div class="pyc" data-title="main.py"><textarea>class Time:
+    """A time, kept in picoseconds."""
+    def __init__(self, ps):
+        self.ps = ps
+
+    def __repr__(self):                  # for print(), the shell and error messages
+        return f"Time({self.ps})"
+
+    def __add__(self, other):            # a + b
+        return Time(self.ps + other.ps)
+
+    def __eq__(self, other):             # a == b
+        return self.ps == other.ps
+
+    def __lt__(self, other):             # a &lt; b; sorted(), min() and max() use it too
+        return self.ps &lt; other.ps
+
+setup, clk_q = Time(45), Time(120)
+print(setup + clk_q)
+print(Time(45) == setup, setup &lt; clk_q)
+print(sorted([clk_q, Time(7), setup]))</textarea></div>
+          <p>Now <code>Time</code> behaves like a built-in type. You have been using these methods since P02: <code>3 + 4</code> is <code>(3).__add__(4)</code>, and <code>"a" + "b"</code> uses the <code>__add__</code> of strings. Giving one operator different meanings for different types is called <b>operator overloading</b>.</p>
+          <div class="table-scroll"><table>
+            <tr><th>You write</th><th>Python calls</th></tr>
+            <tr><td><code>Gate("u1", 20)</code></td><td><code>__init__(self, name, delay)</code></td></tr>
+            <tr><td><code>print(x)</code>, <code>str(x)</code></td><td><code>__str__(self)</code>, or <code>__repr__</code> if there is none</td></tr>
+            <tr><td><code>repr(x)</code>, <code>print([x])</code></td><td><code>__repr__(self)</code></td></tr>
+            <tr><td><code>a == b</code>, <code>a &lt; b</code></td><td><code>__eq__</code>, <code>__lt__</code></td></tr>
+            <tr><td><code>a + b</code>, <code>a - b</code>, <code>a * b</code></td><td><code>__add__</code>, <code>__sub__</code>, <code>__mul__</code></td></tr>
+            <tr><td><code>len(x)</code></td><td><code>__len__(self)</code></td></tr>
+            <tr><td><code>x[i]</code>, <code>x[i] = v</code></td><td><code>__getitem__(self, i)</code>, <code>__setitem__(self, i, v)</code></td></tr>
+            <tr><td><code>v in x</code>, <code>for v in x</code></td><td><code>__contains__(self, v)</code>, <code>__iter__(self)</code></td></tr>
+          </table></div>
+          <div class="pyc" data-title="bus.py"><textarea>class Bus:
+    def __init__(self, width):
+        self.bits = [0] * width
+
+    def __len__(self):
+        return len(self.bits)
+
+    def __getitem__(self, i):
+        return self.bits[i]
+
+    def __setitem__(self, i, value):
+        if value not in (0, 1):
+            raise ValueError(f"a bit is 0 or 1, not {value}")
+        self.bits[i] = value
+
+    def __str__(self):
+        return "".join(str(b) for b in reversed(self.bits))
+
+data = Bus(8)
+data[0] = 1
+data[3] = 1
+print(data, len(data), data[3])
+data[4] = 7</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;True&quot;, &quot;False&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: the class has no __eq__."><textarea>class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+
+print(Point(1, 2) == Point(1, 2))</textarea></div>
+          <p>Without <code>__eq__</code>, two objects are equal only if they are the very same object. Give your classes a <code>__repr__</code> at least. You will be glad of it whenever you debug.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="private">
+          <h2>5. Encapsulation: private attributes and properties</h2>
+          <p>A register holds 8 bits, and nothing should ever put 300 into it. If other code may assign <code>reg.value</code> freely, you cannot be sure. <b>Encapsulation</b> means that an object looks after its own data, and the rest of the program goes through its methods.</p>
+          <p>Python does not lock attributes away. It has a convention: a name that begins with <b>one underscore</b> is <b>private</b>, meaning "used inside this class; do not touch from outside". Everyone can break the rule, and well-behaved programmers do not.</p>
+          <div class="pyc" data-title="register.py"><textarea>class Register:
+    def __init__(self, name):
+        self.name = name
+        self._value = 0              # private
+
+    def write(self, value):
+        if not 0 &lt;= value &lt;= 255:
+            raise ValueError(f"{self.name}: {value} does not fit in 8 bits")
+        self._value = value
+
+    def read(self):
+        return self._value
+
+ctrl = Register("CTRL")
+ctrl.write(0x41)
+print(hex(ctrl.read()))
+ctrl.write(300)</textarea></div>
+          <h3>Properties</h3>
+          <p><code>ctrl.value = 0x41</code> would be nicer to write than <code>ctrl.write(0x41)</code>. A <b>property</b> gives you both. It looks like an attribute from outside, but runs your methods:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Register:
+    def __init__(self, name):
+        self.name = name
+        self._value = 0
+
+    @property
+    def value(self):                 # runs when you read  r.value
+        return self._value
+
+    @value.setter
+    def value(self, v):              # runs when you write  r.value = ...
+        if not 0 &lt;= v &lt;= 255:
+            raise ValueError(f"{self.name}: {v} does not fit in 8 bits")
+        self._value = v
+
+    @property
+    def parity(self):                # no setter: read-only, and always up to date
+        return bin(self._value).count("1") % 2
+
+r = Register("CTRL")
+r.value = 0x43                       # calls the setter
+print(r.value, r.parity)             # no brackets
+try:
+    r.parity = 0
+except AttributeError as e:
+    print("refused:", e)</textarea></div>
+          <p>(The lines that begin with <code>@</code> are called decorators; P13 explains them.) So start with plain attributes. If one later needs checking, turn it into a property, and no program that uses the class has to change.</p>
+          <h3>Two underscores</h3>
+          <p>An attribute that begins with <b>two</b> underscores and does not end with two, such as <code>self.__key</code>, is renamed behind your back to <code>_Register__key</code>. This prevents a subclass from using the same name by accident:</p>
+          <div class="pyc" data-title="broken_private.py"><textarea>class Lock:
+    def __init__(self):
+        self.__key = 1234
+
+    def check(self, k):
+        return k == self.__key
+
+x = Lock()
+print(x.check(1234))
+print(x._Lock__key)              # hidden, but not secret
+print(x.__key)</textarea></div>
+          <p>Textbooks call one underscore <b>protected</b> and two <b>private</b>, after C++ and Java. In everyday Python, one underscore is what people use.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="inherit">
+          <h2>6. Inheritance</h2>
+          <p>A flip-flop is a cell. It has everything a cell has, a name and an area, and a setup time as well. You could copy the class and change it, but then every bug must be mended twice. Instead let one class <b>inherit</b> from another:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Cell:                              # the base class, or parent, or superclass
+    def __init__(self, name, area):
+        self.name = name
+        self.area = area
+
+    def describe(self):
+        return f"{self.name} ({self.area} um2)"
+
+class FlipFlop(Cell):                    # a subclass, or child, of Cell
+    def __init__(self, name, area, setup):
+        super().__init__(name, area)     # let Cell do its part
+        self.setup = setup               # then add ours
+
+    def describe(self):                  # overrides Cell's describe
+        return super().describe() + f", setup {self.setup} ps"
+
+    def is_safe(self, arrival, period):  # new
+        return arrival + self.setup &lt;= period
+
+u1 = Cell("u1", 1.2)
+ff = FlipFlop("ff0", 4.5, 45)
+print(u1.describe())
+print(ff.describe())
+print(ff.is_safe(900, 1000))
+print(isinstance(ff, Cell), isinstance(u1, FlipFlop))</textarea></div>
+          <ul><li>A method that the subclass does not define is <b>inherited</b>: Python looks in the object, then its class, then the parent class.</li><li>A method that it defines again is <b>overridden</b>: the subclass's version is found first.</li><li><code>super()</code> means "the next class up". Use it to extend the parent's method instead of replacing it.</li><li><code>isinstance(ff, Cell)</code> is true: a FlipFlop <b>is a</b> Cell.</li></ul>
+          <div class="callout warn"><b>If you write <code>__init__</code> in a subclass, call <code>super().__init__(...)</code>.</b> Otherwise the parent's <code>__init__</code> never runs, and its attributes do not exist. The error comes later and somewhere else: <code>'FlipFlop' object has no attribute 'name'</code>.</div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;A&quot;, &quot;B&quot;, &quot;A then B&quot;]" data-answer="1" data-q="Predict first: B inherits go() from A."><textarea>class A:
+    def go(self):
+        self.step()
+    def step(self):
+        print("A")
+
+class B(A):
+    def step(self):
+        print("B")
+
+B().go()</textarea></div>
+          <p><code>go</code> was written in A, but <code>self</code> is a B, so <code>self.step()</code> finds B's <code>step</code>. That is the key to the whole subject. A base class can call a method that only its subclasses will fill in.</p>
+          <h3>The shapes of inheritance</h3>
+          <div class="table-scroll"><table>
+            <tr><th>Kind</th><th>Shape</th><th>Example</th></tr>
+            <tr><td>single</td><td>one child, one parent</td><td><code>class Gate(Cell)</code></td></tr>
+            <tr><td>multilevel</td><td>a chain</td><td><code>class Gate(Cell)</code>, then <code>class Nand(Gate)</code></td></tr>
+            <tr><td>hierarchical</td><td>one parent, several children</td><td><code>class Gate(Cell)</code>, <code>class FlipFlop(Cell)</code>, <code>class Macro(Cell)</code></td></tr>
+            <tr><td>multiple</td><td>one child, several parents</td><td><code>class LoggedCell(Logged, Cell)</code></td></tr>
+            <tr><td>hybrid</td><td>a mixture</td><td>the <b>diamond</b>: two parents that share a grandparent</td></tr>
+          </table></div>
+          <p>With several parents, which comes first? Python works out one fixed order for each class, the <b>method resolution order</b> or MRO: the class itself, then its parents from left to right, and never a parent before its child. <code>super()</code> goes to the next class in that order.</p>
+          <div class="pyc" data-title="main.py"><textarea>class Cell:
+    def describe(self):
+        print("Cell")
+
+class Scan(Cell):
+    def describe(self):
+        print("Scan", end=" &gt; ")
+        super().describe()
+
+class LowPower(Cell):
+    def describe(self):
+        print("LowPower", end=" &gt; ")
+        super().describe()
+
+class ScanLP(Scan, LowPower):
+    pass
+
+ScanLP().describe()
+print([c.__name__ for c in ScanLP.__mro__])</textarea></div>
+          <p>Look closely: the <code>super()</code> in <code>Scan</code> led to <code>LowPower</code>, which is not its parent. And every class had its turn exactly once. (Everything inherits from <code>object</code> in the end, which is where the default <code>__repr__</code> comes from.)</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="explorer">
+          <h2>7. The inheritance explorer</h2>
+          <p>Choose a family, and press a class to give it a <code>describe()</code> of its own or take it away. The numbers are the order in which Python looks.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Who answers x.describe()?</h3><span class="live">LIVE</span></div>
+            <div class="py-mro"></div>
+          </div>
+          <p class="simnote">Try these. (1) In <b>multilevel</b>, how can you make <code>Nand</code> answer by itself? (2) In <b>hierarchical</b>, does giving <code>Macro</code> a <code>describe()</code> change anything for a <code>FlipFlop</code>? (3) In <b>diamond</b>, tick the box and give all four classes a <code>describe()</code>: check the answer against the program above.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="poly">
+          <h2>8. Polymorphism, and what about overloading?</h2>
+          <p><b>Polymorphism</b>, "many shapes", means that the same call does the right thing for different kinds of object. Here one loop handles three kinds of gate and contains no <code>if</code>:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Gate:
+    def out(self, a, b):
+        raise NotImplementedError
+
+class And(Gate):
+    def out(self, a, b):
+        return a &amp; b
+
+class Or(Gate):
+    def out(self, a, b):
+        return a | b
+
+class Xor(Gate):
+    def out(self, a, b):
+        return a ^ b
+
+print("ab ", "".join(f"{a}{b} " for a in (0, 1) for b in (0, 1)))
+for gate in [And(), Or(), Xor()]:
+    row = [gate.out(a, b) for a in (0, 1) for b in (0, 1)]
+    print(f"{type(gate).__name__:&lt;4}", *row, sep="  ")</textarea></div>
+          <p>To add a Nand, write one more class; the loop need not change. Compare that with a function full of <code>if kind == "and": ... elif kind == "or": ...</code>, which would have to be edited everywhere it appeared.</p>
+          <p>Python does not even insist on a common parent. Any object with an <code>out</code> method would do. This is <b>duck typing</b>: "if it walks like a duck and quacks like a duck, it is a duck". It is why <code>len()</code> works on strings, lists and your <code>Bus</code>.</p>
+          <h3>Abstract classes</h3>
+          <p>A plain <code>Gate</code> is of no use by itself. To stop anyone from making one, and to catch a subclass that forgot a method, make it an <b>abstract base class</b>:</p>
+          <div class="pyc" data-title="broken_abstract.py"><textarea>from abc import ABC, abstractmethod
+
+class Gate(ABC):
+    @abstractmethod
+    def out(self, a, b):
+        ...
+
+class Nor(Gate):
+    pass                         # forgot out()
+
+Nor()</textarea></div>
+          <h3>Method overloading</h3>
+          <p>In C++ and Java, a class may have several methods of the same name with different parameters, and the language picks one. That is method <b>overloading</b>. Python does not have it:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;3&quot;, &quot;An error&quot;, &quot;6&quot;]" data-answer="1" data-q="Predict first: two methods called add."><textarea>class Calc:
+    def add(self, a, b):
+        return a + b
+    def add(self, a, b, c):
+        return a + b + c
+
+print(Calc().add(1, 2))</textarea></div>
+          <p>The second <code>def</code> simply replaced the first, as any second assignment to a name would. Python's way is one method with default or variable-length arguments (P05):</p>
+          <div class="pyc" data-title="main.py"><textarea>class Calc:
+    def add(self, *numbers):             # any number of them
+        return sum(numbers)
+
+    def delay(self, length, width=1.0):  # the width may be left out
+        return 12 * length / width
+
+c = Calc()
+print(c.add(1, 2), c.add(1, 2, 3))
+print(c.delay(5), c.delay(5, width=2))</textarea></div>
+          <div class="callout warn"><b>Overriding and overloading</b> are different things, and examiners love to ask. Over<b>riding</b>: a subclass replaces a method of its parent. Over<b>loading</b>: one name, several versions, chosen by the arguments.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="design">
+          <h2>9. Objects made of objects, and dataclasses</h2>
+          <p>Inheritance means <b>is a</b>. Far more often, what you want is <b>has a</b>: a circuit has gates, a wafer has dies. Then put the objects in an attribute. This is called <b>composition</b>:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Die:
+    def __init__(self, delay):
+        self.delay = delay
+
+    def passes(self, limit):
+        return self.delay &lt;= limit
+
+class Wafer:
+    def __init__(self, name, delays):
+        self.name = name
+        self.dies = [Die(d) for d in delays]      # a Wafer has Dies
+
+    def yield_percent(self, limit):
+        good = sum(die.passes(limit) for die in self.dies)
+        return 100 * good / len(self.dies)
+
+w = Wafer("W07", [0.91, 1.04, 0.88, 1.21])
+print(f"{w.name}: {w.yield_percent(1.1):.0f} %")</textarea></div>
+          <p>If you are in doubt, say it aloud. "A wafer is a die" is nonsense, so <code>class Wafer(Die)</code> would be wrong. <code>Wafer</code> should not inherit from <code>list</code> either: it would gain forty methods that make no sense for a wafer. When both seem possible, choose composition.</p>
+          <h3>Dataclasses</h3>
+          <p>Many classes are little more than a few named values. For those, <code>@dataclass</code> writes <code>__init__</code>, <code>__repr__</code> and <code>__eq__</code> for you, from a list of attributes with their types:</p>
+          <div class="pyc" data-title="main.py"><textarea>from dataclasses import dataclass, field
+
+@dataclass
+class Result:
+    test: str
+    passed: bool
+    ms: float = 0.0                              # a default value
+    notes: list = field(default_factory=list)    # a new list for each object
+
+    def slow(self):                              # ordinary methods are fine
+        return self.ms &gt; 100
+
+r = Result("uart_tx", True, 41.5)
+print(r)
+print(r == Result("uart_tx", True, 41.5), r.slow())
+r.notes.append("rerun")
+print(Result("spi", False))</textarea></div>
+          <p>The types are a help to the reader and to tools; Python does not check them. (Lesson P19 uses a tool that does.) <code>@dataclass(frozen=True)</code> makes objects that cannot be changed, which can then be dictionary keys.</p>
+          <h3>When should you write a class?</h3>
+          <ul><li>When data and the functions that work on it keep travelling together.</li><li>When there will be several similar things, each with its own state.</li><li>When something must stay consistent, such as a register that never exceeds 255.</li></ul>
+          <p>A script of thirty lines needs no class, nor does a class with only <code>__init__</code> and one method: that is a function in disguise.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>10. Lab: a calculator and a logic simulator</h2>
+          <p>In part 1 you write a calculator that remembers what it has done and can undo it, and a second one that inherits from the first. Part 2 is a small logic simulator: nets, six kinds of gate and a circuit, less than a hundred lines in all. <code>demo.py</code>, which is finished, uses it to test a 4-bit adder, a latch, and a circuit that never comes to rest.</p>
+          <p><b>Files</b> (<a href="../labs/p12/p12_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p12lab" role="tablist"><button type="button" data-tab="t0" role="tab">calculator.py</button><button type="button" data-tab="t1" role="tab">logic.py</button><button type="button" data-tab="t2" role="tab">demo.py</button><button type="button" data-tab="t3" role="tab">check_p12.py</button></div>
+<div class="tabpanel" data-group="p12lab" data-tab="t0"><pre data-copy>"""calculator: a calculator built from classes. P12 lab, part 1.
+
+    c = Calculator(10)
+    c.add(5).multiply(2)       each operation returns the calculator itself, so calls can be chained
+    print(c.value)             30
+    print(c.history)           ['+ 5', '* 2']
+    c.undo()
+    print(c)                   Calculator(15)
+
+Check:  python3 check_p12.py
+"""
+import math
+
+
+class Calculator:
+    """Holds a number, and remembers what was done to it."""
+
+    def __init__(self, start=0):
+        self._value = start
+        self._steps = []       # one tuple for each operation: (what was done, the value before it)
+
+    # TODO: a property called value, which returns self._value (with no setter, so that it is read-only)
+
+    # TODO: a property called history, which returns a list of what was done, such as ['+ 5', '* 2']
+
+    def _apply(self, what, new):
+        """Every operation uses this one. Remember the step, change the value to new, and return self."""
+        pass   # TODO
+
+    def add(self, x):
+        return self._apply(f"+ {x}", self._value + x)
+
+    # TODO: subtract(x), multiply(x) and divide(x), recorded as "- 3", "* 3" and "/ 3"
+
+    def undo(self):
+        """Take back the last operation, and return self. If there is none, raise IndexError("nothing to undo")."""
+        pass   # TODO
+
+    # TODO: __repr__, which gives Calculator(15) for a Calculator and EngineeringCalculator(15) for the class
+    #       below, without your writing it twice. (type(self).__name__ is the name of an object's class.)
+
+
+class EngineeringCalculator(Calculator):
+    """A Calculator that can also do:
+      power(n)      to the power n, recorded as "** 3"
+      sqrt()        square root, recorded as "sqrt"; if the value is negative,
+                    raise ValueError("square root of a negative number")
+      parallel(r)   this resistance in parallel with r, v * r / (v + r), recorded as "|| 100"
+    """
+    pass   # TODO: three short methods that use _apply</pre></div>
+<div class="tabpanel" data-group="p12lab" data-tab="t1"><pre data-copy>"""logic: gates, nets and circuits as classes. P12 lab, part 2.
+
+A Net is a wire that is 0 or 1. A Gate reads some nets and drives one. A Circuit owns nets and gates.
+Check:  python3 check_p12.py
+"""
+
+
+class Net:
+    """A wire. Finished."""
+
+    def __init__(self, name):
+        self.name = name
+        self.value = 0
+        self.driver = None          # the Gate that drives it, if any
+
+    def __repr__(self):
+        return f"Net({self.name!r}, {self.value})"
+
+
+class Gate:
+    """The base class of all gates: everything they have in common."""
+
+    def __init__(self, name, inputs, output):
+        """inputs is a list of Nets and output is a Net. Keep all three in attributes of the same names, and make
+        this gate the output net's driver. If that net has a driver already, raise
+        ValueError("net y already has a driver") (with the net's name)."""
+        pass   # TODO
+
+    def logic(self, values):
+        """The output for a list of input values, 0 or 1. Each kind of gate below overrides this. Finished."""
+        raise NotImplementedError("a plain Gate has no logic")
+
+    def evaluate(self):
+        """Work out the output from the inputs' values, put it in the output net's value, and return True
+        if that changed it, or False if it was the same already."""
+        pass   # TODO: call self.logic()
+
+
+# TODO: the kinds of gate. Each needs only logic(), returning 0 or 1.
+#   And, Or, Xor   inherit from Gate. They may have any number of inputs; Xor gives 1 if an odd number are 1.
+#   Nand           inherits from And, and returns the opposite of what super().logic(values) gives
+#   Nor            inherits from Or, in the same way
+#   Not            inherits from Gate. Its __init__ raises ValueError if there is not exactly 1 input,
+#                  and otherwise lets Gate's __init__ do the work.
+
+
+class Circuit:
+    def __init__(self):
+        self.nets = {}              # name -&gt; Net
+        self.gates = []
+
+    def net(self, name):
+        """Return the net with this name. If there is none yet, make it."""
+        pass   # TODO
+
+    def add(self, kind, name, inputs, output):
+        """Make a gate, add it to the circuit, and return it. kind is a class such as Nand; inputs is a list of
+        net names and output is one:   c.add(Nand, "u1", ["a", "b"], "y") """
+        pass   # TODO: a class can be called by any name that refers to it:  kind(...)
+
+    # TODO: make len(circuit) the number of gates
+
+    def settle(self):
+        """Evaluate all the gates again and again, until a round in which none of them changes. If that has not
+        happened after one more round than there are gates, raise RuntimeError("the circuit does not settle")."""
+        pass   # TODO
+
+    def simulate(self, inputs):
+        """inputs is a dictionary such as {"a": 1, "b": 0}. Set those nets, let the circuit settle, and return a
+        dictionary of the values of all its nets. A name that is not a net of this circuit: KeyError."""
+        pass   # TODO</pre></div>
+<div class="tabpanel" data-group="p12lab" data-tab="t2"><pre data-copy>"""demo: circuits built from logic.py. Finished: nothing to change."""
+from calculator import EngineeringCalculator
+from logic import And, Circuit, Nand, Nor, Not, Or, Xor
+
+
+def adder(bits):
+    """A ripple-carry adder: a full adder, five gates, for each bit."""
+    c = Circuit()
+    for i in range(bits):
+        c.add(Xor, f"x{i}", [f"a{i}", f"b{i}"], f"p{i}")
+        c.add(Xor, f"s{i}", [f"p{i}", f"c{i}"], f"sum{i}")
+        c.add(And, f"g{i}", [f"a{i}", f"b{i}"], f"gen{i}")
+        c.add(And, f"h{i}", [f"p{i}", f"c{i}"], f"pro{i}")
+        c.add(Or, f"o{i}", [f"gen{i}", f"pro{i}"], f"c{i + 1}")
+    return c
+
+
+def add(circuit, bits, a, b):
+    ins = {"c0": 0}
+    for i in range(bits):
+        ins[f"a{i}"], ins[f"b{i}"] = a &gt;&gt; i &amp; 1, b &gt;&gt; i &amp; 1
+    out = circuit.simulate(ins)
+    return sum(out[f"sum{i}"] &lt;&lt; i for i in range(bits)) + (out[f"c{bits}"] &lt;&lt; bits)
+
+
+if __name__ == "__main__":
+    four = adder(4)
+    wrong = sum(add(four, 4, a, b) != a + b for a in range(16) for b in range(16))
+    print(f"4-bit adder: {len(four)} gates, 256 additions, {wrong} wrong")
+
+    latch = Circuit()
+    latch.add(Nor, "u1", ["r", "qb"], "q")
+    latch.add(Nor, "u2", ["s", "q"], "qb")
+    for s, r in [(1, 0), (0, 0), (0, 1), (0, 0)]:
+        print(f"latch: s={s} r={r}  q={latch.simulate({'s': s, 'r': r})['q']}")
+
+    ring = Circuit()
+    for i in range(3):
+        ring.add(Not, f"inv{i}", [f"n{i}"], f"n{(i + 1) % 3}")
+    try:
+        ring.settle()
+    except RuntimeError as e:
+        print("ring of 3 inverters:", e)
+
+    print("220 || 330 =", EngineeringCalculator(220).parallel(330).value, "ohms")</pre></div>
+<div class="tabpanel" data-group="p12lab" data-tab="t3"><pre data-copy>#!/usr/bin/env python3
+"""P12 lab checker: makes objects of your classes, uses them, and compares what they do.
+
+usage (in the lab folder):   python3 check_p12.py            checks your programs
+                             python3 check_p12.py solution   checks the reference solutions
+"""
+import importlib.util, itertools, random, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+sys.dont_write_bytecode = True
+ok = fail = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail
+    try:
+        test()
+        detail = ""
+    except Wrong as e:
+        detail = str(e)
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+    return mod
+
+
+K, G = load("calculator"), load("logic")
+
+
+def same(got, want, what):
+    if got != want or type(got) is not type(want) and not isinstance(got, (int, float)):
+        raise Wrong(f"{what}\ngave     {got!r}\nexpected {want!r}")
+
+
+def raises(kind, message, what, f):
+    try:
+        got = f()
+    except kind as e:
+        if message is not None:
+            same(str(e), message, f"{what} raised {kind.__name__}, and its message")
+        return
+    except Exception as e:
+        raise Wrong(f"{what}\nraised   {type(e).__name__}: {e}\nexpected {kind.__name__}")
+    raise Wrong(f"{what}\ngave     {got!r}\nexpected it to raise {kind.__name__}" + (f": {message}" if message else ""))
+
+
+# ---------------------------------------------------------------- part 1: calculator
+def t_arith():
+    c = K.Calculator(10)
+    r = c.add(5)
+    if r is not c:
+        raise Wrong(f"c.add(5) must return c itself, so that calls can be chained; it returned {r!r}")
+    same(c.value, 15, "Calculator(10), add(5), value")
+    same(c.multiply(4).subtract(12).divide(6).value, 8, "... multiply(4).subtract(12).divide(6).value")
+    same(K.Calculator().value, 0, "Calculator().value")
+
+
+def t_readonly():
+    c = K.Calculator(3)
+    try:
+        c.value = 9
+    except AttributeError:
+        return same(c.value, 3, "Calculator(3).value")
+    raise Wrong("c.value = 9 was allowed: make value a property with no setter")
+
+
+def t_history():
+    a, b = K.Calculator(1), K.Calculator(1)
+    a.add(5).multiply(2)
+    b.subtract(1.5)
+    same(a.history, ["+ 5", "* 2"], "history after add(5).multiply(2)")
+    same(b.history, ["- 1.5"], "another calculator's history after subtract(1.5)")
+    a.divide(3)
+    same(a.history, ["+ 5", "* 2", "/ 3"], "history after divide(3) as well")
+
+
+def t_undo():
+    c = K.Calculator(2).add(1).multiply(10)
+    if c.undo() is not c:
+        raise Wrong("undo() must return the calculator itself")
+    same((c.value, c.history), (3, ["+ 1"]), "value and history after add(1).multiply(10).undo() from 2")
+    c.undo()
+    same((c.value, c.history), (2, []), "... and after one more undo()")
+    raises(IndexError, "nothing to undo", "undo() with nothing done", c.undo)
+
+
+def t_zero():
+    c = K.Calculator(7).add(1)
+    raises(ZeroDivisionError, None, "divide(0)", lambda: c.divide(0))
+    same((c.value, c.history), (8, ["+ 1"]), "value and history after divide(0) failed")
+
+
+def t_repr():
+    same(repr(K.Calculator(15)), "Calculator(15)", "repr(Calculator(15))")
+    same(repr(K.EngineeringCalculator(2.5)), "EngineeringCalculator(2.5)", "repr(EngineeringCalculator(2.5))")
+    if "__repr__" in vars(K.EngineeringCalculator):
+        raise Wrong("EngineeringCalculator should inherit __repr__, not have its own")
+
+
+def t_eng():
+    E = K.EngineeringCalculator
+    if not issubclass(E, K.Calculator):
+        raise Wrong("EngineeringCalculator must inherit from Calculator")
+    same(E(3).power(2).value, 9, "EngineeringCalculator(3).power(2).value")
+    same(E(16).sqrt().value, 4.0, "EngineeringCalculator(16).sqrt().value")
+    same(E(200).parallel(200).value, 100.0, "EngineeringCalculator(200).parallel(200).value")
+    c = E(1).add(8).sqrt().power(3).parallel(9)
+    same(c.history, ["+ 8", "sqrt", "** 3", "|| 9"], "its history after add(8).sqrt().power(3).parallel(9)")
+    same(c.undo().undo().value, 3.0, "... and its value after undo() twice")
+    n = E(-4)
+    raises(ValueError, "square root of a negative number", "EngineeringCalculator(-4).sqrt()", n.sqrt)
+    same((n.value, n.history), (-4, []), "its value and history after sqrt() failed")
+
+
+# ---------------------------------------------------------------- part 2: logic
+REF = {"And": lambda v: int(all(v)), "Or": lambda v: int(any(v)), "Xor": lambda v: sum(v) % 2, "Nand": lambda v: int(not all(v)), "Nor": lambda v: int(not any(v)), "Not": lambda v: 1 - v[0]}
+
+
+def t_gate():
+    a, b, y = G.Net("a"), G.Net("b"), G.Net("y")
+    u = G.Gate("u1", [a, b], y)
+    same((u.name, u.inputs == [a, b], u.output is y, y.driver is u), ("u1", True, True, True), "Gate('u1', [a, b], y): its name, whether inputs is [a, b], output is y, and y.driver is the gate")
+    raises(ValueError, "net y already has a driver", "a second gate driving y", lambda: G.Gate("u2", [a], y))
+    if y.driver is not u:
+        raise Wrong("the second gate was refused, but it has still replaced the first as y's driver")
+    raises(NotImplementedError, None, "evaluate() of a plain Gate, which must call self.logic()", u.evaluate)
+
+
+def t_kinds():
+    for name, f in REF.items():
+        if not hasattr(G, name):
+            raise Wrong(f"there is no class {name} yet")
+        for n in ([1] if name == "Not" else [1, 2, 3, 4]):
+            for vals in itertools.product([0, 1], repeat=n):
+                ins = [G.Net(f"i{k}") for k in range(n)]
+                for net, v in zip(ins, vals):
+                    net.value = v
+                y = G.Net("y")
+                g = getattr(G, name)("u", ins, y)
+                want = f(list(vals))
+                got = g.evaluate()
+                same(y.value, want, f"{name} with inputs {list(vals)}: the output net")
+                same(got, bool(want), f"{name} with inputs {list(vals)}: evaluate() for the first time (the output was 0)")
+                same(g.evaluate(), False, f"{name} with inputs {list(vals)}: evaluate() for the second time")
+
+
+def t_family():
+    for child, parent in [("And", "Gate"), ("Or", "Gate"), ("Xor", "Gate"), ("Not", "Gate"), ("Nand", "And"), ("Nor", "Or")]:
+        c, p = getattr(G, child, None), getattr(G, parent)
+        if c is None:
+            raise Wrong(f"there is no class {child} yet")
+        if p not in c.__bases__:
+            raise Wrong(f"{child} must inherit from {parent}")
+        if "evaluate" in vars(c):
+            raise Wrong(f"{child} should inherit evaluate(), not have its own")
+    for c in ("Nand", "Nor"):
+        if "super" not in vars(getattr(G, c))["logic"].__code__.co_names:
+            raise Wrong(f"{c}.logic() should use super().logic(values)")
+    raises(ValueError, None, "a Not with 2 inputs", lambda: G.Not("u", [G.Net("a"), G.Net("b")], G.Net("y")))
+    raises(ValueError, None, "a Not with no inputs", lambda: G.Not("u", [], G.Net("y")))
+
+
+def t_circuit():
+    c = G.Circuit()
+    same(len(c), 0, "len() of an empty Circuit")
+    n = c.net("a")
+    if not isinstance(n, G.Net) or n.name != "a":
+        raise Wrong(f"c.net('a') should return a Net called a; it returned {n!r}")
+    if c.net("a") is not n:
+        raise Wrong("c.net('a') must return the same net the second time, not a new one")
+    g = c.add(G.Nand, "u1", ["a", "b"], "y")
+    if type(g) is not G.Nand or g.inputs != [c.net("a"), c.net("b")] or g.output is not c.net("y"):
+        raise Wrong("c.add(Nand, 'u1', ['a', 'b'], 'y') should return a Nand joined to the circuit's nets a, b and y")
+    c.add(G.Not, "u2", ["y"], "z")
+    same(len(c), 2, "len() of a circuit with two gates")
+    same(len(G.Circuit()), 0, "len() of another, new circuit")
+
+
+rng = random.Random(1212)
+
+
+def t_sim():
+    for _ in range(150):
+        pins = [f"i{k}" for k in range(rng.randint(1, 4))]
+        nets, spec = list(pins), []
+        for k in range(rng.randint(1, 12)):
+            kind = rng.choice(sorted(REF))
+            spec.append((kind, f"u{k}", [rng.choice(nets) for _ in range(1 if kind == "Not" else rng.randint(1, 3))], f"n{k}"))
+            nets.append(f"n{k}")
+        c = G.Circuit()
+        for p in pins:
+            c.net(p)
+        shuffled = spec[:]
+        rng.shuffle(shuffled)                  # the gates are not always in a helpful order
+        for kind, name, ins, out in shuffled:
+            c.add(getattr(G, kind), name, ins, out)
+        for _ in range(4):
+            v = {p: rng.randint(0, 1) for p in pins}
+            want = dict(v)
+            for kind, name, ins, out in spec:
+                want[out] = REF[kind]([want[i] for i in ins])
+            same(c.simulate(v), want, f"a circuit of {shuffled}\nsimulate({v})")
+
+
+def t_unknown():
+    c = G.Circuit()
+    c.add(G.Not, "u", ["a"], "y")
+    raises(KeyError, None, "simulate({'zz': 1}) on a circuit with no net zz", lambda: c.simulate({"zz": 1}))
+
+
+def t_loops():
+    c = G.Circuit()
+    c.add(G.Nor, "u1", ["r", "qb"], "q")
+    c.add(G.Nor, "u2", ["s", "q"], "qb")
+    for s, r, q in [(1, 0, 1), (0, 0, 1), (0, 1, 0), (0, 0, 0)]:
+        same(c.simulate({"s": s, "r": r})["q"], q, f"a latch of two Nors: q when s = {s} and r = {r}")
+    ring = G.Circuit()
+    ring.add(G.Not, "u", ["n"], "n")
+    raises(RuntimeError, "the circuit does not settle", "settle() of an inverter that drives itself", ring.settle)
+
+
+def t_demo():
+    p = subprocess.run([sys.executable, "-B", "demo.py"], cwd=FOLDER, capture_output=True, text=True, timeout=60)
+    if p.stderr:
+        raise Wrong(p.stderr.strip().splitlines()[-1])
+    for s in ("4-bit adder: 20 gates, 256 additions, 0 wrong", "ring of 3 inverters: the circuit does not settle", "220 || 330 = 132.0 ohms"):
+        if s not in p.stdout:
+            raise Wrong(f"the demo should say {s!r}")
+
+
+check("Calculator: arithmetic and chaining", t_arith)
+check("Calculator: value is read-only", t_readonly)
+check("Calculator: history", t_history)
+check("Calculator: undo", t_undo)
+check("Calculator: dividing by zero does no harm", t_zero)
+check("Calculator: repr", t_repr)
+check("EngineeringCalculator", t_eng)
+check("Gate", t_gate)
+check("the six kinds of gate", t_kinds)
+check("the gates' family tree", t_family)
+check("Circuit: net, add, len", t_circuit)
+check("Circuit: simulate (150 random circuits)", t_sim)
+check("Circuit: unknown nets", t_unknown)
+check("Circuit: loops", t_loops)
+check("demo.py runs", t_demo)
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p12s1" data-key="p12-s1"><label for="p12s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p12
+python3 check_p12.py</pre>
+<pre class="mini">FAIL  Calculator: arithmetic and chaining
+      c.add(5) must return c itself, so that calls can be chained; it returned None
+...
+0 passed, 15 failed</pre></div>
+          <div class="step"><input type="checkbox" id="p12s2" data-key="p12-s2"><label for="p12s2">Write calculator.py</label></div>
+          <div class="step-body"><p>Begin with the <code>value</code> property and <code>_apply()</code>. Every operation goes through that one method, so the bookkeeping for <code>history</code> and <code>undo</code> is written only once, and the engineering calculator gets it for nothing. Why does dividing by zero do no harm? Look at what Python works out before it calls <code>_apply()</code>.</p></div>
+          <div class="step"><input type="checkbox" id="p12s3" data-key="p12-s3"><label for="p12s3">Write logic.py, then run the demo</label></div>
+          <div class="step-body"><p>Write it from the top down. In <code>Gate.__init__</code>, check for a second driver <b>before</b> you change anything. <code>evaluate()</code> calls <code>self.logic()</code>, which a plain Gate does not really have: it is section 6's prediction about A and B, put to work. In <code>settle()</code>, evaluate <b>every</b> gate in each round. <code>any(g.evaluate() for g in self.gates)</code> would stop at the first gate that changed, so make a list first.</p>
+<pre data-copy>python3 check_p12.py
+python3 demo.py</pre>
+<pre class="mini">4-bit adder: 20 gates, 256 additions, 0 wrong
+latch: s=1 r=0  q=1
+latch: s=0 r=0  q=1
+latch: s=0 r=1  q=0
+latch: s=0 r=0  q=0
+ring of 3 inverters: the circuit does not settle
+220 || 330 = 132.0 ohms</pre><p>The second and fourth latch lines have the same inputs and different outputs: two NOR gates joined in a loop <b>remember</b>. Three inverters joined in a loop can never agree. On a chip that is a ring oscillator, and it is a useful circuit, but this simulator has no notion of time. Lesson P22 builds one that has.</p><details><summary>Reference solutions (after you have tried)</summary><pre>"""calculator: a calculator built from classes. P12 lab, reference solution."""
+import math
+
+
+class Calculator:
+    def __init__(self, start=0):
+        self._value = start
+        self._steps = []                       # (what was done, the value before it)
+
+    @property
+    def value(self):
+        return self._value
+
+    @property
+    def history(self):
+        return [what for what, before in self._steps]
+
+    def _apply(self, what, new):
+        self._steps.append((what, self._value))
+        self._value = new
+        return self
+
+    def add(self, x):
+        return self._apply(f"+ {x}", self._value + x)
+
+    def subtract(self, x):
+        return self._apply(f"- {x}", self._value - x)
+
+    def multiply(self, x):
+        return self._apply(f"* {x}", self._value * x)
+
+    def divide(self, x):
+        return self._apply(f"/ {x}", self._value / x)
+
+    def undo(self):
+        if not self._steps:
+            raise IndexError("nothing to undo")
+        what, self._value = self._steps.pop()
+        return self
+
+    def __repr__(self):
+        return f"{type(self).__name__}({self._value})"
+
+
+class EngineeringCalculator(Calculator):
+    def power(self, n):
+        return self._apply(f"** {n}", self._value ** n)
+
+    def sqrt(self):
+        if self._value &lt; 0:
+            raise ValueError("square root of a negative number")
+        return self._apply("sqrt", math.sqrt(self._value))
+
+    def parallel(self, r):
+        return self._apply(f"|| {r}", self._value * r / (self._value + r))</pre><pre>"""logic: gates, nets and circuits as classes. P12 lab, reference solution."""
+
+
+class Net:
+    def __init__(self, name):
+        self.name = name
+        self.value = 0
+        self.driver = None
+
+    def __repr__(self):
+        return f"Net({self.name!r}, {self.value})"
+
+
+class Gate:
+    def __init__(self, name, inputs, output):
+        if output.driver is not None:
+            raise ValueError(f"net {output.name} already has a driver")
+        self.name = name
+        self.inputs = inputs
+        self.output = output
+        output.driver = self
+
+    def logic(self, values):
+        raise NotImplementedError("a plain Gate has no logic")
+
+    def evaluate(self):
+        new = self.logic([net.value for net in self.inputs])
+        changed = new != self.output.value
+        self.output.value = new
+        return changed
+
+
+class And(Gate):
+    def logic(self, values):
+        return int(all(values))
+
+
+class Or(Gate):
+    def logic(self, values):
+        return int(any(values))
+
+
+class Xor(Gate):
+    def logic(self, values):
+        return sum(values) % 2
+
+
+class Nand(And):
+    def logic(self, values):
+        return 1 - super().logic(values)
+
+
+class Nor(Or):
+    def logic(self, values):
+        return 1 - super().logic(values)
+
+
+class Not(Gate):
+    def __init__(self, name, inputs, output):
+        if len(inputs) != 1:
+            raise ValueError(f"{name}: a Not gate has 1 input, not {len(inputs)}")
+        super().__init__(name, inputs, output)
+
+    def logic(self, values):
+        return 1 - values[0]
+
+
+class Circuit:
+    def __init__(self):
+        self.nets = {}
+        self.gates = []
+
+    def net(self, name):
+        if name not in self.nets:
+            self.nets[name] = Net(name)
+        return self.nets[name]
+
+    def add(self, kind, name, inputs, output):
+        gate = kind(name, [self.net(n) for n in inputs], self.net(output))
+        self.gates.append(gate)
+        return gate
+
+    def __len__(self):
+        return len(self.gates)
+
+    def settle(self):
+        for _ in range(len(self.gates) + 1):
+            changes = [gate.evaluate() for gate in self.gates]
+            if not any(changes):
+                return
+        raise RuntimeError("the circuit does not settle")
+
+    def simulate(self, inputs):
+        for name, value in inputs.items():
+            self.nets[name].value = value
+        self.settle()
+        return {name: net.value for name, net in self.nets.items()}</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>calculator.py</code> and <code>logic.py</code>, a screenshot of the checker reporting <b>15 passed</b>, and the output of <code>demo.py</code>.</li><li>Add a class <code>Mux</code> to <code>logic.py</code>: inputs a, b and select. Build a 4-to-1 multiplexer from three of them and test all 64 input patterns.</li><li>Draw the family tree of the classes in <code>logic.py</code>. Which of them are related by "is a", and which by "has a"?</li><li>Give <code>Circuit</code> a method <code>area()</code>. Each kind of gate has its own area, as a class attribute, and no <code>if</code> is needed. What is the area of the 4-bit adder?</li><li>Make a class <code>FaultyGate</code> that takes any gate and behaves like it, except that its output is stuck at 1. Put one in the adder. How many of the 256 additions go wrong? Which gate, when stuck, does the most damage?</li><li>Clear Arcade levels 3-4 and 3-5.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>11. Arcade: two more floors of the tower</h2>
+          <p>On the third floor you build a gate out of other gates, and each must count its own uses. On the fourth you extend a class that somebody else wrote.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=3-4" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-4</span><span class="py-badge">Play</span></div><h4>Gate builder</h4><p class="py-line">an XOR object made of four NAND objects</p></a><a class="panel py-card" href="arcade.html?level=3-5" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-5</span><span class="py-badge">Play</span></div><h4>Family business</h4><p class="py-line">subclasses that each know their own area</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=3-4">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>12. Check yourself</h2>
+          <details><summary>1. What is the difference between a class and an object?</summary><p>A class is the description; an object is one thing made from it. <code>Gate</code> is a class, and <code>Gate("u1", 20)</code> is an object.</p></details>
+          <details><summary>2. What is <code>self</code>?</summary><p>The object the method was called on. In <code>u1.describe()</code>, <code>self</code> is <code>u1</code>.</p></details>
+          <details><summary>3. "describe() takes 0 positional arguments but 1 was given." What is missing?</summary><p>The parameter <code>self</code> in <code>def describe(self):</code>. Python always passes the object as the first argument.</p></details>
+          <details><summary>4. When does <code>__init__</code> run?</summary><p>Whenever an object of the class is made.</p></details>
+          <details><summary>5. All your Queue objects share one list. What went wrong?</summary><p>The list is a class attribute. Make it in <code>__init__</code>, as <code>self.jobs = []</code>.</p></details>
+          <details><summary>6. What must you define so that <code>print(x)</code> shows something useful?</summary><p><code>__repr__</code> (or <code>__str__</code>).</p></details>
+          <details><summary>7. <code>Point(1, 2) == Point(1, 2)</code> is False. Why, and how do you change it?</summary><p>Without <code>__eq__</code>, only the very same object counts as equal. Define <code>__eq__</code>, or use a dataclass.</p></details>
+          <details><summary>8. What does a leading underscore, as in <code>self._value</code>, mean?</summary><p>By convention it is private: only the class's own methods should use it. Python does not enforce it.</p></details>
+          <details><summary>9. What is a property good for?</summary><p>It looks like an attribute but runs methods, so you can check values or make an attribute read-only without changing the code that uses it.</p></details>
+          <details><summary>10. What does <code>super().__init__(name)</code> do in a subclass, and what if you leave it out?</summary><p>It runs the parent's constructor. Without it, the attributes that the parent sets are missing.</p></details>
+          <details><summary>11. What is the difference between overriding and overloading? Which does Python have?</summary><p>Overriding: a subclass redefines an inherited method. Overloading: several methods of one name, chosen by their arguments. Python has overriding; for the other it uses default and variable-length arguments.</p></details>
+          <details><summary>12. <code>class D(B, C)</code>, where B and C both inherit from A. In what order does Python look for a method?</summary><p>D, B, C, A, then <code>object</code>: the MRO.</p></details>
+          <details><summary>13. What is polymorphism? Give an example.</summary><p>The same call works for different kinds of object, each in its own way: <code>gate.out(a, b)</code> for And, Or and Xor objects.</p></details>
+          <details><summary>14. A Circuit contains Gates. Should Circuit inherit from Gate?</summary><p>No. A circuit is not a gate; it <b>has</b> gates. Keep them in an attribute (composition).</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p11-files-exceptions.html"><small>← Previous</small>P11 · Files and exceptions</a>
+            <a class="panel" href="index.html#p13" style="text-align:right"><small>Next →</small>P13 · Iterators, generators and decorators (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P12 · Object-oriented Python · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/mrox.js"></script>
+</body>
+</html>
