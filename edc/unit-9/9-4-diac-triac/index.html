@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.4 DIAC and TRIAC</title>
+  <meta name="description" content="DIAC and TRIAC: structure, symbols, V-I characteristics, the four triggering modes, AC power control and the DIAC-TRIAC lamp dimmer. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">DIAC</a></li><li><a href="#s1">DIAC curve</a></li><li><a href="#s2">TRIAC</a></li><li><a href="#s3">Four modes</a></li><li><a href="#s4">AC control</a></li><li><a href="#s5">Lamp dimmer</a></li><li><a href="#s6">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.4</nav>
+        <p class="eyebrow">TOPIC 9.4</p>
+        <h1>DIAC and TRIAC</h1>
+        <p class="subtitle">Switches that conduct in both directions, for controlling AC</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">The DIAC</h2>
+        <div class="prose">
+          <p>An SCR conducts in one direction only, so on AC it uses half of the supply. This topic covers two devices that conduct <strong>both ways</strong>: the DIAC, a small trigger device, and the TRIAC, a power switch.</p>
+          <p>A <strong>DIAC</strong> (diode for alternating current) has two terminals, A<sub>1</sub> and A<sub>2</sub>, and <strong>no gate</strong>. The usual kind has three layers, like a BJT without a base lead, but with both outer layers <strong>doped equally</strong>. So it behaves the same whichever way round it is connected.</p>
+          <p>Whatever the polarity, one junction is forward biased and the other is reverse biased, so the DIAC blocks. When the voltage reaches the <strong>BREAKOVER VOLTAGE V<sub>BO</sub></strong>, about 32 V, the reverse-biased junction breaks down and the DIAC conducts.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Polarity"><button class="btn" type="button" data-p="1" aria-pressed="false">A<sub>2</sub> positive</button><button class="btn" type="button" data-p="-1" aria-pressed="false">A<sub>1</sub> positive</button></div>
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/400" role="img" aria-label="Three-layer NPN structure and symbol of a DIAC. The reverse-biased junction changes with polarity; at breakover, carriers flow through the whole bar."></canvas><div class="counters narrow"><div class="ctr v">Voltage<b id="c0v"></b></div><div class="ctr q">Reverse-biased junction<b id="c0j"></b></div><div class="ctr cur">DIAC<b id="c0s"></b></div></div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A DIAC has two terminals, no gate, and works in both directions.</li><li>It blocks until the voltage reaches V<sub>BO</sub>, about 32 V.</li><li>Its main job is to trigger a TRIAC.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">The V-I characteristic of the DIAC</h2>
+        <div class="prose">
+          <p>The curve is the same in the first and third quadrants. Below V<sub>BO</sub> only a tiny leakage current flows. At V<sub>BO</sub> the current rises and the voltage <strong>drops</strong> by several volts. A rising current with a falling voltage is called <strong>NEGATIVE RESISTANCE</strong>.</p>
+          <p>That drop is what makes the DIAC useful. A capacitor connected to it discharges suddenly, giving a <strong>sharp current pulse</strong>, ideal for firing a gate. The DIAC blocks again when its current falls to nearly zero.</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a1v"><span>Supply voltage</span><output id="a1vo" for="a1v"></output></label><input type="range" id="a1v" min="-60" max="60" step="1" value="0"></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/430" role="img" aria-label="Symmetrical V-I curve of a DIAC. The dot moves along the blocking line to plus or minus the breakover voltage, then jumps to the conducting line."></canvas><div class="counters narrow"><div class="ctr v">DIAC voltage<b id="c1v"></b></div><div class="ctr cur">Current<b id="c1i"></b></div><div class="ctr ">State<b id="c1s"></b></div></div><p class="note9 narrow">Illustrative DIAC with a 1 kΩ series resistor; the leakage is exaggerated.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>The curve is symmetrical: breakover at +V<sub>BO</sub> and −V<sub>BO</sub>.</li><li>After breakover the voltage falls: negative resistance.</li><li>This gives a sharp trigger pulse.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">The TRIAC: structure and working</h2>
+        <div class="prose">
+          <p>A <strong>TRIAC</strong> (triode for alternating current) acts like <strong>two SCRs connected back to back</strong>, in one piece of silicon and with <strong>one gate</strong>. Because either end can be positive, the terminals are not called anode and cathode. They are <strong>MAIN TERMINAL 1 (MT1)</strong>, <strong>MAIN TERMINAL 2 (MT2)</strong> and the <strong>GATE (G)</strong>. Gate voltages and MT2 voltages are measured from MT1.</p>
+          <p>N regions are placed under part of each contact. This makes two PNPN paths side by side, pointing opposite ways. The gate contact touches both a P and an N region, so gate current of <strong>either polarity</strong> can trigger the device.</p>
+          <p>Like an SCR, a TRIAC latches and turns off when its current falls below the holding current. On AC that happens at <strong>every</strong> current zero, twice per cycle.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Polarity"><button class="btn" type="button" data-p="1" aria-pressed="false">MT2 positive</button><button class="btn" type="button" data-p="-1" aria-pressed="false">MT2 negative</button></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/420" role="img" aria-label="Cross-section of a TRIAC with current through its left or right PNPN path, two SCRs back to back, and the TRIAC symbol."></canvas><p class="note9 narrow" id="d2"></p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>TRIAC = two SCRs back to back with one gate.</li><li>Terminals: MT1, MT2 and G.</li><li>It can be triggered by positive or negative gate current.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">V-I characteristic and triggering modes</h2>
+        <div class="prose">
+          <p>The TRIAC curve is the SCR forward curve, repeated in the third quadrant. There is no reverse blocking region. As in an SCR, gate current lowers the breakover voltage.</p>
+          <p>MT2 and the gate can each be positive or negative, which gives <strong>four triggering modes</strong>. The Roman numeral is the quadrant (MT2 positive or negative); the sign is that of the gate.</p>
+          <ul><li><strong>I+</strong> : MT2 positive, gate positive. The most sensitive.</li><li><strong>I−</strong> : MT2 positive, gate negative.</li><li><strong>III−</strong> : MT2 negative, gate negative.</li><li><strong>III+</strong> : MT2 negative, gate positive. The least sensitive, usually avoided.</li></ul>
+          <p>A DIAC trigger circuit uses <strong>I+ and III−</strong>: gate and MT2 always have the same sign.</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Mode"><button class="btn" type="button" data-q="0" aria-pressed="false">I+</button><button class="btn" type="button" data-q="1" aria-pressed="false">I−</button><button class="btn" type="button" data-q="2" aria-pressed="false">III−</button><button class="btn" type="button" data-q="3" aria-pressed="false">III+</button></div><div class="slider"><label for="a3g"><span>Gate current (size)</span><output id="a3go" for="a3g"></output></label><input type="range" id="a3g" min="0" max="40" step="1" value="20"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/430" role="img" aria-label="TRIAC V-I curve in the first and third quadrants, the TRIAC with the polarities of the chosen mode, and bars of the gate current each mode needs."></canvas><div class="counters narrow"><div class="ctr cur">MT2<b id="c3v"></b></div><div class="ctr v">Gate<b id="c3g"></b></div><div class="ctr q">Trigger current needed<b id="c3i"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b3"></span></div><p class="note9 narrow">Illustrative trigger currents; data sheets list them for each quadrant. The dashed line on the bars is your gate current.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>The TRIAC has an off state and an on state in both quadrants I and III.</li><li>Four modes: I+, I−, III−, III+.</li><li>I+ is the most sensitive and III+ the least.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Controlling AC power</h2>
+        <div class="prose">
+          <p>Fire the TRIAC at α in <strong>every</strong> half-cycle, positive and negative. Both halves reach the load, so it gets <strong>twice the power</strong> that one SCR would give at the same α. The load voltage is still AC, with an average of zero, so we describe it by its rms value:</p>
+          <p class="eq">V<sub>rms</sub> = V<sub>s</sub> √[ (π − α + ½ sin 2α) / π ] , &nbsp; P = V<sub>rms</sub><sup>2</sup>/R</p>
+          <p>Here V<sub>s</sub> is the rms supply voltage and α is in radians. At α = 0 the load gets the full supply.</p>
+          <p><strong>Inductive loads need care.</strong> When the current reaches zero, the supply voltage does not, so voltage reappears across the TRIAC suddenly. This dv/dt can turn it straight back on. An RC snubber across the TRIAC prevents it.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a4a"><span>Firing angle α</span><output id="a4ao" for="a4a"></output></label><input type="range" id="a4a" min="0" max="180" step="1" value="60"></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/430" role="img" aria-label="Load voltage with a TRIAC, which uses both half-cycles, above load voltage with one SCR, which uses only the positive half-cycles."></canvas><div class="counters narrow"><div class="ctr v">TRIAC V<sub>rms</sub><b id="c4v"></b></div><div class="ctr mu">TRIAC power<b id="c4p"></b></div><div class="ctr q">One-SCR power<b id="c4s"></b></div></div><p class="note9 narrow">230 V rms supply, 50 Ω load.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A TRIAC controls both half-cycles.</li><li>It gives twice the power of a single SCR at the same α.</li><li>With an inductive load, add a snubber.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">The DIAC-TRIAC lamp dimmer</h2>
+        <div class="prose">
+          <p>This circuit is inside many dimmers and fan regulators:</p>
+          <ol><li>At the start of a half-cycle the TRIAC is off. C charges through the variable resistor R.</li><li>When the capacitor reaches V<sub>BO</sub>, the DIAC breaks over and C discharges into the gate.</li><li>The TRIAC turns on, and the lamp gets the rest of the half-cycle.</li><li>At the current zero the TRIAC turns off, and the same happens with opposite polarity.</li></ol>
+          <p>A <strong>larger R</strong> charges C more slowly, so α is larger and the lamp <strong>dimmer</strong>.</p>
+        </div>
+        <figure class="anim" id="anim5">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a5r"><span>Resistor R</span><output id="a5ro" for="a5r"></output></label><input type="range" id="a5r" min="10" max="400" step="5" value="60"></div>
+          </div>
+          <canvas id="cv5" class="narrow " style="aspect-ratio:600/720" role="img" aria-label="Lamp dimmer circuit with lamp, variable resistor, capacitor, DIAC and TRIAC, above the lamp voltage and the capacitor voltage. The TRIAC fires each time the capacitor reaches plus or minus 32 volts."></canvas><div class="counters narrow"><div class="ctr v">Firing angle α<b id="c5a"></b></div><div class="ctr mu">Lamp power, relative to full<b id="c5p"></b></div></div><p class="note9 narrow">230 V rms, C = 0.1 µF, V<sub>BO</sub> = 32 V. Simplified: when the DIAC fires, C drops to 22 V at once; the lamp resistance is ignored.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>R and C set the delay, the DIAC gives the pulse, the TRIAC switches the lamp.</li><li>The TRIAC fires when the capacitor reaches ±V<sub>BO</sub>.</li><li>Larger R: larger α, dimmer lamp.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s6" aria-labelledby="hd6">
+        <h2 id="hd6">Summary</h2>
+        <div class="prose">
+          <p>The DIAC and the TRIAC extend the SCR idea to both directions of current.</p>
+          <div class="tblw"><table class="cmp9"><tr><th></th><th>SCR</th><th>DIAC</th><th>TRIAC</th></tr><tr><td>Terminals</td><td>A, K, G</td><td>A<sub>1</sub>, A<sub>2</sub></td><td>MT1, MT2, G</td></tr><tr><td>Conducts</td><td>one way</td><td>both ways</td><td>both ways</td></tr><tr><td>Turned on by</td><td>positive gate pulse</td><td>voltage above V<sub>BO</sub></td><td>gate pulse of either sign</td></tr><tr><td>Operates in</td><td>quadrant I</td><td>I and III</td><td>I and III</td></tr><tr><td>Typical use</td><td>rectifiers, very high power</td><td>triggering a TRIAC</td><td>dimmers, fans, heaters</td></tr></table></div>
+          <p>Why not always use a TRIAC? It is made for lower voltages and currents than the biggest SCRs, and it is more easily turned on by dv/dt.</p>
+          <p><strong>Worked example.</strong> A TRIAC controls a 50 Ω heater on 230 V rms with α = 60°. Find the rms load voltage and the power.</p>
+          <p class="eq">V<sub>rms</sub> = 230 √[ (π − π/3 + ½ sin 120°)/π ] = 230 × 0.897 = 206.3 V</p>
+          <p class="eq">P = 206.3<sup>2</sup>/50 = 851 W</p>
+          <p>At full power the heater takes 230<sup>2</sup>/50 = 1058 W, so this is 80 %. Try your own values:</p>
+        </div>
+        <div class="narrow"><div class="ctrls"><div class="slider"><label for="a6v"><span>Supply</span><output id="a6vo" for="a6v"></output></label><input type="range" id="a6v" min="12" max="240" step="1" value="230"></div><div class="slider"><label for="a6r"><span>Load R</span><output id="a6ro" for="a6r"></output></label><input type="range" id="a6r" min="5" max="200" step="1" value="50"></div><div class="slider"><label for="a6a"><span>Firing angle α</span><output id="a6ao" for="a6a"></output></label><input type="range" id="a6a" min="0" max="180" step="1" value="60"></div></div><div class="counters narrow"><div class="ctr v">V<sub>rms</sub><b id="c6v"></b></div><div class="ctr cur">I<sub>rms</sub><b id="c6i"></b></div><div class="ctr mu">Power<b id="c6p"></b></div><div class="ctr ">Of full power<b id="c6f"></b></div></div></div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>V<sub>rms</sub> = V<sub>s</sub> √[(π − α + ½ sin 2α)/π]</li><li>P = V<sub>rms</sub><sup>2</sup>/R</li><li>DIAC conducts when |V| reaches V<sub>BO</sub></li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>DIAC: no gate, breaks over at ±V<sub>BO</sub>.</li><li>TRIAC: two SCRs back to back with one gate.</li><li>Together they make a simple AC power control.</li><li>Next, topic 9.5 covers the UJT, a device made for timing and triggering.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-3-scr-phase-control/index.html"><small>← Previous</small>9.3 SCR Phase Control</a>
+        <a class="next" href="../index.html"><small>Next →</small>9.5 UJT: Structure and Characteristics (coming soon)</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+  function acSrc(c, x, y, col) { circ(c, x, y, 22, '#141b2b', col || C.gm, 2.4); const p = []; for (let k = -12; k <= 12; k++) p.push([x + k, y - 8 * Math.sin(k / 12 * Math.PI)]); pline(c, p, col || C.gm, 2); }
+  // SCR pointing up: anode lead at (x, y + 32), cathode lead at (x, y - 32)
+  function scrUp(c, x, y, col, g) { line(c, x, y - 32, x, y + 32, col, 2.4); poly(c, [[x - 15, y + 12], [x + 15, y + 12], [x, y - 12]], '#141b2b', col, 2.4); line(c, x - 15, y - 12, x + 15, y - 12, col, 2.8); pline(c, [[x - 3, y - 12], [x - 16, y - 26], [x - 28, y - 26]], g ? C.v : col, g ? 3.4 : 2.2); }
+  // vertical diode at (x, y); up = current flows upwards
+  function dio(c, x, y, up, col) { const s = up ? -1 : 1; poly(c, [[x - 13, y - 10 * s], [x + 13, y - 10 * s], [x, y + 10 * s]], '#141b2b', col, 2.2); line(c, x - 13, y + 10 * s, x + 13, y + 10 * s, col, 2.6); }
+
+  const PI = Math.PI, VM = 230 * Math.SQRT2, rad = d => d * PI / 180, sd = d => Math.sin(rad(d));
+  // n = 1 half-wave, 2 full-wave; a in degrees; values relative to the peak VM
+  const vdc = (a, n) => n * (1 + Math.cos(rad(a))) / (2 * PI);
+  const vrms = (a, n) => Math.sqrt(Math.max(0, n * (PI - rad(a) + Math.sin(2 * rad(a)) / 2) / (4 * PI)));
+  const pfrac = a => { const q = vrms(a, 1); return q * q * 4; };
+  const fW = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : w >= 10 ? w.toFixed(0) + ' W' : w.toFixed(1) + ' W';
+  const DEG = [0, 90, 180, 270, 360, 450, 540, 630, 720], dl = v => v % 180 ? '' : v + '°';
+  // Curve f(deg) over 0..720 with a fill to zero
+  function wave(c, P, f, col, fill, lw) { const p = []; for (let d = 0; d <= 720; d += 0.75) p.push([P.X(d), P.Y(f(d))]); if (fill) poly(c, p.concat([[P.X(720), P.Y(0)], [P.X(0), P.Y(0)]]), fill); pline(c, p, col, lw || 2.5); }
+
+  const DOWN = C.cur, UP = C.tan;   // colours of the two current directions
+  // DIAC symbol, leads at (x, y -/+ 45). d = 1 current downwards, -1 upwards, 0 off
+  function diacSym(c, x, y, d, col) {
+    const k = d > 0 ? DOWN : d < 0 ? UP : (col || C.wire);
+    line(c, x, y - 45, x, y - 16, k, 2.4); line(c, x, y + 16, x, y + 45, k, 2.4);
+    poly(c, [[x - 28, y - 16], [x, y - 16], [x - 14, y + 16]], d > 0 ? DOWN : '#141b2b', k, 2.2); poly(c, [[x, y + 16], [x + 28, y + 16], [x + 14, y - 16]], d < 0 ? UP : '#141b2b', k, 2.2);
+    line(c, x - 30, y - 16, x + 30, y - 16, k, 2.8); line(c, x - 30, y + 16, x + 30, y + 16, k, 2.8);
+  }
+  // TRIAC: MT2 on top, MT1 below, gate lead ends at (x - 60, y + 45)
+  function triacSym(c, x, y, d, gcol) { diacSym(c, x, y, d); pline(c, [[x - 14, y + 16], [x - 34, y + 45], [x - 60, y + 45]], gcol || C.wire, gcol ? 3.2 : 2.4); }
+  const prms = a => Math.sqrt(pfrac(a) / 2);   // both half-cycles, relative to VM
+
+  /* =========================================================
+     0. DIAC: structure and symbol
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 400), root = $('anim0'), x0 = 110, x1 = 230, LY = [[60, 140, NCOL, 'N'], [140, 250, PCOL, 'P'], [250, 330, NCOL, 'N']];
+    let m, t, dots, A; const u = () => clamp(t / 4, 0, 1), on = () => t >= 4;
+    function upd() { segSel(root, 'p', m); $('c0v').textContent = on() ? 'falls to about 22 V' : Math.round(32 * u()) + ' V'; $('c0j').textContent = on() ? 'broken down' : m > 0 ? 'the lower one' : 'the upper one'; $('c0s').textContent = on() ? 'conducting' : 'blocking'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const o = on(), xm = 170, f = u(), col = m > 0 ? DOWN : UP;
+      line(c, xm, 20, xm, 54, o ? col : C.wire, 2.6); line(c, xm, 336, xm, 370, o ? col : C.wire, 2.6);
+      subs(c, [['A', '2'], [m > 0 ? '  +' : '  −', '']], xm + 12, 30, C.text, 14, 'left'); subs(c, [['A', '1'], [m > 0 ? '  −' : '  +', '']], xm + 12, 362, C.text, 14, 'left');
+      LY.forEach(l => { c.fillStyle = l[2]; c.fillRect(x0, l[0], x1 - x0, l[1] - l[0]); txt(c, l[3], x0 - 14, (l[0] + l[1]) / 2, '#fff', 15, 700, 'right'); }); c.fillStyle = '#90a4ae'; c.fillRect(x0, 54, x1 - x0, 6); c.fillRect(x0, 330, x1 - x0, 6);
+      // A2 (top N) positive: the top junction is reverse biased when the top is positive
+      const rj = m > 0 ? 140 : 250, fj = m > 0 ? 250 : 140, w = o ? 24 : 18 + 44 * f, z = [rj - w / 2, rj + w / 2];
+      c.fillStyle = '#39404f'; c.fillRect(x0, z[0], x1 - x0, z[1] - z[0]); c.fillRect(x0, fj - 3, x1 - x0, 6);
+      txt(c, o ? 'breakdown' : 'reverse biased', x1 + 12, rj, C.q, 12, 700); txt(c, 'forward biased', x1 + 12, fj, C.muted, 12, 700);
+      const n = o ? dots.length : Math.round(3 * f); for (let k = 0; k < n; k++) { const d = dots[k], s = (d.u + t * d.s) % 1, dn = (m > 0) === !!d.h; circ(c, d.x, o ? (dn ? 64 + s * 262 : 326 - s * 262) : (dn ? z[0] + s * (z[1] - z[0]) : z[1] - s * (z[1] - z[0])), 3.5, d.h ? HO : EL); }
+      diacSym(c, 490, 195, o ? m : 0); subs(c, [['A', '2']], 506, 152, C.text, 14, 'left'); subs(c, [['A', '1']], 506, 240, C.text, 14, 'left'); txt(c, 'symbol', 490, 276, C.muted, 12, 600, 'center');
+      txt(c, o ? 'conducting' : 'blocking', 490, 100, o ? col : C.muted, 15, 700, 'center'); cv.wm(c);
+    }
+    const o = { reset() { m = 1; t = RM ? 4.5 : 0; dots = []; for (let k = 0; k < 44; k++) dots.push({ x: x0 + 8 + 104 * ((k * 0.618034) % 1), u: Math.random(), s: rnd(0.3, 0.6), h: k % 2 }); upd(); }, step(dt) { t += dt; if (t > 6.5) { t = 0; m = -m; } upd(); }, draw: draw };
+    A = new Anim('anim0', o); root.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { m = +b.dataset.p; t = A.playing ? 0 : 4.5; upd(); }));
+  })();
+
+  /* =========================================================
+     1. DIAC V-I curve. Illustrative: VBO = 32 V, on-state 22 V + 20 Ω, series resistor 1 kΩ, drops out below 2 mA
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 430), sv = $('a1v'), P = mkP(40, 560, 30, 400, -50, 50, -45, 45); let t, st, A;
+    function calc() { const v = +sv.value, s = Math.sign(v), a = Math.abs(v); if (st !== s && st) st = 0; if (!st && a >= 32) st = s; if (st && a < 24) st = 0; return st ? { i: s * (a - 22) / 1.02, v: s * (22 + 0.02 * (a - 22) / 1.02) } : { i: v / 400, v: v - v / 400 }; }
+    function upd() { const q = calc(); $('a1vo').textContent = Math.round(sv.value) + ' V'; $('c1v').textContent = q.v.toFixed(1) + ' V'; $('c1i').textContent = st ? q.i.toFixed(1) + ' mA' : '≈ 0'; $('c1s').textContent = st ? 'conducting' : 'blocking'; if (A) A.dirty = true; return q; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = calc(), X = P.X, Y = P.Y;
+      arrow(c, 20, Y(0), 585, Y(0), C.muted, 1.5, 9); arrow(c, X(0), 415, X(0), 16, C.muted, 1.5, 9); txt(c, 'V', 585, Y(0) + 22, C.muted, 13, 700, 'right'); txt(c, 'I', X(0) + 12, 24, C.muted, 13, 700);
+      [1, -1].forEach(s => { const L = s > 0 ? DOWN : UP; pline(c, [[X(0), Y(0)], [X(s * 32), Y(s * 0.6)]], C.v, 2.8); pline(c, [[X(s * 32), Y(s * 0.6)], [X(s * 22), Y(s * 10)]], C.q, 2, [6, 4]); pline(c, [[X(s * 22), Y(s * 2)], [X(s * 22.9), Y(s * 43)]], L, 2.8); line(c, X(s * 32), Y(0) - 6, X(s * 32), Y(0) + 6, C.q, 2); subs(c, [[s > 0 ? 'V' : '−V', 'BO']], X(s * 35), Y(0) + s * 30, C.q, 14, 'center'); });
+      txt(c, 'blocking', X(0) + 12, Y(0) + 24, C.v, 12, 700); txt(c, 'conducting', X(25), Y(36), DOWN, 12, 700); txt(c, 'conducting', X(-25), Y(-36), UP, 12, 700, 'right'); qDot(c, X(clamp(q.v, -50, 50)), Y(q.i)); cv.wm(c);
+    }
+    const o = { reset() { t = 0; st = 0; sv.value = RM ? 25 : 0; upd(); }, step(dt) { t += dt; sv.value = 60 * Math.sin(t * 0.7); upd(); }, draw: draw };
+    A = new Anim('anim1', o); sv.addEventListener('input', () => { A.setPlaying(false); upd(); });
+  })();
+
+  /* =========================================================
+     2. TRIAC: structure, two-SCR equivalent, symbol
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 420), root = $('anim2'); let m, t, A;
+    function upd() { segSel(root, 'p', m); $('d2').textContent = m > 0 ? 'MT2 positive: current flows down the left half, through P, N, P, N. This is the first SCR.' : 'MT2 negative: current flows up the right half, through P, N, P, N. This is the second SCR.'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const x0 = 70, x1 = 250, xm = 160, col = m > 0 ? DOWN : UP, ph = (t * 1.2) % 1;
+      const box = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h); };
+      box(x0, 80, 180, 70, PCOL); box(x0, 150, 180, 100, NCOL); box(x0, 250, 180, 80, PCOL);
+      box(xm, 80, 90, 34, NCOL); box(x0 + 40, 296, 50, 34, NCOL); box(x0, 296, 24, 34, NCOL);   // N regions at MT2, MT1 and the gate
+      box(x0, 72, 180, 8, '#90a4ae'); box(x0 + 48, 330, 132, 8, '#90a4ae'); box(x0, 330, 32, 8, C.v);
+      line(c, xm, 72, xm, 34, C.wire, 2.6); line(c, 190, 338, 190, 380, C.wire, 2.6); line(c, x0 + 14, 338, x0 + 14, 372, C.v, 2.6);
+      txt(c, m > 0 ? 'MT2 +' : 'MT2 −', xm + 12, 42, C.text, 13, 700); txt(c, m > 0 ? 'MT1 −' : 'MT1 +', 202, 376, C.text, 13, 700); txt(c, 'G', x0 + 2, 376, C.v, 14, 700, 'right');
+      txt(c, 'P', x0 - 10, 115, '#fff', 14, 700, 'right'); txt(c, 'N', x0 - 10, 200, '#fff', 14, 700, 'right'); txt(c, 'P', x0 - 10, 272, '#fff', 14, 700, 'right'); txt(c, 'N', xm + 70, 97, '#fff', 13, 700, 'center'); txt(c, 'N', x0 + 65, 313, '#fff', 13, 700, 'center');
+      // conduction path
+      const p = m > 0 ? [[x0 + 58, 84], [x0 + 58, 328]] : [[215, 328], [215, 84]]; c.globalAlpha = 0.25; line(c, p[0][0], p[0][1], p[1][0], p[1][1], col, 34); c.globalAlpha = 1; flow(c, path(p), ph, 30, col, 5);
+      // two SCRs back to back
+      const xa = 340, xb = 420, xc = 380; pline(c, [[xa, 165], [xa, 130], [xb, 130], [xb, 165]], C.wire, 2.4); pline(c, [[xa, 255], [xa, 290], [xb, 290], [xb, 255]], C.wire, 2.4); line(c, xc, 100, xc, 130, C.wire, 2.4); line(c, xc, 290, xc, 320, C.wire, 2.4);
+      const s1 = m > 0 ? DOWN : C.wire, s2 = m < 0 ? UP : C.wire; line(c, xa, 160, xa, 260, s1, 2.4); poly(c, [[xa - 18, 194], [xa + 18, 194], [xa, 224]], m > 0 ? DOWN : '#141b2b', s1, 2.2); line(c, xa - 18, 224, xa + 18, 224, s1, 2.8); pline(c, [[xa - 4, 224], [xa - 22, 246]], s1, 2.2);
+      line(c, xb, 160, xb, 260, s2, 2.4); poly(c, [[xb - 18, 224], [xb + 18, 224], [xb, 194]], m < 0 ? UP : '#141b2b', s2, 2.2); line(c, xb - 18, 194, xb + 18, 194, s2, 2.8); pline(c, [[xb + 4, 194], [xb + 22, 172]], s2, 2.2);
+      txt(c, 'two SCRs', xc, 346, C.muted, 12, 600, 'center'); txt(c, '=', 470, 210, C.text, 22, 700, 'center');
+      triacSym(c, 550, 210, m, C.v); txt(c, 'MT2', 550, 150, C.text, 12, 700, 'center'); txt(c, 'MT1', 550, 272, C.text, 12, 700, 'center'); txt(c, 'G', 490, 274, C.v, 13, 700, 'center'); txt(c, 'TRIAC', 540, 346, C.muted, 12, 600, 'center'); cv.wm(c);
+    }
+    const o = { reset() { m = 1; t = 0; upd(); }, step(dt) { const k = Math.floor(t / 4); t += dt; if (Math.floor(t / 4) !== k) { m = -m; upd(); } }, draw: draw };
+    A = new Anim('anim2', o); root.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { m = +b.dataset.p; t = 0; upd(); }));
+  })();
+
+  /* =========================================================
+     3. TRIAC V-I curve and the four triggering modes (illustrative trigger currents)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 430), root = $('anim3'), sg = $('a3g'); let k, t, A, p;
+    const Q = [{ n: 'I+', v: 1, g: 1, i: 10 }, { n: 'I−', v: 1, g: -1, i: 15 }, { n: 'III−', v: -1, g: -1, i: 15 }, { n: 'III+', v: -1, g: 1, i: 30 }];
+    const hit = () => +sg.value >= Q[k].i;
+    function upd() { const q = Q[k]; segSel(root, 'q', k); $('a3go').textContent = sg.value + ' mA'; $('c3v').textContent = q.v > 0 ? 'positive' : 'negative'; $('c3g').textContent = q.g > 0 ? 'positive' : 'negative'; $('c3i').textContent = q.i + ' mA'; const b = $('b3'); b.className = 'bdg ' + (hit() ? 'r-sat' : 'r-bad'); b.textContent = hit() ? 'Triggers' : 'Does not trigger: more gate current needed'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const X = 190, Y = 200, q = Q[k], h = hit(), col = q.v > 0 ? DOWN : UP;
+      arrow(c, 15, Y, 370, Y, C.muted, 1.5, 9); arrow(c, X, 385, X, 14, C.muted, 1.5, 9); subs(c, [['V', 'MT2']], 372, Y + 24, C.muted, 12, 'right'); txt(c, 'I', X - 14, 24, C.muted, 13, 700, 'right');
+      c.fillStyle = 'rgba(255,255,255,.04)'; c.fillRect(q.v > 0 ? X : 20, q.v > 0 ? 30 : Y, 160, 170);
+      [1, -1].forEach(s => { pline(c, [[X, Y], [X + s * 130, Y - s * 6], [X + s * 142, Y - s * 14]], C.v, 2.4); pline(c, [[X + s * 142, Y - s * 14], [X + s * 18, Y - s * 80]], 'rgba(255,138,101,.7)', 1.8, [6, 4]); pline(c, [[X + s * 12, Y - s * 24], [X + s * 24, Y - s * 160]], s > 0 ? DOWN : UP, 2.6); });
+      subs(c, [['V', 'BO']], X + 142, Y - 44, C.q, 12, 'center'); subs(c, [['−V', 'BO']], X - 138, Y + 46, C.q, 12, 'center'); txt(c, 'I', X + 110, 56, C.muted, 18, 700, 'center'); txt(c, 'III', X - 110, 350, C.muted, 18, 700, 'center');
+      qDot(c, q.v > 0 ? lerp(X + 80, X + 20, p) : lerp(X - 80, X - 20, p), q.v > 0 ? lerp(Y - 4, Y - 118, p) : lerp(Y + 4, Y + 118, p));
+      txt(c, 'mode ' + q.n, 490, 34, col, 17, 700, 'center'); triacSym(c, 500, 165, h ? q.v : 0, C.v); txt(c, q.v > 0 ? 'MT2 +' : 'MT2 −', 500, 102, C.text, 13, 700, 'center'); txt(c, q.v > 0 ? 'MT1 −' : 'MT1 +', 500, 232, C.text, 13, 700, 'center'); txt(c, q.g > 0 ? 'G +' : 'G −', 430, 188, C.v, 13, 700, 'right');
+      if (q.g > 0) arrow(c, 408, 222, 448, 222, C.v, 2.4, 9); else arrow(c, 448, 222, 408, 222, C.v, 2.4, 9);
+      Q.forEach((z, j) => { const x = 395 + j * 48, H = z.i * 2; c.fillStyle = j === k ? C.v : '#39404f'; c.fillRect(x, 355 - H, 34, H); txt(c, z.n, x + 17, 369, j === k ? C.v : C.muted, 11, 700, 'center'); });
+      const yy = 355 - sg.value * 2; line(c, 388, yy, 580, yy, C.cur, 2, [5, 3]); cv.wm(c);
+    }
+    const o = { reset() { k = 0; t = 0; p = RM ? 1 : 0; sg.value = 20; upd(); }, step(dt) { t += dt; if (t > 4) { t = 0; k = (k + 1) % 4; p = 0; upd(); } const tg = hit() && t > 1 ? 1 : 0; p += (tg - p) * (1 - Math.exp(-dt * 7)); }, draw: draw };
+    A = new Anim('anim3', o); const set = () => { if (!A.playing) p = hit() ? 1 : 0; upd(); }; sg.addEventListener('input', set);
+    root.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { k = +b.dataset.q; t = -1e9; p = hit() ? 1 : 0; A.setPlaying(false); set(); }));
+  })();
+
+  /* =========================================================
+     4. AC power control: TRIAC against a single SCR, 230 V rms, 50 Ω
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 430), sa = $('a4a'), R = 50; let t, A;
+    const PP = [[44, 170], [226, 352]].map(y => mkP(70, 568, y[0], y[1], 0, 720, -1.1, 1.1)), F = [d => d % 180 >= +sa.value ? sd(d) : 0, d => d % 360 >= +sa.value && d % 360 < 180 ? sd(d) : 0];
+    function upd() { const a = +sa.value, v = VM * prms(a); $('a4ao').textContent = a + '°'; $('c4v').textContent = v.toFixed(1) + ' V'; $('c4p').textContent = fW(v * v / R); $('c4s').textContent = fW(v * v / R / 2); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      PP.forEach((P, k) => { frame(c, P, DEG, [-1, 0, 1], k ? dl : null, v => (325 * v).toFixed(0), k ? [['ωt', '']] : null, [[k ? 'One SCR: load voltage (V)' : 'TRIAC: load voltage (V)', '']]); line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2); wave(c, P, sd, 'rgba(79,195,247,.35)', null, 1.6); wave(c, P, F[k], k ? C.v : C.cur, k ? 'rgba(255,213,79,.2)' : 'rgba(129,199,132,.25)'); line(c, P.X(t), P.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(F[k](t)), 6); }); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 120 : 0; sa.value = 60; upd(); }, step(dt) { t = (t + dt * 100) % 720; }, draw: draw };
+    A = new Anim('anim4', o); sa.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     5. Lamp dimmer. C = 0.1 µF charges through R; the DIAC fires at 32 V and C drops to 22 V;
+        while the TRIAC is on, C discharges through R. Load resistance neglected.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv5', 600, 720), sr = $('a5r'), P = mkP(70, 568, 350, 470, 0, 720, -1.1, 1.1), PC = mkP(70, 568, 530, 630, 0, 720, -42, 42); let t, w, al, A;
+    function solve() {
+      const tau = sr.value * 1e3 * 1e-7, st = 0.25, dt = st / 18000, N = 1440; let x = 0, on = false; w = []; al = null;
+      for (let k = 0; k <= 22 * N; k++) {
+        const d = (k % N) * st, v = VM * sd(d); let f = false; if (k % 720 === 0) on = false;
+        x += ((on ? 0 : v) - x) / tau * dt; if (!on && Math.abs(x) >= 32 && x * v > 0) { on = true; f = true; x = Math.sign(x) * 22; if (k >= 20 * N && d < 180) al = d; }
+        if (k >= 20 * N) w.push({ v: on ? v / VM : 0, x: x, on: on, f: f, s: Math.sign(v) });
+      }
+    }
+    const at = d => w[Math.min(w.length - 1, Math.round(d * 4))];
+    function upd(q) { if (q) solve(); $('a5ro').textContent = sr.value + ' kΩ'; $('c5a').textContent = al === null ? 'does not fire' : al.toFixed(0) + '°'; $('c5p').textContent = al === null ? '0 %' : (100 * pfrac(al)).toFixed(pfrac(al) < 0.1 ? 1 : 0) + ' %'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = at(t), dr = q.on ? q.s : 0, b = al === null ? 0 : pfrac(al), yt = 50, yb = 280, xb = 320, yg = 195, xs = 480; let fr = false; for (let k = 0; k < 8 && !fr; k++) fr = at(Math.max(0, t - k)).f;
+      pline(c, [[xs, 105], [xs, yt], [90, yt], [90, yb], [xs, yb], [xs, 195]], C.wire, 2.4); acSrc(c, 90, 165);
+      c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 46 * b; circ(c, 200, yt, 24, '#141b2b'); circ(c, 200, yt, 24, 'rgba(255,213,79,' + (0.06 + 0.94 * Math.pow(b, 0.7)).toFixed(3) + ')'); c.restore(); circ(c, 200, yt, 24, null, C.wire, 2); line(c, 184, yt - 16, 216, yt + 16, C.wire, 2); line(c, 184, yt + 16, 216, yt - 16, C.wire, 2); txt(c, 'lamp', 200, yt + 44, C.muted, 12, 600, 'center');
+      line(c, xb, yt, xb, 228, C.wire, 2.4); res(c, xb, 120, 60, C.v); line(c, xb - 22, 148, xb + 22, 92, C.v, 2); txt(c, 'R', xb - 32, 120, C.v, 14, 700, 'right'); circ(c, xb, yt, 4, C.wire); circ(c, xb, yg, 4, C.wire);
+      c.fillStyle = '#141b2b'; line(c, xb - 20, 228, xb + 20, 228, C.gm, 4); line(c, xb - 20, 242, xb + 20, 242, C.gm, 4); line(c, xb, 242, xb, yb, C.wire, 2.4); txt(c, 'C', xb - 32, 235, C.gm, 14, 700, 'right');
+      line(c, xb, yg, 335, yg, C.wire, 2.4); line(c, 405, yg, 420, yg, fr ? C.v : C.wire, 2.4); c.save(); c.translate(370, yg); c.rotate(-PI / 2); c.scale(0.8, 0.8); diacSym(c, 0, 0, fr ? q.s : 0); c.restore(); txt(c, 'DIAC', 395, yg + 46, fr ? C.v : C.muted, 12, 700, 'center');
+      triacSym(c, xs, 150, dr, fr ? C.v : null); txt(c, 'TRIAC', xs + 40, 150, dr > 0 ? DOWN : dr < 0 ? UP : C.muted, 12, 700);
+      if (dr) { const lp = [[90, 142], [90, yt], [xs, yt], [xs, yb], [90, yb], [90, 188]]; flow(c, path(dr > 0 ? lp : lp.reverse()), (t / 40) % 1, 42, dr > 0 ? DOWN : UP); }
+      frame(c, P, DEG, [-1, 0, 1], null, v => (325 * v).toFixed(0), null, [['Lamp voltage (V)', '']]); line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2); wave(c, P, sd, 'rgba(79,195,247,.35)', null, 1.6); wave(c, P, d => at(d).v, C.cur, 'rgba(129,199,132,.25)');
+      frame(c, PC, DEG, [-32, 0, 32], dl, v => v.toFixed(0), [['ωt', '']], [['Capacitor voltage (V)', '']]); [-32, 32].forEach(v => line(c, PC.l, PC.Y(v), PC.r, PC.Y(v), C.q, 1.6, [6, 4])); line(c, PC.l, PC.Y(0), PC.r, PC.Y(0), C.muted, 1.2); wave(c, PC, d => at(d).x, C.gm);
+      line(c, P.X(t), P.t, P.X(t), PC.b, 'rgba(255,255,255,.35)', 1, [3, 3]); qDot(c, P.X(t), P.Y(q.v), 6); qDot(c, PC.X(t), PC.Y(q.x), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 120 : 0; sr.value = 60; upd(true); }, step(dt) { t = (t + dt * 80) % 720; }, draw: draw };
+    A = new Anim('anim5', o); sr.addEventListener('input', () => upd(true));
+  })();
+
+  /* ---------- 6. Calculator ---------- */
+  (function () {
+    const v = $('a6v'), r = $('a6r'), a = $('a6a');
+    function upd() { const al = +a.value, R = +r.value, q = v.value * Math.SQRT2 * prms(al); $('a6vo').textContent = v.value + ' V rms'; $('a6ro').textContent = R + ' Ω'; $('a6ao').textContent = al + '°'; $('c6v').textContent = q.toFixed(1) + ' V'; $('c6i').textContent = (q / R).toFixed(2) + ' A'; $('c6p').textContent = fW(q * q / R); $('c6f').textContent = (100 * pfrac(al)).toFixed(1) + ' %'; }
+    [v, r, a].forEach(x => x.addEventListener('input', upd)); upd();
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
