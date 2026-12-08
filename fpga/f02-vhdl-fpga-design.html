@@ -1,0 +1,1096 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F02 · VHDL for FPGA design · OpenSilicon Lab</title>
+  <meta name="description" content="VHDL for engineers who know Verilog: entities and architectures, std_logic and numeric_std, processes, signals and variables, state machines, generics and generate, self-checking testbenches, and mixed VHDL/Verilog designs, with live simulations and a UART lab verified in GHDL, Yosys and nextpnr.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="fpga">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-fpga" class="active">FPGA Engineering</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-fpga">FPGA Engineering</a> › FPGA fundamentals</div>
+      <h1>F02 · VHDL for FPGA design</h1>
+      <p class="lede">You already know how to design hardware in Verilog (D03, D04). This module teaches you to do it in VHDL, the other language that FPGA job postings ask for, and the usual one in defence, aerospace, space and much of European industry. The hardware is the same; the language is stricter. It makes you say what your bits mean, and refuses to compile when you have not. You will write a UART receiver and a state machine, test them in GHDL, join them to a Verilog transmitter, and build the bitstream.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: GHDL + Yosys + nextpnr + Icarus</span><span>Prerequisites: D03, D04, F01</span><span>Leads to: F03</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#entity">Entity, architecture, libraries</a></li>
+          <li><a href="#types">std_logic and numeric_std</a></li>
+          <li><a href="#process">Processes, signals, variables</a></li>
+          <li><a href="#fsm">State machines</a></li>
+          <li><a href="#generic">Generics and generate</a></li>
+          <li><a href="#tb">Testbenches</a></li>
+          <li><a href="#mixed">Mixed Verilog and VHDL</a></li>
+          <li><a href="#lab">Lab: a UART receiver</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="entity">
+          <h2>1. Entity, architecture, libraries</h2>
+          <p>A VHDL block has two parts. The <b>entity</b> is the outside: its name and ports. The <b>architecture</b> is the inside. One entity may have several architectures, for example one to synthesise and a quick model for simulation. Here is a complete 4-bit register:</p>
+<pre data-copy>library ieee;                                  <span class="c">-- the standard library</span>
+use ieee.std_logic_1164.all;                   <span class="c">-- std_logic and std_logic_vector</span>
+
+entity reg4 is                                 <span class="c">-- the outside</span>
+  port (
+    clk : in  std_logic;
+    d   : in  std_logic_vector(3 downto 0);
+    q   : out std_logic_vector(3 downto 0)     <span class="c">-- no semicolon after the last port</span>
+  );
+end entity;
+
+architecture rtl of reg4 is                    <span class="c">-- the inside</span>
+  signal r : std_logic_vector(3 downto 0);     <span class="c">-- declarations go before begin</span>
+begin
+  process (clk)                                <span class="c">-- logic goes after it</span>
+  begin
+    if rising_edge(clk) then
+      r &lt;= d;
+    end if;
+  end process;
+
+  q &lt;= r;
+end architecture;</pre>
+          <div class="theory">
+            <div class="panel"><h4>Everything is declared</h4>
+              <p>A Verilog module may use a wire it never declared. VHDL may not. Signals, types, constants and components are declared between <code>is</code> and <code>begin</code>; the logic comes after <code>begin</code>. All the statements there run <b>at the same time</b>, as with <code>assign</code> and <code>always</code>.</p></div>
+            <div class="panel"><h4>Libraries</h4>
+              <p>Almost nothing is built in: even <code>std_logic</code> comes from a library. Start every file with <code>library ieee;</code> and two <code>use</code> lines, for <code>std_logic_1164</code> and <code>numeric_std</code>. Your own compiled files are in a library called <code>work</code>, which needs no declaration.</p></div>
+            <div class="panel"><h4>Small print</h4>
+              <p>VHDL ignores upper and lower case: <code>CLK</code> and <code>clk</code> are one signal. Comments begin with <code>--</code>. <code>&lt;=</code> assigns a signal, <code>:=</code> assigns a variable or gives an initial value, <code>=</code> compares, and <code>/=</code> means "not equal".</p></div>
+          </div>
+          <div class="callout tip"><b>Which VHDL?</b> The standard has editions: 1993, 2002, 2008 and 2019. This module uses <b>VHDL-2008</b>, which all current tools support well, though you may have to ask for it: <code>--std=08</code> in GHDL, or a file type of "VHDL 2008" in Vivado. Old code often has <code>use ieee.std_logic_arith.all</code> or <code>std_logic_unsigned</code>. Those packages were never standard: use <code>numeric_std</code>.</div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>SystemVerilog and VHDL, side by side</h3><span class="live">LIVE</span></div>
+            <div data-sim="translate"></div>
+          </div>
+          <p class="simnote">Twelve everyday pieces of RTL in both languages. Read them once with both shown. Then press <b>Hide the VHDL</b> and write each one on paper before you look. Where a line <code>begin</code> stands alone, what is above it belongs in the architecture's declarations. Yosys built the same hardware from both versions of each pair: the same LUTs, flip-flops, carry cells and block RAM.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="types">
+          <h2>2. std_logic and numeric_std</h2>
+          <h3>Nine values on a wire</h3>
+          <p>A Verilog bit is 0, 1, x or z. A <code>std_logic</code> has nine values, to describe what really happens on a wire: <code>'0'</code> and <code>'1'</code>; <code>'Z'</code> for not driven; <code>'L'</code> and <code>'H'</code> for a pull-down or pull-up resistor; <code>'X'</code> and <code>'W'</code> for a conflict between strong or weak drivers; <code>'-'</code> for don't care; and <code>'U'</code> for <b>uninitialised</b>, the value of every signal until something drives it. If two drivers are connected to one signal, a <b>resolution function</b> decides who wins:</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: two drivers, one wire</h3><span class="live">LIVE</span></div>
+            <div data-sim="stdlogic"></div>
+          </div>
+          <p class="simnote">Set A to <code>'1'</code> and B to <code>'0'</code>: the conflict gives <code>'X'</code>. Set B to <code>'Z'</code> and the wire is <code>'1'</code> again. Then try <code>'H'</code> with <code>'0'</code>: that is an I2C line, where a resistor pulls up and any device may pull down. Inside an FPGA there are no tri-state wires, so use <code>'Z'</code> only at the pins.</p>
+          <p><code>'U'</code> is a gift. If a waveform in GTKWave shows U, you have found a register that was never reset or a signal that nobody drives.</p>
+
+          <h3>What do the bits mean?</h3>
+          <p>A <code>std_logic_vector</code> is a row of bits with no numeric meaning, so VHDL will not add two of them. The package <code>numeric_std</code> gives two types that do have a meaning, <code>unsigned</code> and <code>signed</code>, and the arithmetic for them. This file is wrong in two ways:</p>
+<pre class="mini">y &lt;= a + b;       <span class="c">-- a, b and y are std_logic_vector</span>
+n &lt;= a;           <span class="c">-- n is natural: an integer, 0 or more</span></pre>
+<pre class="mini">demo/mismatch.vhd:11:10:error: no function declarations for operator "+"
+demo/mismatch.vhd:12:8:error: can't match "a" with type integer</pre>
+          <p>The first message means "I have no <code>+</code> for these types". You will meet it often. The cure is to say how to read the bits:</p>
+<pre data-copy>y &lt;= std_logic_vector(resize(unsigned(a), 9) + resize(unsigned(b), 9));   <span class="c">-- 9-bit result: keeps the carry</span>
+n &lt;= to_integer(unsigned(a));</pre>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: type conversion</h3><span class="live">LIVE</span></div>
+            <div data-sim="convert"></div>
+          </div>
+          <p class="simnote">Choose the type you have and the type you need, and read off the expression. <code>unsigned(x)</code> and <code>signed(x)</code> only relabel the bits; <code>to_integer</code>, <code>to_unsigned</code> and <code>to_signed</code> are functions. With the bits 1011, compare the rows: unsigned 11, signed −5, and <code>resize</code> copies the sign bit only for signed.</p>
+          <div class="theory">
+            <div class="panel"><h4>At the ports: vectors</h4>
+              <p>Use <code>std_logic</code> and <code>std_logic_vector</code> for the ports of blocks, so that they fit everything else, including Verilog and vendor IP. Convert at the edge, and use the meaningful types inside.</p></div>
+            <div class="panel"><h4>Inside: unsigned, or integer with a range</h4>
+              <p><code>signal n : natural range 0 to 103</code> is as good as a 7-bit vector for a counter, and reads better. Synthesis gives it 7 bits. Simulation <b>stops with an error</b> if it goes outside the range: a free check. Without a range it would be 31 bits, and it does not wrap round.</p></div>
+            <div class="panel"><h4>Why put up with it?</h4>
+              <p>In Verilog, <code>a &lt; b</code> is an unsigned comparison if either side is unsigned, and a vector of the wrong width is quietly cut or padded. Those bugs reach the board. In VHDL they are compile errors. You type more, and debug less.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="process">
+          <h2>3. Processes, signals and variables</h2>
+          <p>A <b>process</b> is VHDL's <code>always</code> block. It runs from top to bottom when a signal in its <b>sensitivity list</b> changes, then waits. Two kinds cover nearly all design work:</p>
+          <div class="theory" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+            <div class="panel"><h4>Clocked: flip-flops</h4>
+<pre class="mini">process (clk)
+begin
+  if rising_edge(clk) then
+    <span class="c">-- everything assigned here</span>
+    <span class="c">-- is a flip-flop</span>
+  end if;
+end process;</pre>
+              <p>Only the clock is in the list (and an asynchronous reset, if there is one).</p></div>
+            <div class="panel"><h4>Combinational: gates</h4>
+<pre class="mini">process (all)
+begin
+  y &lt;= a;            <span class="c">-- a default</span>
+  if sel = '1' then
+    y &lt;= b;
+  end if;
+end process;</pre>
+              <p><code>all</code> means "every signal it reads". Give each output a value on every path, or you get a latch.</p></div>
+          </div>
+          <p>Leave out the default and there is a path on which <code>y</code> is not assigned, so it must remember. GHDL treats a latch as an error when it synthesises:</p>
+<pre class="mini">demo/latch.vhd:9:3:error: latch infered for net "y" (use --latches)</pre>
+
+          <h3>Signals wait, variables do not</h3>
+          <p>A <b>signal</b> is a wire or register. <code>s &lt;= d</code> does not change <code>s</code> at once: it <b>schedules</b> a value, which <code>s</code> takes when the process suspends. Until then, everyone who reads <code>s</code> sees the old value. This is Verilog's non-blocking <code>&lt;=</code>. A <b>variable</b> belongs to one process and changes immediately with <code>:=</code>, like Verilog's blocking <code>=</code>.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: one line at a time</h3><span class="live">LIVE</span></div>
+            <div data-sim="sigvar"></div>
+          </div>
+          <p class="simnote">With <b>two signals</b>, step through a clock edge: after <code>s &lt;= d</code>, the value of <code>s</code> has not changed, so <code>q</code> gets the old one, and <code>d</code> needs two clocks to reach <code>q</code>. With <b>a variable</b> it needs one. <b>Read first</b> shows the trap: move a line, and the variable turns into a flip-flop. <code>make demo</code> in the lab shows the same thing in GHDL.</p>
+<pre class="mini">[6ns] edge 0: d = '1'  q_sig = 'U'  q_var = '1'
+[16ns] edge 1: d = '1'  q_sig = '1'  q_var = '1'
+[26ns] edge 2: d = '0'  q_sig = '1'  q_var = '0'
+[36ns] edge 3: d = '1'  q_sig = '0'  q_var = '1'</pre>
+          <div class="callout tip"><b>Rules that keep you safe.</b> (1) Use signals for everything that leaves the process. (2) Use a variable only as a short name or a running total, and always write it before you read it. (3) Assign each signal in <b>one</b> process only. Two processes are two drivers, and the simulator shows <code>'X'</code>.</div>
+          <p>Why is it designed this way? When a clock ticks, hundreds of processes wake at the same instant and the simulator must run them in some order. Since none of their changes shows until all of them have finished, the order does not matter. The tiny step between "all scheduled" and "all changed" is a <b>delta cycle</b>: simulation time does not advance during it.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fsm">
+          <h2>4. State machines</h2>
+          <p>Declare the states as an <b>enumeration type</b>. They have names and no numbers: the synthesis tool chooses the encoding, and the waveform viewer shows the names.</p>
+<pre class="mini">type state_t is (IDLE, START, BITS, STOP, RECOVER);
+signal state : state_t := IDLE;</pre>
+          <div class="theory" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+            <div class="panel"><h4>One process</h4>
+              <p>State, next state and outputs all in one clocked process. Short, with no latches possible, and every output is a register. Set pulses to <code>'0'</code> at the top and override them below. Put the reset <b>last</b>, where it overrides everything. The lab's <code>uart_rx</code> is written this way.</p></div>
+            <div class="panel"><h4>Two processes</h4>
+              <p>One clocked process for the registers, one <code>process (all)</code> that works out the next value of each. The first line of the second is the default, <code>r_next &lt;= r</code>. More typing, but outputs can react in the same clock. The lab's <code>led_cmd</code> is written this way, with its registers gathered in a <b>record</b>.</p></div>
+          </div>
+          <p>A <code>case</code> must cover every value of its type. List all the states and leave out <code>when others</code>: then, if you add a state next month and forget it here, the compiler tells you.</p>
+          <h3>The lab's receiver</h3>
+          <p>A UART byte is a start bit (0), eight data bits with the least significant first, and a stop bit (1). No clock is sent, so the receiver must find the middle of each bit by counting from the falling edge of the start bit: half a bit to the middle of the start bit, then one bit at a time.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the UART receiver FSM</h3><span class="live">LIVE</span></div>
+            <div data-sim="uartrx"></div>
+          </div>
+          <p class="simnote"><b>pin</b> is the serial line, <b>sync</b> the line after the synchroniser (two clocks later), and each dashed line is a sample. This runs the same states and counters as the lab's VHDL, at 16 clocks per bit. Move the sender's speed: the samples drift away from the middle, and by the ninth or tenth bit the error has added up. How far can it go? Then choose <b>BUG 1</b>. With a perfect sender it works, and a test at the exact rate would pass it; make the sender 1 % slower and see. The other bugs show up on <b>no stop bit</b>, <b>a glitch</b>, or any byte that is not a palindrome in binary.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="generic">
+          <h2>5. Generics, generate and packages</h2>
+          <div class="theory">
+            <div class="panel"><h4>Generic</h4>
+              <p>A Verilog <code>parameter</code>. It is declared in the entity and fixed when the block is instantiated:</p>
+<pre class="mini">entity uart_rx is
+  generic (
+    CLKS_PER_BIT : positive := 104
+  );
+  port ( ... );</pre>
+              <p>GHDL can set a testbench's generics from the command line: <code>-gBUG=1</code>.</p></div>
+            <div class="panel"><h4>Generate</h4>
+              <p>Makes copies of hardware, or leaves it out. The lab's synchroniser has as many flip-flops as its generic asks for:</p>
+<pre class="mini">g : for i in 1 to N generate
+  process (clk) begin
+    if rising_edge(clk) then
+      sync(i) &lt;= sync(i - 1);
+    end if;
+  end process;
+end generate;</pre>
+              <p>There is also <code>if ... generate</code>.</p></div>
+            <div class="panel"><h4>Package</h4>
+              <p>A place for types, constants and functions that several files share, like a SystemVerilog package. The declarations go in the <b>package</b>, the code of functions in the <b>package body</b>. Use it with:</p>
+<pre class="mini">use work.uart_pkg.all;</pre></div>
+          </div>
+          <p>To <b>instantiate</b> a block, name the entity and connect its ports by name. <code>=&gt;</code> has the block's port on its left and your signal on its right. An unused output is <code>open</code>:</p>
+<pre class="mini">u_rx : entity work.uart_rx
+  generic map (CLKS_PER_BIT =&gt; 104)
+  port map (
+    clk =&gt; clk, rst =&gt; rst, rx =&gt; rx,
+    data =&gt; rx_data, valid =&gt; rx_valid, frame_err =&gt; open);</pre>
+          <div class="callout warn"><b>Files are compiled in order.</b> A package must be compiled before the files that use it, and a block before the one that instantiates it. Vivado sorts the files out for you. On the GHDL command line, list them from the bottom of the hierarchy to the top.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tb">
+          <h2>6. Testbenches</h2>
+          <p>A testbench is an entity with no ports. VHDL is a full programming language, so testbenches need no second language: there are procedures, files, random numbers, and text. The five things you need:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Job</th><th>VHDL</th><th>SystemVerilog</th></tr>
+            <tr><td>A clock that can stop</td><td><code>clk &lt;= not clk after 5 ns when not done;</code></td><td><code>always #5 clk = ~clk;</code></td></tr>
+            <tr><td>Wait</td><td><code>wait for 10 ns;</code><br><code>wait until rising_edge(clk);</code></td><td><code>#10;</code><br><code>@(posedge clk);</code></td></tr>
+            <tr><td>Print</td><td><code>report "n = " &amp; integer'image(n);</code></td><td><code>$display("n = %0d", n);</code></td></tr>
+            <tr><td>Check</td><td><code>assert q = x"3C" report "wrong q" severity error;</code></td><td><code>assert (q == 8'h3C) else $error("wrong q");</code></td></tr>
+            <tr><td>Stop</td><td><code>wait;</code> in every process, and no clock</td><td><code>$finish;</code></td></tr>
+          </table></div>
+          <p>An <code>assert</code> speaks when its condition is <b>false</b>. Its severity is <code>note</code>, <code>warning</code>, <code>error</code> or <code>failure</code>; by default GHDL stops only on <code>failure</code>. <code>'image</code> turns a value into text, and <code>to_string</code> and <code>to_hstring</code> do the same for vectors.</p>
+          <p>A simulation ends when nothing is left to happen. That is why the clock above has <code>when not done</code>: set <code>done</code> to true, the clock stops, and GHDL exits. With a clock that never stops, use <code>--stop-time=1ms</code> or call <code>std.env.finish</code>.</p>
+          <p>Put the repeated work in a <b>procedure</b>, declared inside the process so that it can drive the testbench's signals. Its parameters can have default values, which makes each test one line:</p>
+<pre data-copy>procedure send(b : byte_t; tb : time := TBIT; stop : std_logic := '1') is
+begin
+  rx &lt;= '0';                          <span class="c">-- start bit</span>
+  wait for tb;
+  for i in 0 to 7 loop                <span class="c">-- data, LSB first</span>
+    rx &lt;= b(i);
+    wait for tb;
+  end loop;
+  rx &lt;= stop;                         <span class="c">-- stop bit: '1', unless we are testing the error</span>
+  wait for tb;
+  rx &lt;= '1';
+end procedure;
+
+send(x"A5");                          <span class="c">-- a normal byte</span>
+send(x"A5", TBIT * 1.03);             <span class="c">-- from a sender that is 3 % slow</span>
+send(x"3C", stop =&gt; '0');             <span class="c">-- with no stop bit</span></pre>
+          <p>With GHDL there are three steps: <b>analyse</b> each file (compile it into the library), <b>elaborate</b> the top (build the hierarchy), and <b>run</b>:</p>
+<pre data-copy>mkdir -p build
+ghdl -a --std=08 --workdir=build rtl/uart_pkg.vhd rtl/uart_rx.vhd tb/tb_uart_rx.vhd
+ghdl -e --std=08 --workdir=build tb_uart_rx
+ghdl -r --std=08 --workdir=build tb_uart_rx --wave=build/rx.ghw      <span class="c"># then: gtkwave build/rx.ghw</span></pre>
+          <p>For bigger jobs, industry uses free libraries on top of VHDL: <b>OSVVM</b> and <b>UVVM</b> (random stimulus, coverage, scoreboards, bus models) and <b>VUnit</b> (a test runner). cocotb (D10) drives VHDL through GHDL too.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="mixed">
+          <h2>7. Mixed Verilog and VHDL</h2>
+          <p>Real FPGA projects mix languages: your team writes VHDL, and the IP you bought is Verilog. A VHDL file cannot see inside a Verilog one, so you declare the module's ports as a <b>component</b> and instantiate that:</p>
+<pre class="mini">component uart_tx is                        <span class="c">-- declared before begin</span>
+  generic (CLKS_PER_BIT : integer);
+  port (clk, rst : in std_logic; data : in std_logic_vector(7 downto 0); ... );
+end component;
+...
+u_tx : component uart_tx generic map (CLKS_PER_BIT =&gt; 104) port map ( ... );</pre>
+          <p>The tool that reads both languages matches the component to the module <b>by name</b>. The names and widths of the ports must agree too, and nothing checks them until then. Keep to simple types at the border: <code>std_logic</code>, <code>std_logic_vector</code> and integers, never records or enumerations. Remember that Verilog cares about upper and lower case and VHDL does not, so give Verilog modules that VHDL will use lower-case names and ports. In the other direction, a Verilog file instantiates a VHDL entity just as if it were a module.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Tool</th><th>Verilog and VHDL together?</th></tr>
+            <tr><td>Vivado, Quartus, Radiant (synthesis)</td><td>Yes: add both kinds of file to the project</td></tr>
+            <tr><td>Vivado simulator (xsim), Questa, Xcelium, VCS</td><td>Yes (the cheaper editions of some are limited to one language)</td></tr>
+            <tr><td>Yosys with the ghdl plugin</td><td>Yes: <code>ghdl --std=08 files -e top; read_verilog -sv file.sv; ...</code></td></tr>
+            <tr><td>GHDL, Icarus, Verilator</td><td>No: one language each</td></tr>
+          </table></div>
+          <p>So with open tools, synthesis is easy and simulation needs a trick. The lab uses two. (1) In GHDL, a short VHDL <b>model</b> takes the place of the Verilog block: good for testing your own code. (2) <code>ghdl --synth --out=verilog</code> <b>translates</b> the VHDL into Verilog, and Icarus simulates the real blocks together: good for testing that they fit.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: a UART receiver and command FSM</h2>
+          <p><b>Goal.</b> F01's board could talk; now it can listen. Type <code>R1</code> in a terminal and the red LED lights; <code>GT</code> toggles the green one. <code>uart_rx.vhd</code> receives the characters, <code>led_cmd.vhd</code> understands them, and F01's <code>uart_tx.sv</code> sends back <code>K</code> (or <code>?</code>). The VHDL is complete. Your work is to test it, break it, build it and, in the tasks, extend it.</p>
+          <p><b>Files</b> (<a href="../labs/f02/f02_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><code>rtl/uart_rx.vhd</code>: the receiver, a one-process FSM; <code>rtl/led_cmd.vhd</code>: the command FSM, two processes; <code>rtl/uart_pkg.vhd</code>: a small package; <code>rtl/top.vhd</code>: the top level; <code>rtl/uart_tx.sv</code>: the Verilog transmitter of F01</li>
+            <li><code>tb/tb_uart_rx.vhd</code>, <code>tb/tb_top.vhd</code>: self-checking testbenches for GHDL; <code>tb/uart_tx_model.vhd</code>: the stand-in for the Verilog block; <code>tb/tb_mixed.sv</code>: testbench for the mixed design in Icarus</li>
+            <li><code>demo/</code>: the small examples of sections 2 and 3; <code>constraints/icebreaker.pcf</code>, <code>scripts/report.py</code>, <code>Makefile</code></li>
+          </ul>
+          <div class="panel simbox vlogrun">
+            <div class="sim-head"><h3>Run the mixed design in your browser</h3><span class="live">ICARUS VERILOG</span></div>
+            <p class="simnote">No VHDL simulator runs in a web page, but this is the next best thing: GHDL has translated the lab's VHDL into Verilog, and the real Icarus Verilog runs it here with <code>uart_tx.sv</code>, as <code>make mixed</code> does. To change the VHDL itself, use GHDL on your own computer.</p>
+            <div data-vlogrun="f02"></div>
+          </div>
+          <div class="tabs" data-group="labfilef2" role="tablist">
+            <button type="button" data-tab="rx" role="tab">uart_rx.vhd</button>
+            <button type="button" data-tab="cmd" role="tab">led_cmd.vhd</button>
+            <button type="button" data-tab="pkg" role="tab">uart_pkg.vhd</button>
+            <button type="button" data-tab="top" role="tab">top.vhd</button>
+            <button type="button" data-tab="tb" role="tab">tb_uart_rx.vhd</button>
+            <button type="button" data-tab="tbt" role="tab">tb_top.vhd</button>
+            <button type="button" data-tab="tbm" role="tab">tb_mixed.sv</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="rx"><pre data-copy>-- F02 lab: UART receiver, 8N1 (1 start bit, 8 data bits LSB first, 1 stop bit).
+--
+-- rx is asynchronous, so it goes through a synchroniser first. A low level starts a frame;
+-- the FSM waits half a bit, checks that the line is still low, and from there samples once per
+-- bit, in the middle of each bit. valid is high for one clock when a byte has arrived; frame_err
+-- is high for one clock if the stop bit was not 1.
+library ieee;
+use ieee.std_logic_1164.all;
+use work.uart_pkg.all;
+
+entity uart_rx is
+  generic (
+    CLKS_PER_BIT : positive := 104;       -- 12 MHz / 115200 baud
+    SYNC_STAGES  : positive := 2;         -- flip-flops in the synchroniser
+    BUG          : natural  := 0          -- 0 = correct; 1 to 4 plant a bug (make break)
+  );
+  port (
+    clk       : in  std_logic;
+    rst       : in  std_logic;            -- synchronous, active high
+    rx        : in  std_logic;            -- the serial line, idle high
+    data      : out byte_t;
+    valid     : out std_logic;
+    frame_err : out std_logic
+  );
+end entity;
+
+architecture rtl of uart_rx is
+  type state_t is (IDLE, START, BITS, STOP, RECOVER);
+  signal state : state_t := IDLE;
+  signal sync  : std_logic_vector(0 to SYNC_STAGES);          -- sync(0) is the pin
+  signal count : natural range 0 to CLKS_PER_BIT - 1 := 0;    -- clocks inside one bit
+  signal nbit  : natural range 0 to 7 := 0;                   -- data bits received
+  signal shreg : byte_t := (others =&gt; '0');
+begin
+
+  sync(0) &lt;= rx;
+  gen_sync : for i in 1 to SYNC_STAGES generate               -- one flip-flop per stage
+    process (clk)
+    begin
+      if rising_edge(clk) then
+        sync(i) &lt;= sync(i - 1);
+      end if;
+    end process;
+  end generate;
+
+  process (clk)
+    variable line_in : std_logic;                             -- a short name for the synchronised line
+  begin
+    if rising_edge(clk) then
+      line_in   := sync(SYNC_STAGES);
+      valid     &lt;= '0';                                       -- defaults: one-clock pulses
+      frame_err &lt;= '0';
+
+      case state is
+        when IDLE =&gt;
+          count &lt;= 0;
+          nbit  &lt;= 0;
+          if line_in = '0' then
+            state &lt;= START;
+          end if;
+
+        when START =&gt;                                         -- to the middle of the start bit
+          if count = CLKS_PER_BIT / 2 - 1 or BUG = 1 then
+            count &lt;= 0;
+            if line_in = '0' or BUG = 4 then
+              state &lt;= BITS;
+            else
+              state &lt;= IDLE;                                  -- a glitch, not a start bit
+            end if;
+          else
+            count &lt;= count + 1;
+          end if;
+
+        when BITS =&gt;                                          -- one sample per bit, LSB first
+          if count = CLKS_PER_BIT - 1 then
+            count &lt;= 0;
+            if BUG = 3 then
+              shreg &lt;= shreg(6 downto 0) &amp; line_in;
+            else
+              shreg &lt;= line_in &amp; shreg(7 downto 1);
+            end if;
+            if nbit = 7 then
+              state &lt;= STOP;
+            else
+              nbit &lt;= nbit + 1;
+            end if;
+          else
+            count &lt;= count + 1;
+          end if;
+
+        when STOP =&gt;
+          if count = CLKS_PER_BIT - 1 then
+            if line_in = '1' or BUG = 2 then
+              valid &lt;= '1';
+              state &lt;= IDLE;
+            else
+              frame_err &lt;= '1';
+              state     &lt;= RECOVER;
+            end if;
+          else
+            count &lt;= count + 1;
+          end if;
+
+        when RECOVER =&gt;                                       -- wait for the line to go idle again
+          if line_in = '1' then
+            state &lt;= IDLE;
+          end if;
+      end case;
+
+      if rst = '1' then                                       -- last, so it overrides everything above
+        state     &lt;= IDLE;
+        valid     &lt;= '0';
+        frame_err &lt;= '0';
+      end if;
+    end if;
+  end process;
+
+  data &lt;= shreg;
+
+end architecture;</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="cmd"><pre data-copy>-- F02 lab: a command FSM in the two-process style. Commands are two characters: which LED (R or G)
+-- and what to do (1 = on, 0 = off, T = toggle). It answers K, or ? if it did not understand.
+library ieee;
+use ieee.std_logic_1164.all;
+use work.uart_pkg.all;
+
+entity led_cmd is
+  port (
+    clk      : in  std_logic;
+    rst      : in  std_logic;
+    rx_data  : in  byte_t;                          -- from uart_rx
+    rx_valid : in  std_logic;
+    tx_data  : out byte_t;                          -- to uart_tx, valid/ready handshake
+    tx_valid : out std_logic;
+    tx_ready : in  std_logic;
+    leds     : out std_logic_vector(1 downto 0)     -- leds(0) = red, leds(1) = green
+  );
+end entity;
+
+architecture rtl of led_cmd is
+  type state_t is (WAIT_LED, WAIT_ACTION, ANSWER);
+  type regs_t is record                             -- every register of this block, in one record
+    state : state_t;
+    which : natural range 0 to 1;
+    leds  : std_logic_vector(1 downto 0);
+    reply : byte_t;
+  end record;
+  constant RESET_VALUE : regs_t := (state =&gt; WAIT_LED, which =&gt; 0, leds =&gt; "00", reply =&gt; x"00");
+  signal r, r_next : regs_t := RESET_VALUE;
+begin
+
+  registers : process (clk)                         -- process 1: the flip-flops
+  begin
+    if rising_edge(clk) then
+      if rst = '1' then
+        r &lt;= RESET_VALUE;
+      else
+        r &lt;= r_next;
+      end if;
+    end if;
+  end process;
+
+  next_state : process (all)                        -- process 2: combinational logic
+  begin
+    r_next &lt;= r;                                    -- default: keep everything. No latches!
+    case r.state is
+      when WAIT_LED =&gt;
+        if rx_valid = '1' then
+          r_next.reply &lt;= to_byte('K');
+          r_next.state &lt;= WAIT_ACTION;
+          if rx_data = to_byte('R') then
+            r_next.which &lt;= 0;
+          elsif rx_data = to_byte('G') then
+            r_next.which &lt;= 1;
+          else
+            r_next.reply &lt;= to_byte('?');
+            r_next.state &lt;= ANSWER;
+          end if;
+        end if;
+
+      when WAIT_ACTION =&gt;
+        if rx_valid = '1' then
+          r_next.state &lt;= ANSWER;
+          if rx_data = to_byte('1') then
+            r_next.leds(r.which) &lt;= '1';
+          elsif rx_data = to_byte('0') then
+            r_next.leds(r.which) &lt;= '0';
+          elsif rx_data = to_byte('T') then
+            r_next.leds(r.which) &lt;= not r.leds(r.which);
+          else
+            r_next.reply &lt;= to_byte('?');
+          end if;
+        end if;
+
+      when ANSWER =&gt;                                -- hold the reply until the transmitter takes it
+        if tx_ready = '1' then
+          r_next.state &lt;= WAIT_LED;
+        end if;
+    end case;
+  end process;
+
+  tx_data  &lt;= r.reply;
+  tx_valid &lt;= '1' when r.state = ANSWER else '0';
+  leds     &lt;= r.leds;
+
+end architecture;</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="pkg"><pre data-copy>-- F02 lab: a package, for things that several files share.
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+package uart_pkg is
+  subtype byte_t is std_logic_vector(7 downto 0);
+  function to_byte(c : character) return byte_t;      -- 'A' -&gt; x"41"
+end package;
+
+package body uart_pkg is
+  function to_byte(c : character) return byte_t is
+  begin
+    return std_logic_vector(to_unsigned(character'pos(c), 8));
+  end function;
+end package body;</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="top"><pre data-copy>-- F02 lab: top level for the iCEBreaker board (iCE40 UP5K). Mixed language: uart_rx and led_cmd are
+-- VHDL, uart_tx is the SystemVerilog transmitter of F01.
+library ieee;
+use ieee.std_logic_1164.all;
+use work.uart_pkg.all;
+
+entity top is
+  generic (CLKS_PER_BIT : positive := 104);      -- 12 MHz / 115200 baud
+  port (
+    clk    : in  std_logic;                      -- 12 MHz oscillator
+    btn_n  : in  std_logic;                      -- push button, active low: reset
+    rx     : in  std_logic;                      -- UART from the FTDI chip
+    tx     : out std_logic;                      -- UART to the FTDI chip
+    ledg_n : out std_logic;                      -- LEDs are active low
+    ledr_n : out std_logic
+  );
+end entity;
+
+architecture rtl of top is
+  -- VHDL cannot see inside a Verilog file, so a component declares the module's ports
+  component uart_tx is
+    generic (CLKS_PER_BIT : integer);
+    port (
+      clk   : in  std_logic;
+      rst   : in  std_logic;
+      data  : in  std_logic_vector(7 downto 0);
+      valid : in  std_logic;
+      ready : out std_logic;
+      tx    : out std_logic
+    );
+  end component;
+
+  signal rsync              : std_logic_vector(1 downto 0) := "11";
+  signal rst                : std_logic;
+  signal rx_data, tx_data   : byte_t;
+  signal rx_valid           : std_logic;
+  signal tx_valid, tx_ready : std_logic;
+  signal leds               : std_logic_vector(1 downto 0);
+begin
+
+  -- reset: asserted at once by the button, released in step with the clock
+  process (clk, btn_n)
+  begin
+    if btn_n = '0' then
+      rsync &lt;= "11";
+    elsif rising_edge(clk) then
+      rsync &lt;= rsync(0) &amp; '0';
+    end if;
+  end process;
+  rst &lt;= rsync(1);
+
+  u_rx : entity work.uart_rx                     -- direct instantiation: no component needed
+    generic map (CLKS_PER_BIT =&gt; CLKS_PER_BIT)
+    port map (
+      clk =&gt; clk, rst =&gt; rst, rx =&gt; rx,
+      data =&gt; rx_data, valid =&gt; rx_valid, frame_err =&gt; open);
+
+  u_cmd : entity work.led_cmd
+    port map (
+      clk =&gt; clk, rst =&gt; rst,
+      rx_data =&gt; rx_data, rx_valid =&gt; rx_valid,
+      tx_data =&gt; tx_data, tx_valid =&gt; tx_valid, tx_ready =&gt; tx_ready,
+      leds =&gt; leds);
+
+  u_tx : component uart_tx                       -- the Verilog module
+    generic map (CLKS_PER_BIT =&gt; CLKS_PER_BIT)
+    port map (
+      clk =&gt; clk, rst =&gt; rst, data =&gt; tx_data, valid =&gt; tx_valid, ready =&gt; tx_ready, tx =&gt; tx);
+
+  ledr_n &lt;= not leds(0);
+  ledg_n &lt;= not leds(1);
+
+end architecture;</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="tb"><pre data-copy>-- F02 lab: self-checking testbench for uart_rx.
+--
+-- A sender procedure drives rx; a monitor process collects every byte and framing error.
+-- The BUG generic lets one testbench check every planted bug:  ghdl -r ... tb_uart_rx -gBUG=1
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use work.uart_pkg.all;
+
+entity tb_uart_rx is
+  generic (BUG : natural := 0);
+end entity;
+
+architecture sim of tb_uart_rx is
+  constant TCLK : time     := 83.333 ns;          -- 12 MHz
+  constant CPB  : positive := 16;                 -- clocks per bit: small, so the test is quick
+  constant TBIT : time     := CPB * TCLK;
+
+  signal clk   : std_logic := '0';
+  signal rst   : std_logic := '1';
+  signal rx    : std_logic := '1';
+  signal data  : byte_t;
+  signal valid, frame_err : std_logic;
+  signal done  : boolean := false;
+
+  signal n_bytes, n_errs : natural := 0;          -- counted by the monitor
+  signal last : byte_t := (others =&gt; 'U');
+begin
+
+  clk &lt;= not clk after TCLK / 2 when not done;    -- stops when the test is done
+
+  dut : entity work.uart_rx
+    generic map (CLKS_PER_BIT =&gt; CPB, BUG =&gt; BUG)
+    port map (clk =&gt; clk, rst =&gt; rst, rx =&gt; rx, data =&gt; data, valid =&gt; valid, frame_err =&gt; frame_err);
+
+  monitor : process (clk)
+  begin
+    if rising_edge(clk) then
+      if valid = '1' then
+        last    &lt;= data;
+        n_bytes &lt;= n_bytes + 1;
+      end if;
+      if frame_err = '1' then
+        n_errs &lt;= n_errs + 1;
+      end if;
+    end if;
+  end process;
+
+  stimulus : process
+    variable fails  : natural := 0;
+    variable bytes0 : natural := 0;
+    variable errs0  : natural := 0;
+
+    procedure send(b : byte_t; tb : time := TBIT; stop : std_logic := '1') is
+    begin
+      rx &lt;= '0';
+      wait for tb;
+      for i in 0 to 7 loop                        -- LSB first
+        rx &lt;= b(i);
+        wait for tb;
+      end loop;
+      rx &lt;= stop;
+      wait for tb;
+      rx &lt;= '1';
+    end procedure;
+
+    procedure check(ok : boolean; msg : string) is
+    begin
+      if not ok then
+        fails := fails + 1;
+        report "FAIL: " &amp; msg severity warning;
+      end if;
+    end procedure;
+
+    procedure mark is                             -- remember the counters before a test
+    begin
+      bytes0 := n_bytes;
+      errs0  := n_errs;
+    end procedure;
+
+    procedure expect(b : byte_t; what : string) is
+    begin
+      wait for 2 * TBIT;
+      check(n_bytes = bytes0 + 1 and n_errs = errs0 and last = b,
+            what &amp; ": sent " &amp; to_hstring(b) &amp; ", got " &amp; to_hstring(last) &amp;
+            " (" &amp; integer'image(n_bytes - bytes0) &amp; " bytes, " &amp;
+            integer'image(n_errs - errs0) &amp; " errors)");
+    end procedure;
+  begin
+    wait for 5 * TCLK;
+    wait until falling_edge(clk);
+    rst &lt;= '0';
+    wait for 2 * TBIT;
+
+    for i in 0 to 255 loop                        -- 1. every byte, at the exact rate
+      mark;
+      send(std_logic_vector(to_unsigned(i, 8)));
+      expect(std_logic_vector(to_unsigned(i, 8)), "exact rate");
+      exit when fails &gt; 3;
+    end loop;
+    report "1. all 256 bytes at the exact rate: " &amp; integer'image(fails) &amp; " failures so far";
+
+    mark; send(x"A5", TBIT * 1.03); expect(x"A5", "sender 3 % slow");      -- 2. wrong baud rate
+    mark; send(x"5A", TBIT * 1.03); expect(x"5A", "sender 3 % slow");
+    mark; send(x"A5", TBIT * 0.97); expect(x"A5", "sender 3 % fast");
+    mark; send(x"5A", TBIT * 0.97); expect(x"5A", "sender 3 % fast");
+    report "2. sender 3 % slow and 3 % fast: " &amp; integer'image(fails) &amp; " failures so far";
+
+    mark;                                         -- 3. a glitch is not a start bit
+    rx &lt;= '0';
+    wait for TBIT / 8;
+    rx &lt;= '1';
+    wait for 12 * TBIT;
+    check(n_bytes = bytes0 and n_errs = errs0, "a short glitch was taken for a start bit");
+    report "3. glitch on an idle line: " &amp; integer'image(fails) &amp; " failures so far";
+
+    mark;                                         -- 4. a missing stop bit
+    send(x"3C", stop =&gt; '0');
+    wait for 2 * TBIT;
+    check(n_bytes = bytes0 and n_errs = errs0 + 1, "a missing stop bit must give frame_err, not valid");
+    mark; send(x"C3"); expect(x"C3", "the byte after a framing error");
+    report "4. missing stop bit, then recovery: " &amp; integer'image(fails) &amp; " failures so far";
+
+    mark;                                         -- 5. bytes with no gap between them
+    send(x"12"); send(x"34"); send(x"56");
+    wait for 2 * TBIT;
+    check(n_bytes = bytes0 + 3 and last = x"56", "three bytes back to back");
+    report "5. back to back: " &amp; integer'image(fails) &amp; " failures so far";
+
+    if fails = 0 then
+      report "PASS: uart_rx, " &amp; integer'image(n_bytes) &amp; " bytes received";
+    else
+      report "FAIL: uart_rx, " &amp; integer'image(fails) &amp; " failures" severity error;
+    end if;
+    done &lt;= true;
+    wait;
+  end process;
+
+end architecture;</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="tbt"><pre data-copy>-- F02 lab: testbench for the whole design. It types commands on rx, reads the answers on tx (with a
+-- second copy of our own uart_rx) and checks the LEDs.
+library ieee;
+use ieee.std_logic_1164.all;
+use work.uart_pkg.all;
+
+entity tb_top is
+end entity;
+
+architecture sim of tb_top is
+  constant TCLK : time     := 83.333 ns;
+  constant CPB  : positive := 16;
+  signal clk    : std_logic := '0';
+  signal btn_n  : std_logic := '0';
+  signal rx     : std_logic := '1';
+  signal tx, ledg_n, ledr_n, got_valid : std_logic;
+  signal got, answer : byte_t := x"00";
+  signal n_answers : natural := 0;
+  signal done   : boolean := false;
+begin
+  clk &lt;= not clk after TCLK / 2 when not done;
+
+  dut : entity work.top
+    generic map (CLKS_PER_BIT =&gt; CPB)
+    port map (clk =&gt; clk, btn_n =&gt; btn_n, rx =&gt; rx, tx =&gt; tx, ledg_n =&gt; ledg_n, ledr_n =&gt; ledr_n);
+
+  listener : entity work.uart_rx
+    generic map (CLKS_PER_BIT =&gt; CPB)
+    port map (clk =&gt; clk, rst =&gt; '0', rx =&gt; tx, data =&gt; got, valid =&gt; got_valid, frame_err =&gt; open);
+
+  process (clk)
+  begin
+    if rising_edge(clk) and got_valid = '1' then
+      answer    &lt;= got;
+      n_answers &lt;= n_answers + 1;
+    end if;
+  end process;
+
+  process
+    variable fails : natural := 0;
+
+    procedure send(c : character) is
+      constant frame : std_logic_vector(9 downto 0) := '1' &amp; to_byte(c) &amp; '0';
+    begin
+      for i in 0 to 9 loop
+        rx &lt;= frame(i);
+        wait for CPB * TCLK;
+      end loop;
+    end procedure;
+
+    -- type a command, then check the answer and the two LEDs (red, green; '1' = lit)
+    procedure try(cmd : string; reply : character; red, green : std_logic) is
+      constant n0 : natural := n_answers;
+    begin
+      for i in cmd'range loop
+        send(cmd(i));
+      end loop;
+      wait for 14 * CPB * TCLK;
+      report "sent " &amp; cmd &amp; ": answer x""" &amp; to_hstring(answer) &amp; """, red = " &amp;
+             std_logic'image(not ledr_n) &amp; ", green = " &amp; std_logic'image(not ledg_n);
+      if n_answers /= n0 + 1 or answer /= to_byte(reply) or ledr_n /= not red or ledg_n /= not green then
+        fails := fails + 1;
+        report "FAIL: wrong answer or LEDs after " &amp; cmd severity warning;
+      end if;
+    end procedure;
+  begin
+    wait for 10 * TCLK;
+    btn_n &lt;= '1';
+    wait for 10 * TCLK;
+    try("R1", 'K', '1', '0');
+    try("GT", 'K', '1', '1');
+    try("RT", 'K', '0', '1');
+    try("G7", '?', '0', '1');
+    try("x",  '?', '0', '1');
+    try("G0", 'K', '0', '0');
+    if fails = 0 then
+      report "PASS: top, 6 commands";
+    else
+      report "FAIL: top, " &amp; integer'image(fails) &amp; " failures" severity error;
+    end if;
+    done &lt;= true;
+    wait;
+  end process;
+end architecture;</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="tbm"><pre data-copy>// F02 lab: the real mixed design in Icarus Verilog. GHDL turns the VHDL into Verilog (make mixed),
+// so here the VHDL receiver and FSM run together with the SystemVerilog transmitter.
+`timescale 1ns/1ps
+module tb_mixed;
+  localparam CPB = 104;                      // the generic's default: it is fixed in the generated Verilog
+  localparam real TCLK = 83.333;
+  reg clk = 0, btn_n = 0, rx = 1;
+  wire tx, ledg_n, ledr_n;
+  integer fails = 0, n_got = 0, n0;
+  reg [7:0] got = 0;
+
+  always #(TCLK / 2.0) clk = ~clk;
+
+  top dut (.clk(clk), .btn_n(btn_n), .rx(rx), .tx(tx), .ledg_n(ledg_n), .ledr_n(ledr_n));
+
+  task send(input [7:0] b);
+    integer i;
+    begin
+      rx = 0; #(CPB * TCLK);
+      for (i = 0; i &lt; 8; i = i + 1) begin rx = b[i]; #(CPB * TCLK); end
+      rx = 1; #(CPB * TCLK);
+    end
+  endtask
+
+  always @(negedge tx) if (btn_n) begin : receive
+    integer i;
+    #(1.5 * CPB * TCLK);
+    for (i = 0; i &lt; 8; i = i + 1) begin got[i] = tx; #(CPB * TCLK); end
+    n_got = n_got + 1;
+  end
+
+  task try(input [7:0] a, input [7:0] b, input [7:0] reply, input red, input green);
+    begin
+      n0 = n_got;
+      send(a); send(b);
+      #(14 * CPB * TCLK);
+      $display("sent %c%c: answer %c, red = %b, green = %b", a, b, got, !ledr_n, !ledg_n);
+      if (n_got != n0 + 1 || got !== reply || ledr_n !== !red || ledg_n !== !green) begin
+        fails = fails + 1;
+        $display("FAIL: expected %c, red = %b, green = %b", reply, red, green);
+      end
+    end
+  endtask
+
+  initial begin
+    $dumpfile("tb_mixed.vcd"); $dumpvars(0, tb_mixed);
+    #1000 btn_n = 1; #1000;
+    try("R", "1", "K", 1, 0);
+    try("G", "T", "K", 1, 1);
+    try("R", "T", "K", 0, 1);
+    try("G", "7", "?", 0, 1);
+    try("G", "0", "K", 0, 0);
+    if (fails == 0) $display("PASS: mixed VHDL + SystemVerilog, 5 commands");
+    else $display("FAIL: %0d failures", fails);
+    $finish;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfilef2" data-tab="mk"><pre data-copy># F02 lab: VHDL from testbench to bitstream, with GHDL, Yosys (ghdl plugin), nextpnr and icestorm.
+#
+#   make            both VHDL testbenches, the mixed simulation, then the bitstream and its report
+#   make sim        GHDL: uart_rx, then the whole design (with a VHDL model of uart_tx)
+#   make break      plant each of the four bugs in uart_rx; the testbench must catch every one
+#   make mixed      VHDL -&gt; Verilog with GHDL, then simulate with the real uart_tx.sv in Icarus
+#   make demo       the small examples: signals and variables, drivers and arithmetic
+#   make errors     two files that are wrong on purpose: type errors, and a latch
+#   make bit        Yosys + ghdl plugin, nextpnr, icepack -&gt; build/top.bin
+#   make report     utilisation and Fmax
+#   make prog       program the board;   make waves   open the waveform;   make clean
+GHDL     ?= ghdl
+YOSYS    ?= yosys -m ghdl
+IVERILOG ?= iverilog -g2012
+NEXTPNR  ?= nextpnr-ice40
+ICEPACK  ?= icepack
+PYTHON   ?= python3
+SEED     ?= 1
+BUILD    := build
+STD      := --std=08
+PCF      := constraints/icebreaker.pcf
+VHDL     := rtl/uart_pkg.vhd rtl/uart_rx.vhd rtl/led_cmd.vhd rtl/top.vhd
+SIM      := $(STD) --workdir=$(BUILD)/sim
+SYN      := $(STD) --workdir=$(BUILD)/synth
+DEM      := $(STD) --workdir=$(BUILD)/demo
+# GHDL puts file:line:column:@time:(severity): before every message: keep the time and the text
+TIDY     := sed -E 's/^[^@]*@([0-9a-z]+):\((report|assertion) ([a-z]+)\): /[\1] /'
+
+all: sim mixed bit report
+
+$(BUILD):
+	mkdir -p $(BUILD)/sim $(BUILD)/synth $(BUILD)/demo
+
+analyse: | $(BUILD)
+	@$(GHDL) -a $(SIM) rtl/uart_pkg.vhd rtl/uart_rx.vhd rtl/led_cmd.vhd tb/uart_tx_model.vhd rtl/top.vhd tb/tb_uart_rx.vhd tb/tb_top.vhd
+
+sim: analyse
+	@for t in tb_uart_rx tb_top; do \
+	  $(GHDL) -e $(SIM) $$t &amp;&amp; \
+	  $(GHDL) -r $(SIM) $$t --wave=$(BUILD)/$$t.ghw 2&gt;&amp;1 | $(TIDY) | tee $(BUILD)/$$t.log; \
+	  grep -q '] PASS' $(BUILD)/$$t.log || exit 1; \
+	done
+
+break: analyse
+	@$(GHDL) -e $(SIM) tb_uart_rx
+	@for b in 1 2 3 4; do \
+	  $(GHDL) -r $(SIM) tb_uart_rx -gBUG=$$b &gt; $(BUILD)/bug.log 2&gt;&amp;1; \
+	  if grep -q 'PASS' $(BUILD)/bug.log; then echo "BUG $$b: NOT CAUGHT"; exit 1; \
+	  else echo "BUG $$b caught: $$(grep -m1 'FAIL' $(BUILD)/bug.log | sed 's/.*FAIL: //')"; fi; \
+	done
+
+mixed: | $(BUILD)
+	@$(GHDL) -a $(SYN) $(VHDL)
+	@$(GHDL) --synth $(SYN) --out=verilog top &gt; $(BUILD)/top_vhdl.v
+	@$(IVERILOG) -o $(BUILD)/mixed.vvp $(BUILD)/top_vhdl.v rtl/uart_tx.sv tb/tb_mixed.sv
+	@cd $(BUILD) &amp;&amp; vvp -n mixed.vvp | grep -v VCD | tee mixed.log &amp;&amp; grep -q '^PASS' mixed.log
+
+demo: | $(BUILD)
+	@for t in sig_var tb_sig_var resolve; do $(GHDL) -a $(DEM) demo/$$t.vhd; done
+	@for t in tb_sig_var resolve; do $(GHDL) -e $(DEM) $$t &amp;&amp; $(GHDL) -r $(DEM) $$t 2&gt;&amp;1 | $(TIDY); done
+
+errors: | $(BUILD)
+	-$(GHDL) -a $(DEM) demo/mismatch.vhd
+	-$(GHDL) --synth $(DEM) demo/latch.vhd -e latch &gt; /dev/null
+
+bit: $(BUILD)/top.bin
+$(BUILD)/top.json: $(VHDL) rtl/uart_tx.sv | $(BUILD)
+	$(YOSYS) -q -l $(BUILD)/synth.log -p "ghdl $(STD) $(VHDL) -e top; read_verilog -sv rtl/uart_tx.sv; synth_ice40 -top top -json $@; stat"
+$(BUILD)/top.asc: $(BUILD)/top.json $(PCF)
+	$(NEXTPNR) --up5k --package sg48 --json $&lt; --pcf $(PCF) --freq 12 --seed $(SEED) --asc $@ --report $(BUILD)/report.json -q -l $(BUILD)/pnr.log
+$(BUILD)/top.bin: $(BUILD)/top.asc
+	$(ICEPACK) $&lt; $@
+	@ls -l $@ | awk '{print "bitstream: " $$5 " bytes"}'
+
+report: $(BUILD)/top.asc
+	@$(PYTHON) scripts/report.py $(BUILD)/report.json $(BUILD)/pnr.log
+
+prog: $(BUILD)/top.bin
+	iceprog $&lt; || openFPGALoader -b ice40_generic $&lt;
+waves:
+	gtkwave $(BUILD)/tb_uart_rx.ghw &amp;
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all analyse sim break mixed demo errors bit report prog waves clean</pre></div>
+
+          <div class="callout tip"><b>Tools.</b> On Ubuntu 24.04 / WSL: <code>sudo apt install ghdl yosys yosys-plugin-ghdl nextpnr-ice40 fpga-icestorm iverilog gtkwave make python3</code>. The <a href="https://github.com/YosysHQ/oss-cad-suite-build">OSS CAD Suite</a> for Linux also has all of them. This lab was verified with GHDL 4.1.0, Yosys 0.33, nextpnr-ice40 0.6 and Icarus Verilog 12. The board is needed only for the last step, which was not run for this page.</div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="f02-s1"><label for="s1">Simulate in GHDL</label></div>
+          <div class="step-body">
+<pre data-copy>unzip f02_lab.zip &amp;&amp; cd f02
+make sim</pre>
+<pre class="mini">[4099150270ps] 1. all 256 bytes at the exact rate: 0 failures so far
+[4163150014ps] 2. sender 3 % slow and 3 % fast: 0 failures so far
+[4179316616ps] 3. glitch on an idle line: 0 failures so far
+[4211316488ps] 4. missing stop bit, then recovery: 0 failures so far
+[4253982984ps] 5. back to back: 0 failures so far
+[4253982984ps] PASS: uart_rx, 264 bytes received
+[46999812ps] sent R1: answer x"4B", red = '1', green = '0'
+[92332964ps] sent GT: answer x"4B", red = '1', green = '1'
+...
+[260332292ps] PASS: top, 6 commands</pre>
+            <p>Open the waveform with <code>make waves</code> and add <code>rx</code>, <code>state</code>, <code>count</code>, <code>shreg</code> and <code>valid</code>. The states appear by name. Measure from the falling edge of <code>rx</code> to the first sample. Why is it a little more than one and a half bits? (Section 4's simulation shows where the extra clocks come from.) Which ASCII characters are <code>x"4B"</code> and <code>x"3F"</code>?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="f02-s2"><label for="s2">Break it</label></div>
+          <div class="step-body">
+<pre data-copy>make break</pre>
+<pre class="mini">BUG 1 caught: sender 3 % slow: sent A5, got 4D (1 bytes, 0 errors)
+BUG 2 caught: a missing stop bit must give frame_err, not valid
+BUG 3 caught: exact rate: sent 01, got 80 (1 bytes, 0 errors)
+BUG 4 caught: a short glitch was taken for a start bit</pre>
+            <p>The generic <code>BUG</code> plants one bug at a time. Find each in <code>uart_rx.vhd</code>, and note which of the five tests catches it. Bug 1 passes all 256 bytes of test 1. What does that tell you about a testbench whose sender runs from the same clock as the receiver?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="f02-s3"><label for="s3">Read the compiler's complaints</label></div>
+          <div class="step-body">
+<pre data-copy>make demo        <span class="c"># signals and variables; drivers and arithmetic</span>
+make errors      <span class="c"># two files that are wrong on purpose</span></pre>
+            <p>Fix <code>demo/mismatch.vhd</code> (section 2 has the two lines) and <code>demo/latch.vhd</code> (add one line), and run <code>make errors</code> until both compile without a message. Then take a working file and make five mistakes one at a time: leave out a semicolon, misspell a signal, write <code>:=</code> for <code>&lt;=</code>, connect a 7-bit signal to an 8-bit port, and use <code>if rst then</code>. Note GHDL's message for each.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="f02-s4"><label for="s4">Simulate the mixed design</label></div>
+          <div class="step-body">
+<pre data-copy>make mixed</pre>
+<pre class="mini">rtl/top.vhd:65:3:warning: instance "u_tx" of component "uart_tx" is not bound [-Wbinding]
+...
+sent R1: answer K, red = 1, green = 0
+sent GT: answer K, red = 1, green = 1
+sent RT: answer K, red = 0, green = 1
+sent G7: answer ?, red = 0, green = 1
+sent G0: answer K, red = 0, green = 0
+PASS: mixed VHDL + SystemVerilog, 5 commands</pre>
+            <p>The warning is expected: GHDL has not seen the Verilog file. Look in <code>build/top_vhdl.v</code>, at the end, for the <code>uart_tx</code> instance, and find the generic's value: 104, in binary. Now rename the port <code>ready</code> to <code>rdy</code> in <code>top.vhd</code>'s component. Which tool notices, and when?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s5" data-key="f02-s5"><label for="s5">Build the bitstream</label></div>
+          <div class="step-body">
+<pre data-copy>make bit report</pre>
+<pre class="mini">bitstream: 104090 bytes
+== utilisation (used / available)
+    120 /  5280    2.3 %  logic cells (LUT4 + flip-flop + carry)
+...
+== timing
+  clk$SB_IO_IN_$glb_clk: 50.1 MHz achieved, 12.0 MHz target  PASS
+  critical path: 7.70 ns in logic + 12.20 ns in routing = 19.90 ns</pre>
+            <p>From here the flow is F01's: after the ghdl plugin has read the VHDL, Yosys no longer knows which language the design was written in. In <code>build/synth.log</code>, the last <code>stat</code> shows 89 LUTs and 55 flip-flops. Account for the flip-flops: list the registers of each block and how many bits you expect. (<code>count</code> goes to 103. How many bits is that?)</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s6" data-key="f02-s6"><label for="s6">On the board (iCEBreaker)</label></div>
+          <div class="step-body">
+<pre data-copy>make prog
+picocom -b 115200 /dev/ttyUSB1</pre>
+            <p>Type <code>R1</code>, <code>GT</code>, <code>R0</code>. Nothing you type is shown; the board's answers are. If there is no answer at all, press the button once (reset), then check that <code>rx</code> and <code>tx</code> are not swapped.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>The transmitter in VHDL.</b> Write <code>uart_tx.vhd</code> with the same ports as <code>uart_tx.sv</code>, and replace both the Verilog file and the model with it. Simulate, then build. Compare LUTs, flip-flops and Fmax with the Verilog version.</li>
+            <li><b>Parity.</b> Add a generic <code>PARITY</code> (0 = none, 1 = even, 2 = odd) and a <code>parity_err</code> output to <code>uart_rx</code>. With <code>PARITY = 0</code> the hardware must not grow: check. Extend the testbench, and add a <code>BUG 5</code> that it must catch.</li>
+            <li><b>How wrong may the baud rate be?</b> Make the testbench sweep the sender's speed from −8 % to +8 % in steps of 0.5 % and report the range that works. Explain the limits by arithmetic: how far has the sampling point moved by the stop bit?</li>
+            <li><b>A bigger command set.</b> Add a command <code>S</code> that answers with two characters, the states of the two LEDs. The reply needs a second character: draw the new state diagram first.</li>
+            <li><b>Translate.</b> Rewrite the FSM of one of your D04 labs in VHDL, with a self-checking VHDL testbench.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your VHDL and testbenches, the logs of <code>make sim</code>, <code>make break</code> and <code>make report</code>, and a README with your answers to the questions in the steps.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>1. What goes in an entity, and what in an architecture?</summary><p>The entity declares the block's name, generics and ports. The architecture holds its contents: declarations before <code>begin</code>, concurrent logic after it.</p></details>
+          <details><summary>2. In a waveform, a register shows <code>U</code> for the first microsecond. What does that tell you?</summary><p>Nothing has assigned it yet: it has no reset or initial value, or its clock has not started.</p></details>
+          <details><summary>3. A signal shows <code>X</code> although every assignment to it is <code>'0'</code> or <code>'1'</code>. What is the likely cause?</summary><p>Two drivers: it is assigned in two processes (or two blocks), and they disagree. Assign each signal in one place only.</p></details>
+          <details><summary>4. <code>y &lt;= a + b;</code> gives "no function declarations for operator +". Why, and what is the cure?</summary><p><code>a</code> and <code>b</code> are <code>std_logic_vector</code>, which has no arithmetic in <code>numeric_std</code>. Convert them: <code>std_logic_vector(unsigned(a) + unsigned(b))</code>.</p></details>
+          <details><summary>5. How do you use an 8-bit <code>std_logic_vector</code> address to index an array?</summary><p><code>mem(to_integer(unsigned(addr)))</code>: first say the bits are unsigned, then make an integer.</p></details>
+          <details><summary>6. <code>a</code> and <code>b</code> are 8-bit <code>unsigned</code>. How many bits has <code>a + b</code>, and how do you keep the carry?</summary><p>Eight: the carry is lost. Resize first: <code>resize(a, 9) + resize(b, 9)</code>.</p></details>
+          <details><summary>7. In a clocked process, <code>s &lt;= d; q &lt;= s;</code>. How many clocks from <code>d</code> to <code>q</code>? And if the lines are swapped?</summary><p>Two, either way. Signal assignments take effect together when the process suspends, so <code>q</code> always gets the old <code>s</code>.</p></details>
+          <details><summary>8. The same with a variable: <code>v := d; q &lt;= v;</code>. And swapped?</summary><p>One clock. Swapped, <code>v</code> is read before it is written, so it becomes a flip-flop and the delay is two clocks.</p></details>
+          <details><summary>9. Why does a combinational process begin with default assignments?</summary><p>So that every output gets a value on every path. If some path leaves one unassigned, it must remember its old value, and that is a latch.</p></details>
+          <details><summary>10. Why leave <code>when others</code> out of a <code>case</code> on an enumeration type?</summary><p>If all the names are listed it is not needed, and if you later add a state and forget to handle it, the compiler reports it instead of silently using <code>others</code>.</p></details>
+          <details><summary>11. A counter is declared <code>signal n : natural range 0 to 103</code>. What happens if it is counted past 103, in simulation and in hardware?</summary><p>Simulation stops with a range error. The hardware is a 7-bit register with no check: it would go on to 104 and wrap round at 127 (synthesis is allowed to assume it never happens).</p></details>
+          <details><summary>12. Your simulation never ends. Why, and what are two cures?</summary><p>The clock goes on for ever, so there is always something left to do. Stop the clock with a <code>done</code> signal, call <code>std.env.finish</code>, or run with <code>--stop-time</code>.</p></details>
+          <details><summary>13. What does a component declaration do, and when do you need one?</summary><p>It tells VHDL the ports of a block that it cannot see, such as a Verilog module or vendor IP. For your own entities, <code>entity work.name</code> needs no component.</p></details>
+          <details><summary>14. Why does the receiver wait half a bit after the start of the start bit?</summary><p>To reach the middle of the bit. From there, whole-bit steps land in the middle of every bit, as far as possible from the edges on both sides, so the sender's clock may be a few per cent fast or slow.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="f01-fpga-architecture-flow.html"><small>← Previous</small>F01 · FPGA architecture and the FPGA flow</a>
+            <a class="panel" href="../index.html#track-fpga" style="text-align:right"><small>Next →</small>F03 · Constraints and timing closure (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">F02 · VHDL for FPGA design · Lab verified with GHDL 4.1.0, Yosys 0.33 with the ghdl plugin, nextpnr-ice40 0.6, IceStorm and Icarus Verilog 12. The board step was not run.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/f02/pairs.js"></script>
+  <script src="../assets/sims/f02/translate.js"></script>
+  <script src="../assets/sims/f02/types.js"></script>
+  <script src="../assets/sims/f02/sigvar.js"></script>
+  <script src="../assets/sims/f02/uartrx.js"></script>
+  <script src="../assets/sims/lib/vlogrun.js"></script>
+  <script src="../assets/sims/f02/vlogrun-f02.js"></script>
+</body>
+</html>

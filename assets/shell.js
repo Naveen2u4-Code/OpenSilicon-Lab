@@ -26,7 +26,7 @@
     var onInstall = isPage("install.html") || isPage("install-native.html") || isPage("install-vscode.html") || isPage("tool-tour.html");
     var onSkills = isPage("skills.html");
     var onIntern = isPage("internships.html");
-    var onCareer = onSkills || onIntern || isPage("interview.html") || isPage("etiquette.html");
+    var onCareer = onSkills || onIntern || isPage("interview.html");
     var onShuttle = isPage("shuttles.html");
     var onFab = isPage("fabrication.html") || isPage("product.html");
     var onRF = isPage("rf.html");
@@ -131,10 +131,9 @@
     function careerMenu() {
       var it = [["skills.html", "S", "Job-skills map", "every role and the modules that teach its skills"],
         ["internships.html", "I", "Internships", "when and where to apply"],
-        ["interview.html", "Q", "Interview preparation", "question bank and mock interview"],
-        ["etiquette.html", "E", "A designer's etiquette", "how to work well on a chip team"]];
+        ["interview.html", "Q", "Interview preparation", "question bank and mock interview"]];
       return '<div class="ac-menu" style="--tc:var(--accent)"><button type="button" class="ac-link' + (onCareer ? " on" : "") + '" aria-haspopup="true">Careers</button>' +
-        '<div class="ac-drop"><span class="ac-dtitle" style="display:block">Careers<small>From the course to a job: skills, internships, interviews and working on a team.</small></span>' +
+        '<div class="ac-drop"><span class="ac-dtitle" style="display:block">Careers<small>From the course to a job: skills, internships and interviews.</small></span>' +
         it.map(function (x) { return '<a class="ac-mi" href="' + ROOT + x[0] + '"><span class="ac-n open">' + x[1] + "</span>" + esc(x[2]) + "</a>"; }).join("") + "</div></div>";
     }
 
