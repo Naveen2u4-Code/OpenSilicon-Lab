@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F03 · Constraints and timing closure · OpenSilicon Lab</title>
+  <meta name="description" content="FPGA timing constraints and timing closure: create_clock and generated clocks, input and output delays, false and multicycle paths, CDC constraints and ASYNC_REG, reading WNS and TNS, pipelining, retiming, floorplanning, and Vivado Tcl, with live simulations and a two-clock lab.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="fpga">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-fpga" class="active">FPGA Engineering</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-fpga">FPGA Engineering</a> › FPGA fundamentals</div>
+      <h1>F03 · Constraints and timing closure</h1>
+      <p class="lede">Your design passes every simulation. Will it work at 48 MHz? Simulation cannot say, because RTL has no delays. <b>Static timing analysis</b> can, but it knows only what you tell it: how fast the clocks are, what the chips around the FPGA do, and which paths matter. Those facts are the <b>constraints</b>. <b>Timing closure</b> is the work of changing the design until every constraint is met. In this module you take a design with two clocks that fails by 14 ns, and close it.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: Yosys + nextpnr + Python</span><span>Prerequisites: F01, D06</span><span>Leads to: F04</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#slack">Setup, hold and slack</a></li>
+          <li><a href="#clocks">Clocks</a></li>
+          <li><a href="#io">Input and output delays</a></li>
+          <li><a href="#exc">False and multicycle paths</a></li>
+          <li><a href="#cdc">Constraints for clock crossings</a></li>
+          <li><a href="#report">Reading a timing report</a></li>
+          <li><a href="#close">Closing timing</a></li>
+          <li><a href="#tcl">Vivado and Tcl</a></li>
+          <li><a href="#lab">Lab: close a two-clock design</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="slack">
+          <h2>1. Setup, hold and slack</h2>
+          <p>On a clock edge, one register <b>launches</b> a value. It travels through LUTs and wires, and on the next edge another register <b>captures</b> it. Two things must be true. The data must arrive before the capture edge, early enough for the register (<b>setup</b>). And it must not arrive so soon that it disturbs the capture of the value before it (<b>hold</b>). The margin is the <b>slack</b>; negative slack is a failure.</p>
+          <div class="eqblock"><math display="block"><msub><mtext>slack</mtext><mtext>setup</mtext></msub><mo>=</mo><mo>(</mo><mi>T</mi><mo>+</mo><msub><mi>t</mi><mtext>skew</mtext></msub><mo>−</mo><msub><mi>t</mi><mtext>setup</mtext></msub><mo>)</mo><mo>−</mo><mo>(</mo><msub><mi>t</mi><mtext>clk→Q</mtext></msub><mo>+</mo><msub><mi>t</mi><mtext>path, slowest</mtext></msub><mo>)</mo></math></div>
+          <div class="eqblock"><math display="block"><msub><mtext>slack</mtext><mtext>hold</mtext></msub><mo>=</mo><mo>(</mo><msub><mi>t</mi><mtext>clk→Q</mtext></msub><mo>+</mo><msub><mi>t</mi><mtext>path, fastest</mtext></msub><mo>)</mo><mo>−</mo><mo>(</mo><msub><mi>t</mi><mtext>skew</mtext></msub><mo>+</mo><msub><mi>t</mi><mtext>hold</mtext></msub><mo>)</mo></math></div>
+          <p>The skew is how much later the clock reaches the capturing register than the launching one. Notice that the period <math><mi>T</mi></math> is not in the second equation: <b>a hold failure cannot be cured by a slower clock.</b> Inside an FPGA the clock network keeps the skew small and the router repairs hold by itself. Your work is nearly always setup, except at the pins.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: slack</h3><span class="live">LIVE</span></div>
+            <div data-sim="slack"></div>
+          </div>
+          <p class="simnote">The yellow band is when the data changes. It must stay clear of the shaded windows at the clock edges. In <b>register → register</b>, raise the slowest path to 22 ns, then mend it with the period. Next set the skew to 4 ns: hold fails, and the period does not help. The other two tabs belong to section 3.</p>
+        </section>
+
+        <section id="clocks">
+          <h2>2. Clocks</h2>
+          <p>Constraints are written in <b>SDC</b> (Synopsys Design Constraints), which is a set of Tcl commands. Vivado's XDC files, Quartus, Radiant, and the ASIC tools of D15 all use it. The first and most important one defines a clock:</p>
+<pre data-copy>create_clock -name clk12   -period 83.333 [get_ports clk12]      <span class="c"># 12 MHz oscillator; times are in ns</span>
+create_clock -name adc_clk -period 100.0  [get_ports adc_clk]    <span class="c"># 10 MHz, comes from the ADC</span></pre>
+          <p>A clock made inside the FPGA from another clock is a <b>generated clock</b>. The tool needs to know where it comes from and by what ratio, so that it can work out how their edges line up:</p>
+<pre data-copy>create_generated_clock -name clk48 -source [get_ports clk12] -multiply_by 4 [get_nets clk48]</pre>
+          <div class="theory">
+            <div class="panel"><h4>PLLs</h4><p>Vivado works out the output clocks of a PLL or MMCM by itself, from its settings. You need only <code>create_clock</code> on the input pin. Quartus needs the line <code>derive_pll_clocks</code>. nextpnr takes <code>--freq</code> for the whole design.</p></div>
+            <div class="panel"><h4>Dividers made of logic</h4><p>A clock divided by a counter needs <code>create_generated_clock -divide_by</code>, and its clock wire may leave the low-skew network. Better: keep one clock, and give the slow registers a <b>clock enable</b>. There is then no second clock to constrain.</p></div>
+            <div class="panel"><h4>Related or not?</h4><p>clk12 and clk48 are <b>related</b>: one makes the other, and their edges line up for ever. adc_clk has its own oscillator and is <b>asynchronous</b> to both. Analysers assume that all clocks are related until you say otherwise (section 5).</p></div>
+          </div>
+        </section>
+
+        <section id="io">
+          <h2>3. Input and output delays</h2>
+          <p>The analyser knows every delay inside the FPGA and nothing outside it. A path that begins in another chip, or ends in one, is not timed at all until you describe that chip.</p>
+          <div class="theory" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+            <div class="panel"><h4>set_input_delay</h4><p><b>When does the data arrive at my pin, after the clock edge?</b> From the other chip's datasheet: its clock-to-output time, plus the wire. <code>-max</code> (the latest) is for setup, <code>-min</code> (the earliest) for hold.</p>
+<pre class="mini">set_input_delay -clock adc_clk \
+  -max 8.0 [get_ports adc_d*]
+set_input_delay -clock adc_clk \
+  -min 2.0 [get_ports adc_d*]</pre></div>
+            <div class="panel"><h4>set_output_delay</h4><p><b>How long before the next edge must my data be at the pin?</b> <code>-max</code> is the other chip's setup time plus the wire. <code>-min</code> is the wire minus its hold time, so it is usually negative.</p>
+<pre class="mini">set_output_delay -clock clk48 \
+  -max 5.0 [get_ports dac_d*]
+set_output_delay -clock clk48 \
+  -min -1.0 [get_ports dac_d*]</pre></div>
+          </div>
+          <p>Go back to the simulation in section 1 and choose <b>input from a chip</b>. It opens with the lab's numbers: the clock needs 5.8 ns from its pin, through the global buffer, to the register, and the data only 3.3 ns. The data can change as early as 2 ns after the edge, so the new value overtakes its own clock edge, and hold fails by half a nanosecond. This happens in many real designs. The cures:</p>
+          <ul>
+            <li><b>Capture on the other edge.</b> Half a period later the data has been still for a long time. The lab does this.</li>
+            <li><b>Use a PLL</b> to cancel the clock's delay, or the FPGA's input delay elements (IDELAY).</li>
+            <li><b>Put the register in the I/O block</b>, next to the pin (<code>IOB TRUE</code> in Vivado, a registered <code>SB_IO</code> on the iCE40). The delays become short, and the same in every build.</li>
+          </ul>
+          <p>If the clock comes along with the data, from the same chip, the interface is <b>source-synchronous</b>. If both chips get their clock from one oscillator, it is <b>system-synchronous</b>. Source-synchronous is faster, because only the <i>difference</i> between the two wires counts.</p>
+        </section>
+
+        <section id="exc">
+          <h2>4. False and multicycle paths</h2>
+          <p>By default, every path has one clock period. A <b>timing exception</b> changes that for paths that you understand better than the tool does.</p>
+          <div class="theory" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+            <div class="panel"><h4>False path</h4><p>Not timed at all: a switch, a lamp, a setting that is written once at power-up.</p>
+<pre class="mini">set_false_path -from [get_ports range_sw*]
+set_false_path -to   [get_ports alarm]</pre></div>
+            <div class="panel"><h4>Multicycle path</h4><p>The hardware waits several clocks before it uses the result. The capturing register must have an <b>enable</b> that guarantees it.</p>
+<pre class="mini">set_multicycle_path 3 -setup -from ... -to ...
+set_multicycle_path 2 -hold  -from ... -to ...</pre></div>
+          </div>
+          <p>Why the second line? Moving the setup check to the third edge drags the hold check along, to the edge just before it. <code>-hold 2</code> moves it back by two, to where it was. Without it, the tool must make the data at least two periods <i>slow</i>. The rule: <code>-setup N</code> needs <code>-hold N−1</code>.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: which edges are compared?</h3><span class="live">LIVE</span></div>
+            <div data-sim="edges"></div>
+          </div>
+          <p class="simnote">Set <b>-setup</b> to 3 and watch the hold check move; then set <b>-hold</b> to 2. Put both back, and change the launch period to 20.5 ns. The edges drift past each other, and somewhere they nearly meet: the requirement falls to 0.5 ns.</p>
+          <div class="callout warn"><b>An exception is a promise.</b> The analyser does not check it. If you declare a multicycle path on hardware that does not wait, the report says "met", and the board fails. Every exception should carry a comment that says why it is true.</div>
+        </section>
+
+        <section id="cdc">
+          <h2>5. Constraints for clock crossings</h2>
+          <p>D06 showed how to design a crossing between clocks. A synchroniser does not remove the problem from the timing report, though: the analyser looks for the closest pair of edges, and finds one about 4 ns apart (the lab's adc_clk and clk48). That number means nothing, since the edges drift. The tool would strain to meet it, and still fail. You must say what is true:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Crossing</th><th>Constraint</th></tr>
+            <tr><td>One bit, into a synchroniser</td><td><code>set_false_path -to [get_cells sync1]</code></td></tr>
+            <tr><td>A bus that a synchronised flag announces (lab), or Gray-coded FIFO pointers</td><td><code>set_max_delay -datapath_only 20 -from [get_cells cap*] -to [get_cells x*]</code><br>The bits need not meet any edge, but none may be so late that the flag overtakes it.</td></tr>
+            <tr><td>Two clocks with nothing but safe, unhurried crossings</td><td><code>set_clock_groups -asynchronous -group {adc_clk} -group {clk12 clk48}</code></td></tr>
+          </table></div>
+          <p>Think before you use the last one. It switches off <b>all</b> checks between the groups, including a crossing that somebody adds next year without a synchroniser. And it beats everything else: in Vivado the order is clock groups, then false path, then max delay, then multicycle. A <code>set_max_delay</code> inside an asynchronous group is ignored.</p>
+          <div class="callout tip"><b>ASYNC_REG.</b> Mark both flip-flops of a synchroniser: <code>(* ASYNC_REG = "TRUE" *) logic sync1, sync2;</code>. Vivado then puts them side by side, which leaves the first one most time to settle, and never moves, merges or removes them. The lab shows what can happen otherwise: with Yosys's <code>-retime</code> option, the tool pushes the square's logic <i>into the crossing</i>, and <code>sync1</code> is gone. Vivado's <code>report_cdc</code> finds crossings with no synchroniser.</div>
+        </section>
+
+        <section id="report">
+          <h2>6. Reading a timing report</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Name</th><th>Meaning</th></tr>
+            <tr><td><b>WNS</b>, worst negative slack</td><td>The slack of the worst setup path. Below zero: the design fails</td></tr>
+            <tr><td><b>TNS</b>, total negative slack</td><td>The sum over all failing endpoints. Is it one bad path, or a thousand?</td></tr>
+            <tr><td><b>WHS</b>, <b>THS</b></td><td>The same for hold</td></tr>
+            <tr><td>Failing endpoints</td><td>How many registers or pins receive data too late</td></tr>
+            <tr><td>Requirement</td><td>The time allowed. Check it first: is it what you meant?</td></tr>
+          </table></div>
+          <p>Here is the lab's worst path, as its analyser prints it. The first column is the delay of each step, the second the time so far:</p>
+<pre class="mini">  from  x[4]  (clk48)
+  to    acc[18]  (clk48)
+       0.93    0.93   clock        clk48
+       1.39    2.32   clk-to-Q     x[4]
+       2.95    5.27   net
+       1.21    6.47   LUT
+       1.76    8.23   net
+       0.87    9.11   LUT
+       ...
+       2.41   31.93   net
+       2.34   34.28   carry chain
+       0.66   34.94   net
+    arrival 34.94   required 20.83 + clock 0.93 - setup 0.82 = 20.94
+    slack -14.00  VIOLATED    (8 logic levels; logic 14.2 ns, routing 20.7 ns)</pre>
+          <p>Read it in this order:</p>
+          <ol>
+            <li><b>Is everything constrained?</b> A report with no violations proves nothing about paths that it does not time. Look for inputs and outputs without delays and registers without a clock (<code>check_timing</code>).</li>
+            <li><b>Is the requirement right?</b> Are both clocks the ones you expect?</li>
+            <li><b>Logic or routing?</b> Many levels of logic: change the RTL. Few levels and long nets: fan-out or placement.</li>
+            <li><b>Which line of my code is it?</b> Find it by the names of the two registers; the names between them are the tool's.</li>
+          </ol>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the timing doctor</h3><span class="live">LIVE</span></div>
+            <div data-sim="doctor"></div>
+          </div>
+          <p class="simnote">Eight patients. Read the report, then choose the treatment. Two come from the lab; the others are typical of what you will meet on bigger chips, with made-up numbers.</p>
+        </section>
+
+        <section id="close">
+          <h2>7. Closing timing</h2>
+          <p>In the order in which to try them:</p>
+          <div class="theory">
+            <div class="panel"><h4>1. Mend the constraints</h4><p>Wrong periods, crossings timed as if related, true exceptions not declared. It costs nothing, and it must come first: the tool spends its effort on the worst path, and if that one is a false alarm, the real ones suffer.</p></div>
+            <div class="panel"><h4>2. Pipeline</h4><p>Cut a long path in two with a register. Each stage is shorter, and the result comes a clock later, so every signal that goes with it (a <code>valid</code> flag, say) must be delayed as much. The slowest stage sets the clock: balance them. A <b>loop</b>, in which a result feeds its own next value, cannot be pipelined this way.</p></div>
+            <div class="panel"><h4>3. Let the tool retime</h4><p><b>Retiming</b> moves registers through logic to balance the stages. Write the arithmetic, put spare registers behind it, and let the tool spread them: <code>synth_design -retiming</code>, or <code>synth_ice40 -retime</code>. Keep it away from synchronisers.</p></div>
+            <div class="panel"><h4>4. Use the hard blocks</h4><p>A multiplier in a DSP block is far faster than one in LUTs, if you use the block's own registers. The same goes for block RAM and its output register.</p></div>
+            <div class="panel"><h4>5. Lower the fan-out</h4><p>A register that drives a thousand loads needs long wires. Make copies of it. And think whether you need that reset: many registers do not.</p></div>
+            <div class="panel"><h4>6. Floorplan, then seeds</h4><p>Tell the placer to keep a block in one region (a <b>Pblock</b> in Vivado). Last of all, try other seeds or strategies. They are good for a few per cent; if you need them to pass, the next small change to the design will fail again.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: where do the registers go?</h3><span class="live">LIVE</span></div>
+            <div data-sim="pipe"></div>
+          </div>
+          <p class="simnote">The lab's arithmetic with rounded delays. Click the gaps between the blocks to add registers until it meets 48 MHz. How few do you need? Place two badly, then press <b>Retime</b>. Then raise the target to 80 MHz: the last two blocks form a loop, and no register helps.</p>
+        </section>
+
+        <section id="tcl">
+          <h2>8. Vivado and Tcl</h2>
+          <p>Vivado is driven by Tcl (D02 introduced it): each button of the GUI is a Tcl command, and a build script is a list of them. Constraints are Tcl commands too, so they can ask questions of the design. Four kinds of <code>get_</code> command matter: <code>get_ports</code> (the pins of the chip), <code>get_cells</code> (registers and LUTs), <code>get_nets</code> (wires), and <code>get_pins</code> (the pins of cells). And <code>get_timing_paths</code> returns paths whose properties you can read:</p>
+<pre data-copy><span class="c"># the ten worst paths, one line each</span>
+foreach p [get_timing_paths -setup -max_paths 10] {
+  puts [format "%8.3f %3d levels  %s -> %s" \
+    [get_property SLACK $p] [get_property LOGIC_LEVELS $p] \
+    [get_property STARTPOINT_PIN $p] [get_property ENDPOINT_PIN $p]]
+}
+
+<span class="c"># a floorplan: keep the arithmetic in one region</span>
+create_pblock arith
+add_cells_to_pblock arith [get_cells u_en]
+resize_pblock arith -add {SLICE_X0Y0:SLICE_X19Y49}</pre>
+          <div class="table-scroll"><table>
+            <tr><th>Question</th><th>Command</th></tr>
+            <tr><td>Did it meet timing?</td><td><code>report_timing_summary</code></td></tr>
+            <tr><td>Did I forget a constraint?</td><td><code>check_timing</code>, or <code>report_methodology</code></td></tr>
+            <tr><td>How are my clocks related?</td><td><code>report_clocks</code>, <code>report_clock_interaction</code></td></tr>
+            <tr><td>Are my crossings safe?</td><td><code>report_cdc</code></td></tr>
+            <tr><td>Was an exception ignored?</td><td><code>report_exceptions -ignored</code></td></tr>
+            <tr><td>Logic levels, congestion</td><td><code>report_design_analysis</code></td></tr>
+          </table></div>
+          <p>The lab's folder <code>vivado/</code> has the same design for a Xilinx Artix-7: an XDC file and a script that builds, reports, and tries again if it is a little short. They were written from Vivado's documentation and have <b>not been run</b>; only the Verilog was checked, by synthesising it with Yosys for Xilinx. A register <code>x</code> in <code>u_cdc</code> is called <code>u_cdc/x_reg</code> there, and a pattern that matches nothing gives only a <i>critical warning</i>, so read the log.</p>
+        </section>
+
+        <section id="lab">
+          <h2>9. Lab: close a two-clock design</h2>
+          <p><b>The design.</b> An ADC sends 8-bit samples with its own 10 MHz clock. <code>cdc_sample</code> brings them into the FPGA's 48 MHz clock, and <code>energy</code> computes a running average of their energy, for another chip and an alarm lamp. The arithmetic comes in five versions (<code>MODE</code>) that give the same results and differ in speed.</p>
+          <p><b>The analyser.</b> nextpnr takes one timing constraint, the frequency. So the lab uses nextpnr to place and route, has it write all the delays to an <b>SDF</b> file, and reads that with <code>scripts/sta.py</code>: a small static timing analyser that understands the SDC commands of this page. Read it: it is all there, in about 300 lines of Python. Where the two can be compared, they agree: on the first build nextpnr reports 28.71 MHz, which is 34.83 ns, and the analyser a slack of −14.00 ns in 20.83 ns.</p>
+          <p><b>Files</b> (<a href="../labs/f03/f03_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><code>rtl/</code>: <code>top.sv</code>, <code>cdc_sample.sv</code>, <code>energy.sv</code>; <code>tb/tb_top.sv</code>: the testbench</li>
+            <li><code>constraints/</code>: <code>icebreaker.pcf</code> (pins) and four SDC files, one for each stage of the work</li>
+            <li><code>scripts/</code>: <code>sta.py</code>, <code>compare.py</code>, <code>sweep.py</code>, <code>floorplan.py</code>; <code>vivado/</code>: the same for Vivado</li>
+          </ul>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the closure cockpit</h3><span class="live">LIVE</span></div>
+            <div data-sim="cockpit"></div>
+          </div>
+          <p class="simnote">The whole lab in one panel: every number is the analyser's, for a design that nextpnr really placed and routed. Start from the top left and follow the advice until the box turns green. There are two good ways to finish. Then try MODE 0 with the multicycle path.</p>
+          <div class="panel simbox vlogrun">
+            <div class="sim-head"><h3>Run the testbench in your browser</h3><span class="live">ICARUS VERILOG</span></div>
+            <div data-vlogrun="f03"></div>
+          </div>
+          <div class="tabs" data-group="labfilef3" role="tablist">
+            <button type="button" data-tab="cdc" role="tab">cdc_sample.sv</button>
+            <button type="button" data-tab="en" role="tab">energy.sv</button>
+            <button type="button" data-tab="top" role="tab">top.sv</button>
+            <button type="button" data-tab="sdc" role="tab">4_multicycle.sdc</button>
+            <button type="button" data-tab="sta" role="tab">sta.py</button>
+            <button type="button" data-tab="fp" role="tab">floorplan.py</button>
+            <button type="button" data-tab="xdc" role="tab">top.xdc</button>
+            <button type="button" data-tab="tcl" role="tab">close.tcl</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="cdc"><pre data-copy>// F03 lab: bring samples from the ADC's clock into clk48.
+// The bus itself is not synchronised. A toggle is, and it says when the bus is safe to read:
+// cap holds still for a whole ADC clock (100 ns), and the toggle arrives 2 to 3 clk48 cycles (42 to 63 ns) later.
+// NEG = 1 captures on the falling edge of adc_clk, when the data has been stable for a while.
+module cdc_sample #(parameter bit NEG = 0) (
+  input  logic       adc_clk,          // 10 MHz, comes with the data
+  input  logic [7:0] adc_d,
+  input  logic       clk48,
+  output logic [7:0] x,                // sample, in clk48
+  output logic       x_new             // high for one clock when x is new (every 4 or 5 clocks)
+);
+  // ---- ADC clock domain
+  logic [7:0] cap;
+  logic       tog = 1'b0;
+  generate
+    if (NEG) begin : g_neg
+      always_ff @(negedge adc_clk) begin
+        cap &lt;= adc_d;
+        tog &lt;= ~tog;
+      end
+    end else begin : g_pos
+      always_ff @(posedge adc_clk) begin
+        cap &lt;= adc_d;
+        tog &lt;= ~tog;
+      end
+    end
+  endgenerate
+
+  // ---- clk48 domain
+  (* ASYNC_REG = "TRUE" *) logic sync1 = 1'b0, sync2 = 1'b0;   // Vivado: place close together, never optimise
+  logic sync3 = 1'b0;
+  wire  stb = sync2 ^ sync3;           // the toggle has changed
+  initial x_new = 1'b0;
+  always_ff @(posedge clk48) begin
+    sync1 &lt;= tog;
+    sync2 &lt;= sync1;
+    sync3 &lt;= sync2;
+    x_new &lt;= stb;
+    if (stb) x &lt;= cap;
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="en"><pre data-copy>// F03 lab: how strong is the signal?  acc = acc - acc/16 + (x - 128)^2, a running average of the energy.
+// The same arithmetic in five versions. They differ only in where the registers are:
+//   MODE 0  one clock for everything: subtract, square, add
+//   MODE 1  pipeline: a register after the subtraction and one after the square
+//   MODE 2  deeper pipeline: the square itself takes two clocks
+//   MODE 3  the logic of MODE 0, but the result is taken 3 clocks after x changed (a multicycle path)
+//   MODE 4  the logic of MODE 0 with three spare registers behind the square, for the tool to move (retiming)
+// x_new comes at most every 4th clock, so MODE 3 has the time; and nobody minds if acc is a few clocks later.
+module energy #(parameter int MODE = 0) (
+  input  logic        clk,
+  input  logic [7:0]  x,
+  input  logic        x_new,
+  output logic [18:0] acc
+);
+  logic [4:0] v = '0;                          // x_new, 1 to 5 clocks later
+  always_ff @(posedge clk) v &lt;= {v[3:0], x_new};
+
+  wire signed [8:0] diff = $signed({1'b0, x}) - 9'sd128;
+  logic [15:0] sq;                             // (x - 128)^2, at most 16384
+  logic        en;                             // sq is ready
+  initial acc = '0;
+  always_ff @(posedge clk)
+    if (en) acc &lt;= acc - (acc &gt;&gt; 4) + sq;      // a loop through acc: no register can be added here
+
+  generate
+    case (MODE)
+    1: begin : g_pipe
+      logic signed [8:0] d;
+      always_ff @(posedge clk) begin
+        d  &lt;= diff;
+        sq &lt;= 16'(d * d);
+      end
+      assign en = v[1];
+    end
+    2: begin : g_deep
+      logic [7:0]  m;                          // |x - 128|
+      logic [11:0] lo, hi;
+      always_ff @(posedge clk) begin
+        m  &lt;= 8'(diff &lt; 0 ? -diff : diff);
+        lo &lt;= m * m[3:0];                      // m * m = m * m[3:0] + 16 * m * m[7:4]
+        hi &lt;= m * m[7:4];
+        sq &lt;= 16'(lo) + {hi, 4'b0};
+      end
+      assign en = v[2];
+    end
+    4: begin : g_retime
+      logic [15:0] s1, s2;
+      always_ff @(posedge clk) begin
+        s1 &lt;= 16'(diff * diff);
+        s2 &lt;= s1;
+        sq &lt;= s2;
+      end
+      assign en = v[2];
+    end
+    default: begin : g_flat
+      assign sq = 16'(diff * diff);
+      assign en = (MODE == 3) ? v[1] : x_new;
+    end
+    endcase
+  endgenerate
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="top"><pre data-copy>// F03 lab: a small data-acquisition design with two unrelated clocks.
+//   adc_clk  10 MHz, made by the ADC, which sends a sample with each rising edge
+//   clk48    48 MHz, made by the FPGA's PLL from the board's 12 MHz oscillator
+module top #(parameter int MODE = 0, parameter bit NEG = 0) (
+  input  logic       clk12,
+  input  logic       adc_clk,
+  input  logic [7:0] adc_d,
+  input  logic [1:0] range_sw,         // switches: choose the alarm level
+  output logic       dac_clk,          // clk48, for the chip that takes the result
+  output logic [7:0] dac_d,
+  output logic       alarm
+);
+  logic clk48;
+`ifdef SIM
+  assign clk48 = clk12;                // the testbench drives 48 MHz straight in
+  assign dac_clk = clk48;
+`else
+  SB_PLL40_PAD #(                      // 12 MHz * 64 / 16 = 48 MHz (from: icepll -i 12 -o 48)
+    .FEEDBACK_PATH("SIMPLE"), .DIVR(4'd0), .DIVF(7'd63), .DIVQ(3'd4), .FILTER_RANGE(3'b001)
+  ) pll (.PACKAGEPIN(clk12), .PLLOUTGLOBAL(clk48), .RESETB(1'b1), .BYPASS(1'b0));
+  SB_IO #(.PIN_TYPE(6'b010000)) fwd (  // a double-data-rate output sends the clock out: 1, then 0
+    .PACKAGE_PIN(dac_clk), .OUTPUT_CLK(clk48), .CLOCK_ENABLE(1'b1), .D_OUT_0(1'b1), .D_OUT_1(1'b0));
+`endif
+
+  logic [7:0]  x;
+  logic        x_new;
+  logic [18:0] acc;
+  cdc_sample #(.NEG(NEG)) u_cdc (.adc_clk, .adc_d, .clk48, .x, .x_new);
+  energy #(.MODE(MODE))   u_en  (.clk(clk48), .x, .x_new, .acc);
+
+  (* ASYNC_REG = "TRUE" *) logic [1:0] sw1, sw2;       // switches: slow, and unrelated to any clock
+  logic [1:0] range;
+  always_ff @(posedge clk48) begin
+    sw1 &lt;= range_sw; sw2 &lt;= sw1; range &lt;= sw2;
+    dac_d &lt;= acc[18:11];
+    alarm &lt;= acc &gt;= (19'd2048 &lt;&lt; {range, 1'b0});       // 2048, 8192, 32768 or 131072
+  end
+endmodule</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="sdc"><pre data-copy># Step 4: as step 3, for MODE 3, whose result is taken 3 clocks after x changed.
+create_clock           -name clk12   -period 83.333 [get_ports clk12]
+create_clock           -name adc_clk -period 100.0  [get_ports adc_clk]
+create_generated_clock -name clk48 -source [get_ports clk12] -multiply_by 4 [get_nets clk48]
+
+# The ADC changes its data 2 to 8 ns after its clock rises; the board adds nothing (clock and data wires match).
+set_input_delay  -clock adc_clk -max 8.0 [get_ports adc_d*]
+set_input_delay  -clock adc_clk -min 2.0 [get_ports adc_d*]
+# The chip that takes the result needs it 5 ns before the next edge of clk48, and 1 ns after.
+set_output_delay -clock clk48 -max 5.0  [get_ports dac_d*]
+set_output_delay -clock clk48 -min -1.0 [get_ports dac_d*]
+# Switches and a lamp: nobody can see a nanosecond.
+set_false_path -from [get_ports range_sw*]
+set_false_path -to   [get_ports alarm]
+
+# adc_clk and clk48 come from two oscillators, so paths between them cannot be timed as if they were related.
+# The toggle goes into a synchroniser: not timed. The bus must arrive before it is read, so it gets a limit: less
+# than the two clocks (41.7 ns) that the toggle spends in the synchroniser. See rtl/cdc_sample.sv.
+set_false_path -to [get_cells u_cdc.sync1]
+set_max_delay 20.0 -datapath_only -from [get_cells u_cdc.cap[*]] -to [get_cells x[*]]
+
+# x and acc change only when a new sample comes, at least 4 clocks apart, and acc takes the result 3 clocks after x.
+set_multicycle_path 3 -setup -from [get_cells x[*]] -to [get_cells acc[*]]
+set_multicycle_path 2 -hold  -from [get_cells x[*]] -to [get_cells acc[*]]
+set_multicycle_path 3 -setup -from [get_cells acc[*]]  -to [get_cells acc[*]]
+set_multicycle_path 2 -hold  -from [get_cells acc[*]]  -to [get_cells acc[*]]</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="sta"><pre data-copy>#!/usr/bin/env python3
+"""F03 lab: a small static timing analyser.
+
+    sta.py routed.sdf routed.json constraints.sdc [-paths N] [-to PATTERN]
+
+nextpnr places and routes the design and writes every delay to an SDF file; but it takes only one kind of
+constraint, the clock frequency. This program reads the delays and a file of SDC constraints, and reports slack
+as Vivado, Quartus or OpenSTA would. It understands these commands:
+
+    create_clock            -name N -period T [get_ports p]          (no port: a virtual clock)
+    create_generated_clock  -name N -source [..] -multiply_by M -divide_by D [get_nets n]
+    set_input_delay         -clock N [-min|-max] T [get_ports p]     (and set_output_delay)
+    set_clock_groups        -asynchronous -group {A} -group {B}
+    set_false_path          [-from X] [-to X]                        X is [get_ports p], [get_clocks c]
+    set_multicycle_path     N [-setup|-hold] [-from X] [-to X]         or [get_cells r]
+    set_max_delay           T -datapath_only [-from X] [-to X]
+
+A register is called by the signal it drives, with the top-level name if the signal goes to the top:
+get_cells u_cdc.cap[*] is the registers u_cdc.cap[0] to [7], and get_cells x[*] the registers x[0] to x[7].
+There is one set of delays (the slow corner), so treat the hold results as a guide. All times are in ns.
+"""
+import fnmatch, json, re, sys
+from collections import defaultdict
+
+PAD_IN, PAD_OUT = 1.5, 3.0      # pin to D_IN_0, D_OUT_0 to pin: not in the SDF file, so round numbers are assumed
+
+
+# ---------------------------------------------------------------- the routed design
+class Design:
+    def __init__(self, sdf, netlist):
+        self.out = defaultdict(list)            # pin -&gt; [(pin, delay, kind)]
+        self.checks = {}                        # (cell, data pin) -&gt; (setup, hold)
+        self.launch = {}                        # cell -&gt; clock-to-output delay
+        self.falling = set()                    # cells clocked on the falling edge
+        self.ctype = {}
+        cell = None
+        for line in open(sdf):
+            line = line.replace("\\", "").strip()
+            num = [int(x) / 1000 for x in re.findall(r"\((-?\d+):", line)]
+            if line.startswith("(CELLTYPE"):
+                ctype = line.split('"')[1]
+            elif line.startswith("(INSTANCE"):
+                cell = line[len("(INSTANCE"):].rstrip(")").strip()
+                self.ctype[cell] = ctype
+            elif line.startswith("(INTERCONNECT"):
+                _, a, b = line.split()[:3]
+                self.out[a].append((b, num[0], "net"))
+            elif line.startswith("(IOPATH"):
+                _, a, b = line.split()[:3]
+                if a == "CLK":
+                    self.launch[cell] = num[0]
+                else:
+                    self.out[f"{cell}/{a}"].append((f"{cell}/{b}", num[0], "cell"))
+            elif line.startswith("(SETUPHOLD"):
+                pin = re.match(r"\(SETUPHOLD \(\w+ (\S+)\)", line).group(1)
+                self.checks[cell, pin] = (num[0], num[1])
+                if "(negedge CLK)" in line: self.falling.add(cell)
+        mod = json.load(open(netlist))["modules"]["top"]
+        bits = {}                               # netlist bit -&gt; shortest name of the signal
+        for name, n in mod["netnames"].items():
+            for i, b in enumerate(n["bits"]):
+                full = name if len(n["bits"]) == 1 else f"{name}[{i}]"
+                rank = ("_SB_" in full, -full.count("."), len(full), full)    # yours before Yosys's; the block that owns it
+                if b not in bits or rank &lt; bits[b][0]:
+                    bits[b] = (rank, full)
+        self.name = {}                          # output pin -&gt; signal
+        for c, v in mod["cells"].items():
+            for port, conn in v["connections"].items():
+                if v.get("port_directions", {}).get(port) == "output" and conn:
+                    self.name[f"{c}/{port}"] = bits.get(conn[0], ("", ""))[1]
+        self.ports = {c[:-len("$sb_io")]: c for c in mod["cells"] if c.endswith("$sb_io")}
+
+    def reg(self, cell):
+        return self.name.get(f"{cell}/O", cell).replace("$SB_IO_OUT", "")
+
+
+# ---------------------------------------------------------------- the constraints
+def words(line):
+    """Split a command into words, keeping [...] and {...} together."""
+    return re.findall(r"\[[^\[\]]*(?:\[[^\]]*\][^\[\]]*)*\]|\{[^}]*\}|\S+", line)
+
+
+class Constraints:
+    def __init__(self, path, des):
+        self.des = des
+        self.clocks, self.roots = {}, {}        # name -&gt; period; pin -&gt; (clock, delay so far)
+        self.io = {"in": defaultdict(dict), "out": defaultdict(dict)}     # port -&gt; {(clock, "max"): t}
+        self.exc, self.groups = [], []
+        self.warn = []
+        text = open(path).read().replace("\\\n", " ")
+        for n, line in enumerate(text.splitlines(), 1):
+            line = line.split("#")[0].strip()
+            if line:
+                cmd, *args = words(line)
+                opt, pos = defaultdict(list), []
+                flags = {"-min", "-max", "-setup", "-hold", "-asynchronous", "-datapath_only"}
+                while args:
+                    a = args.pop(0)
+                    if a in flags:
+                        opt[a].append(True)
+                    elif re.match(r"-[a-z]", a):
+                        opt[a].append(args.pop(0))
+                    else:
+                        pos.append(a)
+                f = getattr(self, cmd, None)
+                if f is None:
+                    sys.exit(f"{path}: unknown command {cmd}")
+                f(opt, pos)
+
+    def obj(self, text):
+        """[get_ports {a b*}] -&gt; ("ports", ["a", "b*"]); complains if a pattern matches nothing."""
+        m = re.match(r"\[get_(\w+)\s+(.*)\]$", text)
+        if not m:
+            sys.exit(f"expected [get_... name], found {text}")
+        kind, pats = m.group(1), m.group(2).strip("{} ").split()
+        pool = {"ports": self.des.ports, "clocks": self.clocks, "nets": set(self.des.name.values()),
+                "cells": {self.des.reg(c) for c in self.des.launch}}[kind]
+        for p in pats:
+            if not match(p, pool) and not (kind == "ports" and p == "clk12"):   # clk12 goes straight into the PLL
+                self.warn.append(f"no {kind} match '{p}': the constraint does nothing")
+        return kind, pats
+
+    def create_clock(self, o, pos):
+        name = o["-name"][0]
+        self.clocks[name] = float(o["-period"][0])
+        for p in (self.obj(pos[0])[1] if pos else []):
+            if p in self.des.ports:
+                self.roots[self.des.ports[p] + "/D_IN_0"] = (name, PAD_IN)
+
+    def create_generated_clock(self, o, pos):
+        name, kind_src = o["-name"][0], self.obj(o["-source"][0])[1][0]
+        master = o["-master_clock"][0] if o["-master_clock"] else None
+        period = self.clocks.get(master or kind_src)
+        if period is None:
+            sys.exit(f"create_generated_clock {name}: no clock named {master or kind_src}")
+        self.clocks[name] = period * int((o["-divide_by"] or [1])[0]) / int((o["-multiply_by"] or [1])[0])
+        net = self.obj(pos[0])[1][0]
+        for pin, sig in self.des.name.items():
+            if sig == net:
+                self.roots[pin] = (name, 0.0)   # the PLL's phase is the reference: time 0
+
+    def _io(self, which, o, pos):
+        t = float(pos[0])
+        kinds = ["min"] if o["-min"] else ["max"] if o["-max"] else ["min", "max"]
+        for pat in self.obj(pos[1])[1]:
+            for p in match(pat, self.des.ports):
+                for k in kinds:
+                    self.io[which][p][o["-clock"][0], k] = t
+
+    def set_input_delay(self, o, pos):  self._io("in", o, pos)
+    def set_output_delay(self, o, pos): self._io("out", o, pos)
+
+    def set_clock_groups(self, o, pos):
+        self.groups.append([g.strip("{}").split() if g[0] != "[" else self.obj(g)[1] for g in o["-group"]])
+
+    def _exc(self, kind, value, o):
+        fr, to = ([self.obj(x)] if x else [] for x in ((o["-from"] or [None])[0], (o["-to"] or [None])[0]))
+        self.exc.append((kind, value, fr, to))
+
+    def set_false_path(self, o, pos):      self._exc("false", None, o)
+    def set_max_delay(self, o, pos):       self._exc("max", float(pos[0]), o)
+    def set_multicycle_path(self, o, pos):
+        self._exc("mch" if o["-hold"] else "mcs", int(pos[0]), o)
+
+    def unrelated(self, a, b):
+        for g in self.groups:
+            ga = [i for i, x in enumerate(g) if a in x]
+            gb = [i for i, x in enumerate(g) if b in x]
+            if ga and gb and ga != gb:
+                return True
+        return False
+
+    def exceptions(self, start, end):
+        """Those that apply to a path; start and end are (kind, name, clock)."""
+        def hit(spec, point):
+            for kind, pats in spec:
+                if kind == "clocks" and point[2] in pats: return True
+                if kind == point[0] and any(match(p, [point[1]]) for p in pats): return True
+            return not spec
+        return {k: v for k, v, fr, to in self.exc if hit(fr, start) and hit(to, end)}
+
+
+def match(pattern, names):
+    p = pattern.replace("[", "\0").replace("]", "[]]").replace("\0", "[[]")
+    return [n for n in names if fnmatch.fnmatchcase(n, p)]
+
+
+# ---------------------------------------------------------------- the analysis
+def edges(pl, pc, shift):
+    """Launch and capture periods -&gt; the tightest setup and hold relations.
+    shift is how much later in its period the launch edge is than the capture edge (a half period, if one is falling)."""
+    if abs(pl - pc) &lt; 1e-9:
+        return (pc, 0.0) if abs(shift) &lt; 1e-9 else (-shift % pc, -shift % pc - pc)
+    setup, hold = 1e9, -1e9
+    for i in range(1, 300):
+        t = i * pl + shift
+        k = int(t / pc + 1e-6) + 1              # the first capture edge after this launch edge
+        setup = min(setup, k * pc - t)
+        hold = max(hold, (k - 1) * pc - t)
+    return setup, hold
+
+
+def analyse(des, con):
+    arrive = {}                                 # cell -&gt; (clock, time its clock edge arrives)
+    def spread(pin, clk, t):
+        for q, d, _ in des.out[pin]:
+            c, p = q.rsplit("/", 1)
+            if p == "CLK": arrive[c] = (clk, t + d)
+            elif p in ("USER_SIGNAL_TO_GLOBAL_BUFFER", "GLOBAL_BUFFER_OUTPUT"): spread(q, clk, t + d)
+    for pin, (clk, t) in con.roots.items():
+        spread(pin, clk, t)
+
+    starts = []                                 # (kind, name, clock), pin, time at pin: max, min
+    for c, tco in des.launch.items():
+        if c in arrive:
+            clk, t = arrive[c]
+            starts.append((("cells", des.reg(c), clk), c + "/O", t + tco, t + tco, [("clock", clk, t), ("clk-to-Q", des.reg(c), tco)]))
+    for p, d in con.io["in"].items():
+        clk = next(iter(d))[0]
+        mx, mn = d.get((clk, "max")), d.get((clk, "min"))
+        starts.append((("ports", p, clk), des.ports[p] + "/D_IN_0", (mx or 0) + PAD_IN, (mn if mn is not None else mx) + PAD_IN,
+                       [("input delay", p, mx or 0), ("pad", p, PAD_IN)]))
+    for p in con.des.ports:                     # inputs that only have an exception
+        pin = des.ports[p] + "/D_IN_0"
+        if p not in con.io["in"] and des.out.get(pin) and pin not in con.roots:
+            starts.append((("ports", p, None), pin, PAD_IN, PAD_IN, [("pad", p, PAD_IN)]))
+
+    def fall(pin, period):
+        return period / 2 if pin.rsplit("/", 1)[0] in des.falling else 0.0
+
+    order = topo(des)
+    paths, seen = [], {"ends": set(), "unc_in": set(), "unc_out": set(), "false": 0, "noclk": [des.reg(c) for c in des.launch if c not in arrive]}
+    for start, pin, tmax, tmin, head in starts:
+        mx, mn, back = {pin: tmax}, {pin: tmin}, {}
+        for a in order[order.index(pin):] if pin in order else [pin]:
+            if a in mx:
+                for b, d, kind in des.out[a]:
+                    if mx[a] + d &gt; mx.get(b, -1e9): mx[b] = mx[a] + d; back[b] = (a, d, kind)
+                    mn[b] = min(mn.get(b, 1e9), mn[a] + d)
+        for e in mx:
+            c, p = e.rsplit("/", 1)
+            if (c, p) in des.checks and c in arrive:
+                clk, ct = arrive[c]
+                end = ("cells", des.reg(c), clk)
+                su, ho = des.checks[c, p]
+                setup_t, hold_t, what = su, ho, "setup"
+            elif p.startswith("D_OUT") and c.endswith("$sb_io"):
+                port = c[:-len("$sb_io")]
+                d = con.io["out"].get(port)
+                clk = next(iter(d))[0] if d else None
+                end, ct, what = ("ports", port, clk), 0.0, "output delay"
+                setup_t = (d or {}).get((clk, "max"), 0) + PAD_OUT
+                hold_t = -(d or {}).get((clk, "min"), 0) - PAD_OUT
+            else:
+                continue
+            ex = con.exceptions(start, end)
+            if "false" in ex or (start[2] and clk and con.unrelated(start[2], clk)):
+                seen["false"] += 1              # clock groups and false paths beat every other exception
+                continue
+            if "max" in ex:
+                base = head[0][2] if head[0][0] == "clock" else 0
+                paths.append(dict(start=start, end=end, kind="max_delay", req=ex["max"], arr=mx[e] - base, su=setup_t, ct=0.0,
+                                  slack=ex["max"] - (mx[e] - base) - setup_t, hold=None, pin=e, back=back, head=head[1:] if base else head, what=what))
+                continue
+            if clk is None:  seen["unc_out"].add(end[1]); continue
+            if start[2] is None: seen["unc_in"].add(start[1]); continue
+            pc = con.clocks[clk]
+            s, h = edges(con.clocks[start[2]], pc, fall(pin, con.clocks[start[2]]) - fall(e, pc))
+            n = ex.get("mcs", 1)
+            s += (n - 1) * pc
+            h += (n - 1 - ex.get("mch", 0)) * pc
+            seen["ends"].add((c, p))
+            paths.append(dict(start=start, end=end, kind="clock", req=s, arr=mx[e], su=setup_t, ct=ct, slack=s + ct - setup_t - mx[e],
+                              hold=mn[e] - (h + ct + hold_t), pin=e, back=back, head=head, what=what, mc=n))
+    return paths, seen
+
+
+def topo(des):
+    deg, pins = defaultdict(int), set()
+    for a in list(des.out):
+        pins.add(a)
+        for b, _, _ in des.out[a]:
+            deg[b] += 1; pins.add(b)
+    todo, order = sorted(p for p in pins if not deg[p]), []
+    while todo:
+        a = todo.pop()
+        order.append(a)
+        for b, _, _ in des.out.get(a, []):
+            deg[b] -= 1
+            if not deg[b]: todo.append(b)
+    return order
+
+
+# ---------------------------------------------------------------- the reports
+def worst_per_end(paths, key):
+    best = {}
+    for p in paths:
+        if p[key] is not None:
+            k = (p["end"][:2], p["kind"])
+            if k not in best or p[key] &lt; best[k][key]: best[k] = p
+    return sorted(best.values(), key=lambda p: p[key])
+
+
+def show(des, p):
+    mc = f", multicycle {p['mc']}" if p.get("mc", 1) &gt; 1 else ""
+    print(f"\n  from  {'port ' * (p['start'][0] == 'ports')}{p['start'][1]}  ({p['start'][2]})\n  to    {'port ' * (p['end'][0] == 'ports')}{p['end'][1]}  ({p['end'][2]}{mc})")
+    chain, pin = [], p["pin"]
+    while pin in p["back"]:
+        a, d, kind = p["back"][pin]
+        chain.append((kind, pin, d)); pin = a
+    t = cell = net = 0.0
+    for kind, name, d in p["head"]:
+        t += d
+        if kind in ("clk-to-Q", "pad"): cell += d
+        print(f"    {d:7.2f} {t:7.2f}   {kind:12s} {name}")
+    luts = 0
+    carry = 0.0
+    for kind, pin, d in reversed(chain):
+        if pin.endswith(("COUT", "CIN")):                   # add up a whole carry chain
+            carry += d; t += d; cell += d
+            continue
+        if carry:
+            print(f"    {carry:7.2f} {t:7.2f}   carry chain")
+            carry = 0.0
+        t += d
+        if kind == "net": net += d
+        else: cell += d; luts += 1
+        c, q = pin.rsplit("/", 1)
+        sig = des.name.get(pin, "")
+        what = "net" if kind == "net" else "global buffer" if "GLOBAL" in q else "LUT"
+        print(f"    {d:7.2f} {t:7.2f}   {what:12s}" + (f" {sig[:40]}" if kind != "net" and len(sig) &lt; 24 else ""))
+    cell += p["su"]
+    print(f"    arrival {t:.2f}   required {p['req']:.2f}" + (f" + clock {p['ct']:.2f}" if p["ct"] else "") + f" - {p['what']} {p['su']:.2f} = {p['req'] + p['ct'] - p['su']:.2f}")
+    print(f"    slack {p['slack']:.2f}  {'MET' if p['slack'] &gt;= 0 else 'VIOLATED'}    ({luts} logic levels; logic {cell:.1f} ns, routing {net:.1f} ns)")
+
+
+def main(argv):
+    if len(argv) &lt; 3: sys.exit(__doc__)
+    npaths = int(argv[argv.index("-paths") + 1]) if "-paths" in argv else 1
+    only = argv[argv.index("-to") + 1] if "-to" in argv else None
+    des = Design(argv[0], argv[1])
+    con = Constraints(argv[2], des)
+    paths, seen = analyse(des, con)
+    for w in con.warn: print("WARNING:", w)
+    if only: paths = [p for p in paths if match(only, [p["end"][1]])]
+
+    print("clocks: " + ", ".join(f"{n} {t:.3f} ns ({1000 / t:.1f} MHz)" for n, t in con.clocks.items()))
+    print(f"\n{'from clock':&gt;10s}  {'to clock':10s} {'requirement':&gt;11s} {'WNS':&gt;8s} {'TNS':&gt;9s} {'failing':&gt;8s} / {'endpoints':9s} {'WHS':&gt;6s}")
+    groups = defaultdict(list)
+    for p in paths:
+        groups[p["start"][2] or "-", p["end"][2] or "-", p["kind"]].append(p)
+    for (a, b, k), ps in sorted(groups.items()):
+        w = worst_per_end(ps, "slack")
+        h = worst_per_end(ps, "hold")
+        bad = [p["slack"] for p in w if p["slack"] &lt; 0]
+        req = {round(p["req"], 2) for p in ps}
+        print(f"{a:&gt;10s}  {b:10s} {'max ' if k == 'max_delay' else ''}{min(req):7.2f}{'+' if len(req) &gt; 1 else ' '}{'' if k == 'max_delay' else '   '} {w[0]['slack']:8.2f} {sum(bad):9.2f} {len(bad):8d} / {len(w):&lt;9d} "
+              + (f"{h[0]['hold']:6.2f}" if h else "     -"))
+    todo = [f"{len(seen['unc_in'])} inputs without an input delay: {' '.join(sorted(seen['unc_in']))}" if seen["unc_in"] else "",
+            f"{len(seen['unc_out'])} outputs without an output delay: {' '.join(sorted(seen['unc_out']))}" if seen["unc_out"] else "",
+            f"{len(seen['noclk'])} registers without a clock: {' '.join(sorted(seen['noclk']))}" if seen["noclk"] else ""]
+    for t in filter(None, todo): print("UNCONSTRAINED:", t)
+
+    w = worst_per_end(paths, "slack")
+    for p in w[:npaths]: show(des, p)
+    hold_bad = [p for p in worst_per_end(paths, "hold") if p["hold"] &lt; 0]
+    for p in hold_bad[:npaths]: print(f"\n  HOLD slack {p['hold']:.2f}  VIOLATED: {p['start'][1]} -&gt; {p['end'][1]}")
+    bad = [p for p in w if p["slack"] &lt; 0]
+    print(f"\n{'TIMING NOT MET' if bad or hold_bad else 'TIMING MET'}: WNS {w[0]['slack']:.2f} ns, TNS {sum(p['slack'] for p in bad):.2f} ns, {len(bad)} failing endpoints; hold: {len(hold_bad)} failing")
+    return 1 if bad or hold_bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="fp"><pre data-copy># F03 lab: a floorplan. nextpnr runs this before it places the design:
+# every cell of u_en (the arithmetic) must stay inside a rectangle of the chip. x runs 0 to 25, y runs 0 to 31.
+ctx.createRectangularRegion("ARITH", 7, 8, 12, 15)
+for name, cell in ctx.cells:
+    if name.startswith("u_en.") and cell.type == "ICESTORM_LC":
+        ctx.constrainCellToRegion(name, "ARITH")</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="xdc"><pre data-copy>## F03 lab: the constraints of constraints/4_multicycle.sdc, for Vivado. Not run: Vivado is not installed here.
+## Pins are left out: this file is for closing timing, not for a board.
+
+# ---- clocks. Vivado works out the MMCM's output clock by itself; this line only gives it a name.
+create_clock -name clk100  -period 10.0  [get_ports clk100]
+create_clock -name adc_clk -period 100.0 [get_ports adc_clk]
+create_generated_clock -name clk48 [get_pins mmcm/CLKOUT0]
+# the copy of clk48 that goes to the other chip: the output delays are measured from it
+create_generated_clock -name dac_clk -source [get_pins fwd/C] -divide_by 1 [get_ports dac_clk]
+
+# ---- the chips on the board
+set_input_delay  -clock adc_clk -max 8.0 [get_ports {adc_d[*]}]
+set_input_delay  -clock adc_clk -min 2.0 [get_ports {adc_d[*]}]
+set_output_delay -clock dac_clk -max 5.0  [get_ports {dac_d[*]}]
+set_output_delay -clock dac_clk -min -1.0 [get_ports {dac_d[*]}]
+set_false_path -from [get_ports {range_sw[*]}]
+set_false_path -to   [get_ports alarm]
+
+# ---- the crossing. A register's cell is called signal_reg in Vivado.
+set_false_path -to [get_cells u_cdc/sync1_reg]
+set_max_delay -datapath_only 20.0 -from [get_cells {u_cdc/*cap_reg[*]}] -to [get_cells {u_cdc/x_reg[*]}]
+
+# ---- only for MODE 3
+# set_multicycle_path 3 -setup -from [get_cells {u_cdc/x_reg[*]}]  -to [get_cells {u_en/acc_reg[*]}]
+# set_multicycle_path 2 -hold  -from [get_cells {u_cdc/x_reg[*]}]  -to [get_cells {u_en/acc_reg[*]}]
+# set_multicycle_path 3 -setup -from [get_cells {u_en/acc_reg[*]}] -to [get_cells {u_en/acc_reg[*]}]
+# set_multicycle_path 2 -hold  -from [get_cells {u_en/acc_reg[*]}] -to [get_cells {u_en/acc_reg[*]}]</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="tcl"><pre data-copy># F03 lab: build, look at the timing, and try harder if it fails. Vivado, non-project mode. Not run on this course's machines.
+#
+#   vivado -mode batch -source vivado/close.tcl -tclargs 0        (the number is MODE; run from the lab directory)
+set mode [expr {[llength $argv] ? [lindex $argv 0] : 2}]
+set out  build_vivado/mode$mode
+file mkdir $out
+
+read_verilog -sv {rtl/cdc_sample.sv rtl/energy.sv vivado/xilinx_top.sv}
+read_xdc vivado/top.xdc
+synth_design -top xilinx_top -part xc7a35ticsg324-1L -generic MODE=$mode        ;# add -retiming to move registers
+
+# ---- are the constraints complete? Look here before you look at the slack.
+check_timing -file $out/check_timing.rpt          ;# no_clock, no_input_delay, unconstrained endpoints
+report_clock_interaction -file $out/clocks.rpt    ;# which pairs of clocks are timed, and how
+report_cdc -details -file $out/cdc.rpt            ;# crossings without a synchroniser
+report_exceptions -ignored -file $out/ignored.rpt ;# exceptions that another one overrides
+
+proc wns {} { get_property SLACK [get_timing_paths -setup -max_paths 1] }
+
+opt_design
+place_design
+phys_opt_design
+route_design
+puts "WNS after routing: [wns] ns"
+
+# ---- a little short? Let the tool repair the routed design, at most three times.
+for {set i 1} {$i &lt;= 3 &amp;&amp; [wns] &lt; 0 &amp;&amp; [wns] &gt; -0.5} {incr i} {
+  phys_opt_design -directive AggressiveExplore
+  route_design
+  puts "try $i: WNS [wns] ns"
+}
+
+# ---- report the ten worst endpoints in one line each
+puts [format "%8s %7s %8s  %s" slack levels req "from -&gt; to"]
+foreach p [get_timing_paths -setup -max_paths 10] {
+  puts [format "%8.3f %7d %8.3f  %s -&gt; %s" [get_property SLACK $p] [get_property LOGIC_LEVELS $p] \
+        [get_property REQUIREMENT $p] [get_property STARTPOINT_PIN $p] [get_property ENDPOINT_PIN $p]]
+}
+report_timing_summary -file $out/timing.rpt
+report_design_analysis -timing -logic_level_distribution -file $out/analysis.rpt
+write_checkpoint -force $out/routed.dcp
+if {[wns] &lt; 0} { puts "ERROR: timing not met"; exit 1 }</pre></div>
+          <div class="tabpanel" data-group="labfilef3" data-tab="mk"><pre data-copy># F03 lab: constraints and timing closure on an iCE40 UP5K (iCEBreaker board).
+#
+#   make sim                       simulate all versions of the design (each must print PASS)
+#   make sta MODE=0 SDC=1_clocks   synthesise, place, route, and time one version
+#   make compare                   all versions: cells, nextpnr's Fmax, and slack
+#   make sweep MODE=2              ten seeds of the placer
+#   make floorplan MODE=2          the same ten, with the arithmetic kept in one region of the chip
+#   make bit MODE=2 NEG=1          the bitstream
+#   make clean
+#
+# MODE: version of rtl/energy.sv, 0 to 4.  NEG=1: capture the ADC's data on the falling edge.
+# SDC: a file in constraints/, without .sdc.  SYNTH: extra options for synth_ice40.
+MODE     ?= 0
+NEG      ?= 0
+SDC      ?= 3_cdc
+SEED     ?= 1
+PATHS    ?= 1
+SYNTH    ?=
+YOSYS    ?= yosys
+NEXTPNR  ?= nextpnr-ice40
+ICEPACK  ?= icepack
+IVERILOG ?= iverilog -g2012
+PYTHON   ?= python3
+PNR      := $(NEXTPNR) --up5k --package sg48 --top top --pcf constraints/icebreaker.pcf --freq 48 --timing-allow-fail -q
+RTL      := rtl/cdc_sample.sv rtl/energy.sv rtl/top.sv
+B        := build/m$(MODE)n$(NEG)$(subst -,,$(subst $() ,,$(SYNTH)))
+
+all: sim sta
+
+sim:
+	@mkdir -p build
+	@for m in 0 1 2 3 4; do for n in 0 1; do \
+	  $(IVERILOG) -DSIM -Ptb_top.MODE=$$m -Ptb_top.NEG=$$n -o build/tb.vvp $(RTL) tb/tb_top.sv &amp;&amp; \
+	  (cd build &amp;&amp; vvp -n tb.vvp &gt; sim.log); grep -E '^(PASS|FAIL)' build/sim.log | sed "s/$$/, NEG $$n/"; grep -q '^PASS' build/sim.log || exit 1; done; done
+
+$(B).json: $(RTL)
+	@mkdir -p build
+	@$(YOSYS) -q -l $(B).log -p "read_verilog -sv $(RTL); chparam -set MODE $(MODE) -set NEG $(NEG) top; synth_ice40 -top top $(SYNTH) -json $@; stat" &gt; /dev/null
+
+$(B)_$(SEED).sdf: $(B).json constraints/icebreaker.pcf
+	@$(PNR) --json $&lt; --seed $(SEED) --sdf $@ --write $(B)_$(SEED).json --asc $(B)_$(SEED).asc --report $(B)_$(SEED).rpt -l $(B)_$(SEED).log 2&gt; /dev/null
+
+sta: $(B)_$(SEED).sdf
+	@grep "Max frequency.*clk48" $(B)_$(SEED).log | tail -n 1 | sed 's/^[A-Za-z]*: /nextpnr: /; s/  */ /g'
+	@$(PYTHON) scripts/sta.py $&lt; $(B)_$(SEED).json constraints/$(SDC).sdc -paths $(PATHS) || true
+
+compare:
+	@$(PYTHON) scripts/compare.py "$(MAKE)"
+
+sweep: $(B).json
+	@$(PYTHON) scripts/sweep.py "$(PNR)" $(B).json
+
+floorplan: $(B).json
+	@$(PYTHON) scripts/sweep.py "$(PNR) --pre-place scripts/floorplan.py" $(B).json
+
+bit: $(B)_$(SEED).sdf
+	@$(ICEPACK) $(B)_$(SEED).asc build/top.bin &amp;&amp; ls -l build/top.bin | awk '{print "bitstream: " $$5 " bytes"}'
+
+clean:
+	rm -rf build
+
+.PHONY: all sim sta compare sweep floorplan bit clean</pre></div>
+
+          <div class="callout tip"><b>Tools.</b> On Ubuntu 24.04 / WSL: <code>sudo apt install yosys nextpnr-ice40 fpga-icestorm iverilog make python3</code>. Verified with Yosys 0.33, nextpnr-ice40 0.6 and Icarus Verilog 12. Other versions place the design differently, so your numbers will differ a little. No board is needed.</div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="f03-s1"><label for="s1">Simulate, then time it with the clocks only</label></div>
+          <div class="step-body">
+<pre data-copy>unzip f03_lab.zip &amp;&amp; cd f03
+make sim
+make sta SDC=1_clocks</pre>
+<pre class="mini">from clock  to clock   requirement      WNS       TNS  failing / endpoints    WHS
+   adc_clk  adc_clk     100.00        96.03      0.00        0 / 1           3.15
+   adc_clk  clk48         4.05        -6.36    -49.48        9 / 9           7.99
+     clk48  clk48        20.83       -14.00   -143.05       14 / 43          3.15
+UNCONSTRAINED: 10 inputs without an input delay: adc_d[0] adc_d[1] ...
+UNCONSTRAINED: 9 outputs without an output delay: alarm dac_d[0] ...
+
+TIMING NOT MET: WNS -14.00 ns, TNS -192.53 ns, 23 failing endpoints; hold: 0 failing</pre>
+            <p>All ten simulations pass, and the hardware would fail. Why can the simulation not see it? In the table, which row is real, and which is a false alarm? Why is there only one endpoint in the first row, when adc_clk drives nine registers?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="f03-s2"><label for="s2">Add the chips on the board</label></div>
+          <div class="step-body">
+<pre data-copy>make sta SDC=2_io
+make sta SDC=2_io NEG=1</pre>
+<pre class="mini">  HOLD slack -0.50  VIOLATED: adc_d[3] -&gt; u_cdc.cap[3]</pre>
+            <p>The unconstrained pins are gone, and a hold violation has appeared that was there all the time. Work out the −0.50 ns by hand: the input delay is 2.0 ns at least, the pad 1.5 ns, the net 1.76 ns; and the clock needs 5.76 ns from its pin to the register. Then explain why <code>NEG=1</code>, capture on the falling edge, cures it, and what it does to the setup slack of <code>adc_clk</code>. (The pad's delay is an assumption of <code>sta.py</code>, as the SDF file does not give it. Does its exact value matter here?)</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="f03-s3"><label for="s3">Constrain the crossing</label></div>
+          <div class="step-body">
+<pre data-copy>make sta SDC=3_cdc NEG=1</pre>
+<pre class="mini">   adc_clk  clk48      max   20.00     14.42      0.00        0 / 8              -
+     clk48  clk48        20.83       -14.00   -143.05       14 / 51          3.15</pre>
+            <p>The false alarm is gone and one real problem is left. Read <code>cdc_sample.sv</code>: for how long does <code>cap</code> hold still, and when does the receiving side read it? Is 20 ns safe? Now replace the two new lines of the SDC file by <code>set_clock_groups</code>. What is no longer checked?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="f03-s4"><label for="s4">Pipeline</label></div>
+          <div class="step-body">
+<pre data-copy>make sta MODE=1 NEG=1
+make sta MODE=2 NEG=1
+make compare</pre>
+<pre class="mini">                                    LUTs   FFs  nextpnr Fmax      WNS       TNS
+MODE 0  one clock                    213    55     28.71 MHz   -14.00   -143.05
+MODE 1  pipeline                     215    81     37.99 MHz    -5.49    -30.74
+MODE 2  deeper pipeline              177   106     50.08 MHz     0.87      0.00  met
+MODE 3  multicycle, not declared     213    57     29.08 MHz   -13.55   -132.92
+MODE 3  multicycle, declared         213    57     29.08 MHz     4.87      0.00  met
+MODE 4  spare registers              216   106     37.58 MHz    -5.78    -34.99
+MODE 4  with -retime                 228   135     43.43 MHz   -14.23   -329.34</pre>
+            <p>Find the critical path of MODE 1 in the RTL. What did MODE 2 do about it? It has more registers than MODE 1 but <i>fewer</i> LUTs: look at how it squares. Where is the critical path now?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s5" data-key="f03-s5"><label for="s5">The other way: a multicycle path</label></div>
+          <div class="step-body">
+<pre data-copy>make sta MODE=3 NEG=1 SDC=4_multicycle</pre>
+            <p>MODE 3 has the slow logic of MODE 0, but takes the result three clocks after <code>x</code> changed. nextpnr still complains of 29 MHz, as it knows nothing of multicycle paths; the analyser is content. Delete the two <code>-hold</code> lines: hold slack becomes −38.52 ns. Explain that number. Now use the same file for <code>MODE=0</code>. It says <code>TIMING MET</code>. Why is that worth nothing?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s6" data-key="f03-s6"><label for="s6">When not to trust the tool</label></div>
+          <div class="step-body">
+<pre data-copy>make sta MODE=4 NEG=1 SYNTH=-retime        <span class="c"># retiming</span>
+make sta MODE=0 NEG=1 SYNTH=-dsp           <span class="c"># the multiplier in a DSP block</span></pre>
+            <p><b>Retiming</b> raises Fmax from 37.6 to 43.4 MHz, but read the rest: <code>WARNING: no cells match 'u_cdc.sync1'</code>, and a path from <code>u_cdc.cap</code> with three levels of logic. The tool has moved registers backwards through the logic, right up to the crossing, and the synchroniser's first flip-flop is no longer there. This design must not be built.</p>
+            <p><b>The DSP version</b> reports 70.85 MHz and "met", with one line beside it: <code>UNCONSTRAINED: 1 registers without a clock</code>. In MODE 0 the multiplier has no registers, and its delay should be part of the path; but nextpnr 0.6 models every DSP block as if it were clocked, with a delay of 0.1 ns. The 70.85 MHz is not true. This is why you look at what is <i>not</i> timed before you believe the slack.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s7" data-key="f03-s7"><label for="s7">Seeds and a floorplan</label></div>
+          <div class="step-body">
+<pre data-copy>make sweep MODE=2 NEG=1
+make floorplan MODE=2 NEG=1</pre>
+<pre class="mini">  8 of 10 pass; worst 47.03, average 49.15, best 50.28 MHz          (free placement)
+  10 of 10 pass; worst 48.85, average 49.86, best 50.28 MHz         (floorplan)</pre>
+            <p>A seed only changes where the placer starts, and two of ten fail: MODE 2 passed with little to spare. The floorplan keeps the arithmetic inside a rectangle of 6 × 8 tiles. It does not make the best result better; it makes the bad ones rarer. Change the rectangle in <code>floorplan.py</code>: what happens if it is twice as big, or at the edge of the chip? Then build the bitstream: <code>make bit MODE=2 NEG=1</code>.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>60 MHz.</b> Change the PLL (<code>icepll -i 12 -o 60</code>) and the constraints, and <code>--freq</code> in the Makefile. Add a <code>MODE 5</code> that meets 60 MHz in at least 8 of 10 seeds, or show why the loop through <code>acc</code> makes it impossible and change the algorithm.</li>
+            <li><b>A slow path on purpose.</b> Add a switch-selected gain (a constant 4-bit setting) in front of the square. Which exception is right for it? Measure the slack with and without.</li>
+            <li><b>Break the crossing.</b> Remove the synchroniser (<code>stb</code> straight from <code>tog</code>). Which reports change, and which do not? What does that say about finding CDC bugs by timing analysis?</li>
+            <li><b>Extend the analyser.</b> Add one of: <code>set_clock_uncertainty</code>; a report of the five endpoints with the most logic levels; a histogram of slack. Show its output for MODE 1 and MODE 2.</li>
+            <li><b>An interface of your own.</b> Take the datasheet of any SPI or parallel ADC, and write the input and output delays for it. Show which lines of the datasheet each number comes from.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL, SDC files and reports, and a README that answers the questions in the steps.</p>
+        </section>
+
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. Why does a slower clock cure a setup violation but not a hold violation?</summary><p>Setup compares the data with the <i>next</i> edge, one period away. Hold compares it with the <i>same</i> edge, so the period does not appear.</p></details>
+          <details><summary>2. Period 10 ns, clock-to-Q 0.5, slowest path 8.2, setup 0.4, no skew. Slack? Fmax?</summary><p>10 − 0.5 − 8.2 − 0.4 = 0.9 ns. The shortest period is 9.1 ns, so Fmax is 109.9 MHz.</p></details>
+          <details><summary>3. Your report shows no violations, and the board does not work. What do you look at first?</summary><p>What was not timed: ports without input or output delays, registers without a clock, exceptions that are too wide or not true.</p></details>
+          <details><summary>4. A chip's clock-to-output time is 1.5 to 6 ns, and its wires add nothing. Write the constraints.</summary><p><code>set_input_delay -clock c -max 6.0 [get_ports d*]</code> and <code>set_input_delay -clock c -min 1.5 [get_ports d*]</code>.</p></details>
+          <details><summary>5. The chip you drive needs 3 ns of setup and 1 ns of hold; the wire adds 0.5 ns. The output delays?</summary><p><code>-max 3.5</code> (setup + wire) and <code>-min -0.5</code> (wire − hold).</p></details>
+          <details><summary>6. <code>set_multicycle_path 4 -setup</code>. What must go with it, in the constraints and in the hardware?</summary><p><code>set_multicycle_path 3 -hold</code> on the same paths, and an enable on the capturing register that makes it wait four clocks.</p></details>
+          <details><summary>7. What is a generated clock, and when must you write one yourself?</summary><p>A clock derived from another one. For PLLs, Vivado makes it for you. You write it for clocks divided in logic, and for a clock that you send out of the chip.</p></details>
+          <details><summary>8. Why is a clock enable better than a clock divided by a counter?</summary><p>Everything stays on one clock, on the low-skew network, and there is no second clock to constrain and no crossing.</p></details>
+          <details><summary>9. Why <code>set_max_delay -datapath_only</code> for a bus that crosses, and not a false path?</summary><p>With a false path the router may make any bit arbitrarily late, later than the synchronised flag that says the bus is ready. The limit prevents that.</p></details>
+          <details><summary>10. What does ASYNC_REG do?</summary><p>It marks the flip-flops of a synchroniser: Vivado places them close together and does not move, merge or remove them.</p></details>
+          <details><summary>11. WNS −0.2 ns and TNS −0.2 ns; or WNS −0.2 and TNS −300. What is the difference?</summary><p>The first is a single failing endpoint: fix that path. The second is at least 1500 of them: something general is wrong (too fast a clock, congestion, a crowded chip).</p></details>
+          <details><summary>12. A path fails with one level of logic and 7 ns of routing. Would a pipeline register help?</summary><p>One in the middle of the wire would, but find the cause first: a large fan-out (copy the register) or poor placement (floorplan).</p></details>
+          <details><summary>13. Why can the loop <code>acc &lt;= acc - acc/16 + sq</code> not be pipelined?</summary><p>The next value needs the last one at once. A register inside the loop would make it use the value before the last, which is another calculation.</p></details>
+          <details><summary>14. Your design meets timing with seed 7 only. Is it finished?</summary><p>No. Any small change will place it differently and it may fail. Find more margin: pipeline, floorplan, or lower the target.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="f02-vhdl-fpga-design.html"><small>← Previous</small>F02 · VHDL for FPGA design</a>
+            <a class="panel" href="../index.html#track-fpga" style="text-align:right"><small>Next →</small>F04 · Board bring-up and on-chip debug (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">F03 · Constraints and timing closure · Lab verified with Yosys 0.33, nextpnr-ice40 0.6, IceStorm and Icarus Verilog 12. The Vivado files were not run.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/f03/slack.js"></script>
+  <script src="../assets/sims/f03/edges.js"></script>
+  <script src="../assets/sims/f03/doctor.js"></script>
+  <script src="../assets/sims/f03/pipe.js"></script>
+  <script src="../assets/sims/f03/cockpit-data.js"></script>
+  <script src="../assets/sims/f03/cockpit.js"></script>
+  <script src="../assets/sims/lib/vlogrun.js"></script>
+  <script src="../assets/sims/f03/vlogrun-f03.js"></script>
+</body>
+</html>
