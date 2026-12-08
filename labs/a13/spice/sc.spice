@@ -1,0 +1,52 @@
+* A13 lab, part 5: switched-capacitor circuits with non-overlapping clocks, f = 1 MHz
+*   a: switched-capacitor "resistor", 1 pF at 1 MHz = 1 Mohm
+*   b: stray-insensitive non-inverting integrator, CS = 1 pF, CF = 4 pF, op-amp gain 1000
+*   c: gain stage -C1/C2 = -4, op-amp gain only 100, to show the finite-gain error
+*   50 fF parasitics on both plates of CS show that the integrator ignores them
+.model SW SW(VT=0.9 VH=0.1 RON=1k ROFF=1e12)
+V1 p1 0 PULSE(0 1.8 10n  1n 1n 450n 1u)
+V2 p2 0 PULSE(0 1.8 510n 1n 1n 450n 1u)
+* ---- a: V = 1 V through the switched capacitor into 0 V (ammeter Vm)
+Va  a 0 1
+Sa1 a  ca p1 0 SW
+Sa2 ca ma p2 0 SW
+Ca  ca 0 1p
+Vm  ma 0 0
+* ---- b: phi1 samples vin on CS; phi2 moves the charge onto CF
+Vb  b 0 0.1
+Sb1 b  l p1 0 SW
+Sb2 r  0 p1 0 SW
+Cs  l  r 1p
+Cpl l  0 50f
+Cpr r  0 50f
+Sb3 l  0 p2 0 SW
+Sb4 r  nb p2 0 SW
+Cf  nb ob 4p IC=0
+Cpn nb 0 1f
+Eb  ob 0 0 nb 1000
+* ---- c: phi1 resets C2 and discharges C1; phi2 connects C1 to vin: vout = -(C1/C2) vin / (1 + (1 + C1/C2)/A)
+Vc  c 0 0.1
+Sc1 c  d p2 0 SW
+Sc2 d  0 p1 0 SW
+C1  d  nc 4p
+C2  nc oc 1p
+Sc3 nc oc p1 0 SW
+Ec  oc 0 0 nc 100
+.ic v(nb)=0 v(l)=0 v(r)=0
+.control
+tran 1n 20.4u 0 1n uic
+meas tran qa integ i(vm) from=5.0u to=15.0u
+let iavg = abs(qa) / 10u
+let req = 1 / iavg
+echo RESULT sc_req $&req
+* integrator output at the end of phi2, cycle 4 and cycle 14
+meas tran o4  find v(ob) at=4.95u
+meas tran o14 find v(ob) at=14.95u
+let st = (o14 - o4) / 10
+echo RESULT sc_step $&st
+meas tran oc1 find v(oc) at=10.95u
+meas tran oc0 find v(oc) at=10.45u
+let gn = (oc1 - oc0) / 0.1
+echo RESULT sc_gain $&gn
+.endc
+.end

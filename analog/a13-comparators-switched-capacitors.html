@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A13 · Comparators and switched capacitors · OpenSilicon Lab</title>
+  <meta name="description" content="StrongARM comparator: decision time, metastability, offset and kickback; sampling, kT/C noise and jitter; bootstrapped switches; switched-capacitor resistors, integrators and gain stages. Three live simulations and an ngspice lab with 15 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Data converters and clocking</div>
+      <h1>A13 · Comparators and switched capacitors</h1>
+      <p class="lede">Most analog-to-digital converters do two things: they capture a voltage, and they compare it with others. This module builds both parts. First the StrongARM latch, a clocked comparator used in many SAR ADCs: how fast it decides and what limits its accuracy. Then the sample-and-hold: why thermal noise sets its capacitor, and how bootstrapping makes its switch linear. Last, switched-capacitor circuits, which compute with charge and replace resistors on a chip. The lab checks 15 ngspice results against hand analysis.</p>
+      <div class="tagline"><span>3 live simulations</span><span>Lab: ngspice, 15 checks</span><span>Prerequisites: A04, A07, A10</span><span>Leads to: A14, A15</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#comparator">The dynamic comparator</a></li><li><a href="#offset">Offset and kickback</a></li><li><a href="#sampling">Sampling and kT/C noise</a></li><li><a href="#bootstrap">Bootstrapped switches</a></li><li><a href="#sc">Switched-capacitor circuits</a></li><li><a href="#lab">Lab: ngspice</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+        <section id="comparator">
+          <h2>1. The dynamic comparator</h2>
+          <div class="theory">
+            <div class="panel"><h4>The StrongARM latch</h4>
+<figure class="schem wide" data-fig="a13/strongarm"><img src="../assets/figs/a13/strongarm.svg" width="821" height="472" alt="StrongARM comparator: clocked tail transistor M0, input pair M1 and M2 with drains p and q, cross-coupled NMOS M3, M4 and PMOS M5, M6 giving the outputs, and four PMOS precharge switches M7 to M10 that pull p, q and both outputs to VDD while the clock is low." loading="lazy"><figcaption>The StrongARM latch: input pair M<sub>1,2</sub>, cross-coupled inverters M<sub>3–6</sub>, clocked tail M<sub>0</sub> and precharge switches M<sub>7–10</sub>. All gates marked φ share the clock.</figcaption></figure>
+              <p>A comparator answers one question: which input is larger? Most converters and memories ask it on a clock edge, so they use a <b>dynamic</b> comparator. It draws current only while deciding and gives full logic levels. While φ is low it resets; when φ rises it decides.</p></div>
+            <div class="panel"><h4>Four phases of a decision</h4>
+              <ol><li><b>Reset</b> (φ low): M<sub>7–10</sub> pull p, q and both outputs to V<sub>DD</sub>, erasing the last decision. M<sub>0</sub> is off.</li>
+              <li><b>Integration</b>: M<sub>0</sub> turns on. M<sub>1</sub> and M<sub>2</sub> discharge p and q; the side with the higher input falls faster. This is where the input is amplified.</li>
+              <li><b>First crossing</b>: p and q drop a threshold below V<sub>DD</sub>, M<sub>3,4</sub> turn on and the outputs start to fall.</li>
+              <li><b>Regeneration</b>: M<sub>5,6</sub> turn on too, and positive feedback drives one output back to V<sub>DD</sub> and the other to ground. Then no current flows.</li></ol></div>
+            <div class="panel"><h4>Decision time</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>t</mi><mi>d</mi></msub><mo>&#x0003D;</mo><msub><mi>t</mi><mn>0</mn></msub><mo>&#x0002B;</mo><mi>&#x003C4;</mi><mi>ln</mi><mfrac><mrow><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub><mo>&#x0002F;</mo><mn>2</mn></mrow><mrow><msub><mi>A</mi><mn>0</mn></msub><mspace width="0.167em" /><mi>&#x0007C;</mi><mi>&#x00394;</mi><msub><mi>V</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mi>&#x0007C;</mi></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>&#x003C4;</mi><mo>&#x02248;</mo><mfrac><mrow><msub><mi>C</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub></mrow><mrow><msub><mi>g</mi><mrow><mi>m</mi><mn>3</mn></mrow></msub><mo>&#x0002B;</mo><msub><mi>g</mi><mrow><mi>m</mi><mn>5</mn></mrow></msub></mrow></mfrac></mrow></math></div>
+              <p>A fixed time t<sub>0</sub> to get the latch started, then exponential growth. A<sub>0</sub> is the gain of the integration phase. In the lab 10 mV takes 258 ps, and each tenfold smaller input adds 92 ps (τ ln 10). The simple τ formula gives 35 ps; including output conductances and the resistance of M<sub>1,2</sub> under M<sub>3,4</sub> gives 39.8 ps, which is what ngspice measures.</p></div>
+            <div class="panel"><h4>Metastability</h4>
+              <p>An input close enough to zero needs longer than the clock allows, and the logic after the comparator sees neither a 0 nor a 1. If 500 ps is available, the lab comparator fails for |ΔV| below about 23 µV. With an LSB of 7 mV, an input at a random place within ±½ LSB falls in that window 0.7 % of the time. Every extra τ of waiting divides this by e, so 1 ns brings it to about 2 × 10<sup>−8</sup>.</p></div>
+          </div>
+        </section>
+
+        <section id="offset">
+          <h2>2. Offset and kickback</h2>
+          <div class="theory">
+            <div class="panel"><h4>Offset</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>&#x003C3;</mi><mrow><mi>O</mi><mi>S</mi></mrow></msub><mo>&#x02248;</mo><mfrac><mrow><msqrt><mrow><mn>2</mn></mrow></msqrt><mspace width="0.167em" /><msub><mi>A</mi><mrow><mi>V</mi><mi>T</mi></mrow></msub></mrow><mrow><msqrt><mrow><msub><mi>W</mi><mn>1</mn></msub><msub><mi>L</mi><mn>1</mn></msub></mrow></msqrt></mrow></mfrac></mrow></math></div>
+              <p>Mismatch in the input pair adds directly to the input. Mismatch in the latch is divided by the gain of the integration phase, so it counts less. The lab pair (8 µm × 0.5 µm, A<sub>VT</sub> = 5 mV·µm) should give 3.5 mV; 300 Monte Carlo runs give 3.4 mV for the pair alone and 3.5 mV with the latch included. Four times the area halves the pair's part, as in A07.</p>
+              <p>A clocked comparator has no operating point from which to read the offset. The lab finds it by binary search: clock it repeatedly, moving the input until the decision flips.</p></div>
+            <div class="panel"><h4>Kickback</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><mi>&#x00394;</mi><msub><mi>V</mi><mrow><mi>k</mi><mi>i</mi><mi>c</mi><mi>k</mi></mrow></msub><mo>&#x02248;</mo><mfrac><mrow><msub><mi>C</mi><mrow><mi>g</mi><mi>d</mi></mrow></msub><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mrow><mi>g</mi><mi>s</mi></mrow></msub><msub><mi>V</mi><mrow><mi>t</mi><mi>a</mi><mi>i</mi><mi>l</mi></mrow></msub></mrow><mrow><msub><mi>C</mi><mi>S</mi></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mrow><mi>g</mi><mi>d</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mrow><mi>g</mi><mi>s</mi></mrow></msub></mrow></mfrac></mrow></math></div>
+              <p>At the clock edge p and q fall by V<sub>DD</sub>, and the tail node falls too. Their swings couple through C<sub>gd</sub> and C<sub>gs</sub> into whatever drives the inputs. On a 100 fF capacitive DAC the lab measures 99 mV. Most of it is common to both inputs; the differential part, 8.5 mV, can change the decision.</p>
+              <p>Remedies: a preamplifier between input and latch, a larger source capacitance, or <b>neutralisation</b>, a capacitor equal to C<sub>gd</sub> from each input to the <i>opposite</i> drain. In the lab that removes the differential kick and raises the common one to 156 mV.</p></div>
+            <div class="panel"><h4>Dynamic or static?</h4>
+              <p>A static comparator (an open-loop op-amp, or a preamplifier followed by a latch) draws current all the time, but its preamplifier isolates the inputs from kickback and reduces the latch's offset. Use one when offset must be small or there is no clock. A StrongARM has no static current and its energy per decision is roughly CV<sub>DD</sub>², so it wins in SAR ADCs, memory sense amplifiers and receivers.</p></div>
+          </div>
+          <h3>Choosing the input common mode</h3>
+          <div class="table-scroll"><table>
+            <tr><th>Lab comparator at V<sub>CM</sub> =</th><th>0.6 V</th><th>0.9 V</th><th>1.3 V</th></tr>
+            <tr><td>Decision time, 1 mV input</td><td>2030 ps</td><td>351 ps</td><td>281 ps</td></tr>
+            <tr><td>Offset σ, pair and latch mismatch</td><td>3.4 mV</td><td>3.5 mV</td><td>6.1 mV</td></tr>
+            <tr><td>Kickback on 100 fF</td><td>50 mV</td><td>99 mV</td><td>134 mV</td></tr>
+          </table></div>
+          <p>A high common mode discharges p and q so quickly that the input pair has little time to amplify, so the latch's mismatch is hardly divided down. A low one is accurate and slow. About half the supply is a common compromise.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: StrongARM decision</h3><span class="live">LIVE</span></div>
+            <div data-sim="strongarm"></div>
+          </div>
+          <p class="simnote">These are the lab's transistors, solved in your browser. Shrink the input difference to 10 µV and watch both outputs fall together before they separate. Lower the common mode to 0.6 V to see a slow start. Then double the output capacitance: τ doubles with it.</p>
+        </section>
+
+        <section id="sampling">
+          <h2>3. Sampling and kT/C noise</h2>
+          <div class="theory">
+            <div class="panel"><h4>Sample-and-hold</h4>
+              <p>A switch connects the input to a capacitor C<sub>H</sub> (track), then opens (hold). The held value stays still while the converter works on it. A04 covered the switch: its resistance, settling time R<sub>on</sub>C<sub>H</sub>(N + 1) ln 2, charge injection and clock feedthrough. This section adds thermal noise and jitter, and a cure for charge injection.</p></div>
+            <div class="panel"><h4>kT/C noise</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><mover><mrow><msubsup><mi>v</mi><mi>n</mi><mn>2</mn></msubsup></mrow><mo accent="true">&#x02015;</mo></mover><mo>&#x0003D;</mo><msubsup><mo>&#x0222B;</mo><mn>0</mn><mo>&#x0221E;</mo></msubsup><mfrac><mrow><mn>4</mn><mi>k</mi><mi>T</mi><mi>R</mi></mrow><mrow><mn>1</mn><mo>&#x0002B;</mo><mo stretchy="false">&#x00028;</mo><mn>2</mn><mi>&#x003C0;</mi><mi>f</mi><mi>R</mi><mi>C</mi><msup><mo stretchy="false">&#x00029;</mo><mn>2</mn></msup></mrow></mfrac><mspace width="0.167em" /><mi>d</mi><mi>f</mi><mo>&#x0003D;</mo><mfrac><mrow><mi>k</mi><mi>T</mi></mrow><mrow><mi>C</mi></mrow></mfrac></mrow></math></div>
+              <p>The switch's thermal noise is filtered by its own R and C. A larger R makes more noise in a narrower band, and R cancels. When the switch opens, that noise is frozen on the capacitor. The lab measures 64.4 µV rms on 1 pF with 1 kΩ and the same with 10 kΩ; 4 pF gives 32.2 µV. Only more capacitance (or a lower temperature) reduces it.</p></div>
+            <div class="panel"><h4>Clock jitter</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><mi>S</mi><mi>N</mi><msub><mi>R</mi><mrow><mi>j</mi><mi>i</mi><mi>t</mi><mi>t</mi><mi>e</mi><mi>r</mi></mrow></msub><mo>&#x0003D;</mo><mo>&#x02212;</mo><mn>20</mn><msub><mi>log</mi><mrow><mn>10</mn></mrow></msub><mo stretchy="false">&#x00028;</mo><mn>2</mn><mi>&#x003C0;</mi><msub><mi>f</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><msub><mi>&#x003C3;</mi><mi>t</mi></msub><mo stretchy="false">&#x00029;</mo></mrow></math></div>
+              <p>Sampling at the wrong instant gives the wrong voltage when the input is moving. With 1 ps rms of jitter a 10 MHz sine is limited to 84 dB, a 100 MHz sine to 64 dB. No capacitor fixes this; it needs a cleaner clock (A16).</p></div>
+            <div class="panel"><h4>Bottom-plate sampling</h4>
+<figure class="schem wide" data-fig="a13/bottomplate"><img src="../assets/figs/a13/bottomplate.svg" width="369" height="178" alt="Bottom-plate sampling: the input passes through a switch on phi1 to the left plate of the capacitor; the right plate X is connected to ground through a switch on the early clock phi1a and continues to the op-amp input." loading="lazy"><figcaption>φ<sub>1a</sub> opens first and isolates node X. Whatever charge the input switch φ<sub>1</sub> injects a moment later has no path through C<sub>S</sub>.</figcaption></figure>
+              <p>Charge injection from the input switch depends on v<sub>in</sub>, so it distorts. Open a grounded switch on the other plate first: its charge does not depend on v<sub>in</sub>, so it leaves only a fixed offset, which a differential circuit cancels.</p></div>
+          </div>
+          <h3>How large must the capacitor be?</h3>
+          <p>A common starting point makes kT/C equal to the quantisation noise, LSB²/12. For a 1 V full scale at 300 K, C = 12kT·2<sup>2N</sup>/V<sub>FS</sub>²:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Resolution</th><th>8 bits</th><th>10 bits</th><th>12 bits</th><th>14 bits</th><th>16 bits</th></tr>
+            <tr><td>Capacitor for equal noise</td><td>3.3 fF</td><td>52 fF</td><td>0.83 pF</td><td>13 pF</td><td>213 pF</td></tr>
+          </table></div>
+          <p>Each extra bit needs four times the capacitor. At 8 bits, matching and parasitics set the size instead; from about 12 bits noise does, and the driver's power follows.</p>
+        </section>
+
+        <section id="bootstrap">
+          <h2>4. Bootstrapped switches</h2>
+          <div class="theory">
+            <div class="panel" style="grid-column:1/-1"><h4>Why a plain switch distorts</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>R</mi><mrow><mi>o</mi><mi>n</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>k</mi><mo stretchy="false">&#x00028;</mo><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub><mo>&#x02212;</mo><msub><mi>v</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mo>&#x02212;</mo><msub><mi>V</mi><mi>T</mi></msub><mo stretchy="false">&#x00029;</mo></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>H</mi><msub><mi>D</mi><mn>2</mn></msub><mo>&#x02248;</mo><mfrac><mrow><mi>&#x003C9;</mi><mi>R</mi><mi>C</mi></mrow><mrow><mn>2</mn></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><mi>A</mi></mrow><mrow><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi></mrow></msub></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>H</mi><msub><mi>D</mi><mn>3</mn></msub><mo>&#x02248;</mo><mfrac><mrow><mi>&#x003C9;</mi><mi>R</mi><mi>C</mi></mrow><mrow><mn>4</mn></mrow></mfrac><msup><mrow><mo stretchy="true" fence="true" form="prefix">&#x00028;</mo><mfrac><mrow><mi>A</mi></mrow><mrow><msub><mi>V</mi><mrow><mi>o</mi><mi>v</mi></mrow></msub></mrow></mfrac><mo stretchy="true" fence="true" form="postfix">&#x00029;</mo></mrow><mn>2</mn></msup></mrow></math></div>
+              <p>While tracking, the output lags the input by about RC. That alone is harmless. But R changes with the signal, so the lag does too, and the sampled sine is bent. (R and V<sub>ov</sub> are taken at the middle of the swing; A is the amplitude.) For the lab's NMOS switch the formulas give −41.2 and −54.6 dB at 9 MHz; ngspice gives −40.3 and −53.5 dB.</p></div>
+            <div class="panel"><h4>The bootstrap idea</h4>
+<figure class="schem wide" data-fig="a13/bootstrap"><img src="../assets/figs/a13/bootstrap.svg" width="610" height="447" alt="Bootstrapped switch: during phi-bar a capacitor CB is charged to VDD between ground and the supply and the gate of the sampling NMOS is grounded; during phi the bottom of CB is connected to the input and its top to the gate, so VGS of the sampling switch stays at VDD." loading="lazy"><figcaption>While φ̄ is high C<sub>B</sub> charges to V<sub>DD</sub> and the gate is grounded. While φ is high C<sub>B</sub> sits between input and gate like a battery: V<sub>G</sub> = v<sub>in</sub> + V<sub>DD</sub>.</figcaption></figure>
+              <p>Keep V<sub>GS</sub> constant and R<sub>on</sub> no longer depends on the signal. A capacitor C<sub>B</sub>, charged to V<sub>DD</sub> during hold, is placed between input and gate during tracking. The gate rides at v<sub>in</sub> + V<sub>DD</sub>, above the supply.</p></div>
+            <div class="panel"><h4>What parasitics do to it</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>V</mi><mrow><mi>G</mi><mi>S</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><mo stretchy="false">&#x00028;</mo><msub><mi>C</mi><mi>B</mi></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mi>T</mi></msub><mo stretchy="false">&#x00029;</mo><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub><mo>&#x02212;</mo><mo stretchy="false">&#x00028;</mo><msub><mi>C</mi><mi>T</mi></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mi>G</mi></msub><mo stretchy="false">&#x00029;</mo><mspace width="0.167em" /><msub><mi>v</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow><mrow><msub><mi>C</mi><mi>B</mi></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mi>T</mi></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mi>G</mi></msub></mrow></mfrac></mrow></math></div>
+              <p>C<sub>B</sub> shares its charge with the gate (C<sub>G</sub>) and with the parasitic on its top plate (C<sub>T</sub>). V<sub>GS</sub> comes out below V<sub>DD</sub> and still depends slightly on v<sub>in</sub>. With 1 pF against 50 fF + 50 fF the lab gets 1.69 V at v<sub>in</sub> = 0.3 V and 1.64 V at 0.9 V. The THD improves from −40 dB to −70 dB. With 0.2 pF it is only −53 dB; 5 pF gives −81 dB.</p></div>
+            <div class="panel"><h4>Reliability</h4>
+              <p>The gate sits above V<sub>DD</sub>, but no transistor should see much more than V<sub>DD</sub> across its oxide. In <code>sampler.spice</code>, M<sub>7</sub> is a cascode that shields the discharge transistor M<sub>8</sub> from the high gate node, and M<sub>3</sub>'s gate is driven from the bottom of C<sub>B</sub> rather than from ground. The PMOS wells tie to the top of C<sub>B</sub>; tied to V<sub>DD</sub>, their junctions would turn on and drain it.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: sample-and-hold with kT/C noise</h3><span class="live">LIVE</span></div>
+            <div data-sim="samplehold"></div>
+          </div>
+          <p class="simnote">It starts as the lab's NMOS sampler: harmonics near −40 dB limit it to about 6 bits. Switch to <i>bootstrapped</i> and the harmonics sink towards the noise. Now drag C<sub>H</sub> down to 10 fF: the noise floor rises. Drag it up to 20 pF: the noise falls, but the switch can no longer settle. The best value lies between.</p>
+        </section>
+
+        <section id="sc">
+          <h2>5. Switched-capacitor circuits</h2>
+          <div class="theory">
+            <div class="panel"><h4>A capacitor that acts as a resistor</h4>
+<figure class="schem wide" data-fig="a13/scres"><img src="../assets/figs/a13/scres.svg" width="450" height="176" alt="A switched capacitor: node A connects through a switch on phi1 to the top of capacitor C, and through a switch on phi2 to node B; it behaves as a resistor of value one over f C between A and B." loading="lazy"><figcaption>Each period moves C(V<sub>A</sub> − V<sub>B</sub>) from A to B: on average, a resistor 1/(fC).</figcaption></figure>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>R</mi><mrow><mi>e</mi><mi>q</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>f</mi><mi>C</mi></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>&#x003C4;</mi><mo>&#x0003D;</mo><msub><mi>R</mi><mrow><mi>e</mi><mi>q</mi></mrow></msub><msub><mi>C</mi><mi>F</mi></msub><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>f</mi></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><msub><mi>C</mi><mi>F</mi></msub></mrow><mrow><mi>C</mi></mrow></mfrac></mrow></math></div>
+              <p>1 pF switched at 1 MHz behaves as 1 MΩ, far smaller than a real 1 MΩ resistor. More important, the time constant is a <b>ratio</b> of capacitors times the clock period. An RC product on a chip varies by about ±30 %; a capacitor ratio is good to about 0.1 %, and the clock comes from a crystal. Filters built this way need no trimming. The two clocks must not overlap (A04), or A and B are shorted together.</p></div>
+            <div class="panel"><h4>Stray-insensitive integrator</h4>
+<figure class="schem wide" data-fig="a13/scint"><img src="../assets/figs/a13/scint.svg" width="681" height="253" alt="Switched-capacitor integrator: on phi1 the capacitor CS is connected between the input and ground; on phi2 its left plate is grounded and its right plate is connected to the inverting input of an op-amp with feedback capacitor CF." loading="lazy"><figcaption>Non-inverting SC integrator: φ<sub>1</sub> samples v<sub>in</sub> on C<sub>S</sub>, φ<sub>2</sub> pushes that charge onto C<sub>F</sub>.</figcaption></figure>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>v</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo>&#x0003D;</mo><msub><mi>v</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo stretchy="false">[</mo><mi>n</mi><mo>&#x02212;</mo><mn>1</mn><mo stretchy="false">]</mo><mo>&#x0002B;</mo><mfrac><mrow><msub><mi>C</mi><mi>S</mi></msub></mrow><mrow><msub><mi>C</mi><mi>F</mi></msub></mrow></mfrac><mspace width="0.167em" /><msub><mi>v</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo></mrow></math></div>
+              <p>Add 100 fF of wiring to the simple circuit's 1 pF and its "resistor" changes by 9 %. With four switches, the parasitics hardly matter: the one on the left plate is always driven by the input or ground, and the one on the right plate only ever sits at ground or at the virtual ground. In the lab, ten times the parasitics changes the step per cycle by 0.1 %. This integrator is the heart of the sigma-delta modulator (A15).</p></div>
+            <div class="panel"><h4>Gain stages and finite op-amp gain</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><mfrac><mrow><msub><mi>v</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub></mrow><mrow><msub><mi>v</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow></mfrac><mo>&#x0003D;</mo><mo>&#x02212;</mo><mfrac><mrow><msub><mi>C</mi><mn>1</mn></msub></mrow><mrow><msub><mi>C</mi><mn>2</mn></msub></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>1</mn><mo>&#x0002B;</mo><mfrac><mrow><mn>1</mn><mo>&#x0002B;</mo><msub><mi>C</mi><mn>1</mn></msub><mo>&#x0002F;</mo><msub><mi>C</mi><mn>2</mn></msub></mrow><mrow><mi>A</mi></mrow></mfrac></mrow></mfrac></mrow></math></div>
+              <p>Amplify by a capacitor ratio: the charge that v<sub>in</sub> puts on C<sub>1</sub> also flows through C<sub>2</sub>. With finite gain A the virtual ground is not quite zero, and the output falls short. For C<sub>1</sub>/C<sub>2</sub> = 4 and A = 100 the gain is 3.81 rather than 4, a 4.8 % error; A = 1000 leaves 0.5 %. A 12-bit pipeline stage therefore needs A of about 80 dB (A10).</p></div>
+            <div class="panel"><h4>Settling and offset cancellation</h4>
+              <div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>T</mi><mrow><mi>h</mi><mi>a</mi><mi>l</mi><mi>f</mi></mrow></msub><mo>&#x02265;</mo><mfrac><mrow><mi>N</mi><mi>ln</mi><mn>2</mn></mrow><mrow><mn>2</mn><mi>&#x003C0;</mi><mi>&#x003B2;</mi><mspace width="0.167em" /><mi>G</mi><mi>B</mi><mi>W</mi></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>&#x003B2;</mi><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>C</mi><mn>2</mn></msub></mrow><mrow><msub><mi>C</mi><mn>1</mn></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mn>2</mn></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow></mfrac></mrow></math></div>
+              <p>The op-amp has half a clock period to settle to N bits, which sets its bandwidth; 12 bits needs about 8.3 time constants. The same clocks can cancel errors: <b>auto-zeroing</b> stores the op-amp's offset on a capacitor in one phase and subtracts it in the next. <b>Correlated double sampling</b> also removes slow 1/f noise this way, at the price of more wideband noise.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: switched-capacitor integrator, phase by phase</h3><span class="live">LIVE</span></div>
+            <div data-sim="scint"></div>
+          </div>
+          <p class="simnote">Press <i>Next phase</i> a few times and follow the charge: the highlighted capacitor is the one changing. Then <i>Run</i>, and lower the op-amp gain to 20: each step loses charge and the line bends away from the ideal one, because the integrator leaks.</p>
+        </section>
+
+        <section id="lab">
+          <h2>6. Lab: a comparator and a sampler in ngspice</h2>
+          <p><b>Goal.</b> (1) Measure the decision time, regeneration time constant and kickback of a StrongARM comparator. (2) Find its offset by Monte Carlo. (3) Build a 20 MS/s sample-and-hold with a plain and with a bootstrapped switch, and compare distortion by FFT. (4) Confirm kT/C noise. (5) Check an SC resistor, integrator and gain stage. The checker compares 15 results with the formulas above.</p>
+          <p>The netlists use level-1 models without capacitances, so every capacitor is written explicitly. In the Monte Carlo, threshold mismatch is a voltage source in series with each gate. Because the models have no channel charge, charge injection does not appear here; A04 covers it.</p>
+<p><b>Files</b> (<a href="../labs/a13/a13_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a13/spice/strongarm.spice" download><code>spice/strongarm.spice</code></a>: StrongARM comparator: decision time, regeneration, kickback</li><li><a href="../labs/a13/spice/mc_offset.spice" download><code>spice/mc_offset.spice</code></a>: Monte Carlo offset, 2 × 300 samples by binary search</li><li><a href="../labs/a13/spice/sampler.spice" download><code>spice/sampler.spice</code></a>: NMOS and bootstrapped sample-and-hold, 64 coherent samples</li><li><a href="../labs/a13/spice/ktc.spice" download><code>spice/ktc.spice</code></a>: kT/C noise for three R, C pairs</li><li><a href="../labs/a13/spice/sc.spice" download><code>spice/sc.spice</code></a>: SC resistor, integrator and gain stage</li><li><a href="../labs/a13/scripts/check.py" download><code>scripts/check.py</code></a>: runs the netlists, takes the FFT, compares with the hand formulas</li><li><a href="../labs/a13/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything</li></ul>
+<div class="tabs" data-group="laba13" role="tablist"><button type="button" data-tab="t0" role="tab">strongarm.spice</button><button type="button" data-tab="t1" role="tab">mc_offset.spice</button><button type="button" data-tab="t2" role="tab">sampler.spice</button><button type="button" data-tab="t3" role="tab">ktc.spice</button><button type="button" data-tab="t4" role="tab">sc.spice</button><button type="button" data-tab="t5" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba13" data-tab="t0"><pre data-copy>* A13 lab, part 1: StrongARM dynamic comparator, VDD = 1.8 V, input common mode 0.9 V
+*   clk low : M7-M10 precharge p, q, outp, outn to VDD; the tail M0 is off
+*   clk high: M1, M2 discharge p and q at rates set by the inputs; M3-M6 regenerate. outp -&gt; VDD if inp &gt; inn
+*   level-1 models carry no capacitance, so every capacitor is written explicitly
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+
+.subckt sa inp inn clk outp outn p q tail vdd
+M0  tail clk 0    0   NL W=8u L=0.5u
+M1  p    inp tail 0   NL W=8u L=0.5u
+M2  q    inn tail 0   NL W=8u L=0.5u
+M3  outn outp p   0   NL W=2u L=0.5u
+M4  outp outn q   0   NL W=2u L=0.5u
+M5  outn outp vdd vdd PL W=4u L=0.5u
+M6  outp outn vdd vdd PL W=4u L=0.5u
+M7  outn clk  vdd vdd PL W=2u L=0.5u
+M8  outp clk  vdd vdd PL W=2u L=0.5u
+M9  p    clk  vdd vdd PL W=2u L=0.5u
+M10 q    clk  vdd vdd PL W=2u L=0.5u
+Cp  p 0 10f
+Cq  q 0 10f
+Cop outp 0 20f
+Con outn 0 20f
+.ends
+
+VDD  vdd 0 1.8
+Vclk clk 0 PULSE(0 1.8 10n 20p 20p 20n 50n)
+Vcm  cm 0 0.9
+Vinp inp cm 0
+Vinn cm inn 0
+* ---- X1: the comparator under test
+X1 inp inn clk outp outn p q tail vdd sa
+* ---- X2: clk held high with equal inputs: the operating point is the metastable point,
+*      where the latch's small-signal parameters give the regeneration time constant
+X2 cm cm vdd o2p o2n p2 q2 t2 vdd sa
+* ---- X3: kickback. Inputs held on 100 fF (a capacitive DAC); Cgd = 4 fF, Cgs = 10 fF on each input
+X3 k3p k3n clk o3p o3n p3 q3 t3 vdd sa
+Cs1 k3p 0 100f
+Cs2 k3n 0 100f
+Rs1 k3p inp 10meg
+Rs2 k3n inn 10meg
+Cgd1 p3 k3p 4f
+Cgd2 q3 k3n 4f
+Cgs1 t3 k3p 10f
+Cgs2 t3 k3n 10f
+
+.control
+op
+echo RESULT sa_gm3 $&amp;@m.x2.m3[gm]
+echo RESULT sa_gds3 $&amp;@m.x2.m3[gds]
+echo RESULT sa_gm5 $&amp;@m.x2.m5[gm]
+echo RESULT sa_gds5 $&amp;@m.x2.m5[gds]
+echo RESULT sa_gds1 $&amp;@m.x2.m1[gds]
+echo RESULT sa_vmeta $&amp;v(o2p)
+* decision time for +-(dv/2): clk at VDD/2 -&gt; |outp - outn| = VDD/2
+set k = 0
+foreach hv 5m 0.5m 50u 5u -5m
+  alter vinp dc = $hv
+  alter vinn dc = $hv
+  tran 2p 20n 0 2p
+  let vd = abs(v(outp) - v(outn))
+  meas tran tx when vd=0.9 rise=1
+  let td = tx - 10.01n
+  let n = length(time) - 1
+  let vo = v(outp)[n] - v(outn)[n]
+  echo RESULT sa_td$k $&amp;td
+  echo RESULT sa_vo$k $&amp;vo
+  if $k = 0
+    meas tran kmin min v(k3p) from=10n to=15n
+    meas tran k0 find v(k3p) at=9.9n
+    meas tran tl0 find v(t3) at=9.9n
+    let kick = k0 - kmin
+    echo RESULT sa_kick $&amp;kick
+    echo RESULT sa_tail0 $&amp;tl0
+    let kd = v(k3p) - v(k3n)
+    meas tran kd0 find kd at=9.9n
+    meas tran kdmax max kd from=10n to=15n
+    meas tran kdmin min kd from=10n to=15n
+    let dk = max(kdmax - kd0, kd0 - kdmin)
+    echo RESULT sa_kickd $&amp;dk
+  end
+  destroy all
+  if $k = 3
+    set k = 4
+  end
+  if $k = 2
+    set k = 3
+  end
+  if $k = 1
+    set k = 2
+  end
+  if $k = 0
+    set k = 1
+  end
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba13" data-tab="t1" hidden><pre data-copy>* A13 lab, part 2: Monte Carlo offset of the StrongARM comparator
+* Threshold mismatch is a voltage source in series with each gate (Pelgrom, AVT = 5 mV um:
+* sigma = AVT / sqrt(W L)). A clocked comparator has no DC operating point to read the offset from,
+* so each sample is a 10-step binary search for the input at which the decision flips.
+*   exp 1: mismatch in the input pair only    exp 2: input pair, cross-coupled NMOS and PMOS
+* 300 samples each, the same seed for both, so the input-pair errors are identical. Each prints "SAMPLE &lt;exp&gt; &lt;offset&gt;". About half a minute.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD  vdd 0 1.8
+Vclk clk 0 PULSE(0 1.8 0.2n 20p 20p 20n 50n)
+Vinp inp 0 0.9
+Vinn inn 0 0.9
+* mismatch sources
+V1 inp g1 0
+V3 outp g3 0
+V4 outn g4 0
+V5 outp g5 0
+V6 outn g6 0
+M0  tail clk 0    0   NL W=8u L=0.5u
+M1  p    g1  tail 0   NL W=8u L=0.5u
+M2  q    inn tail 0   NL W=8u L=0.5u
+M3  outn g3  p    0   NL W=2u L=0.5u
+M4  outp g4  q    0   NL W=2u L=0.5u
+M5  outn g5  vdd vdd  PL W=4u L=0.5u
+M6  outp g6  vdd vdd  PL W=4u L=0.5u
+M7  outn clk vdd vdd  PL W=2u L=0.5u
+M8  outp clk vdd vdd  PL W=2u L=0.5u
+M9  p    clk vdd vdd  PL W=2u L=0.5u
+M10 q    clk vdd vdd  PL W=2u L=0.5u
+Cp  p 0 10f
+Cq  q 0 10f
+Cop outp 0 20f
+Con outn 0 20f
+.control
+* sigma of one device: M1/M2 2.5 mV (the pair is one source of sqrt(2) x 2.5 mV), M3/M4 5 mV, M5/M6 3.536 mV
+foreach exp 1 2
+  setseed 13
+  set sn = 0
+  set sp = 0
+  if $exp = 2
+    set sn = 5m
+    set sp = 3.536m
+  end
+  repeat 300
+    let d1 = 3.536m * sgauss(0)
+    alter v1 dc = $&amp;d1
+    let d = $sn * sgauss(0)
+    alter v3 dc = $&amp;d
+    let d = $sn * sgauss(0)
+    alter v4 dc = $&amp;d
+    let d = $sp * sgauss(0)
+    alter v5 dc = $&amp;d
+    let d = $sp * sgauss(0)
+    alter v6 dc = $&amp;d
+    set lo = -25m
+    set hi = 25m
+    repeat 10
+      let mid = ($lo + $hi) / 2
+      let vp = 0.9 + mid
+      set mid = $&amp;mid
+      alter vinp dc = $&amp;vp
+      tran 20p 3n
+      let n = length(time) - 1
+      let vo = v(outp)[n] - v(outn)[n]
+      set vo = $&amp;vo
+      destroy all
+      if $vo &gt; 0
+        set hi = $mid
+      else
+        set lo = $mid
+      end
+    end
+    let os = ($lo + $hi) / 2
+    echo SAMPLE $exp $&amp;os
+  end
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba13" data-tab="t2" hidden><pre data-copy>* A13 lab, part 3: sample-and-hold, plain NMOS switch against a bootstrapped switch
+*   input 0.6 V +- 0.3 V at 29/64 x 20 MHz = 9.0625 MHz, sampled at 20 MHz on CH = 1 pF, 64 coherent samples
+*   out1: NMOS switch, gate at VDD         out2: NMOS switch, gate bootstrapped to vin + VDD
+* The .control block prints one SAMPLE line per held value; check.py takes the FFT.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+VDD  vdd 0 1.8
+Vin  in 0 SIN(0.6 0.3 9.0625meg)
+* phi is high for 25 ns (track) and low for 25 ns (hold); phib is its inverse
+Vph  phi  0 PULSE(0 1.8 10n 50p 50p 24.95n 50n)
+Vpb  phib 0 PULSE(1.8 0 10n 50p 50p 24.95n 50n)
+
+* ---- plain NMOS switch, W/L = 10
+MS1  in phi out1 0 NL W=5u L=0.5u
+CH1  out1 0 1p
+
+* ---- bootstrapped switch: MS2 is the sampling switch, CB the bootstrap capacitor (top ct, bottom cb)
+.subckt boot in phi phib g ct cb vdd
+CB  ct cb 1p
+M1  cb phib 0   0   NL W=10u L=0.5u
+M2  ct g    vdd ct  PL W=10u L=0.5u
+M3  g  x    ct  ct  PL W=10u L=0.5u
+M4  x  phi  vdd vdd PL W=2u  L=0.5u
+M5  x  phi  cb  0   NL W=2u  L=0.5u
+M6  x  g    cb  0   NL W=2u  L=0.5u
+M7  g  vdd  y   0   NL W=10u L=0.5u
+M8  y  phib 0   0   NL W=10u L=0.5u
+M9  cb g    in  0   NL W=10u L=0.5u
+* parasitics: gate of the switch, top plate of CB, small nodes
+Cg  g 0 50f
+Ct  ct 0 50f
+Cx  x 0 5f
+Cy  y 0 5f
+.ends
+XB   in phi phib g ct cb vdd boot
+MS2  in g out2 0 NL W=5u L=0.5u
+CH2  out2 0 1p
+
+* ---- the same bootstrap with two DC inputs, to read VGS = v(g) - vin while tracking
+Va   ina 0 0.3
+XA   ina phi phib ga cta cba vdd boot
+Vb   inb 0 0.9
+XC   inb phi phib gb ctb cbb vdd boot
+* ---- on-resistance: 1 mV across each kind of switch, vin = 0.6 V
+Vr   inr 0 0.6
+XR   inr phi phib gr ctr cbr vdd boot
+Vd   ind inr 1m
+MR1  ind phi inr 0 NL W=5u L=0.5u
+Ve   ine inr 1m
+MR2  ine gr  inr 0 NL W=5u L=0.5u
+
+.control
+set method = gear
+option reltol = 1e-5
+tran 0.1n 3.5u 0 0.1n
+meas tran vga find v(ga) at=1030n
+meas tran vgb find v(gb) at=1030n
+meas tran vgr find v(gr) at=1030n
+let ga = vga - 0.3
+let gb = vgb - 0.9
+let gr = vgr - 0.6
+echo RESULT bs_vgs03 $&amp;ga
+echo RESULT bs_vgs09 $&amp;gb
+echo RESULT bs_vgs06 $&amp;gr
+let r1 = -1m / i(vd)
+let r2 = -1m / i(ve)
+meas tran ron1 find r1 at=1030n
+meas tran ron2 find r2 at=1030n
+echo RESULT sw_ron $&amp;ron1
+echo RESULT bs_ron $&amp;ron2
+* held values: 64 samples, read 12 ns into each hold phase, after 4 cycles of start-up
+let k = 0
+repeat 64
+  let t = 248n + k * 50n
+  set t = $&amp;t
+  meas tran h1 find v(out1) at=$t
+  meas tran h2 find v(out2) at=$t
+  echo SAMPLE nmos $&amp;h1
+  echo SAMPLE boot $&amp;h2
+  let k = k + 1
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba13" data-tab="t3" hidden><pre data-copy>* A13 lab, part 4: kT/C noise. The switch is its on-resistance; the total output noise,
+* integrated over frequency, should be sqrt(kT/C) whatever the resistance is.
+V1 a 0 DC 0 AC 1
+R1 a b1 1k
+C1 b1 0 1p
+R2 a b2 10k
+C2 b2 0 1p
+R3 a b3 1k
+C3 b3 0 4p
+.control
+noise v(b1) V1 dec 50 10 1e13
+setplot noise2
+echo RESULT ktc_1k_1p $&amp;onoise_total
+destroy all
+noise v(b2) V1 dec 50 10 1e13
+setplot noise2
+echo RESULT ktc_10k_1p $&amp;onoise_total
+destroy all
+noise v(b3) V1 dec 50 10 1e13
+setplot noise2
+echo RESULT ktc_1k_4p $&amp;onoise_total
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba13" data-tab="t4" hidden><pre data-copy>* A13 lab, part 5: switched-capacitor circuits with non-overlapping clocks, f = 1 MHz
+*   a: switched-capacitor "resistor", 1 pF at 1 MHz = 1 Mohm
+*   b: stray-insensitive non-inverting integrator, CS = 1 pF, CF = 4 pF, op-amp gain 1000
+*   c: gain stage -C1/C2 = -4, op-amp gain only 100, to show the finite-gain error
+*   50 fF parasitics on both plates of CS show that the integrator ignores them
+.model SW SW(VT=0.9 VH=0.1 RON=1k ROFF=1e12)
+V1 p1 0 PULSE(0 1.8 10n  1n 1n 450n 1u)
+V2 p2 0 PULSE(0 1.8 510n 1n 1n 450n 1u)
+* ---- a: V = 1 V through the switched capacitor into 0 V (ammeter Vm)
+Va  a 0 1
+Sa1 a  ca p1 0 SW
+Sa2 ca ma p2 0 SW
+Ca  ca 0 1p
+Vm  ma 0 0
+* ---- b: phi1 samples vin on CS; phi2 moves the charge onto CF
+Vb  b 0 0.1
+Sb1 b  l p1 0 SW
+Sb2 r  0 p1 0 SW
+Cs  l  r 1p
+Cpl l  0 50f
+Cpr r  0 50f
+Sb3 l  0 p2 0 SW
+Sb4 r  nb p2 0 SW
+Cf  nb ob 4p IC=0
+Cpn nb 0 1f
+Eb  ob 0 0 nb 1000
+* ---- c: phi1 resets C2 and discharges C1; phi2 connects C1 to vin: vout = -(C1/C2) vin / (1 + (1 + C1/C2)/A)
+Vc  c 0 0.1
+Sc1 c  d p2 0 SW
+Sc2 d  0 p1 0 SW
+C1  d  nc 4p
+C2  nc oc 1p
+Sc3 nc oc p1 0 SW
+Ec  oc 0 0 nc 100
+.ic v(nb)=0 v(l)=0 v(r)=0
+.control
+tran 1n 20.4u 0 1n uic
+meas tran qa integ i(vm) from=5.0u to=15.0u
+let iavg = abs(qa) / 10u
+let req = 1 / iavg
+echo RESULT sc_req $&amp;req
+* integrator output at the end of phi2, cycle 4 and cycle 14
+meas tran o4  find v(ob) at=4.95u
+meas tran o14 find v(ob) at=14.95u
+let st = (o14 - o4) / 10
+echo RESULT sc_step $&amp;st
+meas tran oc1 find v(oc) at=10.95u
+meas tran oc0 find v(oc) at=10.45u
+let gn = (oc1 - oc0) / 0.1
+echo RESULT sc_gain $&amp;gn
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba13" data-tab="t5" hidden><pre data-copy>#!/usr/bin/env python3
+"""A13 lab: run the netlists in ngspice and compare every result with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH] [--quick]
+
+Netlists echo "RESULT name value" and "SAMPLE series value". This script puts the operating-point
+values into the formulas of the module, takes the DFT of the sampled sine waves, prints simulated
+vs hand value and the error, and exits 0 only if every check is inside its tolerance.
+"""
+import argparse, cmath, math, re, statistics, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+NETS = ["strongarm.spice", "sampler.spice", "ktc.spice", "sc.spice", "mc_offset.spice"]
+
+K, T = 1.380649e-23, 300.15            # ngspice's default temperature, 27 C
+VDD, VT = 1.8, 0.5
+COUT, CPQ = 20e-15, 10e-15             # StrongARM: output nodes, p and q
+CS, CGD, CGS = 100e-15, 4e-15, 10e-15  # kickback test
+KSW, CH, VCM, AMP = 2e-3, 1e-12, 0.6, 0.3      # sampler: kn W/L of the switch, hold capacitor, input
+FIN, NFFT, BIN = 9.0625e6, 64, 29
+CB, CT, CG = 1e-12, 50e-15, 50e-15     # bootstrap capacitor, top-plate and gate parasitics
+AVT, W1, L1 = 5e-3, 8.0, 0.5           # Pelgrom, V um; input pair, um
+
+
+def tau_latch(s):
+    """Regeneration time constant: the growing mode of the half circuit at the metastable point.
+    Differential voltages x on the outputs and y on p, q; M1 (in triode) is a conductance gds1 from p to ground.
+    M3: gate = other output (-x), source = y, so its drain current is gm3(-x - y) + gds3(x - y)."""
+    gm3, gds3, gm5, gds5, g1 = (s["sa_" + k] for k in ("gm3", "gds3", "gm5", "gds5", "gds1"))
+    a11 = (gm3 + gm5 - gds3 - gds5) / COUT
+    a12 = (gm3 + gds3) / COUT
+    a21 = (gds3 - gm3) / CPQ
+    a22 = -(gm3 + gds3 + g1) / CPQ
+    tr, det = a11 + a22, a11 * a22 - a12 * a21
+    return 2 / (tr + math.sqrt(tr * tr - 4 * det))
+
+
+def vgs_boot(vin):
+    """Charge sharing between CB (charged to VDD) and the parasitics, see section 4 of the page."""
+    return ((CB + CT) * VDD - (CT + CG) * vin) / (CB + CT + CG)
+
+
+def dft(x, k):
+    n = len(x)
+    return abs(sum(v * cmath.exp(-2j * math.pi * k * i / n) for i, v in enumerate(x))) / n * (1 if k == 0 else 2)
+
+
+def alias(h):
+    b = (h * BIN) % NFFT
+    return min(b, NFFT - b)
+
+
+def hd(x, h):
+    return 20 * math.log10(dft(x, alias(h)) / dft(x, BIN))
+
+
+def thd(x):
+    return 10 * math.log10(sum(10 ** (hd(x, h) / 10) for h in range(2, 8)))
+
+
+def hand(s, smp):
+    exp = {}
+    if "sa_td2" in s:
+        s["sa_tau"] = (s["sa_td3"] - s["sa_td2"]) / math.log(10)
+        exp["sa_tau"] = (tau_latch(s), 0.06, "growing mode of the latch at the metastable point")
+        exp["sa_kick"] = ((CGD * VDD + CGS * s["sa_tail0"]) / (CS + CGD + CGS), 0.03, "(Cgd VDD + Cgs Vtail) / Ctotal")
+    if "sw_ron" in s:
+        vov = VDD - VCM - VT
+        exp["sw_ron"] = (1 / (KSW * vov), 0.005, "1 / (k (VDD - vin - VT))")
+        exp["bs_vgs03"] = (vgs_boot(0.3), 0.005, "charge sharing, vin = 0.3 V")
+        exp["bs_vgs09"] = (vgs_boot(0.9), 0.005, "charge sharing, vin = 0.9 V")
+        exp["bs_ron"] = (1 / (KSW * (vgs_boot(VCM) - VT)), 0.005, "1 / (k (VGS - VT)), VGS by charge sharing")
+        s["sw_hd2"], s["sw_hd3"] = hd(smp["nmos"], 2), hd(smp["nmos"], 3)
+        s["bs_hd2"] = hd(smp["boot"], 2)
+        s["sw_thd"], s["bs_thd"] = thd(smp["nmos"]), thd(smp["boot"])
+        wrc, r = 2 * math.pi * FIN * CH / (KSW * vov), AMP / vov
+        exp["sw_hd2"] = (20 * math.log10(wrc * r / 2), 0.03, "20 log(w R C A / (2 Vov)), dB")
+        exp["sw_hd3"] = (20 * math.log10(wrc * r * r / 4), 0.05, "20 log(w R C (A/Vov)^2 / 4), dB")
+    if "ktc_1k_1p" in s:
+        exp["ktc_1k_1p"] = (math.sqrt(K * T / 1e-12), 0.005, "sqrt(kT/C), 1 kohm, 1 pF")
+        exp["ktc_10k_1p"] = (math.sqrt(K * T / 1e-12), 0.005, "sqrt(kT/C), 10 kohm, 1 pF: the same")
+        exp["ktc_1k_4p"] = (math.sqrt(K * T / 4e-12), 0.005, "sqrt(kT/C), 4 pF: half")
+    if "sc_req" in s:
+        exp["sc_req"] = (1 / (1e-12 * 1e6), 0.005, "1 / (f C)")
+        exp["sc_step"] = (0.1 * 1 / 4, 0.01, "vin CS/CF per cycle")
+        exp["sc_gain"] = (-4 / (1 + 5 / 100), 0.005, "-(C1/C2) / (1 + (1 + C1/C2)/A)")
+    if "1" in smp:
+        s["os_pair"], s["os_all"] = statistics.pstdev(smp["1"]), statistics.pstdev(smp["2"])
+        exp["os_pair"] = (math.sqrt(2) * AVT / math.sqrt(W1 * L1), 0.10, "sqrt(2) AVT / sqrt(W L), input pair, 300 samples")
+    return exp
+
+
+INFO = [("sa_td0", "decision time, 10 mV input (s)"), ("sa_td1", "decision time, 1 mV (s)"), ("sa_td2", "decision time, 0.1 mV (s)"),
+        ("sa_td3", "decision time, 10 uV (s)"), ("sa_kickd", "differential part of the kickback, peak, 10 mV input (V)"),
+        ("bs_hd2", "HD2 of the bootstrapped sampler (dB)"), ("sw_thd", "THD of the NMOS sampler (dB)"), ("bs_thd", "THD of the bootstrapped sampler (dB)"),
+        ("os_all", "sigma of the offset, input pair and latch mismatched (V)")]
+
+
+def run(ngspice, net):
+    out = subprocess.run([ngspice, "-b", str(LAB / "spice" / net)], capture_output=True, text=True, cwd=LAB).stdout
+    res = {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out, re.M)}
+    smp = {}
+    for m in re.finditer(r"^SAMPLE\s+(\S+)\s+(\S+)\s*$", out, re.M):
+        smp.setdefault(m.group(1), []).append(float(m.group(2)))
+    return res, smp
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    ap.add_argument("--quick", action="store_true", help="skip the Monte Carlo")
+    a = ap.parse_args()
+    sim, smp = {}, {}
+    for n in NETS:
+        if a.quick and n == "mc_offset.spice":
+            continue
+        r, p = run(a.ngspice, n)
+        if not r and not p:
+            print(f"no RESULT or SAMPLE lines from {n}: is ngspice installed?")
+            return 2
+        sim.update(r)
+        smp.update(p)
+    if sim.get("sa_vo0", 0) &lt; 1.7 or sim.get("sa_vo4", 0) &gt; -1.7:
+        print("the comparator decides the wrong way")
+        return 1
+    exp = hand(sim, smp)
+    bad = 0
+    print(f"{'check':12s} {'ngspice':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        v = sim.get(name)
+        if v is None:
+            print(f"{name:12s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(v - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:12s} {v:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass")
+    print()
+    for name, text in INFO:
+        if name in sim:
+            print(f"  {name:11s} {sim[name]:12.5g}  {text}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="a13-s1"><label for="s1">Run the checks</label></div>
+          <div class="step-body">
+<pre data-copy>unzip a13_lab.zip -d a13 &amp;&amp; cd a13
+make check</pre>
+<pre class="mini">check             ngspice         hand    error  formula
+sa_tau         3.9812e-11   3.9809e-11    0.01%  growing mode of the latch at the metastable point
+sa_kick          0.098596     0.098665    0.07%  (Cgd VDD + Cgs Vtail) / Ctotal
+sw_ron              714.8       714.29    0.07%  1 / (k (VDD - vin - VT))
+bs_vgs03           1.6922       1.6909    0.08%  charge sharing, vin = 0.3 V
+bs_vgs09           1.6377       1.6364    0.08%  charge sharing, vin = 0.9 V
+bs_ron             429.39       429.69    0.07%  1 / (k (VGS - VT)), VGS by charge sharing
+sw_hd2            -40.267      -41.194    2.25%  20 log(w R C A / (2 Vov)), dB
+sw_hd3            -53.454      -54.574    2.05%  20 log(w R C (A/Vov)^2 / 4), dB
+ktc_1k_1p      6.4371e-05   6.4374e-05    0.00%  sqrt(kT/C), 1 kohm, 1 pF
+ktc_10k_1p     6.4371e-05   6.4374e-05    0.00%  sqrt(kT/C), 10 kohm, 1 pF: the same
+ktc_1k_4p      3.2186e-05   3.2187e-05    0.00%  sqrt(kT/C), 4 pF: half
+sc_req         9.9995e+05        1e+06    0.01%  1 / (f C)
+sc_step          0.024906        0.025    0.37%  vin CS/CF per cycle
+sc_gain           -3.8095      -3.8095    0.00%  -(C1/C2) / (1 + (1 + C1/C2)/A)
+os_pair         0.0033987    0.0035355    3.87%  sqrt(2) AVT / sqrt(W L), input pair, 300 samples
+15 of 15 checks pass
+
+  sa_td0        2.5762e-10  decision time, 10 mV input (s)
+  sa_td1        3.5064e-10  decision time, 1 mV (s)
+  sa_td2        4.4243e-10  decision time, 0.1 mV (s)
+  sa_td3         5.341e-10  decision time, 10 uV (s)
+  sa_kickd       0.0085383  differential part of the kickback, peak, 10 mV input (V)
+  bs_hd2           -69.755  HD2 of the bootstrapped sampler (dB)
+  sw_thd           -40.053  THD of the NMOS sampler (dB)
+  bs_thd           -69.755  THD of the bootstrapped sampler (dB)
+  os_all         0.0034869  sigma of the offset, input pair and latch mismatched (V)</pre>
+            <p><code>make quick</code> skips the Monte Carlo. The lines under the summary are for information and are not checked.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="a13-s2"><label for="s2">Move the comparator's common mode</label></div>
+          <div class="step-body">
+            <p>In <code>strongarm.spice</code> set <code>Vcm</code> to 0.6, then 1.3, and run <code>ngspice -b spice/strongarm.spice | grep RESULT</code>. In <code>mc_offset.spice</code> change <code>Vinn</code> and the <code>0.9 + mid</code> line to 1.3 and run <code>make check</code>: <code>os_all</code> rises to 6.1 mV while <code>os_pair</code> stays at 3.4 mV. Compare with the table in section 2.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="a13-s3"><label for="s3">Neutralise the kickback</label></div>
+          <div class="step-body">
+            <p>Add <code>Cn1 p3 k3n 4f</code> and <code>Cn2 q3 k3p 4f</code> to <code>strongarm.spice</code>. <code>sa_kickd</code> falls from 8.5 mV to zero and <code>sa_kick</code> rises to 156 mV. (The <code>sa_kick</code> check now fails, since its formula does not include the new capacitors.)</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="a13-s4"><label for="s4">Starve the bootstrap</label></div>
+          <div class="step-body">
+            <p>In <code>sampler.spice</code> set <code>CB</code> to 0.2p, and <code>CB</code> in <code>check.py</code> to match. V<sub>GS</sub> now varies from 1.41 V to 1.21 V over the input range and the THD is −53 dB. Then restore it and raise the input to <code>SIN(0.9 0.5 9.0625meg)</code>: the NMOS sampler clips at 1.26 V (THD −18 dB) while the bootstrapped one still reaches 1.40 V with −65 dB. The distortion formulas no longer apply there.</p>
+          </div>
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li>Size the comparator's input pair for 1.5 mV of offset σ. Scale C<sub>p</sub>, C<sub>gd</sub> and C<sub>gs</sub> with W, and report the decision time and kickback you pay.</li>
+            <li>Add an SR latch (two cross-coupled NAND gates) to the comparator so its output holds during reset. Show ten decisions on an input that changes sign.</li>
+            <li>Replace the NMOS switch by a transmission gate, sized for equal k. Plot THD against input amplitude for all three switches.</li>
+            <li>Choose C<sub>H</sub> and W/L of a bootstrapped sampler for 12 bits at 20 MS/s with a 0.6 V peak-to-peak input: kT/C, settling and distortion must each fit. Verify it in ngspice.</li>
+            <li>Build a first-order SC low-pass filter with a 10 kHz cutoff and a 1 MHz clock from the integrator in <code>sc.spice</code>. Change every capacitor by +20 % and show that the cutoff does not move.</li>
+          </ol>
+        </section>
+
+        <section id="quiz" class="quiz">
+          <h2>7. Check yourself</h2>
+          <details><summary>1. Why does a StrongARM latch draw no static current after it has decided?</summary><p>One output is at V<sub>DD</sub> and the other at ground. On each side either the NMOS path or the PMOS is off, so no path from V<sub>DD</sub> to ground remains.</p></details>
+          <details><summary>2. Why must all four internal nodes be reset before each decision?</summary><p>Any voltage left from the last decision acts as an input difference. It would pull the next decision towards the previous one (hysteresis).</p></details>
+          <details><summary>3. A comparator decides 10 mV in 300 ps and 1 mV in 400 ps. How long for 10 µV?</summary><p>Each decade costs 100 ps. From 1 mV to 10 µV is two decades: 600 ps.</p></details>
+          <details><summary>4. What is τ of that comparator?</summary><p>100 ps / ln 10 = 43 ps.</p></details>
+          <details><summary>5. The input pair is 4 µm × 1 µm with A<sub>VT</sub> = 4 mV·µm. Estimate the offset σ.</summary><p>√2 × 4 mV / √4 = 2.8 mV.</p></details>
+          <details><summary>6. Why does offset grow when the input common mode is high?</summary><p>p and q fall faster and the input pair leaves saturation sooner, so the integration phase gives less gain. The latch's mismatch is divided by a smaller number.</p></details>
+          <details><summary>7. What is kickback, and why is it worse with a capacitive DAC than with a low-resistance source?</summary><p>The comparator's internal swings couple back through C<sub>gd</sub> and C<sub>gs</sub>. A low-resistance source restores the input quickly; a small floating capacitor keeps the disturbance.</p></details>
+          <details><summary>8. You double the width of a sampling switch. What happens to kT/C noise?</summary><p>Nothing: R cancels. Only C and temperature matter.</p></details>
+          <details><summary>9. What kT/C noise does 0.25 pF give at 300 K?</summary><p>1 pF gives 64 µV, and a quarter of the capacitance doubles it: 129 µV rms.</p></details>
+          <details><summary>10. Why does a plain NMOS switch create harmonics even when it settles fully for a DC input?</summary><p>A moving input is tracked with a lag of about RC, and R depends on v<sub>in</sub>, so the lag varies with the signal.</p></details>
+          <details><summary>11. C<sub>B</sub> = 0.5 pF, C<sub>T</sub> = 20 fF, C<sub>G</sub> = 80 fF, V<sub>DD</sub> = 1.8 V. What is V<sub>GS</sub> at v<sub>in</sub> = 0 and at 1 V?</summary><p>At 0 V: 0.52 × 1.8 / 0.6 = 1.56 V. At 1 V: (0.936 − 0.1)/0.6 = 1.39 V.</p></details>
+          <details><summary>12. Why do SC filters need no trimming when RC filters do?</summary><p>Their time constants are capacitor ratios (matched to about 0.1 %) times the clock period. Absolute R and C values each vary by 10 to 20 % with process.</p></details>
+          <details><summary>13. An SC gain stage has C<sub>1</sub>/C<sub>2</sub> = 2. What op-amp gain keeps the gain error below 0.1 %?</summary><p>The error is about (1 + 2)/A, so A > 3000, or 70 dB.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="a12-power-management.html"><small>← Previous</small>A12 · Power management</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A14 · Nyquist data converters (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A13 · Comparators and switched capacitors · Lab verified with ngspice 42.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a13/comparator.js"></script>
+  <script src="../assets/sims/a13/samplehold.js"></script>
+  <script src="../assets/sims/a13/scint.js"></script>
+</body>
+</html>

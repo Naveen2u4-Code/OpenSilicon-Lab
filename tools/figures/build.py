@@ -33,6 +33,7 @@ PAGES = {
     "a10": "analog/a10-opamp-design.html",
     "a11": "analog/a11-references.html",
     "a12": "analog/a12-power-management.html",
+    "a13": "analog/a13-comparators-switched-capacitors.html",
 }
 PX_PER_PT = 1.15  # SVG user units are points; draw every figure at the same scale
 WIDE_PX = 360     # wider figures make their panel span the full row (.schem.wide in style.css)

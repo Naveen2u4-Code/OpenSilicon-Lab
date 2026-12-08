@@ -1,0 +1,83 @@
+* A13 lab, part 3: sample-and-hold, plain NMOS switch against a bootstrapped switch
+*   input 0.6 V +- 0.3 V at 29/64 x 20 MHz = 9.0625 MHz, sampled at 20 MHz on CH = 1 pF, 64 coherent samples
+*   out1: NMOS switch, gate at VDD         out2: NMOS switch, gate bootstrapped to vin + VDD
+* The .control block prints one SAMPLE line per held value; check.py takes the FFT.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0)
+VDD  vdd 0 1.8
+Vin  in 0 SIN(0.6 0.3 9.0625meg)
+* phi is high for 25 ns (track) and low for 25 ns (hold); phib is its inverse
+Vph  phi  0 PULSE(0 1.8 10n 50p 50p 24.95n 50n)
+Vpb  phib 0 PULSE(1.8 0 10n 50p 50p 24.95n 50n)
+
+* ---- plain NMOS switch, W/L = 10
+MS1  in phi out1 0 NL W=5u L=0.5u
+CH1  out1 0 1p
+
+* ---- bootstrapped switch: MS2 is the sampling switch, CB the bootstrap capacitor (top ct, bottom cb)
+.subckt boot in phi phib g ct cb vdd
+CB  ct cb 1p
+M1  cb phib 0   0   NL W=10u L=0.5u
+M2  ct g    vdd ct  PL W=10u L=0.5u
+M3  g  x    ct  ct  PL W=10u L=0.5u
+M4  x  phi  vdd vdd PL W=2u  L=0.5u
+M5  x  phi  cb  0   NL W=2u  L=0.5u
+M6  x  g    cb  0   NL W=2u  L=0.5u
+M7  g  vdd  y   0   NL W=10u L=0.5u
+M8  y  phib 0   0   NL W=10u L=0.5u
+M9  cb g    in  0   NL W=10u L=0.5u
+* parasitics: gate of the switch, top plate of CB, small nodes
+Cg  g 0 50f
+Ct  ct 0 50f
+Cx  x 0 5f
+Cy  y 0 5f
+.ends
+XB   in phi phib g ct cb vdd boot
+MS2  in g out2 0 NL W=5u L=0.5u
+CH2  out2 0 1p
+
+* ---- the same bootstrap with two DC inputs, to read VGS = v(g) - vin while tracking
+Va   ina 0 0.3
+XA   ina phi phib ga cta cba vdd boot
+Vb   inb 0 0.9
+XC   inb phi phib gb ctb cbb vdd boot
+* ---- on-resistance: 1 mV across each kind of switch, vin = 0.6 V
+Vr   inr 0 0.6
+XR   inr phi phib gr ctr cbr vdd boot
+Vd   ind inr 1m
+MR1  ind phi inr 0 NL W=5u L=0.5u
+Ve   ine inr 1m
+MR2  ine gr  inr 0 NL W=5u L=0.5u
+
+.control
+set method = gear
+option reltol = 1e-5
+tran 0.1n 3.5u 0 0.1n
+meas tran vga find v(ga) at=1030n
+meas tran vgb find v(gb) at=1030n
+meas tran vgr find v(gr) at=1030n
+let ga = vga - 0.3
+let gb = vgb - 0.9
+let gr = vgr - 0.6
+echo RESULT bs_vgs03 $&ga
+echo RESULT bs_vgs09 $&gb
+echo RESULT bs_vgs06 $&gr
+let r1 = -1m / i(vd)
+let r2 = -1m / i(ve)
+meas tran ron1 find r1 at=1030n
+meas tran ron2 find r2 at=1030n
+echo RESULT sw_ron $&ron1
+echo RESULT bs_ron $&ron2
+* held values: 64 samples, read 12 ns into each hold phase, after 4 cycles of start-up
+let k = 0
+repeat 64
+  let t = 248n + k * 50n
+  set t = $&t
+  meas tran h1 find v(out1) at=$t
+  meas tran h2 find v(out2) at=$t
+  echo SAMPLE nmos $&h1
+  echo SAMPLE boot $&h2
+  let k = k + 1
+end
+.endc
+.end

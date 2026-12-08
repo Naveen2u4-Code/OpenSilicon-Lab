@@ -1,0 +1,78 @@
+* A13 lab, part 2: Monte Carlo offset of the StrongARM comparator
+* Threshold mismatch is a voltage source in series with each gate (Pelgrom, AVT = 5 mV um:
+* sigma = AVT / sqrt(W L)). A clocked comparator has no DC operating point to read the offset from,
+* so each sample is a 10-step binary search for the input at which the decision flips.
+*   exp 1: mismatch in the input pair only    exp 2: input pair, cross-coupled NMOS and PMOS
+* 300 samples each, the same seed for both, so the input-pair errors are identical. Each prints "SAMPLE <exp> <offset>". About half a minute.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+VDD  vdd 0 1.8
+Vclk clk 0 PULSE(0 1.8 0.2n 20p 20p 20n 50n)
+Vinp inp 0 0.9
+Vinn inn 0 0.9
+* mismatch sources
+V1 inp g1 0
+V3 outp g3 0
+V4 outn g4 0
+V5 outp g5 0
+V6 outn g6 0
+M0  tail clk 0    0   NL W=8u L=0.5u
+M1  p    g1  tail 0   NL W=8u L=0.5u
+M2  q    inn tail 0   NL W=8u L=0.5u
+M3  outn g3  p    0   NL W=2u L=0.5u
+M4  outp g4  q    0   NL W=2u L=0.5u
+M5  outn g5  vdd vdd  PL W=4u L=0.5u
+M6  outp g6  vdd vdd  PL W=4u L=0.5u
+M7  outn clk vdd vdd  PL W=2u L=0.5u
+M8  outp clk vdd vdd  PL W=2u L=0.5u
+M9  p    clk vdd vdd  PL W=2u L=0.5u
+M10 q    clk vdd vdd  PL W=2u L=0.5u
+Cp  p 0 10f
+Cq  q 0 10f
+Cop outp 0 20f
+Con outn 0 20f
+.control
+* sigma of one device: M1/M2 2.5 mV (the pair is one source of sqrt(2) x 2.5 mV), M3/M4 5 mV, M5/M6 3.536 mV
+foreach exp 1 2
+  setseed 13
+  set sn = 0
+  set sp = 0
+  if $exp = 2
+    set sn = 5m
+    set sp = 3.536m
+  end
+  repeat 300
+    let d1 = 3.536m * sgauss(0)
+    alter v1 dc = $&d1
+    let d = $sn * sgauss(0)
+    alter v3 dc = $&d
+    let d = $sn * sgauss(0)
+    alter v4 dc = $&d
+    let d = $sp * sgauss(0)
+    alter v5 dc = $&d
+    let d = $sp * sgauss(0)
+    alter v6 dc = $&d
+    set lo = -25m
+    set hi = 25m
+    repeat 10
+      let mid = ($lo + $hi) / 2
+      let vp = 0.9 + mid
+      set mid = $&mid
+      alter vinp dc = $&vp
+      tran 20p 3n
+      let n = length(time) - 1
+      let vo = v(outp)[n] - v(outn)[n]
+      set vo = $&vo
+      destroy all
+      if $vo > 0
+        set hi = $mid
+      else
+        set lo = $mid
+      end
+    end
+    let os = ($lo + $hi) / 2
+    echo SAMPLE $exp $&os
+  end
+end
+.endc
+.end

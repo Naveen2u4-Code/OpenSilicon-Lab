@@ -1,0 +1,97 @@
+* A13 lab, part 1: StrongARM dynamic comparator, VDD = 1.8 V, input common mode 0.9 V
+*   clk low : M7-M10 precharge p, q, outp, outn to VDD; the tail M0 is off
+*   clk high: M1, M2 discharge p and q at rates set by the inputs; M3-M6 regenerate. outp -> VDD if inp > inn
+*   level-1 models carry no capacitance, so every capacitor is written explicitly
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+.model PL PMOS(LEVEL=1 KP=80u VTO=-0.5 LAMBDA=0.1)
+
+.subckt sa inp inn clk outp outn p q tail vdd
+M0  tail clk 0    0   NL W=8u L=0.5u
+M1  p    inp tail 0   NL W=8u L=0.5u
+M2  q    inn tail 0   NL W=8u L=0.5u
+M3  outn outp p   0   NL W=2u L=0.5u
+M4  outp outn q   0   NL W=2u L=0.5u
+M5  outn outp vdd vdd PL W=4u L=0.5u
+M6  outp outn vdd vdd PL W=4u L=0.5u
+M7  outn clk  vdd vdd PL W=2u L=0.5u
+M8  outp clk  vdd vdd PL W=2u L=0.5u
+M9  p    clk  vdd vdd PL W=2u L=0.5u
+M10 q    clk  vdd vdd PL W=2u L=0.5u
+Cp  p 0 10f
+Cq  q 0 10f
+Cop outp 0 20f
+Con outn 0 20f
+.ends
+
+VDD  vdd 0 1.8
+Vclk clk 0 PULSE(0 1.8 10n 20p 20p 20n 50n)
+Vcm  cm 0 0.9
+Vinp inp cm 0
+Vinn cm inn 0
+* ---- X1: the comparator under test
+X1 inp inn clk outp outn p q tail vdd sa
+* ---- X2: clk held high with equal inputs: the operating point is the metastable point,
+*      where the latch's small-signal parameters give the regeneration time constant
+X2 cm cm vdd o2p o2n p2 q2 t2 vdd sa
+* ---- X3: kickback. Inputs held on 100 fF (a capacitive DAC); Cgd = 4 fF, Cgs = 10 fF on each input
+X3 k3p k3n clk o3p o3n p3 q3 t3 vdd sa
+Cs1 k3p 0 100f
+Cs2 k3n 0 100f
+Rs1 k3p inp 10meg
+Rs2 k3n inn 10meg
+Cgd1 p3 k3p 4f
+Cgd2 q3 k3n 4f
+Cgs1 t3 k3p 10f
+Cgs2 t3 k3n 10f
+
+.control
+op
+echo RESULT sa_gm3 $&@m.x2.m3[gm]
+echo RESULT sa_gds3 $&@m.x2.m3[gds]
+echo RESULT sa_gm5 $&@m.x2.m5[gm]
+echo RESULT sa_gds5 $&@m.x2.m5[gds]
+echo RESULT sa_gds1 $&@m.x2.m1[gds]
+echo RESULT sa_vmeta $&v(o2p)
+* decision time for +-(dv/2): clk at VDD/2 -> |outp - outn| = VDD/2
+set k = 0
+foreach hv 5m 0.5m 50u 5u -5m
+  alter vinp dc = $hv
+  alter vinn dc = $hv
+  tran 2p 20n 0 2p
+  let vd = abs(v(outp) - v(outn))
+  meas tran tx when vd=0.9 rise=1
+  let td = tx - 10.01n
+  let n = length(time) - 1
+  let vo = v(outp)[n] - v(outn)[n]
+  echo RESULT sa_td$k $&td
+  echo RESULT sa_vo$k $&vo
+  if $k = 0
+    meas tran kmin min v(k3p) from=10n to=15n
+    meas tran k0 find v(k3p) at=9.9n
+    meas tran tl0 find v(t3) at=9.9n
+    let kick = k0 - kmin
+    echo RESULT sa_kick $&kick
+    echo RESULT sa_tail0 $&tl0
+    let kd = v(k3p) - v(k3n)
+    meas tran kd0 find kd at=9.9n
+    meas tran kdmax max kd from=10n to=15n
+    meas tran kdmin min kd from=10n to=15n
+    let dk = max(kdmax - kd0, kd0 - kdmin)
+    echo RESULT sa_kickd $&dk
+  end
+  destroy all
+  if $k = 3
+    set k = 4
+  end
+  if $k = 2
+    set k = 3
+  end
+  if $k = 1
+    set k = 2
+  end
+  if $k = 0
+    set k = 1
+  end
+end
+.endc
+.end
