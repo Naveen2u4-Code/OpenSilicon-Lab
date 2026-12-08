@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.3 SCR Phase Control: The Controlled Rectifier</title>
+  <meta name="description" content="SCR phase control: firing angle and conduction angle, half-wave and full-wave controlled rectifiers, average and rms output, R and RC triggering, inductive load and the freewheeling diode. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">The idea</a></li><li><a href="#s1">Half-wave</a></li><li><a href="#s2">Full-wave</a></li><li><a href="#s3">Control curves</a></li><li><a href="#s4">Trigger circuits</a></li><li><a href="#s5">Inductive load</a></li><li><a href="#s6">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.3</nav>
+        <p class="eyebrow">TOPIC 9.3</p>
+        <h1>SCR Phase Control: The Controlled Rectifier</h1>
+        <p class="subtitle">Control power by choosing when in each half-cycle to fire the SCR</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">What is phase control?</h2>
+        <div class="prose">
+          <p>On an AC supply, an SCR turns off at the end of every positive half-cycle and waits for a new gate pulse. <strong>PHASE CONTROL</strong> means choosing <strong>when</strong> in the half-cycle that pulse arrives. An early pulse passes most of the half-cycle to the load; a late pulse passes only its tail.</p>
+          <ul><li>The <strong>FIRING ANGLE α</strong> (or delay angle) is measured from the start of the positive half-cycle to the gate pulse.</li><li>The <strong>CONDUCTION ANGLE</strong> is the part of the half-cycle for which the SCR conducts. With a resistive load it is 180° − α.</li></ul>
+          <p>One cycle of 50 Hz lasts 20 ms and covers 360°, so 1 ms is 18°. Firing at α = 90° means waiting 5 ms.</p>
+          <p>A series resistor could also dim a lamp, but it would get hot. An SCR is either fully on or fully off, so it wastes very little power.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a0a"><span>Firing angle α</span><output id="a0ao" for="a0a"></output></label><input type="range" id="a0a" min="0" max="180" step="1" value="60"></div>
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/500" role="img" aria-label="An AC supply, lamp and SCR with a trigger circuit, above the lamp voltage. The larger the firing angle, the smaller the part of each half-cycle that reaches the lamp and the dimmer it glows."></canvas><div class="counters narrow"><div class="ctr mu">Conduction angle<b id="c0t"></b></div><div class="ctr v">Delay at 50 Hz<b id="c0d"></b></div><div class="ctr q">Lamp power, relative to α = 0<b id="c0p"></b></div></div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Phase control varies the power by delaying the gate pulse.</li><li>Conduction angle = 180° − α for a resistive load.</li><li>α = 0 gives the most power; α = 180° gives none.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">The half-wave controlled rectifier</h2>
+        <div class="prose">
+          <p>One SCR in series with a load R makes a <strong>HALF-WAVE CONTROLLED RECTIFIER</strong>. The load voltage equals the supply, V<sub>m</sub> sin ωt, from α to π, and is zero for the rest of the cycle. (The SCR drop of about 1 V is ignored.)</p>
+          <p>The <strong>average</strong> load voltage is the area of that piece, divided by the whole cycle 2π:</p>
+          <p class="eq">V<sub>dc</sub> = (1/2π) ∫<sub>α</sub><sup>π</sup> V<sub>m</sub> sin ωt d(ωt) = (V<sub>m</sub>/2π)(1 + cos α)</p>
+          <p>The <strong>rms</strong> voltage decides the heating power:</p>
+          <p class="eq">V<sub>rms</sub> = (V<sub>m</sub>/2) √[ (π − α + ½ sin 2α) / π ] , &nbsp; P = V<sub>rms</sub><sup>2</sup>/R</p>
+          <p>With α in radians. Check: at α = 0, V<sub>dc</sub> = V<sub>m</sub>/π, as for a diode. The SCR must block V<sub>m</sub> in both directions, so its <strong>PEAK INVERSE VOLTAGE</strong> is V<sub>m</sub>.</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a1a"><span>Firing angle α</span><output id="a1ao" for="a1a"></output></label><input type="range" id="a1a" min="0" max="180" step="1" value="60"></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/560" role="img" aria-label="Three waveforms: supply voltage, load voltage with its average marked, and the voltage across the SCR."></canvas><div class="counters narrow"><div class="ctr q">V<sub>dc</sub><b id="c1d"></b></div><div class="ctr cur">I<sub>dc</sub><b id="c1i"></b></div><div class="ctr v">V<sub>rms</sub><b id="c1r"></b></div><div class="ctr mu">Load power<b id="c1p"></b></div></div><p class="note9 narrow">230 V rms supply (V<sub>m</sub> = 325 V), 50 Ω load.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>V<sub>dc</sub> = (V<sub>m</sub>/2π)(1 + cos α).</li><li>Use V<sub>rms</sub>, not V<sub>dc</sub>, for the power in a resistor.</li><li>Load voltage + SCR voltage = supply voltage at every instant.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">The full-wave controlled bridge</h2>
+        <div class="prose">
+          <p>The half-wave circuit wastes every negative half-cycle. A <strong>FULLY CONTROLLED BRIDGE</strong> uses four SCRs, fired in pairs:</p>
+          <ul><li>Positive half-cycle: <strong>T<sub>1</sub> and T<sub>2</sub></strong> are fired at α.</li><li>Negative half-cycle: <strong>T<sub>3</sub> and T<sub>4</sub></strong> are fired at 180° + α.</li></ul>
+          <p>Both pairs send current through the load in the <strong>same direction</strong>. There are now two pulses per cycle, so the average doubles:</p>
+          <p class="eq">V<sub>dc</sub> = (V<sub>m</sub>/π)(1 + cos α)</p>
+          <p>The power doubles too, so V<sub>rms</sub> is √2 times the half-wave value. These results are for a resistive load.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a2a"><span>Firing angle α</span><output id="a2ao" for="a2a"></output></label><input type="range" id="a2a" min="0" max="180" step="1" value="60"></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/560" role="img" aria-label="A bridge of four SCRs. T1 and T2 conduct in positive half-cycles, T3 and T4 in negative ones, and the load current always flows downwards. The load voltage waveform is below."></canvas><div class="counters narrow"><div class="ctr q">V<sub>dc</sub><b id="c2d"></b></div><div class="ctr cur">I<sub>dc</sub><b id="c2i"></b></div><div class="ctr mu">Load power<b id="c2p"></b></div></div><p class="note9 narrow">230 V rms supply, 50 Ω load. The dashed line is V<sub>dc</sub>.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>T<sub>1</sub>T<sub>2</sub> and T<sub>3</sub>T<sub>4</sub> conduct in turn.</li><li>Full-wave V<sub>dc</sub> = (V<sub>m</sub>/π)(1 + cos α), twice the half-wave value.</li><li>The ripple frequency is twice the supply frequency.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">How the output varies with α</h2>
+        <div class="prose">
+          <p>Plotted against α, the output does not fall in a straight line. Near 0° and near 180° the sine wave is small, so changing α there does little. Most of the control happens <strong>between about 45° and 135°</strong>.</p>
+          <p>At α = 90°, exactly half the area of each half-cycle remains: V<sub>dc</sub> and the power are both half of their maximum.</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a3a"><span>Firing angle α</span><output id="a3ao" for="a3a"></output></label><input type="range" id="a3a" min="0" max="180" step="1" value="0"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/400" role="img" aria-label="Average output voltage for half-wave and full-wave circuits, and power, each falling from a maximum at zero firing angle to zero at 180 degrees."></canvas><div class="counters narrow"><div class="ctr ">Half-wave V<sub>dc</sub>/V<sub>m</sub><b id="c3h"></b></div><div class="ctr ">Full-wave V<sub>dc</sub>/V<sub>m</sub><b id="c3f"></b></div><div class="ctr mu">Power<b id="c3p"></b></div></div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Control is weak near 0° and 180° and strongest around 90°.</li><li>At α = 90°, V<sub>dc</sub> and power are half of their maximum.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Making the delay: R and RC triggering</h2>
+        <div class="prose">
+          <p><strong>R TRIGGERING.</strong> A variable resistor R feeds the gate from the supply itself. The SCR fires when the supply is high enough to push the trigger current through R. A larger R needs a higher voltage, so it fires later. But the supply is highest at 90°: if the SCR has not fired by then, it never will. So <strong>α is limited to 90°</strong>. Diode D<sub>1</sub> protects the gate from reverse voltage.</p>
+          <p class="eq">V<sub>m</sub> sin α = I<sub>GT</sub> R + 1.5 V</p>
+          <p><strong>RC TRIGGERING.</strong> In the negative half-cycle, D<sub>2</sub> charges the capacitor to about −V<sub>m</sub>. Then C charges slowly through R, and the SCR fires when the capacitor voltage reaches about +1.5 V. A larger R charges it more slowly. This can happen after 90°, so <strong>α can reach nearly 180°</strong>.</p>
+          <p>For sharp, repeatable pulses, practical circuits use a <strong>UJT oscillator</strong> (topic 9.6) or an integrated circuit.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Circuit"><button class="btn" type="button" data-m="r" aria-pressed="false">R triggering</button><button class="btn" type="button" data-m="c" aria-pressed="false">RC triggering</button></div><div class="slider"><label for="a4r"><span>Resistor R</span><output id="a4ro" for="a4r"></output></label><input type="range" id="a4r" min="5" max="115" step="1" value="40"></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/570" role="img" aria-label="The trigger circuit, above the supply voltage and load voltage. In R triggering the firing level crosses the sine wave; in RC triggering the capacitor voltage rises from negative to the firing point."></canvas><p class="note9 narrow" id="d4"></p><div class="counters narrow"><div class="ctr v">Firing angle α<b id="c4a"></b></div><div class="ctr mu">Power, relative to α = 0<b id="c4p"></b></div></div><p class="note9 narrow">I<sub>GT</sub> = 5 mA, C = 0.1 µF. The 1.5 V is the drop of D<sub>1</sub> plus the gate. The load resistance is taken as small compared with R, and the gate current of the RC circuit is ignored.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>R triggering: α up to 90°.</li><li>RC triggering: α up to nearly 180°.</li><li>In both, increasing R increases α and reduces the load power.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">Inductive load and the freewheeling diode</h2>
+        <div class="prose">
+          <p>Motors and coils have inductance, which keeps current flowing. At 180° the supply goes negative, but the load current has not yet reached zero, so the SCR <strong>stays on</strong>. The load voltage goes negative (the orange area) and <strong>V<sub>dc</sub> falls</strong>.</p>
+          <p>A <strong>FREEWHEELING DIODE</strong> across the load cures this. When the supply goes negative, the current moves from the SCR to the diode and circulates through the load. The SCR turns off at 180°, the load voltage cannot go negative, and the current is smoother.</p>
+        </div>
+        <figure class="anim" id="anim5">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Freewheeling diode"><button class="btn" type="button" data-f="n" aria-pressed="false">No diode</button><button class="btn" type="button" data-f="y" aria-pressed="false">Freewheeling diode</button></div>
+          </div>
+          <div class="ctrls"><div class="slider"><label for="a5l"><span>Inductance L</span><output id="a5lo" for="a5l"></output></label><input type="range" id="a5l" min="2" max="150" step="1" value="40"></div><div class="slider"><label for="a5a"><span>Firing angle α</span><output id="a5ao" for="a5a"></output></label><input type="range" id="a5a" min="10" max="150" step="1" value="60"></div></div><canvas id="cv5" class="narrow " style="aspect-ratio:600/680" role="img" aria-label="Circuit, load voltage and load current of a half-wave controlled rectifier with an inductive load. Without the diode the voltage goes negative after 180 degrees; with it, the voltage is zero there and the diode carries the current."></canvas><div class="counters narrow"><div class="ctr q">V<sub>dc</sub><b id="c5d"></b></div><div class="ctr ">Current stops at<b id="c5e"></b></div><div class="ctr cur">Current now flows in<b id="c5s"></b></div></div><p class="note9 narrow">Half-wave circuit, 230 V rms, 50 Hz, R = 10 Ω, ideal devices, steady state.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Inductance makes the SCR conduct beyond 180° and lowers V<sub>dc</sub>.</li><li>A freewheeling diode keeps the load voltage from going negative and smooths the current.</li><li>With it, V<sub>dc</sub> returns to (V<sub>m</sub>/2π)(1 + cos α).</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s6" aria-labelledby="hd6">
+        <h2 id="hd6">Summary</h2>
+        <div class="prose">
+          <p>By delaying the gate pulse by α, an SCR controls how much of each half-cycle reaches the load. Uses include lamp dimmers, heaters, battery chargers and DC motor speed control.</p>
+          <div class="tblw"><table class="cmp9"><tr><th>Resistive load</th><th>Half-wave</th><th>Full-wave bridge</th></tr><tr><td>SCRs</td><td>1</td><td>4</td></tr><tr><td>V<sub>dc</sub></td><td>(V<sub>m</sub>/2π)(1 + cos α)</td><td>(V<sub>m</sub>/π)(1 + cos α)</td></tr><tr><td>Largest V<sub>dc</sub> (α = 0)</td><td>0.318 V<sub>m</sub></td><td>0.637 V<sub>m</sub></td></tr><tr><td>Pulses per cycle</td><td>1</td><td>2</td></tr></table></div>
+          <p><strong>Worked example.</strong> A half-wave controlled rectifier on 230 V rms feeds 50 Ω with α = 60°. Find V<sub>dc</sub>, I<sub>dc</sub> and the load power.</p>
+          <p class="eq">V<sub>m</sub> = √2 × 230 = 325.3 V</p>
+          <p class="eq">V<sub>dc</sub> = (325.3/2π)(1 + cos 60°) = 77.7 V , &nbsp; I<sub>dc</sub> = 77.7/50 = 1.55 A</p>
+          <p class="eq">V<sub>rms</sub> = (325.3/2) √[ (π − π/3 + ½ sin 120°)/π ] = 145.9 V</p>
+          <p class="eq">P = 145.9<sup>2</sup>/50 = 426 W</p>
+          <p>Check it, then try your own values:</p>
+        </div>
+        <div class="narrow" id="calc6"><div class="ctrls"><div class="seg" role="group" aria-label="Circuit"><button class="btn" type="button" data-n="1" aria-pressed="false">Half-wave</button><button class="btn" type="button" data-n="2" aria-pressed="false">Full-wave</button></div><div class="slider"><label for="a6v"><span>Supply</span><output id="a6vo" for="a6v"></output></label><input type="range" id="a6v" min="12" max="240" step="1" value="230"></div><div class="slider"><label for="a6r"><span>Load R</span><output id="a6ro" for="a6r"></output></label><input type="range" id="a6r" min="5" max="200" step="1" value="50"></div><div class="slider"><label for="a6a"><span>Firing angle α</span><output id="a6ao" for="a6a"></output></label><input type="range" id="a6a" min="0" max="180" step="1" value="60"></div></div><div class="counters narrow"><div class="ctr ">V<sub>m</sub><b id="c6m"></b></div><div class="ctr q">V<sub>dc</sub><b id="c6d"></b></div><div class="ctr cur">I<sub>dc</sub><b id="c6i"></b></div><div class="ctr v">V<sub>rms</sub><b id="c6r"></b></div><div class="ctr mu">Power<b id="c6p"></b></div></div></div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>Conduction angle = 180° − α</li><li>Half-wave: V<sub>dc</sub> = (V<sub>m</sub>/2π)(1 + cos α)</li><li>Full-wave: V<sub>dc</sub> = (V<sub>m</sub>/π)(1 + cos α)</li><li>Half-wave: V<sub>rms</sub> = (V<sub>m</sub>/2) √[(π − α + ½ sin 2α)/π]</li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Firing later means less voltage and less power.</li><li>R triggering reaches 90°; RC triggering nearly 180°.</li><li>An inductive load needs a freewheeling diode.</li><li>Next, topic 9.4 covers the DIAC and the TRIAC, which controls both half-cycles with one device.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-2-scr-characteristics/index.html"><small>← Previous</small>9.2 SCR Characteristics, Turn-On and Turn-Off</a>
+        <a class="next" href="../index.html"><small>Next →</small>9.4 DIAC and TRIAC (coming soon)</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+  function acSrc(c, x, y, col) { circ(c, x, y, 22, '#141b2b', col || C.gm, 2.4); const p = []; for (let k = -12; k <= 12; k++) p.push([x + k, y - 8 * Math.sin(k / 12 * Math.PI)]); pline(c, p, col || C.gm, 2); }
+  // SCR pointing up: anode lead at (x, y + 32), cathode lead at (x, y - 32)
+  function scrUp(c, x, y, col, g) { line(c, x, y - 32, x, y + 32, col, 2.4); poly(c, [[x - 15, y + 12], [x + 15, y + 12], [x, y - 12]], '#141b2b', col, 2.4); line(c, x - 15, y - 12, x + 15, y - 12, col, 2.8); pline(c, [[x - 3, y - 12], [x - 16, y - 26], [x - 28, y - 26]], g ? C.v : col, g ? 3.4 : 2.2); }
+  // vertical diode at (x, y); up = current flows upwards
+  function dio(c, x, y, up, col) { const s = up ? -1 : 1; poly(c, [[x - 13, y - 10 * s], [x + 13, y - 10 * s], [x, y + 10 * s]], '#141b2b', col, 2.2); line(c, x - 13, y + 10 * s, x + 13, y + 10 * s, col, 2.6); }
+
+  const PI = Math.PI, VM = 230 * Math.SQRT2, rad = d => d * PI / 180, sd = d => Math.sin(rad(d));
+  // n = 1 half-wave, 2 full-wave; a in degrees; values relative to the peak VM
+  const vdc = (a, n) => n * (1 + Math.cos(rad(a))) / (2 * PI);
+  const vrms = (a, n) => Math.sqrt(Math.max(0, n * (PI - rad(a) + Math.sin(2 * rad(a)) / 2) / (4 * PI)));
+  const pfrac = a => { const q = vrms(a, 1); return q * q * 4; };
+  const fW = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : w >= 10 ? w.toFixed(0) + ' W' : w.toFixed(1) + ' W';
+  const DEG = [0, 90, 180, 270, 360, 450, 540, 630, 720], dl = v => v % 180 ? '' : v + '°';
+  // Curve f(deg) over 0..720 with a fill to zero
+  function wave(c, P, f, col, fill, lw) { const p = []; for (let d = 0; d <= 720; d += 0.75) p.push([P.X(d), P.Y(f(d))]); if (fill) poly(c, p.concat([[P.X(720), P.Y(0)], [P.X(0), P.Y(0)]]), fill); pline(c, p, col, lw || 2.5); }
+
+  /* =========================================================
+     0. The idea: a delayed gate pulse and a lamp
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 500), sa = $('a0a'), P = mkP(60, 568, 270, 430, 0, 720, -1.1, 1.1);
+    let t, A;
+    const cond = d => { const q = d % 360; return q >= +sa.value && q < 180; };
+    function upd() { const a = +sa.value; $('a0ao').textContent = a + '°'; $('c0t').textContent = (180 - a) + '°'; $('c0d').textContent = (a / 18).toFixed(1) + ' ms'; $('c0p').textContent = (100 * pfrac(a)).toFixed(0) + ' %'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const a = +sa.value, on = cond(t), q = t % 360, gp = q >= a && q < a + 14 && a < 180, b = pfrac(a);
+      pline(c, [[90, 120], [90, 40], [430, 40], [430, 75]], C.wire, 2.4); pline(c, [[430, 165], [430, 210], [90, 210], [90, 120]], C.wire, 2.4);
+      acSrc(c, 90, 125); txt(c, 'AC', 56, 125, C.gm, 13, 700, 'right');
+      // lamp: glow follows the average power
+      c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 46 * b; circ(c, 250, 40, 24, 'rgba(255,213,79,' + (0.06 + 0.94 * Math.pow(b, 0.7)).toFixed(3) + ')'); c.restore(); circ(c, 250, 40, 24, null, C.wire, 2); line(c, 234, 24, 266, 56, C.wire, 2); line(c, 234, 56, 266, 24, C.wire, 2);
+      txt(c, 'lamp', 250, 86, C.muted, 12, 600, 'center');
+      scrSym(c, 430, 120, on ? C.cur : C.wire, gp ? C.v : C.wire); txt(c, on ? 'SCR on' : 'SCR off', 462, 120, on ? C.cur : C.muted, 13, 700);
+      c.fillStyle = '#0f1420'; c.fillRect(262, 142, 108, 46); c.strokeStyle = gp ? C.v : C.wire; c.lineWidth = 2; c.strokeRect(262, 142, 108, 46); txt(c, 'trigger', 316, 165, gp ? C.v : C.muted, 13, 700, 'center');
+      if (on) flow(c, path([[90, 100], [90, 40], [430, 40], [430, 210], [90, 210], [90, 150]]), (t / 40) % 1, 42, C.cur);
+      frame(c, P, DEG, [0], dl, () => '0', [['ωt', '']], [['Lamp voltage', '']]); line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2);
+      wave(c, P, sd, 'rgba(79,195,247,.35)', null, 1.6); wave(c, P, d => cond(d) ? sd(d) : 0, C.cur, 'rgba(129,199,132,.25)');
+      [0, 360].forEach(o => { if (a > 0 && a < 180) { line(c, P.X(o + a), P.Y(0), P.X(o + a), P.Y(-0.5), C.v, 1.6, [4, 3]); line(c, P.X(o), P.Y(-0.3), P.X(o + a), P.Y(-0.3), C.v, 3); } txt(c, 'α', P.X(o + a / 2), P.Y(-0.62), C.v, 15, 700, 'center'); });
+      line(c, P.X(t), P.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(cond(t) ? sd(t) : 0), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 120 : 0; sa.value = 60; upd(); }, step(dt) { t = (t + dt * 100) % 720; }, draw: draw };
+    A = new Anim('anim0', o); sa.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     1. Half-wave controlled rectifier, 230 V rms, RL = 50 Ω, ideal SCR
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 560), sa = $('a1a'), R = 50; let t, A;
+    const PP = [[40, 140], [215, 315], [390, 490]].map(y => mkP(70, 568, y[0], y[1], 0, 720, -1.1, 1.1));
+    const on = d => { const q = d % 360; return q >= +sa.value && q < 180; };
+    const F = [sd, d => on(d) ? sd(d) : 0, d => on(d) ? 0 : sd(d)];
+    const LB = [[['Supply voltage (V)', '']], [['Load voltage (V)', '']], [['Voltage across the SCR (V)', '']]], CO = [C.gm, C.cur, C.tan];
+    function upd() { const a = +sa.value, d = VM * vdc(a, 1), r = VM * vrms(a, 1); $('a1ao').textContent = a + '°'; $('c1d').textContent = d.toFixed(1) + ' V'; $('c1i').textContent = (d / R).toFixed(2) + ' A'; $('c1r').textContent = r.toFixed(1) + ' V'; $('c1p').textContent = fW(r * r / R); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const a = +sa.value;
+      PP.forEach((P, k) => { frame(c, P, DEG, [-1, 0, 1], k === 2 ? dl : null, v => (325 * v).toFixed(0), k === 2 ? [['ωt', '']] : null, LB[k]); line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2); wave(c, P, F[k], CO[k], k === 1 ? 'rgba(129,199,132,.25)' : null); });
+      const P = PP[1], y = P.Y(vdc(a, 1)); line(c, P.l, y, P.r, y, C.q, 2, [7, 4]); subs(c, [['V', 'dc']], P.X(270), y - 16, C.q, 13, 'center');
+      if (a < 180) [a, 360 + a].forEach(x => line(c, P.X(x), PP[0].t, P.X(x), PP[2].b, 'rgba(255,213,79,.55)', 1.3, [4, 4]));
+      PP.forEach((Q, k) => { line(c, Q.X(t), Q.t, Q.X(t), Q.b, 'rgba(255,255,255,.35)', 1, [3, 3]); circ(c, Q.X(t), Q.Y(F[k](t)), 5, CO[k], '#fff', 1.5); }); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 120 : 0; sa.value = 60; upd(); }, step(dt) { t = (t + dt * 100) % 720; }, draw: draw };
+    A = new Anim('anim1', o); sa.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     2. Fully controlled bridge, resistive load of 50 Ω
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 560), sa = $('a2a'), R = 50, P = mkP(70, 568, 340, 490, 0, 720, -1.1, 1.1); let t, A;
+    const pair = d => { const q = d % 180; return q >= +sa.value ? (d % 360 < 180 ? 1 : 2) : 0; }, vl = d => pair(d) ? Math.abs(sd(d)) : 0;
+    function upd() { const a = +sa.value, d = VM * vdc(a, 2), r = VM * vrms(a, 2); $('a2ao').textContent = a + '°'; $('c2d').textContent = d.toFixed(1) + ' V'; $('c2i').textContent = (d / R).toFixed(2) + ' A'; $('c2p').textContent = fW(r * r / R); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const a = +sa.value, p = pair(t), q = t % 180, g = q >= a && q < a + 12 && a < 180;
+      const xl = 130, xr = 340, xo = 500, yt = 40, yb = 280, ym = 160;
+      line(c, xl, yt, xo, yt, C.wire, 2.4); line(c, xl, yb, xo, yb, C.wire, 2.4); line(c, xo, yt, xo, yb, C.wire, 2.4); line(c, xl, yt, xl, yb, C.wire, 2.4); line(c, xr, yt, xr, yb, C.wire, 2.4); line(c, xl, ym, xr, ym, C.wire, 2.4);
+      circ(c, xl, ym, 4, C.wire); circ(c, xr, ym, 4, C.wire); acSrc(c, 235, ym); res(c, xo, ym, 70, C.rd); txt(c, 'load', xo + 22, ym, C.rd, 13, 700); txt(c, '+', xo + 22, 100, C.v, 16, 700); txt(c, '−', xo + 22, 222, C.v, 16, 700);
+      [[xl, 98, 1, '1'], [xr, 98, 2, '3'], [xl, 222, 2, '4'], [xr, 222, 1, '2']].forEach(s => { const o = p === s[2]; scrUp(c, s[0], s[1], o ? C.cur : C.wire, o && g); subs(c, [['T', s[3]]], s[0] + 24, s[1], o ? C.cur : C.muted, 14, 'left'); });
+      const ph = (t / 40) % 1;
+      if (p === 1) flow(c, path([[212, ym], [xl, ym], [xl, yt], [xo, yt], [xo, yb], [xr, yb], [xr, ym], [258, ym]]), ph, 40, C.cur);
+      if (p === 2) flow(c, path([[258, ym], [xr, ym], [xr, yt], [xo, yt], [xo, yb], [xl, yb], [xl, ym], [212, ym]]), ph, 40, C.cur);
+      frame(c, P, DEG, [-1, 0, 1], dl, v => (325 * v).toFixed(0), [['ωt', '']], [['Load voltage (V)', '']]); line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2);
+      wave(c, P, sd, 'rgba(79,195,247,.35)', null, 1.6); wave(c, P, vl, C.cur, 'rgba(129,199,132,.25)'); const y = P.Y(vdc(a, 2)); line(c, P.l, y, P.r, y, C.q, 2, [7, 4]);
+      [0, 1, 2, 3].forEach(k => subs(c, k % 2 ? [['T', '3'], [' T', '4']] : [['T', '1'], [' T', '2']], P.X(k * 180 + 90), P.Y(k % 2 ? 0 : -0.8) + (k % 2 ? 14 * FS : 0), C.muted, 12, 'center'));
+      line(c, P.X(t), P.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(vl(t)), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 120 : 0; sa.value = 60; upd(); }, step(dt) { t = (t + dt * 90) % 720; }, draw: draw };
+    A = new Anim('anim2', o); sa.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     3. Control curves: Vdc/Vm for both circuits, and power as a fraction of full power
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 400), sa = $('a3a'), P = mkP(64, 568, 44, 320, 0, 180, 0, 1.05); let t, A;
+    function upd() { const a = +sa.value; $('a3ao').textContent = Math.round(a) + '°'; $('c3h').textContent = vdc(a, 1).toFixed(3); $('c3f').textContent = vdc(a, 2).toFixed(3); $('c3p').textContent = (100 * pfrac(a)).toFixed(1) + ' %'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const a = +sa.value;
+      frame(c, P, [0, 30, 60, 90, 120, 150, 180], [0, 0.2, 0.4, 0.6, 0.8, 1], v => v % 60 ? '' : v + '°', v => v.toFixed(1), [['firing angle α', '']], null);
+      [[x => vdc(x, 1), C.gm], [x => vdc(x, 2), C.tan], [pfrac, C.cur]].forEach(f => { const p = []; for (let x = 0; x <= 180; x++) p.push([P.X(x), P.Y(f[0](x))]); gline(c, p, f[1], 2.8); circ(c, P.X(a), P.Y(f[0](a)), 6, f[1], '#fff', 1.6); });
+      line(c, P.X(a), P.t, P.X(a), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]);
+      txt(c, 'power (fraction of full)', P.X(62), P.Y(0.98), C.cur, 12, 700); subs(c, [['V', 'dc'], ['/V', 'm'], [' full-wave', '']], P.X(88), P.Y(0.7), C.tan, 12, 'left'); subs(c, [['V', 'dc'], ['/V', 'm'], [' half-wave', '']], P.X(6), P.Y(0.12), C.gm, 12, 'left'); cv.wm(c);
+    }
+    const o = { reset() { t = 0; sa.value = RM ? 60 : 0; upd(); }, step(dt) { t += dt; sa.value = 90 - 90 * Math.cos(t * 0.5); upd(); }, draw: draw };
+    A = new Anim('anim3', o); sa.addEventListener('input', () => { A.setPlaying(false); t = Math.acos(clamp(1 - sa.value / 90, -1, 1)) / 0.5; upd(); });
+  })();
+
+  /* =========================================================
+     4. Trigger circuits (load resistance neglected while the SCR is off).
+        R: fires when v = IGT·R + 1.5 V, IGT = 5 mA. RC: C = 0.1 µF follows v down to −Vm through D2,
+        then charges through R; fires when vC = 1.5 V.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 570), root = $('anim4'), sr = $('a4r'), P = mkP(70, 568, 310, 490, 0, 720, -1.1, 1.1); let m, t, al, vc, A;
+    function solve() {
+      const R = +sr.value * 1e3; vc = []; al = null;
+      if (m === 'r') { const s = (0.005 * R + 1.5) / VM; al = s <= 1 ? Math.asin(s) * 180 / PI : null; return; }
+      const tau = R * 1e-7, st = 0.25, dt = st / 18000; let x = 0, f = false;   // one cycle from 180° to 540°
+      const raw = [];
+      for (let d = 180; d < 540; d += st) {
+        const v = VM * sd(d); if (f) x = 1.5; else { x += (v - x) / tau * dt; if (d < 360 || d >= 540) { if (x > v) x = v; } if (d >= 360 && x >= 1.5) { f = true; al = d - 360; x = 1.5; } }
+        raw.push(x);
+      }
+      for (let d = 0; d <= 720; d += st) vc.push(raw[Math.round((((d - 180) % 360 + 360) % 360) / st) % raw.length]);
+    }
+    const on = d => { const q = d % 360; return al !== null && q >= al && q < 180; };
+    function upd(calc) {
+      if (calc) solve(); segSel(root, 'm', m); $('a4ro').textContent = (+sr.value) + ' kΩ'; $('c4a').textContent = al === null ? 'does not fire' : al.toFixed(0) + '°'; $('c4p').textContent = (al === null ? 0 : 100 * pfrac(al)).toFixed(al !== null && pfrac(al) < 0.1 ? 1 : 0) + ' %';
+      $('d4').textContent = m === 'r' ? 'R triggering: the gate current follows the supply voltage, so the SCR must fire by 90° or not at all.' : 'RC triggering: the capacitor charges late, so the SCR can fire well after 90°.';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const o = on(t), rc = m === 'c', w = o ? C.cur : C.wire, yt = 40, yb = 260, xb = 340, yg = 185, xs = 490;
+      pline(c, [[90, 150], [90, yt], [xs, yt], [xs, 95]], C.wire, 2.4); pline(c, [[xs, 185], [xs, yb], [90, yb], [90, 150]], C.wire, 2.4); acSrc(c, 90, 150);
+      c.fillStyle = '#141b2b'; c.fillRect(170, yt - 11, 60, 22); c.strokeStyle = C.rd; c.lineWidth = 2.4; c.strokeRect(170, yt - 11, 60, 22); txt(c, 'load', 200, yt + 30, C.rd, 12, 700, 'center');
+      line(c, xb, yt, xb, yg, C.wire, 2.4); res(c, xb, 110, 60, C.v); line(c, xb - 22, 138, xb + 22, 82, C.v, 2); txt(c, 'R', xb + 32, 110, C.v, 14, 700);
+      line(c, xb, yg, 430, yg, C.wire, 2.4); poly(c, [[376, yg - 11], [376, yg + 11], [396, yg]], '#141b2b', C.wire, 2.2); line(c, 396, yg - 11, 396, yg + 11, C.wire, 2.6); subs(c, [['D', '1']], 386, yg + 28, C.muted, 12, 'center'); circ(c, xb, yt, 4, C.wire);
+      if (rc) { circ(c, xb, yg, 4, C.wire); line(c, xb, yg, xb, 216, C.wire, 2.4); line(c, xb - 20, 216, xb + 20, 216, C.tan, 4); line(c, xb - 20, 230, xb + 20, 230, C.tan, 4); line(c, xb, 230, xb, yb, C.wire, 2.4); txt(c, 'C', xb - 34, 223, C.tan, 14, 700, 'center'); pline(c, [[xb, yg], [270, yg], [270, yt]], C.wire, 2.4); dio(c, 270, 110, true, C.wire); subs(c, [['D', '2']], 246, 110, C.muted, 12, 'right'); }
+      scrSym(c, xs, 140, w); txt(c, o ? 'on' : 'off', xs + 30, 140, o ? C.cur : C.muted, 13, 700);
+      frame(c, P, DEG, [-1, 0, 1], dl, v => (325 * v).toFixed(0), [['ωt', '']], null); line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2);
+      wave(c, P, sd, 'rgba(79,195,247,.4)', null, 1.6); wave(c, P, d => on(d) ? sd(d) : 0, C.cur, 'rgba(129,199,132,.25)');
+      txt(c, 'load voltage', P.l, P.t - 14, C.cur, 12, 700);
+      if (rc) { const p = vc.map((x, k) => [P.X(k * 0.25), P.Y(x / VM)]); pline(c, p, C.tan, 2.4); txt(c, 'capacitor voltage', P.r, P.t - 14, C.tan, 12, 700, 'right'); }
+      else { const s = (5 * +sr.value + 1.5) / VM; if (s < 1.09) line(c, P.l, P.Y(s), P.r, P.Y(s), C.v, 2, [6, 4]); txt(c, s < 1.09 ? 'firing level' : 'firing level is off the top', P.r, P.t - 14, C.v, 12, 700, 'right'); }
+      line(c, P.X(t), P.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(o ? sd(t) : 0), 6); cv.wm(c);
+    }
+    const o = { reset() { m = 'r'; t = RM ? 120 : 0; sr.value = 40; upd(true); }, step(dt) { t = (t + dt * 90) % 720; }, draw: draw };
+    A = new Anim('anim4', o); sr.addEventListener('input', () => upd(true));
+    root.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { m = b.dataset.m; upd(true); }));
+  })();
+
+  /* =========================================================
+     5. Half-wave with R = 10 Ω and L in series; optional freewheeling diode. Euler, 10 µs steps, steady state.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv5', 600, 680), root = $('anim5'), sl = $('a5l'), sa = $('a5a'), R = 10; let f, t, w, A;
+    const PV = mkP(70, 568, 254, 400, 0, 720, -1.1, 1.1), PC = mkP(70, 568, 460, 610, 0, 720, 0, 34);
+    function solve() {
+      const L = sl.value / 1000, a = +sa.value, N = 2000, dt = 1e-5; let i = 0, s = false; w = [];
+      for (let k = 0; k <= 14 * N; k++) {
+        const q = (k % N) * 0.18, v = VM * sd(q); if (q >= a && q < 180) s = true;
+        let vl, st;
+        if (f === 'y') { if (q >= 180) s = false; vl = s ? v : 0; st = s ? 1 : i > 0.02 ? 2 : 0; } else { if (s && q >= 180 && i <= 0) s = false; vl = s ? v : 0; st = s ? 1 : 0; }
+        if (k >= 12 * N && k % 4 === 0) w.push({ v: vl / VM, i: i, s: st });
+        i = st ? Math.max(0, i + (vl - R * i) / L * dt) : 0;
+      }
+    }
+    const at = d => w[Math.min(w.length - 1, Math.round(d / 720 * (w.length - 1)))];
+    function upd(calc) {
+      if (calc) solve(); segSel(root, 'f', f); $('a5lo').textContent = sl.value + ' mH'; $('a5ao').textContent = sa.value + '°';
+      let sv = 0; w.forEach(q => { sv += q.v; }); $('c5d').textContent = (VM * sv / w.length).toFixed(1) + ' V';
+      let e = -1; for (let k = 0; k < w.length / 2; k++) if (k * 720 / (w.length - 1) > +sa.value + 1 && w[k].s === 0) { e = k * 720 / (w.length - 1); break; }
+      $('c5e').textContent = e < 0 ? 'never: continuous' : e.toFixed(0) + '°'; const s = at(t).s; $('c5s').textContent = s === 1 ? 'the SCR' : s === 2 ? 'the diode' : 'nothing'; if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = at(t); $('c5s').textContent = q.s === 1 ? 'the SCR' : q.s === 2 ? 'the diode' : 'nothing';
+      const y0 = 40, y1 = 190, xd = 340, xl = 470, so = q.s === 1, d2 = q.s === 2;
+      pline(c, [[195, y0], [90, y0], [90, y1], [xl, y1], [xl, y0], [285, y0]], C.wire, 2.4); acSrc(c, 90, 115);
+      c.save(); c.translate(240, y0); c.rotate(-PI / 2); scrSym(c, 0, 0, so ? C.cur : C.wire); c.restore(); txt(c, 'SCR', 230, y0 + 38, so ? C.cur : C.muted, 12, 700, 'right');
+      if (f === 'y') { line(c, xd, y0, xd, y1, d2 ? C.tan : C.wire, 2.4); dio(c, xd, 115, true, d2 ? C.tan : C.wire); txt(c, 'diode', xd - 24, 130, d2 ? C.tan : C.muted, 12, 700, 'right'); }
+      c.fillStyle = '#141b2b'; c.fillRect(xl - 3, 116, 6, 52); c.strokeStyle = C.rd; c.lineWidth = 2.6; c.beginPath(); for (let k = 0; k < 4; k++) c.arc(xl, 122.5 + 13 * k, 6.5, -PI / 2, PI / 2); c.stroke(); res(c, xl, 80, 44, C.rd); txt(c, 'R', xl + 24, 80, C.rd, 13, 700); txt(c, 'L', xl + 24, 142, C.rd, 13, 700);
+      const ph5 = (t / 40) % 1; if (so) flow(c, path([[90, 92], [90, y0], [xl, y0], [xl, y1], [90, y1], [90, 138]]), ph5, 40, C.cur); if (d2) flow(c, path([[xd, y1], [xd, y0], [xl, y0], [xl, y1], [xd, y1]]), ph5, 40, C.tan);
+      frame(c, PV, DEG, [-1, 0, 1], null, v => (325 * v).toFixed(0), null, [['Load voltage (V)', '']]); line(c, PV.l, PV.Y(0), PV.r, PV.Y(0), C.muted, 1.2); wave(c, PV, sd, 'rgba(79,195,247,.35)', null, 1.6); wave(c, PV, d => at(d).v, C.gm, 'rgba(79,195,247,.2)');
+      [0, 360].forEach(k => { c.fillStyle = 'rgba(255,138,101,.45)'; const p = []; for (let d = k + 180; d <= k + 360; d += 1) p.push([PV.X(d), PV.Y(Math.min(0, at(d).v))]); poly(c, p.concat([[PV.X(k + 360), PV.Y(0)], [PV.X(k + 180), PV.Y(0)]]), 'rgba(255,138,101,.45)'); });
+      frame(c, PC, DEG, [0, 10, 20, 30], dl, v => v.toFixed(0), [['ωt', '']], [['Load current (A)', '']]);
+      let seg = [], last = -1; const flush = () => { if (seg.length > 1) pline(c, seg, last === 2 ? C.tan : C.cur, 2.8); };
+      w.forEach((u, k) => { const p = [PC.X(k * 720 / (w.length - 1)), PC.Y(u.i)]; if (u.s !== last) { if (seg.length) seg.push(p); flush(); seg = [p]; last = u.s; } else seg.push(p); }); flush();
+      txt(c, 'SCR', PC.r - 130, PC.t - 14, C.cur, 12, 700); if (f === 'y') txt(c, 'diode', PC.r, PC.t - 14, C.tan, 12, 700, 'right');
+      line(c, PV.X(t), PV.t, PV.X(t), PC.b, 'rgba(255,255,255,.35)', 1, [3, 3]); qDot(c, PC.X(t), PC.Y(q.i), 6); cv.wm(c);
+    }
+    const o = { reset() { f = 'n'; t = RM ? 120 : 0; sl.value = 40; sa.value = 60; upd(true); }, step(dt) { t = (t + dt * 90) % 720; }, draw: draw };
+    A = new Anim('anim5', o); [sl, sa].forEach(x => x.addEventListener('input', () => upd(true)));
+    root.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { f = b.dataset.f; upd(true); }));
+  })();
+
+  /* ---------- 6. Calculator ---------- */
+  (function () {
+    const v = $('a6v'), r = $('a6r'), a = $('a6a'), root = $('calc6'); let n = 1;
+    function upd() {
+      segSel(root, 'n', n); const V = v.value * Math.SQRT2, R = +r.value, al = +a.value, d = V * vdc(al, n), q = V * vrms(al, n);
+      $('a6vo').textContent = v.value + ' V rms'; $('a6ro').textContent = R + ' Ω'; $('a6ao').textContent = al + '°'; $('c6m').textContent = V.toFixed(1) + ' V'; $('c6d').textContent = d.toFixed(1) + ' V'; $('c6i').textContent = (d / R).toFixed(2) + ' A'; $('c6r').textContent = q.toFixed(1) + ' V'; $('c6p').textContent = fW(q * q / R);
+    }
+    [v, r, a].forEach(x => x.addEventListener('input', upd)); root.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => { n = +b.dataset.n; upd(); })); upd();
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
