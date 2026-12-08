@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.8 FinFET</title>
+  <meta name="description" content="The FinFET: short-channel effects, fin structure, working, effective width, subthreshold swing, DIBL and leakage compared with the planar MOSFET. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">The problem</a></li><li><a href="#s1">Structure</a></li><li><a href="#s2">Working</a></li><li><a href="#s3">Width</a></li><li><a href="#s4">Characteristics</a></li><li><a href="#s5">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.8</nav>
+        <p class="eyebrow">TOPIC 9.8</p>
+        <h1>FinFET</h1>
+        <p class="subtitle">The transistor that stands up</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">The problem with small MOSFETs</h2>
+        <div class="prose">
+          <p>For decades, chips improved by making the MOSFET smaller. An ordinary <strong>PLANAR MOSFET</strong> is flat: the gate lies on top of the silicon and controls the channel from <strong>one side only</strong>.</p>
+          <p>When the channel gets very short, the drain comes so close to the source that <strong>its</strong> electric field also reaches into the channel. Deep below the surface, the drain has more influence than the gate. Current leaks from source to drain even when the gate says "off". These troubles are called <strong>SHORT-CHANNEL EFFECTS</strong>.</p>
+          <p>A good measure is the <strong>SUBTHRESHOLD SWING (SS)</strong>: how many millivolts the gate voltage must fall to cut the off current ten times. Smaller is better, and at room temperature an ordinary MOSFET cannot do better than <strong>60 mV/decade</strong>.</p>
+          <p>The cure is to let the gate grip the channel from several sides. That is the idea of the <strong>FinFET</strong>. Shorten the channel and compare.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a0l"><span>L</span><output id="a0lo" for="a0l"></output></label><input type="range" id="a0l" min="20" max="100" step="1" value="100"></div>
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/640" role="img" aria-label="Cross-section of a planar MOSFET. As the channel gets shorter the drain field spreads under the gate and leakage flows. Below, subthreshold swing against channel length for planar MOSFET and FinFET."></canvas><div class="counters narrow"><div class="ctr q">SS, planar<b id="c0p"></b></div><div class="ctr cur">SS, FinFET<b id="c0f"></b></div></div><p class="note9 narrow">Yellow shading: reach of the drain field. A simplified model: SS = 60/(1 − 2e<sup>−L/2λ</sup>), where λ shows how far the drain field reaches: 8 nm for the planar device and 4 nm for the FinFET. The length changes by itself until you move the slider.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A planar gate controls the channel from one side only.</li><li>In a short channel the drain field competes with the gate, so current leaks.</li><li>Subthreshold swing: smaller is better; 60 mV/decade is the limit at room temperature.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">Structure of the FinFET</h2>
+        <div class="prose">
+          <p>In a <strong>FinFET</strong> the silicon channel stands up from the wafer as a thin vertical wall, like the fin of a fish. The gate is draped over it, covering <strong>both sides and the top</strong>. For this reason it is also called a <strong>TRI-GATE</strong> transistor.</p>
+          <p>Current flows along the fin, from source to drain. Choose a part:</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Part"><button class="btn" type="button" data-l="fin" aria-pressed="false">Fin</button><button class="btn" type="button" data-l="gate" aria-pressed="false">Gate</button><button class="btn" type="button" data-l="ox" aria-pressed="false">Gate oxide</button><button class="btn" type="button" data-l="sd" aria-pressed="false">Source and drain</button><button class="btn" type="button" data-l="sti" aria-pressed="false">Isolation oxide</button></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/470" role="img" aria-label="Three-dimensional drawing of a FinFET: a thin vertical silicon fin rising through isolation oxide, with a gate wrapped over its middle. Source and drain are the ends of the fin."></canvas><p class="note9 narrow" id="d1"></p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>The channel is a thin vertical fin of silicon.</li><li>The gate covers three sides of the fin.</li><li>The ends of the fin are the source and the drain.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">How it works</h2>
+        <div class="prose">
+          <p>An N-channel FinFET works like any enhancement MOSFET:</p>
+          <ul><li><strong>V<sub>GS</sub> below the threshold V<sub>T</sub>:</strong> no channel, almost no current.</li><li><strong>V<sub>GS</sub> above V<sub>T</sub>:</strong> the gate field attracts electrons and an inversion layer forms. Current flows when V<sub>DS</sub> is applied.</li></ul>
+          <p>The difference is that the gate field enters from <strong>three sides</strong>, so the inversion layer forms on all three. And because the fin is <strong>thin</strong>, no part of the silicon is far from the gate. When the gate says off, the entire fin is off: there is no deep path for leakage.</p>
+          <p>For the same reason the fin needs <strong>little or no doping</strong>. With few impurity atoms, electrons move more easily and transistors match each other better.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a2g"><span>V<sub>GS</sub></span><output id="a2go" for="a2g"></output></label><input type="range" id="a2g" min="0" max="0.8" step="0.01" value="0"></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/480" role="img" aria-label="Cut across the fin under the gate. As the gate voltage rises, field arrows enter the fin from the left, the right and the top, and electrons form a channel on those three sides."></canvas><div class="counters narrow"><div class="ctr cur">Drain current, one fin<b id="c2i"></b></div></div><div class="badges narrow"><span class="bdg" id="b2"></span></div><p class="note9 narrow">You are looking along the fin, so current flows into or out of the screen. V<sub>T</sub> ≈ 0.3 V, V<sub>DS</sub> = 0.8 V.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>The inversion layer forms on three sides of the fin.</li><li>A thin fin has no path far from the gate, so it turns off well.</li><li>Little doping: better mobility and less variation.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">Effective width: 2H + T</h2>
+        <div class="prose">
+          <p>The channel width of a planar MOSFET is simply its width on the chip. In a FinFET, current flows on both sides and the top, so the width of one fin is twice the fin <strong>height</strong> H plus the fin <strong>thickness</strong> T. For N fins in parallel:</p>
+          <p class="eq">W<sub>eff</sub> = N (2H + T)</p>
+          <p>Tall fins give a lot of width in a small area. A designer cannot choose any width, however, only a <strong>whole number of fins</strong>. This is called <strong>WIDTH QUANTISATION</strong>.</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a3n"><span>Fins N</span><output id="a3no" for="a3n"></output></label><input type="range" id="a3n" min="1" max="6" step="1" value="3"></div><div class="slider"><label for="a3h"><span>Height H</span><output id="a3ho" for="a3h"></output></label><input type="range" id="a3h" min="30" max="60" step="1" value="50"></div><div class="slider"><label for="a3t"><span>Thickness T</span><output id="a3to" for="a3t"></output></label><input type="range" id="a3t" min="5" max="10" step="1" value="7"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/500" role="img" aria-label="Cross-section of several fins with their two sides and top highlighted. Bars compare the FinFET effective width with the planar width in the same area."></canvas><div class="counters narrow"><div class="ctr cur">W<sub>eff</sub><b id="c3w"></b></div><div class="ctr q">Width on the chip<b id="c3a"></b></div><div class="ctr mu">Gain<b id="c3r"></b></div></div><p class="note9 narrow">One fin every 30 nm. The bars compare with a planar transistor that fills the same width of chip.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>W<sub>eff</sub> = N(2H + T).</li><li>Taller fins give more current in the same area.</li><li>Width comes only in whole fins.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Characteristics: FinFET against planar</h2>
+        <div class="prose">
+          <p>The output and transfer curves have the same shape as those of a MOSFET. The difference shows on a <strong>logarithmic</strong> current scale:</p>
+          <ul><li><strong>Steeper turn-off.</strong> The FinFET line is steeper (smaller SS), so its current at V<sub>GS</sub> = 0 is far lower.</li><li><strong>Less DIBL.</strong> Raising V<sub>DS</sub> lowers the threshold of a short transistor; this is <strong>DRAIN-INDUCED BARRIER LOWERING</strong>. It shifts the curve to the left. The FinFET shifts much less.</li></ul>
+          <p class="eq">DIBL = ΔV<sub>T</sub> / ΔV<sub>DS</sub> &nbsp; (mV per volt)</p>
+          <p>Low leakage lets designers lower V<sub>T</sub> and the supply voltage, which saves power.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a4d"><span>V<sub>DS</sub></span><output id="a4do" for="a4d"></output></label><input type="range" id="a4d" min="0.05" max="1" step="0.05" value="0.8"></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/460" role="img" aria-label="Drain current on a logarithmic scale against gate voltage. The FinFET curve is steeper and reaches a much lower off current than the planar curve."></canvas><div class="counters narrow"><div class="ctr q">Off current, planar<b id="c4p"></b></div><div class="ctr cur">Off current, FinFET<b id="c4f"></b></div><div class="ctr mu">Planar leaks more by<b id="c4r"></b></div></div><p class="note9 narrow">Illustrative 30 nm devices, per µm of width: SS = 87 and 63 mV/decade, DIBL = 100 and 30 mV/V. Dashed lines: V<sub>DS</sub> = 0.05 V.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Smaller SS: lower off current.</li><li>Smaller DIBL: the drain hardly affects V<sub>T</sub>.</li><li>Less leakage allows a lower supply voltage.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">Summary</h2>
+        <div class="prose">
+          <p>Intel put FinFETs into mass production at the 22 nm generation in 2011, and by about 14 nm the whole industry had followed. Processors and phone chips have used them ever since. The newest chips go one step further, to <strong>GATE-ALL-AROUND</strong> transistors, where the gate surrounds the channel on all four sides.</p>
+          <div class="tblw"><table class="cmp9"><tr><th></th><th>Planar MOSFET</th><th>FinFET</th></tr><tr><td>Channel</td><td>flat, at the surface</td><td>vertical fin</td></tr><tr><td>Gate control</td><td>one side</td><td>three sides</td></tr><tr><td>Leakage, short channel</td><td>high</td><td>low</td></tr><tr><td>Subthreshold swing</td><td>larger</td><td>close to 60 mV/decade</td></tr><tr><td>Width</td><td>any value</td><td>whole number of fins</td></tr><tr><td>Manufacture</td><td>simpler</td><td>harder and costlier</td></tr></table></div>
+          <p><strong>Drawbacks.</strong> Fins are hard to make. The three-dimensional shape adds parasitic capacitance and resistance, and heat escapes slowly from a thin fin.</p>
+          <p><strong>Worked example.</strong> A FinFET has H = 50 nm, T = 7 nm and one fin every 30 nm, and carries 1 mA per µm of effective width. How many fins are needed for 0.5 mA?</p>
+          <p class="eq">width of one fin = 2 × 50 + 7 = 107 nm</p>
+          <p class="eq">width needed = 0.5 mA ÷ 1 mA/µm = 500 nm</p>
+          <p class="eq">N = 500 / 107 = 4.67 → 5 fins</p>
+          <p>Five fins give W<sub>eff</sub> = 535 nm and 0.535 mA, using only 150 nm of chip width. Try your own values:</p>
+        </div>
+        <div class="narrow"><div class="ctrls"><div class="slider"><label for="a5i"><span>Current needed</span><output id="a5io" for="a5i"></output></label><input type="range" id="a5i" min="0.05" max="1" step="0.05" value="0.5"></div><div class="slider"><label for="a5h"><span>H</span><output id="a5ho" for="a5h"></output></label><input type="range" id="a5h" min="30" max="60" step="1" value="50"></div><div class="slider"><label for="a5t"><span>T</span><output id="a5to" for="a5t"></output></label><input type="range" id="a5t" min="5" max="10" step="1" value="7"></div><div class="slider"><label for="a5p"><span>Fin spacing</span><output id="a5po" for="a5p"></output></label><input type="range" id="a5p" min="24" max="60" step="1" value="30"></div></div><div class="counters narrow"><div class="ctr ">Width of one fin<b id="c5w"></b></div><div class="ctr q">Fins needed<b id="c5n"></b></div><div class="ctr cur">W<sub>eff</sub><b id="c5e"></b></div><div class="ctr mu">Actual current<b id="c5i"></b></div><div class="ctr ">Width on the chip<b id="c5a"></b></div></div></div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>W<sub>eff</sub> = N(2H + T)</li><li>SS = ΔV<sub>GS</sub> for a tenfold change of I<sub>D</sub>; at best 60 mV/decade</li><li>DIBL = ΔV<sub>T</sub>/ΔV<sub>DS</sub></li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A FinFET wraps its gate around a thin vertical fin.</li><li>Better gate control means less leakage in short channels.</li><li>W<sub>eff</sub> = N(2H + T), with N a whole number.</li><li>Next, topic 9.9 covers the CNTFET.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-7-phototransistor-optocoupler/index.html"><small>← Previous</small>9.7 Phototransistor and Optocoupler</a>
+        <a class="next" href="../index.html"><small>Next →</small>9.9 CNTFET (coming soon)</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+  function acSrc(c, x, y, col) { circ(c, x, y, 22, '#141b2b', col || C.gm, 2.4); const p = []; for (let k = -12; k <= 12; k++) p.push([x + k, y - 8 * Math.sin(k / 12 * Math.PI)]); pline(c, p, col || C.gm, 2); }
+  // SCR pointing up: anode lead at (x, y + 32), cathode lead at (x, y - 32)
+  function scrUp(c, x, y, col, g) { line(c, x, y - 32, x, y + 32, col, 2.4); poly(c, [[x - 15, y + 12], [x + 15, y + 12], [x, y - 12]], '#141b2b', col, 2.4); line(c, x - 15, y - 12, x + 15, y - 12, col, 2.8); pline(c, [[x - 3, y - 12], [x - 16, y - 26], [x - 28, y - 26]], g ? C.v : col, g ? 3.4 : 2.2); }
+  // vertical diode at (x, y); up = current flows upwards
+  function dio(c, x, y, up, col) { const s = up ? -1 : 1; poly(c, [[x - 13, y - 10 * s], [x + 13, y - 10 * s], [x, y + 10 * s]], '#141b2b', col, 2.2); line(c, x - 13, y + 10 * s, x + 13, y + 10 * s, col, 2.6); }
+
+  const PI = Math.PI, VM = 230 * Math.SQRT2, rad = d => d * PI / 180, sd = d => Math.sin(rad(d));
+  // n = 1 half-wave, 2 full-wave; a in degrees; values relative to the peak VM
+  const vdc = (a, n) => n * (1 + Math.cos(rad(a))) / (2 * PI);
+  const vrms = (a, n) => Math.sqrt(Math.max(0, n * (PI - rad(a) + Math.sin(2 * rad(a)) / 2) / (4 * PI)));
+  const pfrac = a => { const q = vrms(a, 1); return q * q * 4; };
+  const fW = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : w >= 10 ? w.toFixed(0) + ' W' : w.toFixed(1) + ' W';
+  const DEG = [0, 90, 180, 270, 360, 450, 540, 630, 720], dl = v => v % 180 ? '' : v + '°';
+  // Curve f(deg) over 0..720 with a fill to zero
+  function wave(c, P, f, col, fill, lw) { const p = []; for (let d = 0; d <= 720; d += 0.75) p.push([P.X(d), P.Y(f(d))]); if (fill) poly(c, p.concat([[P.X(720), P.Y(0)], [P.X(0), P.Y(0)]]), fill); pline(c, p, col, lw || 2.5); }
+
+  // UJT symbol: bar centred at (x, y); B2 lead ends at (x + 40, y - 60), B1 at (x + 40, y + 60), emitter at (x - 60, y - 30)
+  function ujtSym(c, x, y, on, ecol) {
+    const k = on ? C.cur : C.wire; line(c, x, y - 34, x, y + 34, C.wire, 5);
+    pline(c, [[x, y - 24], [x + 40, y - 24], [x + 40, y - 60]], C.wire, 2.4); pline(c, [[x, y + 24], [x + 40, y + 24], [x + 40, y + 60]], k, 2.4);
+    line(c, x - 60, y - 30, x - 44, y - 30, ecol || k, 2.4); arrow(c, x - 44, y - 30, x - 3, y + 2, ecol || k, 2.4, 13);
+  }
+  // Emitter curve, mA and V: VE = 1.2 + (VP − 1.2)·e^(−i/0.8) + 0.1·i
+  const VD = 0.7, ETA = 0.65, RBB = 7, vpk = vbb => ETA * vbb + VD, vE = (i, vbb) => 1.2 + (vpk(vbb) - 1.2) * Math.exp(-i / 0.8) + 0.1 * i, iV = vbb => 0.8 * Math.log((vpk(vbb) - 1.2) / 0.08);
+  // Voltage colour along the bar: f = 0 at B1, 1 at B2
+  const vcol = f => 'rgb(' + Math.round(30 + 60 * f) + ',' + Math.round(50 + 80 * f) + ',' + Math.round(95 + 150 * f) + ')';
+
+  // Illustrative 30 nm devices. Natural length: planar 8 nm, FinFET 4 nm. SS = 60/(1 − 2e^(−L/2λ)) mV/decade
+  const LAM = { p: 8, f: 4 }, SS = (L, k) => 60 / (1 - 2 * Math.exp(-L / (2 * LAM[k])));
+  const DEV = { p: { n: SS(30, 'p') / 60, s: 0.10 }, f: { n: SS(30, 'f') / 60, s: 0.03 } }, VT0 = 0.3, PT = 0.0259;
+  // current in µA per µm of width
+  const idev = (k, vg, vd) => { const d = DEV[k], l = Math.log(1 + Math.exp((vg - VT0 + d.s * vd) / (2 * d.n * PT))); return 12 * d.n * l * l; };
+  const fI = u => u >= 1000 ? (u / 1000).toFixed(2) + ' mA' : u >= 1 ? u.toFixed(0) + ' µA' : u >= 1e-3 ? (u * 1e3).toFixed(u < 0.01 ? 1 : 0) + ' nA' : (u * 1e6).toFixed(0) + ' pA';
+  const GATE = '#546e7a', OXI = '#c9a227', STI = '#37474f', FIN = '#2d4a86', frac = x => x - Math.floor(x);
+
+  /* =========================================================
+     0. Short-channel problem in the planar MOSFET
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 640), s = $('a0l'), P = mkP(70, 560, 370, 550, 20, 100, 50, 150); let t, A, auto;
+    function upd() { const L = +s.value; $('a0lo').textContent = L.toFixed(0) + ' nm'; $('c0p').textContent = SS(L, 'p').toFixed(0) + ' mV/decade'; $('c0f').textContent = SS(L, 'f').toFixed(0) + ' mV/decade'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const L = +s.value, h = L * 1.6, xl = 300 - h, xr = 300 + h, lk = clamp((SS(L, 'p') - 64) / 70, 0, 1);
+      c.fillStyle = PCOL; c.fillRect(30, 130, 540, 160); c.save(); c.beginPath(); c.rect(30, 130, 540, 160); c.clip();
+      [[xl, 'rgba(120,144,200,'], [xr, 'rgba(255,213,79,']].forEach((q, k) => { const R = k ? 110 : 60, g = c.createRadialGradient(q[0] + (k ? 20 : -20), 175, 20, q[0] + (k ? 20 : -20), 175, R + 20); g.addColorStop(0, q[1] + '.6)'); g.addColorStop(1, q[1] + '0)'); c.fillStyle = g; c.fillRect(30, 130, 540, 160); });
+      c.restore(); c.fillStyle = NCOL; c.fillRect(30, 130, xl - 30, 70); c.fillRect(xr, 130, 570 - xr, 70);
+      c.fillStyle = OXI; c.fillRect(xl, 122, 2 * h, 8); c.fillStyle = GATE; c.fillRect(xl, 80, 2 * h, 42);
+      txt(c, 'gate', 300, 58, C.text, 13, 700, 'center'); txt(c, 'source', 44, 166, C.text, 12, 700); txt(c, 'drain', 556, 166, C.text, 12, 700, 'right'); txt(c, 'P substrate', 44, 266, C.text, 12, 600);
+      const n = Math.round(lk * 14); for (let k = 0; k < n; k++) { const u = frac(t * 0.5 + k * 0.618); circ(c, xl + 2 * h * u, 172 + 20 * frac(k * 0.755) + 22 * Math.sin(PI * u), 4.5, EL); }
+      if (n) { txt(c, 'leakage', 300, 242, EL, 12, 700, 'center'); }
+      frame(c, P, [20, 40, 60, 80, 100], [60, 90, 120, 150], x => x.toFixed(0), y => y.toFixed(0), [['channel length L (nm)', '']], [['Subthreshold swing (mV/decade)', '']]);
+      ['p', 'f'].forEach(k => { const p = []; for (let x = 20; x <= 100; x += 0.5) p.push([P.X(x), P.Y(SS(x, k))]); gline(c, p, k === 'p' ? C.q : C.cur, 2.6); qDot(c, P.X(L), P.Y(SS(L, k)), 6); });
+      line(c, P.X(L), P.t, P.X(L), P.b, 'rgba(255,255,255,.35)', 1, [3, 3]); txt(c, 'planar', P.X(52), P.Y(110), C.q, 13, 700); line(c, P.X(51), P.Y(109), P.X(31), P.Y(88), 'rgba(255,138,101,.5)', 1.2); txt(c, 'FinFET', P.X(70), P.Y(78), C.cur, 13, 700); cv.wm(c);
+    }
+    const o = { reset() { t = 0.3; auto = !RM; s.value = RM ? 30 : 100; upd(); }, step(dt) { t += dt; if (auto) { s.value = 60 + 40 * Math.cos((t - 0.3) * 0.5); upd(); } }, draw: draw };
+    A = new Anim('anim0', o); s.addEventListener('input', () => { auto = false; upd(); });
+  })();
+
+  /* =========================================================
+     1. Structure: a slowly turning 3-D drawing
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 470), root = $('anim1'); let t, A, sel;
+    const TX = { fin: 'Fin: a thin vertical wall of silicon. The part under the gate is the channel.', gate: 'Gate: wraps over the fin, covering its two sides and its top.', ox: 'Gate oxide: a very thin insulator between the gate and the fin, on all three sides.', sd: 'Source and drain: the two heavily doped ends of the fin, one on each side of the gate.', sti: 'Isolation oxide: thick oxide around the foot of the fin. It keeps the gate away from the substrate.' };
+    function upd() { segSel(root, 'l', sel); $('d1').textContent = TX[sel]; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const a = 0.62 + 0.22 * Math.sin(t * 0.6), ca = Math.cos(a), sa = Math.sin(a), K = 1.25;
+      const pr = (x, y, z) => [300 + K * (x * ca - y * sa), 262 + K * ((x * sa + y * ca) * 0.5 - z * 0.87)];
+      const sh = (hex, f) => { const v = parseInt(hex.slice(1), 16); return 'rgb(' + [16, 8, 0].map(b => Math.min(255, Math.round((v >> b & 255) * f))).join(',') + ')'; };
+      const pick = (ks, col, hi) => ks.indexOf(sel) >= 0 ? hi : col, quad = (p, f) => poly(c, p, f, 'rgba(255,255,255,.35)', 1);
+      const box = (x0, x1, y0, y1, z0, z1, col) => { quad([pr(x1, y0, z0), pr(x1, y1, z0), pr(x1, y1, z1), pr(x1, y0, z1)], sh(col, 0.85)); quad([pr(x0, y1, z0), pr(x1, y1, z0), pr(x1, y1, z1), pr(x0, y1, z1)], sh(col, 0.68)); quad([pr(x0, y0, z1), pr(x1, y0, z1), pr(x1, y1, z1), pr(x0, y1, z1)], sh(col, 1.15)); };
+      const sub = '#6d3540', sti = pick(['sti'], STI, '#90a4ae'), sd = pick(['sd', 'fin'], FIN, '#4fc3f7'), ch = pick(['fin'], '#8e3b46', '#4fc3f7'), gt = pick(['gate'], GATE, '#ffb74d'), ox = pick(['ox'], OXI, '#ffee58'), B = 150, W = 90, w = 14, H = 90, G = 35;
+      box(-B, B, -W, W, -62, -34, sub); box(-B, B, -W, W, -34, 0, sti); quad([pr(B, -w, -34), pr(B, w, -34), pr(B, w, 0), pr(B, -w, 0)], sub);
+      box(-B, -G, -w, w, 0, H, sd);
+      c.globalAlpha = sel === 'fin' || sel === 'ox' ? 0.4 : 1; if (c.globalAlpha < 1) { c.globalAlpha = 1; box(-G, G, -w, w, 0, H, sel === 'ox' ? ox : ch); c.globalAlpha = 0.4; } box(-G, G, -W, W, 0, 125, gt); c.globalAlpha = 1;
+      quad([pr(G, -w - 6, 0), pr(G, w + 6, 0), pr(G, w + 6, H + 6), pr(G, -w - 6, H + 6)], ox); box(G, B, -w, w, 0, H, sd);
+      const lb = (s, p, dx, dy, col) => txt(c, s, p[0] + dx, p[1] + dy, col, 13, 700, 'center');
+      lb('gate', pr(0, 0, 125), 0, -4, '#fff'); lb('source', pr(-B, 0, H), -16, -32, C.text); lb('drain', pr(B, 0, H), 34, -22, C.text); cv.wm(c);
+    }
+    const o = { reset() { t = 0; sel = 'fin'; upd(); }, step(dt) { t += dt; }, draw: draw };
+    A = new Anim('anim1', o); root.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => { sel = b.dataset.l; upd(); }));
+  })();
+
+  /* =========================================================
+     2. Working: cut across the fin, under the gate. VDS = 0.8 V
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 480), s = $('a2g'); let t, A, auto;
+    function upd() { const v = +s.value, i = idev('f', v, 0.8) * 0.107; $('a2go').textContent = v.toFixed(2) + ' V'; $('c2i').textContent = fI(i); const b = $('b2'), on = v >= VT0 - 0.02, tx = on ? 'On: a channel on three sides' : 'Off: the gate keeps the whole fin empty'; b.className = 'bdg ' + (on ? 'r-sat' : 'r-ohm'); if (b.textContent !== tx) b.textContent = tx; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const v = +s.value, x0 = 255, x1 = 345, y0 = 130, st = 330, sb = 385;
+      c.fillStyle = PCOL; c.fillRect(60, sb, 480, 50); c.fillStyle = STI; c.fillRect(60, st, 480, sb - st); c.fillStyle = GATE; c.fillRect(60, 50, 480, st - 50); c.fillStyle = OXI; c.fillRect(x0 - 10, y0 - 10, x1 - x0 + 20, st - y0 + 10); c.fillStyle = '#5a2f3a'; c.fillRect(x0, y0, x1 - x0, sb - y0 + 1);
+      const on = clamp((v - VT0 + 0.05) / 0.6, 0, 1);
+      if (v > 0.02) { const L = 14 + 44 * v; c.globalAlpha = 0.25 + 0.75 * v; [170, 230, 290].forEach(y => { arrow(c, x0 - 16 - L, y, x0 - 14, y, C.v, 2.6, 11); arrow(c, x1 + 16 + L, y, x1 + 14, y, C.v, 2.6, 11); }); arrow(c, 300, y0 - 12 - L, 300, y0 - 12, C.v, 2.6, 11); c.globalAlpha = 1; }
+      if (on > 0) { c.globalAlpha = 0.75 * on; pline(c, [[x0 + 6, st], [x0 + 6, y0 + 6], [x1 - 6, y0 + 6], [x1 - 6, st]], EL, 11); c.globalAlpha = 1; const pe = 2 * (st - y0) + (x1 - x0), N = Math.round(60 * on); for (let k = 0; k < N; k++) { let d = frac(k * 0.618) * pe, j = 7 + 5 * Math.sin(t * 5 + k * 2.4), x, y; if (d < st - y0) { x = x0 + j; y = st - d; } else if (d < st - y0 + x1 - x0) { x = x0 + d - (st - y0); y = y0 + j; } else { x = x1 - j; y = y0 + d - (st - y0) - (x1 - x0); } circ(c, x, y, 3.6, '#e1f5fe'); } }
+      txt(c, 'gate', 110, 90, '#fff', 14, 700, 'center'); txt(c, 'fin', 300, 250, '#fff', 14, 700, 'center'); txt(c, 'isolation oxide', 70, 357, '#fff', 12, 700); txt(c, 'substrate', 70, 411, '#fff', 12, 700); cv.wm(c);
+    }
+    const o = { reset() { t = 0; auto = !RM; s.value = RM ? 0.8 : 0; upd(); }, step(dt) { t += dt; if (auto) { s.value = 0.4 - 0.4 * Math.cos(t * 0.8); upd(); } }, draw: draw };
+    A = new Anim('anim2', o); s.addEventListener('input', () => { auto = false; upd(); });
+  })();
+
+  /* =========================================================
+     3. Effective width. Fin pitch 30 nm
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 500), sn = $('a3n'), sh = $('a3h'), sw = $('a3t'); let f, A;
+    const g = () => { const N = +sn.value, H = +sh.value, T = +sw.value; return { N: N, H: H, T: T, w: N * (2 * H + T), a: N * 30 }; };
+    function upd() { const q = g(); $('a3no').textContent = q.N; $('a3ho').textContent = q.H + ' nm'; $('a3to').textContent = q.T + ' nm'; $('c3w').textContent = q.w + ' nm'; $('c3a').textContent = q.a + ' nm'; $('c3r').textContent = (q.w / q.a).toFixed(1) + ' ×'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = g(), k = 2.4, yb = 210, h = q.H * k, w = q.T * k, pt = 30 * k, x0 = 300 - q.N * pt / 2, u = Math.min(1, f);
+      c.fillStyle = PCOL; c.fillRect(50, yb + 30, 500, 24); c.fillStyle = STI; c.fillRect(50, yb, 500, 30);
+      for (let n = 0; n < q.N; n++) { const x = x0 + pt * (n + 0.5) - w / 2; c.fillStyle = FIN; c.fillRect(x, yb - h, w, h + 30); const pe = [[x, yb], [x, yb - h], [x + w, yb - h], [x + w, yb]], tot = 2 * h + w, d = u * tot, p = [pe[0]]; let s = 0; for (let j = 0; j < 3; j++) { const l = j === 1 ? w : h; if (d >= s + l) p.push(pe[j + 1]); else { const r = (d - s) / l; p.push([lerp(pe[j][0], pe[j + 1][0], r), lerp(pe[j][1], pe[j + 1][1], r)]); break; } s += l; } gline(c, p, C.cur, 4); }
+      const B = 0.62, bar = (y, v, col, lab) => { txt(c, lab, 50, y - 24, col, 13, 700); c.fillStyle = col; c.fillRect(50, y, Math.max(2, v * B * u), 26); };
+      bar(318, q.w, C.cur, 'FinFET width'); bar(406, q.a, C.q, 'planar width, same area'); cv.wm(c);
+    }
+    const o = { reset() { f = RM ? 1 : 0; sn.value = 3; sh.value = 50; sw.value = 7; upd(); }, step(dt) { f = f > 2.2 ? 0 : f + dt / 2; }, draw: draw };
+    A = new Anim('anim3', o); [sn, sh, sw].forEach(x => x.addEventListener('input', () => { f = Math.max(f, 1); if (f > 2) f = 1; upd(); }));
+  })();
+
+  /* =========================================================
+     4. Transfer curves on a logarithmic scale, per µm of width
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 460), s = $('a4d'), lg = Math.log10, P = mkP(84, 560, 46, 370, 0, 0.8, -4.5, 3.4); let t, A;
+    function upd() { const v = +s.value, a = idev('p', 0, v), b = idev('f', 0, v); $('a4do').textContent = v.toFixed(2) + ' V'; $('c4p').textContent = fI(a); $('c4f').textContent = fI(b); $('c4r').textContent = (a / b).toFixed(0) + ' ×'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const v = +s.value; frame(c, P, [0, 0.2, 0.4, 0.6, 0.8], [-3, -1, 1, 3], x => x.toFixed(1), y => ({ '-3': '1 nA', '-1': '0.1 µA', '1': '10 µA', '3': '1 mA' })[y], [['V', 'GS'], [' (V)', '']], [['I', 'D'], [' per µm, log scale', '']]);
+      ['p', 'f'].forEach(k => { const col = k === 'p' ? C.q : C.cur, mk = d => { const p = []; for (let x = 0; x <= 0.801; x += 0.01) p.push([P.X(x), P.Y(lg(idev(k, x, d)))]); return p; }; pline(c, mk(0.05), col, 1.4, [5, 5]); gline(c, mk(v), col, 2.8); qDot(c, P.X(t), P.Y(lg(idev(k, t, v))), 6); });
+      txt(c, 'planar', P.X(0.03), P.Y(0.75), C.q, 13, 700); txt(c, 'FinFET', P.X(0.24), P.Y(-2.4), C.cur, 13, 700); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 0.3 : 0; s.value = 0.8; upd(); }, step(dt) { t += dt * 0.14; if (t > 0.8) t = 0; }, draw: draw };
+    A = new Anim('anim4', o); s.addEventListener('input', upd);
+  })();
+
+  /* ---------- 5. Calculator: current 1 mA per µm ---------- */
+  (function () {
+    const ids = ['a5i', 'a5h', 'a5t', 'a5p'], e = ids.map($), un = [' mA', ' nm', ' nm', ' nm'];
+    function upd() { const x = e.map(q => +q.value), w1 = 2 * x[1] + x[2], N = Math.ceil(x[0] * 1000 / w1 - 1e-9); e.forEach((q, k) => { $(ids[k] + 'o').textContent = k ? q.value + un[k] : x[0].toFixed(2) + un[0]; }); $('c5w').textContent = w1 + ' nm'; $('c5n').textContent = N; $('c5e').textContent = N * w1 + ' nm'; $('c5i').textContent = (N * w1 / 1000).toFixed(3) + ' mA'; $('c5a').textContent = N * x[3] + ' nm'; }
+    e.forEach(x => x.addEventListener('input', upd)); upd();
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
