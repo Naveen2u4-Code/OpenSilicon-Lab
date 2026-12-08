@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.9 CNTFET</title>
+  <meta name="description" content="The carbon nanotube field-effect transistor: graphene and nanotubes, chirality, structure and working, ballistic transport, characteristics and challenges. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">Nanotube</a></li><li><a href="#s1">Chirality</a></li><li><a href="#s2">Working</a></li><li><a href="#s3">Ballistic</a></li><li><a href="#s4">Characteristics</a></li><li><a href="#s5">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.9</nav>
+        <p class="eyebrow">TOPIC 9.9</p>
+        <h1>CNTFET</h1>
+        <p class="subtitle">A transistor made from a tube of carbon</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">What is a carbon nanotube?</h2>
+        <div class="prose">
+          <p>A <strong>CNTFET</strong> (carbon nanotube field-effect transistor) is a MOSFET whose silicon channel is replaced by one or more <strong>carbon nanotubes</strong>.</p>
+          <p><strong>GRAPHENE</strong> is a sheet of carbon one atom thick, with the atoms arranged in hexagons. Roll a strip of it into a seamless tube and you have a <strong>CARBON NANOTUBE (CNT)</strong>. It is usually 1 to 2 nm across, about 50,000 times thinner than a hair, but can be many micrometres long.</p>
+          <p>A tube with a single wall, as here, is a <strong>single-walled</strong> nanotube (SWCNT). Several tubes one inside another make a <strong>multi-walled</strong> one (MWCNT). Transistors use single-walled tubes.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a0f"><span>Rolled</span><output id="a0fo" for="a0f"></output></label><input type="range" id="a0f" min="0" max="100" step="1" value="0"></div>
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/440" role="img" aria-label="A flat sheet of carbon hexagons rolls up into a tube, which then turns slowly."></canvas><p class="note9 narrow" id="d0"></p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Graphene: one layer of carbon atoms in hexagons.</li><li>Carbon nanotube: a rolled-up strip of graphene, 1 to 2 nm across.</li><li>CNTFET: a field-effect transistor with a nanotube channel.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">Chirality: metal or semiconductor?</h2>
+        <div class="prose">
+          <p>A sheet can be rolled in many directions. The direction is called the <strong>CHIRALITY</strong> and is given by two whole numbers <strong>(n, m)</strong>. Starting from one hexagon, go n steps along one lattice direction and m steps along the direction 60° away. Rolling the tube places the last hexagon on top of the first.</p>
+          <ul><li><strong>(n, 0)</strong> is a <strong>zigzag</strong> tube, and <strong>(n, n)</strong> is an <strong>armchair</strong> tube. All others are <strong>chiral</strong>.</li><li>If <strong>n − m is a multiple of 3</strong>, the tube is <strong>metallic</strong> and cannot be turned off. Otherwise it is a <strong>semiconductor</strong>.</li></ul>
+          <p>So one third of all tubes are metallic, and two thirds are semiconducting. The numbers also give the diameter, and the diameter gives the band gap. Thinner tubes have larger gaps:</p>
+          <p class="eq">d = 0.246 nm × √(n² + nm + m²) / π</p>
+          <p class="eq">E<sub>g</sub> ≈ 0.87 eV·nm / d</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a1n"><span>n</span><output id="a1no" for="a1n"></output></label><input type="range" id="a1n" min="4" max="14" step="1" value="13"></div><div class="slider"><label for="a1m"><span>m</span><output id="a1mo" for="a1m"></output></label><input type="range" id="a1m" min="0" max="13" step="1" value="0"></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/420" role="img" aria-label="Map of graphene hexagons, coloured by whether the tube they define is metallic or semiconducting. An arrow points from the origin to the chosen hexagon."></canvas><div class="counters narrow"><div class="ctr gm">Diameter<b id="c1d"></b></div><div class="ctr v">Band gap<b id="c1g"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b1"></span></div><p class="note9 narrow">Use the sliders or tap a hexagon. This is the simple rule: very thin tubes, and metallic tubes that are not armchair, depart from it slightly.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>(n, m) tells how the sheet is rolled.</li><li>n − m divisible by 3: metallic. Otherwise: semiconducting.</li><li>Larger diameter: smaller band gap.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">Structure and working</h2>
+        <div class="prose">
+          <p>A semiconducting nanotube lies on an insulator and joins two metal contacts, the <strong>source</strong> and the <strong>drain</strong>. A <strong>gate</strong>, separated from the tube by a thin insulator, controls it. In the best designs the gate wraps right round the tube (<strong>gate-all-around</strong>).</p>
+          <ul><li><strong>Off.</strong> With V<sub>GS</sub> = 0, the band gap of the tube forms an energy barrier that stops electrons.</li><li><strong>On.</strong> A positive V<sub>GS</sub> pulls the barrier down. When V<sub>GS</sub> exceeds the threshold, electrons flow from source to drain.</li></ul>
+          <p>The barrier is about half the band gap, so</p>
+          <p class="eq">V<sub>T</sub> ≈ E<sub>g</sub> / 2q ≈ 0.436 V·nm / d</p>
+          <p>The diameter therefore <strong>sets the threshold voltage</strong>. There are two kinds of CNTFET. In the <strong>Schottky-barrier</strong> type the tube touches the metal directly, and the gate works by thinning a barrier at the contacts. In the <strong>MOSFET-like</strong> type, shown here, the ends of the tube are doped, which gives a larger current and a cleaner turn-off.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a2g"><span>V<sub>GS</sub></span><output id="a2go" for="a2g"></output></label><input type="range" id="a2g" min="0" max="0.6" step="0.01" value="0"></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/620" role="img" aria-label="Top: CNTFET cross-section with source, drain, gate and nanotube. Bottom: energy diagram in which the gate voltage lowers the barrier in the middle and lets electrons through."></canvas><div class="counters narrow"><div class="ctr v">Barrier<b id="c2b"></b></div><div class="ctr cur">Drain current<b id="c2i"></b></div></div><div class="badges narrow"><span class="bdg" id="b2"></span></div><p class="note9 narrow">N-channel, one (19, 0) tube: d = 1.49 nm, V<sub>T</sub> = 0.29 V; V<sub>DS</sub> = 0.4 V. The blue line is the conduction band and the orange line the valence band. The drawing is not to scale.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>The tube is the channel; the gate raises or lowers a barrier in it.</li><li>V<sub>T</sub> is about half the band gap, in volts.</li><li>Thicker tube: smaller gap, lower V<sub>T</sub>.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">Ballistic transport</h2>
+        <div class="prose">
+          <p>In silicon, an electron collides with vibrating atoms and impurities about every 10 nm. In a nanotube it can go hundreds of nanometres without a collision that turns it back, because in such a narrow tube it can only move forwards or backwards. The average distance between collisions is the <strong>MEAN FREE PATH</strong>.</p>
+          <p>If the channel is much shorter than the mean free path, electrons fly straight through. This is <strong>BALLISTIC TRANSPORT</strong>.</p>
+          <p>Even a perfect tube has some resistance, because its contacts can feed only a limited number of electrons into so narrow a channel. This is the <strong>quantum limit</strong>:</p>
+          <p class="eq">G = 4q²/h = 155 µS , &nbsp; R = 1/G = 6.45 kΩ</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a3l"><span>Channel length</span><output id="a3lo" for="a3l"></output></label><input type="range" id="a3l" min="10" max="300" step="5" value="50"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/420" role="img" aria-label="Electrons crossing two channels. In silicon they zigzag between many collisions; in the nanotube they go straight across."></canvas><div class="counters narrow"><div class="ctr q">Get through silicon<b id="c3s"></b></div><div class="ctr gm">Get through the tube<b id="c3c"></b></div></div><p class="note9 narrow">The share of electrons that get through is taken as λ/(λ + L), with mean free path λ = 10 nm in silicon and 300 nm in the tube (low voltage). Simplified and slowed down.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Mean free path: hundreds of nanometres in a tube, about 10 nm in silicon.</li><li>Short channel: ballistic, almost no collisions.</li><li>One perfect tube: at least 6.45 kΩ.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Characteristics</h2>
+        <div class="prose">
+          <p>The output curves look like those of a MOSFET: a linear part, then saturation. One tube carries only about 10 to 25 µA, so a real CNTFET has <strong>several parallel tubes</strong> under one gate:</p>
+          <p class="eq">I<sub>D</sub> = (number of tubes) × (current per tube)</p>
+          <p>As with the fins of a FinFET, the current comes in whole steps. Unlike in silicon, the electrons and holes in a nanotube move equally well, so N-channel and P-channel devices can be the <strong>same size</strong>.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a4g"><span>V<sub>GS</sub></span><output id="a4go" for="a4g"></output></label><input type="range" id="a4g" min="0.2" max="0.6" step="0.01" value="0.55"></div><div class="slider"><label for="a4n"><span>Tube</span><output id="a4no" for="a4n"></output></label><input type="range" id="a4n" min="0" max="8" step="1" value="6"></div><div class="slider"><label for="a4k"><span>Number of tubes</span><output id="a4ko" for="a4k"></output></label><input type="range" id="a4k" min="1" max="10" step="1" value="1"></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/430" role="img" aria-label="Drain current against drain voltage for several gate voltages. The curves rise and then saturate."></canvas><div class="counters narrow"><div class="ctr v">V<sub>T</sub><b id="c4t"></b></div><div class="ctr cur">I<sub>D</sub> at V<sub>DS</sub> = 0.6 V<b id="c4i"></b></div></div><p class="note9 narrow">Ballistic model with half the electrons getting through, to allow for imperfect contacts. The yellow curve is for the chosen V<sub>GS</sub>.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>MOSFET-like curves: linear, then saturated.</li><li>More tubes, more current.</li><li>Equal electron and hole mobility: N and P devices match.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">Summary</h2>
+        <div class="prose">
+          <p>The first CNTFETs were made in 1998. In 2013 a Stanford team built a tiny computer from 178 of them, and in 2019 an MIT team built a 16-bit microprocessor with more than 14,000. They are not yet in everyday products.</p>
+          <p><strong>Advantages:</strong> very high mobility and near-ballistic flow, low-voltage operation, excellent gate control of a channel only 1 to 2 nm thick, and matched N and P devices. Nanotubes also conduct heat well.</p>
+          <p><strong>Challenges:</strong> getting rid of the metallic tubes, placing billions of tubes in straight rows, making all the diameters alike, making low-resistance contacts, and cost.</p>
+          <div class="tblw"><table class="cmp9"><tr><th></th><th>Planar MOSFET</th><th>FinFET</th><th>CNTFET</th></tr><tr><td>Channel</td><td>flat silicon</td><td>silicon fin</td><td>carbon nanotubes</td></tr><tr><td>Gate control</td><td>one side</td><td>three sides</td><td>one side to all round</td></tr><tr><td>Transport</td><td>many collisions</td><td>many collisions</td><td>nearly ballistic</td></tr><tr><td>V<sub>T</sub> set by</td><td>doping, oxide</td><td>gate metal</td><td>tube diameter</td></tr><tr><td>Width set by</td><td>layout</td><td>number of fins</td><td>number of tubes</td></tr><tr><td>Status</td><td>older chips</td><td>today’s chips</td><td>research</td></tr></table></div>
+          <p><strong>Worked example.</strong> A CNTFET uses (19, 0) tubes. Are they semiconducting? Find the diameter, band gap and threshold voltage. If each tube carries 20 µA, how many are needed for 100 µA?</p>
+          <p class="eq">n − m = 19 , not a multiple of 3 → semiconducting</p>
+          <p class="eq">d = 0.246 × 19 / π = 1.49 nm</p>
+          <p class="eq">E<sub>g</sub> ≈ 0.87 / 1.49 = 0.59 eV , &nbsp; V<sub>T</sub> ≈ 0.29 V</p>
+          <p class="eq">tubes = 100 / 20 = 5</p>
+          <p>Try your own tube:</p>
+        </div>
+        <div class="narrow"><div class="ctrls"><div class="slider"><label for="a5n"><span>n</span><output id="a5no" for="a5n"></output></label><input type="range" id="a5n" min="8" max="26" step="1" value="19"></div><div class="slider"><label for="a5m"><span>m</span><output id="a5mo" for="a5m"></output></label><input type="range" id="a5m" min="0" max="19" step="1" value="0"></div></div><div class="counters narrow"><div class="ctr gm">Diameter<b id="c5d"></b></div><div class="ctr ">Type<b id="c5k"></b></div><div class="ctr v">Band gap<b id="c5g"></b></div><div class="ctr q">V<sub>T</sub><b id="c5t"></b></div></div></div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>Metallic if n − m is a multiple of 3</li><li>d = 0.246 nm × √(n² + nm + m²)/π</li><li>E<sub>g</sub> ≈ 0.87 eV·nm/d</li><li>V<sub>T</sub> ≈ E<sub>g</sub>/2q</li><li>R ≥ h/4q² = 6.45 kΩ per tube</li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A CNTFET has carbon nanotubes as its channel.</li><li>Chirality (n, m) decides metal or semiconductor, diameter and V<sub>T</sub>.</li><li>Electrons cross a short tube almost without collisions.</li><li>This is the last topic of Unit 9, Special Devices.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-8-finfet/index.html"><small>← Previous</small>9.8 FinFET</a>
+        <a class="next" href="../index.html"><small>Next →</small>All Unit 9 topics</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+  function acSrc(c, x, y, col) { circ(c, x, y, 22, '#141b2b', col || C.gm, 2.4); const p = []; for (let k = -12; k <= 12; k++) p.push([x + k, y - 8 * Math.sin(k / 12 * Math.PI)]); pline(c, p, col || C.gm, 2); }
+  // SCR pointing up: anode lead at (x, y + 32), cathode lead at (x, y - 32)
+  function scrUp(c, x, y, col, g) { line(c, x, y - 32, x, y + 32, col, 2.4); poly(c, [[x - 15, y + 12], [x + 15, y + 12], [x, y - 12]], '#141b2b', col, 2.4); line(c, x - 15, y - 12, x + 15, y - 12, col, 2.8); pline(c, [[x - 3, y - 12], [x - 16, y - 26], [x - 28, y - 26]], g ? C.v : col, g ? 3.4 : 2.2); }
+  // vertical diode at (x, y); up = current flows upwards
+  function dio(c, x, y, up, col) { const s = up ? -1 : 1; poly(c, [[x - 13, y - 10 * s], [x + 13, y - 10 * s], [x, y + 10 * s]], '#141b2b', col, 2.2); line(c, x - 13, y + 10 * s, x + 13, y + 10 * s, col, 2.6); }
+
+  const PI = Math.PI, VM = 230 * Math.SQRT2, rad = d => d * PI / 180, sd = d => Math.sin(rad(d));
+  // n = 1 half-wave, 2 full-wave; a in degrees; values relative to the peak VM
+  const vdc = (a, n) => n * (1 + Math.cos(rad(a))) / (2 * PI);
+  const vrms = (a, n) => Math.sqrt(Math.max(0, n * (PI - rad(a) + Math.sin(2 * rad(a)) / 2) / (4 * PI)));
+  const pfrac = a => { const q = vrms(a, 1); return q * q * 4; };
+  const fW = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : w >= 10 ? w.toFixed(0) + ' W' : w.toFixed(1) + ' W';
+  const DEG = [0, 90, 180, 270, 360, 450, 540, 630, 720], dl = v => v % 180 ? '' : v + '°';
+  // Curve f(deg) over 0..720 with a fill to zero
+  function wave(c, P, f, col, fill, lw) { const p = []; for (let d = 0; d <= 720; d += 0.75) p.push([P.X(d), P.Y(f(d))]); if (fill) poly(c, p.concat([[P.X(720), P.Y(0)], [P.X(0), P.Y(0)]]), fill); pline(c, p, col, lw || 2.5); }
+
+  // UJT symbol: bar centred at (x, y); B2 lead ends at (x + 40, y - 60), B1 at (x + 40, y + 60), emitter at (x - 60, y - 30)
+  function ujtSym(c, x, y, on, ecol) {
+    const k = on ? C.cur : C.wire; line(c, x, y - 34, x, y + 34, C.wire, 5);
+    pline(c, [[x, y - 24], [x + 40, y - 24], [x + 40, y - 60]], C.wire, 2.4); pline(c, [[x, y + 24], [x + 40, y + 24], [x + 40, y + 60]], k, 2.4);
+    line(c, x - 60, y - 30, x - 44, y - 30, ecol || k, 2.4); arrow(c, x - 44, y - 30, x - 3, y + 2, ecol || k, 2.4, 13);
+  }
+  // Emitter curve, mA and V: VE = 1.2 + (VP − 1.2)·e^(−i/0.8) + 0.1·i
+  const VD = 0.7, ETA = 0.65, RBB = 7, vpk = vbb => ETA * vbb + VD, vE = (i, vbb) => 1.2 + (vpk(vbb) - 1.2) * Math.exp(-i / 0.8) + 0.1 * i, iV = vbb => 0.8 * Math.log((vpk(vbb) - 1.2) / 0.08);
+  // Voltage colour along the bar: f = 0 at B1, 1 at B2
+  const vcol = f => 'rgb(' + Math.round(30 + 60 * f) + ',' + Math.round(50 + 80 * f) + ',' + Math.round(95 + 150 * f) + ')';
+
+  // Nanotube (n, m): diameter in nm, band gap 0.872/d eV, threshold about half the gap (hopping energy 3.033 eV)
+  const dia = (n, m) => 0.246 * Math.sqrt(n * n + n * m + m * m) / PI, gap = d => 0.872 / d, metal = (n, m) => (n - m) % 3 === 0, PT = 0.0259, G0 = 155, TRN = 0.5;
+  // One ballistic sub-band, 155 µS, half of the electrons getting through; µA per tube
+  const l1 = x => x > 30 ? x : Math.log(1 + Math.exp(x));
+  const itube = (vg, vd, vt) => TRN * G0 * PT * (l1((vg - vt) / PT) - l1((vg - vt - vd) / PT));
+  const fI = u => u >= 1000 ? (u / 1000).toFixed(2) + ' mA' : u >= 100 ? u.toFixed(0) + ' µA' : u >= 0.1 ? u.toFixed(1) + ' µA' : u >= 1e-3 ? (u * 1e3).toFixed(0) + ' nA' : (u * 1e6).toFixed(0) + ' pA';
+  const frac = x => x - Math.floor(x), CAR = '#b0bec5', GATE = '#546e7a', OXI = '#c9a227', MET = '#a1887f';
+
+  /* =========================================================
+     0. Rolling a graphene sheet into a (12, 0) tube
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 440), s = $('a0f'), N = 12, RW = 15, a = Math.sqrt(3), CL = N * a, at = [], bd = []; let t, A, auto;
+    for (let r = 0; r < RW; r++) for (let i = 0; i < N; i++) { const s0 = i * a + (r % 2) * a / 2; at.push([s0, 1.5 * r]); at.push([(s0 + a / 2) % CL, 1.5 * r + 0.5]); }
+    for (let r = 0; r < RW; r++) for (let i = 0; i < N; i++) { const q = 2 * (r * N + i); bd.push([q, q + 1], [q, 2 * (r * N + (i + N - 1) % N) + 1]); if (r + 1 < RW) bd.push([q + 1, 2 * ((r + 1) * N + (r % 2 ? (i + 1) % N : i))]); }
+    function upd() { const f = +s.value; $('a0fo').textContent = f.toFixed(0) + ' %'; $('d0').textContent = f < 1 ? 'Graphene: a flat sheet of carbon, one atom thick.' : f < 99 ? 'Rolling up the sheet…' : 'A carbon nanotube: the edges have joined into a seamless tube.'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const f = s.value / 100, k = Math.max(1e-4, f * TAU / CL), K = 16, cy = Math.cos(0.45), sy = Math.sin(0.45), ph = f > 0.99 ? t * 0.35 : 0;
+      const off = f > 0.01 ? (1 / k) * (1 - Math.sin(f * PI) / (f * PI)) : 0, zm = (1.5 * RW - 1) / 2;
+      const p = at.map(q => { const u = (q[0] - CL / 2) * k + ph * f, x = Math.sin(u) / k, y = (1 - Math.cos(u)) / k - off, z = q[1] - zm; return [300 + K * (z * cy + y * sy), 212 + K * x - K * 0.22 * z * 0.6, y * cy - z * sy * 0.3]; });
+      let lo = 1e9, hi = -1e9; p.forEach(q => { lo = Math.min(lo, q[2]); hi = Math.max(hi, q[2]); }); const sh = d => 0.25 + 0.75 * (hi - d) / (hi - lo + 1e-6);
+      bd.filter(b => f > 0.98 || Math.abs(at[b[0]][0] - at[b[1]][0]) < a).sort((x, y) => p[y[0]][2] - p[x[0]][2]).forEach(b => { c.globalAlpha = sh((p[b[0]][2] + p[b[1]][2]) / 2); line(c, p[b[0]][0], p[b[0]][1], p[b[1]][0], p[b[1]][1], C.gm, 2); });
+      p.forEach(q => { c.globalAlpha = sh(q[2]); circ(c, q[0], q[1], 3.6, '#e1f5fe'); }); c.globalAlpha = 1; cv.wm(c);
+    }
+    const o = { reset() { t = 0; auto = !RM; s.value = RM ? 100 : 0; upd(); }, step(dt) { t += dt; if (auto) { s.value = 100 * ease((t - 1) / 3.5); upd(); if (t > 12) t = 0; } }, draw: draw };
+    A = new Anim('anim0', o); s.addEventListener('input', () => { auto = false; upd(); });
+  })();
+
+  /* =========================================================
+     1. Chirality map: a1 horizontal, a2 at 60 degrees
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 420), sn = $('a1n'), sm = $('a1m'), a = 24, O = [40, 350], R3 = Math.sqrt(3), X = (i, j) => [O[0] + a * (i + j / 2), O[1] - a * j * R3 / 2]; let t, A;
+    function upd() { const n = +sn.value; sm.max = n; if (+sm.value > n) sm.value = n; const m = +sm.value, d = dia(n, m), k = metal(n, m); $('a1no').textContent = n; $('a1mo').textContent = m; $('c1d').textContent = d.toFixed(2) + ' nm'; $('c1g').textContent = k ? 'none' : gap(d).toFixed(2) + ' eV'; const b = $('b1'); b.className = 'bdg ' + (k ? 'r-bad' : 'r-sat'); b.textContent = '(' + n + ', ' + m + ')' + (m === 0 ? ' zigzag' : m === n ? ' armchair' : ' chiral') + ': n − m = ' + (n - m) + ', ' + (k ? 'metallic, no use as a transistor' : 'semiconducting'); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const n = +sn.value, m = +sm.value, r = a / R3;
+      for (let i = 0; i <= 14; i++) for (let j = 0; j <= i; j++) { const q = X(i, j), h = []; for (let k = 0; k < 6; k++) h.push([q[0] + r * Math.sin(k * PI / 3), q[1] + r * Math.cos(k * PI / 3)]); const ok = i >= 4, sel = i === n && j === m; poly(c, h, sel ? "#fff" : !ok ? null : metal(i, j) ? 'rgba(255,138,101,.28)' : 'rgba(79,195,247,.2)', 'rgba(176,190,197,.5)', 1); }
+      const e = X(n, m), o = X(0, 0), u = Math.min(1, t / 1.5); arrow(c, o[0], o[1], lerp(o[0], e[0], u), lerp(o[1], e[1], u), C.v, 3.4, 14); circ(c, o[0], o[1], 5, C.v);
+      c.fillStyle = 'rgba(79,195,247,.5)'; c.fillRect(30, 40, 18, 18); txt(c, 'semiconducting', 56, 50, C.gm, 12, 700); c.fillStyle = 'rgba(255,138,101,.6)'; c.fillRect(30, 80, 18, 18); txt(c, 'metallic', 56, 90, C.q, 12, 700); txt(c, 'n →', 290, 388, C.muted, 13, 700, 'center'); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 2 : 0; sn.value = 13; sm.value = 0; upd(); }, step(dt) { t += dt; if (t > 4) t = 0; }, draw: draw };
+    A = new Anim('anim1', o); [sn, sm].forEach(x => x.addEventListener('input', () => { t = 1.5; upd(); }));
+    cv.el.addEventListener('click', ev => { const p = cv.pt(ev); let b = null, bd = 20; for (let i = 4; i <= 14; i++) for (let j = 0; j <= i; j++) { const q = X(i, j), d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; b = [i, j]; } } if (b) { sn.value = b[0]; sm.max = b[0]; sm.value = b[1]; t = 1.5; upd(); } });
+  })();
+
+  /* =========================================================
+     2. Structure and working: (19, 0) tube, VDS = 0.4 V, band diagram below
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 620), s = $('a2g'), D = dia(19, 0), EG = gap(D), VT = EG / 2, P = mkP(70, 560, 350, 560, 0, 1, -1.05, 0.55); let t, A, auto;
+    function upd() { const v = +s.value, i = itube(v, 0.4, VT); $('a2go').textContent = v.toFixed(2) + ' V'; $('c2b').textContent = Math.max(0, VT - v).toFixed(2) + ' eV'; $('c2i').textContent = fI(i); const b = $('b2'), on = v >= VT, tx = on ? 'On: electrons pass freely' : 'Off: the barrier blocks the electrons'; b.className = 'bdg ' + (on ? 'r-sat' : 'r-ohm'); if (b.textContent !== tx) b.textContent = tx; if (A) A.dirty = true; }
+    const st = x => { const z = clamp((x + 0.05) / 0.1, 0, 1); return z * z * (3 - 2 * z); };
+    function draw() {
+      const c = cv.begin(); if (!c) return; const v = +s.value, on = clamp((v - VT + 0.06) / 0.25, 0, 1), y = 180;
+      c.fillStyle = '#3a2a2e'; c.fillRect(40, 238, 520, 30); c.fillStyle = '#37474f'; c.fillRect(40, 200, 520, 38); c.fillStyle = MET; c.fillRect(40, 140, 130, 60); c.fillRect(430, 140, 130, 60); c.fillStyle = OXI; c.fillRect(190, 150, 220, 16); c.fillStyle = GATE; c.fillRect(190, 96, 220, 54);
+      c.save(); c.beginPath(); c.rect(150, 170, 300, 26); c.clip(); c.fillStyle = '#0d2233'; c.fillRect(150, 170, 300, 26); for (let k = -1; k < 24; k++) for (let j = 0; j < 3; j++) { const h = [], cx = 150 + 13.9 * (k + (j % 2) / 2), y1 = 171 + 12 * j; for (let q = 0; q < 6; q++) h.push([cx + 8 * Math.sin(q * PI / 3), y1 + 8 * Math.cos(q * PI / 3)]); poly(c, h, null, C.gm, 1); } c.restore();
+      txt(c, 'gate', 300, 123, '#fff', 13, 700, 'center'); txt(c, 'source', 105, 160, '#fff', 12, 700, 'center'); txt(c, 'drain', 495, 160, '#fff', 12, 700, 'center'); txt(c, 'insulator', 60, 220, '#fff', 11, 700); line(c, 440, 70, 420, 168, C.gm, 1.4); txt(c, 'nanotube', 400, 52, C.gm, 13, 700);
+      const n = Math.round(on * 12); for (let k = 0; k < n; k++) circ(c, 60 + 480 * frac(t * 0.6 + k / Math.max(1, n)), 183, 5, EL);
+      // band edges: source 0, drain -0.4 eV, channel barrier VT - v
+      const B = VT - v, ec = x => { const p = st(x - 0.25), q = st(x - 0.75), s0 = -0.03, d0 = -0.43; return s0 + (Math.max(B, -0.38) - s0) * p + (d0 - Math.max(B, -0.38)) * q; }, a = [], b = [];
+      frame(c, P, [], [], null, null, null, [['Electron energy', '']]); for (let x = 0.1; x <= 0.9; x += 0.005) { a.push([P.X(x), P.Y(ec(x))]); b.push([P.X(x), P.Y(ec(x) - EG)]); }
+      clip(c, P); pline(c, a, C.gm, 3); pline(c, b, C.q, 3); c.restore(); c.fillStyle = 'rgba(79,195,247,.35)'; c.fillRect(P.l, P.Y(0), 46, P.b - P.Y(0)); c.fillRect(P.r - 46, P.Y(-0.4), 46, P.b - P.Y(-0.4)); txt(c, 'gap', P.X(0.5), P.Y(B - EG / 2), C.muted, 12, 600, 'center');
+      for (let k = 0; k < 8; k++) { const u = frac(t * 0.3 + k / 8), pass = k < Math.round(on * 8), x = pass ? 0.1 + 0.8 * u : 0.1 + 0.14 * (1 - Math.abs(2 * u - 1)); circ(c, P.X(x), P.Y(Math.max(ec(x), pass ? ec(x) : 0)) - 7, 5, EL); }
+      cv.wm(c);
+    }
+    const o = { reset() { t = 0; auto = !RM; s.value = RM ? 0.5 : 0; upd(); }, step(dt) { t += dt; if (auto) { s.value = 0.3 - 0.3 * Math.cos(t * 0.8); upd(); } }, draw: draw };
+    A = new Anim('anim2', o); s.addEventListener('input', () => { auto = false; upd(); });
+  })();
+
+  /* =========================================================
+     3. Ballistic transport: share passing = mfp/(mfp + L); mean free path 300 nm (tube), 10 nm (silicon)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 420), s = $('a3l'); let t, A; const MF = { c: 300, s: 10 }, T = k => MF[k] / (MF[k] + +s.value);
+    function upd() { $('a3lo').textContent = s.value + ' nm'; $('c3s').textContent = (100 * T('s')).toFixed(0) + ' %'; $('c3c').textContent = (100 * T('c')).toFixed(0) + ' %'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const L = +s.value, x0 = 80, x1 = 520;
+      [['s', 70, C.q, 'silicon'], ['c', 250, C.gm, 'carbon nanotube']].forEach(q => {
+        const y = q[1], h = q[0] === 's' ? 84 : 40, ym = y + 45; txt(c, q[3], x0, y - 24, q[2], 14, 700); c.fillStyle = '#10192b'; c.fillRect(x0, ym - h / 2, x1 - x0, h); c.strokeStyle = q[2]; c.lineWidth = 2; c.strokeRect(x0, ym - h / 2, x1 - x0, h); c.fillStyle = MET; c.fillRect(30, y, 50, 90); c.fillRect(520, y, 50, 90);
+        const M = q[0] === 's' ? clamp(Math.round(L / 10), 1, 16) : 0; if (M) for (let j = 1; j <= M; j++) circ(c, x0 + (x1 - x0) * j / (M + 1), ym + (frac(j * 0.618) - 0.5) * h * 0.7, 4, 'rgba(255,255,255,.35)');
+        for (let e = 0; e < 5; e++) { const sp = q[0] === 's' ? 0.12 + 0.28 * T('s') : 0.75, u = frac(t * sp + e * 0.2); let x = x0 + (x1 - x0) * u, yy = ym + (e - 2) * 4; if (M) { const z = u * (M + 1), i = Math.floor(z), w = z - i, g = j => j <= 0 || j > M ? ym : ym + (frac(j * 0.618 + (e * 0.13)) - 0.5) * h * 0.75; yy = lerp(g(i), g(i + 1), w); x -= 10 * Math.sin(PI * w) * (i > 0 ? 1 : 0); } circ(c, x, yy, 6, EL); }
+      });
+      cv.wm(c);
+    }
+    const o = { reset() { t = 0.4; s.value = 50; upd(); }, step(dt) { t += dt; }, draw: draw };
+    A = new Anim('anim3', o); s.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     4. Output characteristics
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 430), sg = $('a4g'), sn = $('a4n'), sk = $('a4k'), LIST = [10, 11, 13, 14, 16, 17, 19, 20, 22]; let t, A; const nn = () => LIST[+sn.value], vt = () => gap(dia(nn(), 0)) / 2;
+    function upd() { const d = dia(nn(), 0); $('a4go').textContent = (+sg.value).toFixed(2) + ' V'; $('a4no').textContent = '(' + nn() + ', 0), ' + d.toFixed(2) + ' nm'; $('a4ko').textContent = sk.value; $('c4t').textContent = vt().toFixed(2) + ' V'; $('c4i').textContent = fI(sk.value * itube(+sg.value, 0.6, vt())); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const k = +sk.value, P = mkP(78, 530, 46, 340, 0, 0.6, 0, 30 * k); frame(c, P, [0, 0.2, 0.4, 0.6], [0, 10 * k, 20 * k, 30 * k], x => x.toFixed(1), y => y.toFixed(0), [['V', 'DS'], [' (V)', '']], [['I', 'D'], [' (µA)', '']]);
+      const cu = g => { const p = []; for (let x = 0; x <= 0.601; x += 0.005) p.push([P.X(x), P.Y(k * itube(g, x, vt()))]); return p; };
+      [0.3, 0.4, 0.5, 0.6].forEach(g => { const p = cu(g); pline(c, p, 'rgba(79,195,247,.5)', 1.8); if (itube(g, 0.6, vt()) > 2.2 || g === 0.6) txt(c, g.toFixed(1) + ' V', P.r + 6, p[p.length - 1][1], C.gm, 10.5, 700); }); const g = +sg.value; gline(c, cu(g), C.v, 2.8); qDot(c, P.X(t), P.Y(k * itube(g, t, vt()))); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 0.4 : 0; sg.value = 0.55; sn.value = 6; sk.value = 1; upd(); }, step(dt) { t += dt * 0.12; if (t > 0.6) t = 0; }, draw: draw };
+    A = new Anim('anim4', o); [sg, sn, sk].forEach(x => x.addEventListener('input', upd));
+  })();
+
+  /* ---------- 5. Calculator ---------- */
+  (function () {
+    const n = $('a5n'), m = $('a5m');
+    function upd() { const a = +n.value; m.max = a; if (+m.value > a) m.value = a; const b = +m.value, d = dia(a, b), k = metal(a, b); $('a5no').textContent = a; $('a5mo').textContent = b; $('c5d').textContent = d.toFixed(2) + ' nm'; $('c5k').textContent = k ? 'metallic' : 'semiconducting'; $('c5g').textContent = k ? '—' : gap(d).toFixed(2) + ' eV'; $('c5t').textContent = k ? '—' : (gap(d) / 2).toFixed(2) + ' V'; }
+    [n, m].forEach(x => x.addEventListener('input', upd)); upd();
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
