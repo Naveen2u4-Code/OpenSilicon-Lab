@@ -1,7 +1,7 @@
 /* Loop tracer for P04 (and later lessons): runs real Python with sys.settrace and replays it line by line.
    Mount: <div class="py-trace" data-presets='{"name": "code", ...}'><textarea>code</textarea></div>
    data-mode="heap" (P06 on): instead of a table of values, draw names, the list, tuple, dict and set objects they
-   refer to, and arrows between them, so that aliasing (two names, one list) and copying can be seen.
+   refer to (from P10 on also objects of the learner's own classes, such as linked-list nodes), and arrows between them, so that aliasing (two names, one list) and copying can be seen.
    Needs runtime.js and cells.js (PyEd). Each step is "about to run line N", with the variables at that moment. */
 (function () {
   "use strict";
@@ -12,21 +12,26 @@
     "import sys as _sys",
     "_SKIP = ('module', 'function', 'builtin_function_or_method', 'type')",
     "_N = [0]",
+    "def _mine(v):",        // an object of a class written in the learner's program, such as Node
+    "    return type(v).__module__ == '__main__' and hasattr(v, '__dict__') and not isinstance(v, (type, list, dict, tuple, set))",
+    "def _show(v):",        // <__main__.Node object at 0x1a2b3c> means little to a beginner
+    "    return 'a ' + type(v).__name__ if _mine(v) and type(v).__repr__ is object.__repr__ else repr(v)",
     "def _vars(d):",
     "    out = {}",
     "    for k, v in d.items():",
     "        if k.startswith('_') or k == 'input' or type(v).__name__ in _SKIP: continue",
-    "        r = repr(v)",
+    "        r = _show(v)",
     "        out[k] = r if len(r) <= 60 else r[:57] + '...'",
     "    return out",
     "def _tr(frame, event, arg):",
     "    if frame.f_code.co_filename != 'main.py': return None",
+    "    if frame.f_code.co_name == '__init__' or frame.f_code.co_name != '<module>' and not frame.f_code.co_flags & 1: return None",   // making an object is one step, and a class body is not a call
     "    if event == 'return' and frame.f_code.co_name != '<module>':",
     "        depth, f = 0, frame.f_back",
     "        while f is not None:",
     "            depth += f.f_code.co_filename == 'main.py'",
     "            f = f.f_back",
-    "        r = repr(arg)",
+    "        r = _show(arg)",
     "        _emit('step', frame.f_lineno, _vars(frame.f_locals), frame.f_code.co_name, depth, r if len(r) <= 60 else r[:57] + '...')",
     "    if event == 'line':",
     "        _N[0] += 1",
@@ -50,6 +55,13 @@
     "def _vars(d):",
     "    names, objs = {}, {}",
     "    def ref(v, depth):",
+    "        if _mine(v):",
+    "            i = 'o' + str(id(v))",
+    "            if i not in objs:",
+    "                if len(objs) >= 24: return ['val', '...']",
+    "                objs[i] = None",
+    "                objs[i] = [type(v).__name__, [[k, ref(x, 1)] for k, x in list(vars(v).items())[:10]], len(vars(v)), 'obj']",
+    "            return ['ref', i]",
     "        if (type(v) in (list, tuple, dict, set, frozenset) or type(v).__name__ == 'deque') and depth < 4:",
     "            i = 'o' + str(id(v))",
     "            if i not in objs:",
@@ -193,8 +205,8 @@
       var ids = Object.keys(objs).sort(function (a, b) { return objNo[a] - objNo[b]; });
       ob.innerHTML = '<div class="ph-h">objects</div>' + (ids.length ? ids.map(function (id) {
         var o = objs[id], ch = !po[id] ? " new" : JSON.stringify(po[id]) !== JSON.stringify(o) ? " changed" : "";
-        var dict = o[0] === "dict", unordered = o[0] === "set" || o[0] === "frozenset";
-        return '<div class="ph-obj ' + o[0] + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" || o[0] === "frozenset" ? " · cannot change" : unordered ? " · no order" : o[0] === "deque" ? " · both ends" : "") + "</div>" +
+        var dict = o[0] === "dict" || o[3] === "obj", unordered = o[0] === "set" || o[0] === "frozenset";
+        return '<div class="ph-obj ' + (o[3] === "obj" ? "dict inst" : o[0]) + ch + '" data-id="' + id + '"><div class="ph-oh">' + o[0] + " " + objNo[id] + (o[0] === "tuple" || o[0] === "frozenset" ? " · cannot change" : unordered ? " · no order" : o[0] === "deque" ? " · both ends" : "") + "</div>" +
           '<div class="ph-items">' + (o[1].length ? o[1].map(function (r, i) {
             return '<div class="ph-it">' + (dict ? '<span class="ph-key">' + escapeHtml(r[0]) + "</span>" + cell(r[1]) : unordered ? cell(r) : '<span class="ph-ix">' + i + "</span>" + cell(r)) + "</div>";
           }).join("") : '<span class="ph-empty">empty</span>') +
@@ -210,6 +222,12 @@
         var x1 = a.left + a.width / 2 - box.left, y1 = a.top + a.height / 2 - box.top, inObj = dot.closest(".ph-obj");
         var x2 = t.left - box.left - 2, y2 = t.top + 14 - box.top;
         if (inObj && t.left <= a.left) { x2 = t.left + 18 - box.left; y2 = t.top - box.top - 2; }   // a list inside a list: point at its top
+        var from = inObj && inObj.getBoundingClientRect();
+        if (from && inObj.classList.contains("inst") && Math.abs(from.top - t.top) < 4 && t.left <= from.left) {   // back to a node in the same row: loop underneath
+          x2 = t.left + (tgt === inObj ? 12 : t.width * 0.6) - box.left; y2 = t.bottom - box.top + 2;
+          d += '<path d="M' + x1 + " " + y1 + " C" + x1 + " " + (y2 + 28) + " " + x2 + " " + (y2 + 28) + " " + x2 + " " + y2 + '"/><circle cx="' + x2 + '" cy="' + y2 + '" r="3.5"/>';
+          return;
+        }
         var mx = (x1 + x2) / 2;
         d += '<path d="M' + x1 + " " + y1 + " C" + mx + " " + y1 + " " + mx + " " + y2 + " " + x2 + " " + y2 + '"/>' +
           '<circle cx="' + x2 + '" cy="' + y2 + '" r="3.5"/>';

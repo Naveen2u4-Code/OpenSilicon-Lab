@@ -48,7 +48,7 @@ window.PYCOURSE = {
           topics: ["Linear and binary search", "Selection, insertion and merge sort", "Recursion done properly", "Comparing algorithms by measurement", "sorted() and its guarantees"],
           lab: "Race four sorting algorithms and plot their running times",
           arcade: "Sort Race: beat the clock with the right algorithm" },
-        { n: 10, title: "Linked lists, trees and graphs", page: null,
+        { n: 10, title: "Linked lists, trees and graphs", page: "python/p10-lists-trees-graphs.html",
           topics: ["Nodes and references", "Linked lists", "Binary search trees", "Graphs as adjacency lists", "BFS and DFS", "Topological sort"],
           lab: "Levelise a gate netlist with a topological sort; route on a grid with breadth-first search",
           arcade: "Maze Router: connect pins around blockages (world boss)" }

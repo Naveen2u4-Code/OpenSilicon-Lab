@@ -97,6 +97,13 @@
       else if (m.type === "fatal") { status("error", m.error); fail(m.error); }
       else if (m.type === "result") {
         var w = waiting[m.result.id];
+        // the interpreter itself died (a very deep recursion inside Python, or no memory left): it can never run again, so start a new one
+        var dead = m.result.error && m.result.error.type === "InternalError";
+        if (dead) {
+          m.result.error = { type: "Crash", msg: "Python crashed in the browser", line: null,
+            text: "This program crashed Python in your browser: it recursed too deeply, or ran out of memory.\nPython is starting again. Deleting a very long linked list can do this; a shorter one works." };
+          restart();
+        }
         if (w) { clearTimeout(w.timer); delete waiting[m.result.id]; w.resolve(m.result); }
       }
     };

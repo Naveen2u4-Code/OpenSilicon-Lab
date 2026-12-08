@@ -1,0 +1,1372 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P10 · Linked lists, trees and graphs · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P10 of Python for chip engineers: nodes and references, linked lists, binary search trees, graphs as adjacency lists, breadth-first and depth-first search, topological sort and critical paths. Runnable code, a tracer that draws nodes and arrows, a binary search tree explorer, a maze router, a lab that levelises a gate netlist and routes wires, and Arcade levels 2-13 to 2-15.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p10-lists-trees-graphs.html" class="active">P10</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P10 Linked lists, trees and graphs</div>
+      <h1>P10 · Linked lists, trees and graphs</h1>
+      <p class="lede">A list keeps its items in a row. Much of chip design is not a row: a netlist is gates joined by wires, a hierarchy is modules inside modules, and a routing problem is a map with obstacles. This lesson builds structures out of <b>objects that refer to other objects</b>. You will make linked lists and binary search trees by hand, store a netlist as a <b>graph</b>, and learn three algorithms that EDA tools run all day: breadth-first search, depth-first search and topological sort.</p>
+      <div class="tagline">
+        <span>Phase 2 · Data structures</span><span>28 runnable examples</span><span>Node tracer</span><span>Tree explorer</span><span>Maze router</span><span>Lab with a checker</span><span>Arcade levels 2-13 to 2-15</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#nodes">Nodes and references</a></li>
+          <li><a href="#linked">Linked lists</a></li>
+          <li><a href="#trace">Watch it run</a></li>
+          <li><a href="#bst">Binary search trees</a></li>
+          <li><a href="#explorer">The tree explorer</a></li>
+          <li><a href="#graphs">Graphs as adjacency lists</a></li>
+          <li><a href="#search">BFS and DFS</a></li>
+          <li><a href="#maze">The maze router</a></li>
+          <li><a href="#topo">Topological sort</a></li>
+          <li><a href="#lab">Lab: levelise and route</a></li>
+          <li><a href="#arcade">Arcade: the Maze Router</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="nodes">
+          <h2>1. Nodes and references</h2>
+          <p>In P06 you saw that a name does not contain a list: it <b>refers</b> to one, like an arrow. An object can hold such arrows too. A small object that holds a value and one or more arrows to other objects is called a <b>node</b>, and every structure in this lesson is made of nodes.</p>
+          <p>To make nodes we need a new kind of object, and Python's way of describing one is a <code>class</code>. Lesson P12 covers classes properly. For now, four lines are enough:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value = value       # what this node holds
+        self.next = next         # the node after it, or None
+
+a = Node("ff0")
+b = Node("ff1")
+a.next = b                       # an arrow from a to b
+print(a.value)
+print(a.next.value)              # follow the arrow, then read the value there
+print(b.next)                    # nothing comes after b</textarea></div>
+          <p><code>Node("ff0")</code> makes a new node. Python runs <code>__init__</code> to fill it in, with <code>self</code> standing for the node being made. After that, <code>a.value</code> and <code>a.next</code> are read and changed like ordinary variables; they are called <b>attributes</b>. <code>None</code> means "no arrow".</p>
+          <p>Everything P06 said about two names for one list is true of nodes:</p>
+          <div class="pyc" data-title="main.py" data-predict='[&quot;1&quot;, &quot;9&quot;, &quot;5&quot;]' data-answer="2" data-q="Predict first: p and q start as two names for one node."><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+p = Node(1)
+q = p                # the same node, not a copy
+q.value = 5          # changes the node
+q = Node(9)          # moves the name q to a new node
+print(p.value)</textarea></div>
+          <p><code>q.value = 5</code> follows the arrow and changes what is there, so <code>p</code> sees it. <code>q = Node(9)</code> only moves the name. Keep the two apart and the rest of the lesson is easy.</p>
+          <p>The mistake you will make most often is to follow an arrow that is not there:</p>
+          <div class="pyc" data-title="broken_none.py"><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+a = Node("ff0")
+print(a.next.value)      # a.next is None, and None has no value</textarea></div>
+          <p>Whenever you see <code>'NoneType' object has no attribute</code>, ask which arrow was <code>None</code>, and test for it first: <code>if a.next is not None:</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="linked">
+          <h2>2. Linked lists</h2>
+          <p>Nodes joined in a line, each referring to the next, are a <b>linked list</b>. You keep one name for the first node, the <b>head</b>. The last node's <code>next</code> is <code>None</code>. To visit every node, start at the head and follow the arrows:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+head = Node("scan_in", Node("ff3", Node("ff1", Node("scan_out"))))
+
+node, n = head, 0
+while node is not None:          # the pattern for walking any linked list
+    print(node.value, end=" -&gt; ")
+    node = node.next
+    n += 1
+print("None")
+print(n, "nodes")</textarea></div>
+          <p>A real chip has linked lists like this one: for testing, its flip-flops are joined into <b>scan chains</b>, where each flip-flop's output feeds the next one's input.</p>
+          <h3>Inserting and removing</h3>
+          <p>The point of a linked list is that a change is cheap. To insert a node, change two arrows. To remove one, change one arrow: make the node before it skip over it. Nothing else moves.</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def to_list(head):
+    out = []
+    while head is not None:
+        out.append(head.value)
+        head = head.next
+    return out
+
+head = Node("ff3", Node("ff1", Node("ff7")))
+print(to_list(head))
+
+head = Node("ff9", head)                         # insert at the front
+print(to_list(head))
+
+ff3 = head.next
+ff3.next = Node("ff5", ff3.next)                 # insert after ff3
+print(to_list(head))
+
+ff3.next = ff3.next.next                         # remove the node after ff3
+print(to_list(head))</textarea></div>
+          <div class="callout warn"><b>The order of the arrows matters.</b> <code>new.next = ff3.next</code> must happen before <code>ff3.next = new</code>. The other way round, the only arrow to the rest of the list is lost, and <code>new</code> points at itself. Writing it as <code>ff3.next = Node("ff5", ff3.next)</code> is safe because Python works out the right-hand side first.</div>
+          <p>A classic exercise, and a favourite in interviews: turn a linked list round without making any new nodes. Walk along it, and point each arrow back at the node you came from. You need three names, because once you change <code>node.next</code> you can no longer use it to go on:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def to_list(head):
+    out = []
+    while head is not None:
+        out.append(head.value)
+        head = head.next
+    return out
+
+def reverse(head):
+    before, node = None, head
+    while node is not None:
+        after = node.next        # remember the rest of the list
+        node.next = before       # turn this arrow round
+        before, node = node, after
+    return before                # the old last node is the new head
+
+head = Node(1, Node(2, Node(3, Node(4))))
+head = reverse(head)
+print(to_list(head))</textarea></div>
+          <p>If an arrow leads back to an earlier node, the list has a <b>loop</b>, and a simple walk never ends. Send two walkers down the list, one taking one step at a time and the other two. If there is an end, the fast one finds it. If there is a loop, the fast one comes round and catches the slow one:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def has_loop(head):
+    slow = fast = head
+    while fast is not None and fast.next is not None:
+        slow = slow.next
+        fast = fast.next.next
+        if slow is fast:         # "is": the very same node
+            return True
+    return False
+
+d = Node("ff4")
+a = Node("ff1", Node("ff2", Node("ff3", d)))
+print(has_loop(a))
+d.next = a.next                  # wired back to ff2 by mistake
+print(has_loop(a))</textarea></div>
+          <h3>When is a linked list worth it?</h3>
+          <p>In Python, rarely. Inserting at the front of a <code>list</code> moves every item along by one, O(n), while a linked list changes one arrow, O(1). But <code>collections.deque</code> from P08, which is a linked list inside, does that too and is much faster than nodes written in Python. This program adds n items at the front, then takes them all off again:</p>
+          <div class="pyc" data-title="front.py" data-timeout="30000"><textarea>import time
+from collections import deque
+
+class Node:
+    def __init__(self, value, next=None):
+        self.value, self.next = value, next
+
+def list_front(n):
+    xs = []
+    for i in range(n):
+        xs.insert(0, i)
+    for i in range(n):
+        xs.pop(0)
+
+def node_front(n):
+    head = None
+    for i in range(n):
+        head = Node(i, head)
+    while head is not None:
+        head = head.next
+
+def deque_front(n):
+    d = deque()
+    for i in range(n):
+        d.appendleft(i)
+    while d:
+        d.popleft()
+
+print(f"{'n':&gt;7} {'list':&gt;9} {'nodes':&gt;9} {'deque':&gt;9}   (ms)")
+for n in [10_000, 20_000, 40_000, 80_000]:
+    row = []
+    for f in (list_front, node_front, deque_front):
+        t0 = time.perf_counter()
+        f(n)
+        row.append((time.perf_counter() - t0) * 1000)
+    print(f"{n:&gt;7}" + "".join(f" {t:&gt;9.2f}" for t in row))</textarea></div>
+          <p>Look down the columns as n doubles. The list's times grow by about four, the others by about two.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Job</th><th>list</th><th>linked list</th><th>deque</th></tr>
+            <tr><td>item number i</td><td>O(1)</td><td>O(n): walk there</td><td>O(n) in the middle</td></tr>
+            <tr><td>add or remove at the front</td><td>O(n)</td><td>O(1)</td><td>O(1)</td></tr>
+            <tr><td>add or remove at the end</td><td>O(1)</td><td>O(n), or O(1) to add if you keep a name for the last node</td><td>O(1)</td></tr>
+            <tr><td>insert or remove in the middle, once you are there</td><td>O(n)</td><td>O(1)</td><td>O(n)</td></tr>
+            <tr><td>find a value</td><td>O(n)</td><td>O(n)</td><td>O(n)</td></tr>
+          </table></div>
+          <p>So use <code>list</code> and <code>deque</code> in your programs. Learn linked lists because C programs and operating systems are full of them, because interviewers ask, and because a tree or a graph is the same idea with more than one arrow per node.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="trace">
+          <h2>3. Watch it run</h2>
+          <p>The tracer draws each name, each node and every arrow. Pick <b>reverse</b> and step slowly: at each turn of the loop, exactly one arrow turns round. <b>lost list</b> shows the mistake in the warning above.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Nodes and arrows</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-mode="heap" data-presets="{&quot;reverse&quot;: &quot;class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nhead = Node(1, Node(2, Node(3)))\nbefore, node = None, head\nwhile node is not None:\n    after = node.next\n    node.next = before\n    before, node = node, after\nhead = before\nprint(head.value, head.next.value)&quot;, &quot;build&quot;: &quot;class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\na = Node(\&quot;ff0\&quot;)\nb = Node(\&quot;ff1\&quot;)\nc = Node(\&quot;ff2\&quot;)\na.next = b\nb.next = c&quot;, &quot;insert&quot;: &quot;class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nhead = Node(10, Node(30))\nnew = Node(20)\nnew.next = head.next\nhead.next = new&quot;, &quot;remove&quot;: &quot;class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nhead = Node(10, Node(20, Node(30)))\nhead.next = head.next.next&quot;, &quot;lost list&quot;: &quot;class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\nhead = Node(10, Node(30))\nnew = Node(20)\nhead.next = new        # too soon\nnew.next = head.next   # new points at itself&quot;, &quot;tree&quot;: &quot;class Tree:\n    def __init__(self, key):\n        self.key = key\n        self.left = None\n        self.right = None\n\nroot = Tree(50)\nroot.left = Tree(30)\nroot.right = Tree(70)\nroot.left.right = Tree(40)\nnode = root\nwhile node.key != 40:\n    if 40 &lt; node.key:\n        node = node.left\n    else:\n        node = node.right\nprint(node.key)&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>remove</b>, the skipped node vanishes from the picture as soon as no arrow leads to it. Python does the same: an object that nothing refers to is deleted, and its memory is used again. Languages such as C leave that job to you.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="bst">
+          <h2>4. Binary search trees</h2>
+          <p>Give each node two arrows and the line becomes a <b>tree</b>. The node at the top is the <b>root</b>. The nodes a node points to are its <b>children</b>, and a node with no children is a <b>leaf</b>. The <b>height</b> is the number of levels. Every node but the root has exactly one parent, so there are no loops.</p>
+          <p>A <b>binary search tree</b> (BST) keeps its keys in a special arrangement. For every node, <b>all keys in its left subtree are smaller and all keys in its right subtree are bigger</b>. That makes every node a signpost: to find a key, compare and go left or right, as in binary search. To insert one, go to where it ought to be and hang it there:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, key):
+        self.key = key
+        self.left = None
+        self.right = None
+
+def insert(node, key):
+    """Put key into the tree under node, and return the top of that tree."""
+    if node is None:                 # an empty place: the key goes here
+        return Node(key)
+    if key &lt; node.key:
+        node.left = insert(node.left, key)
+    elif key &gt; node.key:
+        node.right = insert(node.right, key)
+    return node                      # (a key already in the tree is left alone)
+
+def in_order(node):
+    """All the keys: the smaller ones, then this one, then the bigger ones."""
+    if node is None:
+        return []
+    return in_order(node.left) + [node.key] + in_order(node.right)
+
+root = None
+for key in [50, 30, 70, 20, 40, 60, 80]:
+    root = insert(root, key)
+print(root.key, root.left.key, root.right.key)
+print(in_order(root))</textarea></div>
+          <p>Both functions are recursive, in the way P09 recommended for trees: an empty tree is the base case, and a left or right subtree is a smaller copy of the problem. Visiting left, node, right is called <b>in-order</b> traversal, and it gives a BST's keys in sorted order.</p>
+          <div class="pyc" data-title="main.py" data-predict='[&quot;[8, 3, 1, 6, 10]&quot;, &quot;[1, 3, 8, 6, 10]&quot;, &quot;[1, 3, 6, 8, 10]&quot;]' data-answer="1" data-q="Predict first: each tuple is (left, key, right), and None is an empty tree. Look closely: is this a binary search tree?"><textarea>tree = (((None, 1, None), 3, None), 8, ((None, 6, None), 10, None))
+
+def in_order(t):
+    if t is None:
+        return []
+    left, key, right = t
+    return in_order(left) + [key] + in_order(right)
+
+print(in_order(tree))</textarea></div>
+          <p>The 6 is to the right of 8, so this tree is not a BST, even though every child is on the proper side of its own parent. The rule covers the whole subtree. This gives a neat test: <b>a tree is a BST exactly when its in-order list is sorted</b> with no repeats.</p>
+          <h3>Searching, and why height matters</h3>
+          <p>A search goes down one level per comparison, so its cost is the height of the tree. A well-filled tree with a million keys has only 20 levels. But the shape depends on the order the keys arrived in:</p>
+          <div class="pyc" data-title="heights.py" data-timeout="20000"><textarea>import random
+
+class Node:
+    def __init__(self, key):
+        self.key, self.left, self.right = key, None, None
+
+def insert(root, key):                   # with a loop, so that deep trees are no problem
+    if root is None:
+        return Node(key)
+    node = root
+    while True:
+        side = "left" if key &lt; node.key else "right"
+        child = getattr(node, side)      # node.left or node.right
+        if child is None:
+            setattr(node, side, Node(key))
+            return root
+        node = child
+
+def height(node):
+    return 0 if node is None else 1 + max(height(node.left), height(node.right))
+
+print("   n  random  sorted  best possible")
+for n in [10, 100, 500]:
+    keys = list(range(n))
+    tree_s = None
+    for k in keys:
+        tree_s = insert(tree_s, k)
+    random.shuffle(keys)
+    tree_r = None
+    for k in keys:
+        tree_r = insert(tree_r, k)
+    print(f"{n:4} {height(tree_r):7} {height(tree_s):7} {n.bit_length():9}")</textarea></div>
+          <p>Random keys give a tree two or three times as tall as the best possible, which is still O(log n). Keys that arrive already sorted are the worst case. Each goes to the right of the last, the tree becomes a linked list, and searching is O(n) again. Real libraries use <b>self-balancing</b> trees (red-black trees, AVL trees, B-trees), which rearrange themselves a little on each insertion to stay short.</p>
+          <h3>Deleting a key</h3>
+          <p>Removing a leaf is easy, and a node with one child can be replaced by that child. A node with two children is the interesting case. Its place must be taken by a key bigger than everything on the left and smaller than everything else on the right, and the <b>smallest key of the right subtree</b> is exactly that:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Node:
+    def __init__(self, key, left=None, right=None):
+        self.key, self.left, self.right = key, left, right
+
+def delete(node, key):
+    """Remove key from the tree under node, and return the top of what is left."""
+    if node is None:
+        return None                          # not there
+    if key &lt; node.key:
+        node.left = delete(node.left, key)
+    elif key &gt; node.key:
+        node.right = delete(node.right, key)
+    elif node.left is None:
+        return node.right                    # no child, or only a right one
+    elif node.right is None:
+        return node.left                     # only a left one
+    else:                                    # two children
+        m = node.right
+        while m.left is not None:            # the smallest key of the right subtree
+            m = m.left
+        node.key = m.key                     # takes this one's place...
+        node.right = delete(node.right, m.key)   # ...and leaves its old one
+    return node
+
+def show(node):
+    return "." if node is None else f"({show(node.left)} {node.key} {show(node.right)})"
+
+root = Node(50, Node(30, Node(20), Node(40)), Node(70, Node(60), Node(80)))
+print(show(root))
+for key in [20, 30, 50]:
+    root = delete(root, key)
+    print(f"without {key}:", show(root))</textarea></div>
+          <h3>Trees that are not search trees</h3>
+          <p>A tree can also store a <b>formula</b>: each inner node is an operation, its children are the operands. This is how Python, a Verilog compiler or a synthesis tool holds an expression after reading it. Evaluating the formula is another three-line recursion:</p>
+          <div class="pyc" data-title="main.py"><textarea># y = (a AND b) OR (NOT c), as a tree of tuples; a plain string is an input
+y = ("OR", ("AND", "a", "b"), ("NOT", "c"))
+
+def evaluate(t, values):
+    if isinstance(t, str):                   # a leaf: look its value up
+        return values[t]
+    args = [evaluate(x, values) for x in t[1:]]
+    return {"AND": all, "OR": any, "NOT": lambda xs: not xs[0]}[t[0]](args)
+
+print(" a b c  y")
+for a in (0, 1):
+    for b in (0, 1):
+        for c in (0, 1):
+            print(f" {a} {b} {c}  {int(evaluate(y, {'a': a, 'b': b, 'c': c}))}")</textarea></div>
+          <div class="callout tip"><b>Which one should you use?</b> Python has no BST built in, and you will seldom miss it. For looking things up, a <code>dict</code> or <code>set</code> is O(1). For the smallest item again and again, use <code>heapq</code>. For "the nearest value to x", keep a sorted list and use <code>bisect</code>. A balanced tree earns its keep when the data must stay in order while it keeps changing, as in a database index.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="explorer">
+          <h2>5. The tree explorer</h2>
+          <p>Insert, search for and delete keys, and watch the path from the root light up.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Binary search tree</h3><span class="live">LIVE</span></div>
+            <div class="py-bst"></div>
+          </div>
+          <p class="simnote">Try these. (1) In <b>mixed keys</b>, delete 50, the root, and check that the line below the tree is still in order. (2) Press <b>sorted keys</b> and search for 80: how many nodes did it look at? (3) Start with an <b>empty</b> tree and find an order of inserting 1 to 7 that gives only three levels. (Which key must come first?)</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="graphs">
+          <h2>6. Graphs as adjacency lists</h2>
+          <p>Drop the last restriction, and let any node point to any number of others. That is a <b>graph</b>: a set of <b>nodes</b> joined by <b>edges</b>. A linked list and a tree are simple graphs. So are a netlist (gates joined by wires), a road map, the web, and a Makefile.</p>
+          <p>If the edges have a direction ("u1 drives u3"), the graph is <b>directed</b>. If not ("these two pads are joined"), it is <b>undirected</b>. A path that comes back to where it began is a <b>cycle</b>, and a directed graph without cycles is called a <b>DAG</b>, a directed acyclic graph. Combinational logic must be a DAG.</p>
+          <p>You could make a node class with a list of arrows, but in Python a dictionary is simpler. For each node, keep the list of its neighbours. This is an <b>adjacency list</b>:</p>
+          <div class="pyc" data-title="main.py"><textarea>drives = {                          # each gate, and the gates its output goes to
+    "u1": ["u3", "u4"],
+    "u2": ["u4"],
+    "u3": ["u5"],
+    "u4": ["u5", "u6"],
+    "u5": [],
+    "u6": [],
+}
+print("u4 drives", drives["u4"])
+print("is there an edge u1 -&gt; u4?", "u4" in drives["u1"])
+print(len(drives), "gates,", sum(len(d) for d in drives.values()), "edges")
+busiest = max(drives, key=lambda g: len(drives[g]))
+print("highest fan-out:", busiest)</textarea></div>
+          <p>(<code>max</code> returns the first of equals, so it says u1 although u4 drives as many.) Graphs often arrive as a list of edges, one pair per line of a file. A <code>defaultdict</code> from P07 turns them into an adjacency list. In an undirected graph, each edge goes in twice, once from each end:</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import defaultdict
+
+wires = [("padA", "r1"), ("r1", "r2"), ("r2", "padB"), ("padC", "r3"), ("r1", "r4"), ("r4", "padB")]
+
+joined = defaultdict(list)
+for a, b in wires:
+    joined[a].append(b)
+    joined[b].append(a)              # undirected: from b to a as well
+
+for node in sorted(joined):
+    print(f"{node:5} {joined[node]}")</textarea></div>
+          <p>A netlist hides its graph. It tells you which <i>nets</i> each gate touches, and two gates are joined when one's output net is another's input. First note which gate drives each net, then look at every input:</p>
+          <div class="pyc" data-title="main.py"><textarea># gate: (type, input nets, output net)
+gates = {
+    "u1": ("NAND", ["a", "b"], "n1"),
+    "u2": ("INV", ["c"], "n2"),
+    "u3": ("NOR", ["n1", "n2"], "n3"),
+    "u4": ("XOR", ["n3", "n1"], "y"),
+}
+driver = {out: g for g, (kind, ins, out) in gates.items()}
+print(driver)
+
+drives = {g: [] for g in gates}
+for g, (kind, ins, out) in gates.items():
+    for net in ins:
+        if net in driver:            # a, b and c are pins: no gate drives them
+            drives[driver[net]].append(g)
+print(drives)</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='[&quot;[&#x27;n1&#x27;, &#x27;n2&#x27;]&quot;, &quot;[&#x27;a&#x27;, &#x27;b&#x27;]&quot;, &quot;[]&quot;]' data-answer="0" data-q="Predict first: which nodes have no edges coming out of them?"><textarea>g = {"a": ["n1"], "b": ["n1", "n2"], "n1": [], "n2": []}
+print([node for node in g if not g[node]])</textarea></div>
+          <div class="theory">
+            <div class="panel"><h4>Why not a matrix?</h4>
+              <p>You can store a graph as an n × n table of 0s and 1s, the <b>adjacency matrix</b>. Testing for one edge is instant, but a netlist of 100,000 gates needs 10 billion entries, nearly all 0. An adjacency list stores only the edges that exist.</p></div>
+            <div class="panel"><h4>Lists or sets?</h4>
+              <p>If you often ask "is b a neighbour of a?", use sets of neighbours: O(1) instead of O(number of neighbours). If you only ever loop over the neighbours, lists are fine, and their order is predictable.</p></div>
+            <div class="panel"><h4>Keep every node in the dict</h4>
+              <p>A node with no outgoing edges still needs an entry, <code>"u5": []</code>. Leave it out, and the first algorithm that asks for <code>drives["u5"]</code> stops with a <code>KeyError</code>.</p></div>
+          </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="search">
+          <h2>7. Breadth-first and depth-first search</h2>
+          <p>Most questions about graphs begin with "starting from here, what can I reach?" To answer, keep a collection of nodes still to visit, take one out, add its neighbours, and repeat. Because graphs can have cycles, you must also remember which nodes you have <b>seen</b>, or you will go round for ever. The only other choice is which node to take out next:</p>
+          <ul>
+            <li>the one that has waited <b>longest</b> (a queue): <b>breadth-first search</b>, BFS;</li>
+            <li>the one added <b>last</b> (a stack): <b>depth-first search</b>, DFS.</li>
+          </ul>
+          <h3>Breadth-first search</h3>
+          <p>BFS spreads like a ripple. It visits the start, then everything one step away, then everything two steps away. So the first time it reaches a node, it has come by a <b>shortest</b> path:</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+
+drives = {"u1": ["u3", "u4"], "u2": ["u4"], "u3": ["u5"], "u4": ["u5", "u6"], "u5": ["u7"], "u6": [], "u7": []}
+
+def bfs(graph, start):
+    """Return a dict: each node that can be reached -&gt; its distance from start, in steps."""
+    dist = {start: 0}                    # doubles as the record of nodes seen
+    queue = deque([start])
+    while queue:
+        node = queue.popleft()           # the one that has waited longest
+        for n in graph[node]:
+            if n not in dist:            # new: one step further than node
+                dist[n] = dist[node] + 1
+                queue.append(n)
+    return dist
+
+print(bfs(drives, "u1"))</textarea></div>
+          <p>u2 is missing from the answer, because no path leads from u1 to u2. Every node enters the queue at most once and every edge is looked at once, so BFS costs O(nodes + edges).</p>
+          <p>To get the path itself, record for each node <b>where you came from</b>. At the end, walk back from the goal to the start and reverse:</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+
+joined = {"padA": ["r1"], "r1": ["padA", "r2", "r4"], "r2": ["r1", "r3"], "r3": ["r2", "padB"], "r4": ["r1", "padB"], "padB": ["r3", "r4"], "padC": []}
+
+def shortest_path(graph, start, goal):
+    came_from = {start: None}
+    queue = deque([start])
+    while queue:
+        node = queue.popleft()
+        if node == goal:
+            path = []
+            while node is not None:      # walk back along the arrows
+                path.append(node)
+                node = came_from[node]
+            return path[::-1]
+        for n in graph[node]:
+            if n not in came_from:
+                came_from[n] = node
+                queue.append(n)
+    return None                          # the queue ran dry: there is no path
+
+print(shortest_path(joined, "padA", "padB"))
+print(shortest_path(joined, "padA", "padC"))</textarea></div>
+          <div class="callout warn"><b>Mark a node when you add it to the queue</b>, as these programs do, and not when you take it out. Otherwise a node with several neighbours in the queue is added once by each of them, and on a large grid the queue becomes enormous.</div>
+          <h3>Depth-first search</h3>
+          <p>DFS goes as far as it can along one path, then backs up to the last choice it had. It is short as a recursive function, because the call stack does the remembering:</p>
+          <div class="pyc" data-title="main.py"><textarea>drives = {"u1": ["u3", "u4"], "u2": ["u4"], "u3": ["u5"], "u4": ["u5", "u6"], "u5": ["u7"], "u6": [], "u7": []}
+
+def dfs(graph, node, seen, depth=0):
+    seen.add(node)
+    print("    " * depth + node)
+    for n in graph[node]:
+        if n not in seen:
+            dfs(graph, n, seen, depth + 1)
+
+seen = set()
+dfs(drives, "u1", seen)
+print("the fan-out cone of u1:", sorted(seen - {"u1"}))</textarea></div>
+          <p>The gates that a change at u1 could affect are called its <b>fan-out cone</b>. When you edit one gate, only its cone needs to be simulated or timed again. A long chain of gates would go past Python's recursion limit, so for real netlists use your own stack:</p>
+          <div class="pyc" data-title="main.py"><textarea>def reachable(graph, start):
+    seen = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()               # the one added last
+        if node not in seen:
+            seen.add(node)
+            stack.extend(graph[node])
+    return seen
+
+chain = {i: [i + 1] for i in range(100_000)}
+chain[100_000] = []
+print(len(reachable(chain, 0)))          # far too deep for a recursive function</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict='[&quot;A B D C E&quot;, &quot;A B C D E&quot;, &quot;A C E B D&quot;]' data-answer="1" data-q="Predict first: in which order are the nodes visited?"><textarea>from collections import deque
+g = {"A": ["B", "C"], "B": ["D"], "C": ["E"], "D": [], "E": []}
+queue, seen, order = deque(["A"]), {"A"}, []
+while queue:
+    node = queue.popleft()
+    order.append(node)
+    for n in g[node]:
+        if n not in seen:
+            seen.add(n)
+            queue.append(n)
+print(*order)</textarea></div>
+          <p>Change <code>popleft()</code> to <code>pop()</code> and run it again: one word turns BFS into a depth-first order.</p>
+          <h3>Islands</h3>
+          <p>Is every piece of the power grid connected? Search from any node to collect its island, then start again from a node not yet seen, until none is left. Each island is a <b>connected component</b>. An LVS tool does this to work out which shapes of metal form one net:</p>
+          <div class="pyc" data-title="main.py"><textarea>joined = {"vdd_pad": ["m1"], "m1": ["vdd_pad", "m2"], "m2": ["m1"], "m3": ["m4"], "m4": ["m3"], "m5": []}
+
+seen, islands = set(), []
+for start in joined:
+    if start in seen:
+        continue
+    island, stack = set(), [start]
+    while stack:
+        node = stack.pop()
+        if node not in island:
+            island.add(node)
+            stack.extend(joined[node])
+    seen |= island
+    islands.append(sorted(island))
+
+for i in islands:
+    print(i, "" if "vdd_pad" in i else "&lt;- no connection to the pad!")</textarea></div>
+          <h3>A grid is a graph too</h3>
+          <p>For routing, the nodes are the free squares of a grid and each has up to four neighbours. There is no need to build a dictionary, because the neighbours can be worked out when needed. This is the wave of the maze router invented by C. Y. Lee in 1961, which routed circuit boards and chips for decades:</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+
+grid = ["........",
+        ".####...",
+        "....#.#.",
+        "..#...#."]
+
+def neighbours(r, c):
+    for r2, c2 in [(r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]:
+        if 0 &lt;= r2 &lt; len(grid) and 0 &lt;= c2 &lt; len(grid[0]) and grid[r2][c2] == ".":
+            yield r2, c2             # like return, but the loop goes on (P13)
+
+dist = {(2, 0): 0}
+queue = deque(dist)
+while queue:
+    r, c = queue.popleft()
+    for n in neighbours(r, c):
+        if n not in dist:
+            dist[n] = dist[r, c] + 1
+            queue.append(n)
+
+for r, row in enumerate(grid):
+    print("".join(f"{dist.get((r, c), ch):&gt;3}" for c, ch in enumerate(row)))</textarea></div>
+          <p>Each number is the length of the shortest wire from the 0. Find the routes yourself: from any square, step to a neighbour whose number is one less, and repeat.</p>
+          <div class="table-scroll"><table>
+            <tr><th></th><th>BFS</th><th>DFS</th></tr>
+            <tr><td>Waiting nodes are kept in</td><td>a queue (<code>deque</code>)</td><td>a stack (a <code>list</code>, or recursion)</td></tr>
+            <tr><td>Visits</td><td>nearest first</td><td>one path to its end, then back up</td></tr>
+            <tr><td>Finds shortest paths</td><td>yes, counted in steps</td><td>no</td></tr>
+            <tr><td>Use it for</td><td>distances, shortest routes</td><td>reachability, islands, cones, loops</td></tr>
+            <tr><td>Cost</td><td>O(nodes + edges)</td><td>O(nodes + edges)</td></tr>
+          </table></div>
+          <p>If edges have different lengths (a via costs more than a step along a wire), replace BFS's queue with the priority queue of P08 and always take out the node with the smallest total so far. That is <b>Dijkstra's algorithm</b>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="maze">
+          <h2>8. The maze router</h2>
+          <p>Draw blockages on the grid and route from S to T. Orange squares are waiting, blue ones have been visited, and the number is how many steps the search took to get there.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Maze router</h3><span class="live">LIVE</span></div>
+            <div class="py-maze"></div>
+          </div>
+          <p class="simnote">Route the <b>macros</b> map breadth-first, then depth-first, and compare the two wires. Depth-first does find a way, but look at it. On the <b>detour</b> map, see how far the breadth-first wave spreads the wrong way: it has no idea where T is. Real routers add a preference for squares nearer to the target, an improvement called <b>A*</b> ("A star"). On <b>no way</b>, the search can only be sure there is no route after visiting every square it can reach.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="topo">
+          <h2>9. Topological sort</h2>
+          <p>To simulate a block of logic, evaluate each gate <i>after</i> the gates that drive it. An order in which every edge goes forwards is a <b>topological order</b>. The same problem appears when <code>make</code> decides what to build first, and when a spreadsheet works out its cells.</p>
+          <p><b>Kahn's algorithm</b> finds one. Count the edges <i>into</i> each node. A node with none is ready, so put it in a queue. Take a ready node, add it to the order, and cross off its outgoing edges. Any node that loses its last incoming edge becomes ready:</p>
+          <div class="pyc" data-title="main.py"><textarea>from collections import deque
+
+drives = {"u4": ["u6"], "u1": ["u3", "u4"], "u6": [], "u3": ["u5"], "u2": ["u4"], "u5": ["u6"]}
+
+def topo_order(graph):
+    waiting = {g: 0 for g in graph}          # how many edges come into each gate
+    for g in graph:
+        for d in graph[g]:
+            waiting[d] += 1
+    ready = deque(g for g in graph if waiting[g] == 0)
+    order = []
+    while ready:
+        g = ready.popleft()
+        order.append(g)
+        for d in graph[g]:                   # g is done: cross off its edges
+            waiting[d] -= 1
+            if waiting[d] == 0:
+                ready.append(d)
+    return order
+
+print(topo_order(drives))</textarea></div>
+          <p>There can be several correct orders: u1 and u2 may come in either order, since neither drives the other. Like BFS, the cost is O(nodes + edges).</p>
+          <h3>Loops</h3>
+          <p>In a cycle every node waits for another, so none is ever ready. Kahn's algorithm stops early, and that is the test: <b>if the order is shorter than the graph, there is a cycle</b>. In logic this is a <b>combinational loop</b>, which every lint and synthesis tool reports as an error or a warning.</p>
+          <div class="pyc" data-title="main.py" data-predict='[&quot;[&#x27;u1&#x27;, &#x27;u2&#x27;, &#x27;u3&#x27;, &#x27;u4&#x27;]&quot;, &quot;[&#x27;u1&#x27;]&quot;, &quot;[]&quot;]' data-answer="1" data-q="Predict first: u2, u3 and u4 form a loop. What does Kahn&#x27;s algorithm manage to place?"><textarea>graph = {"u1": ["u2"], "u2": ["u3"], "u3": ["u4"], "u4": ["u2"]}
+waiting = {g: 0 for g in graph}
+for g in graph:
+    for d in graph[g]:
+        waiting[d] += 1
+ready, order = [g for g in graph if waiting[g] == 0], []
+while ready:
+    g = ready.pop()
+    order.append(g)
+    for d in graph[g]:
+        waiting[d] -= 1
+        if waiting[d] == 0:
+            ready.append(d)
+print(order)</textarea></div>
+          <p>Python's standard library has a topological sorter, <code>graphlib</code>, which names the loop for you. Note that it wants the arrows the other way round: for each node, the nodes that must come <i>before</i> it.</p>
+          <div class="pyc" data-title="broken_loop.py"><textarea>from graphlib import TopologicalSorter
+
+drivers = {"u3": ["u1"], "u4": ["u1", "u2"], "u5": ["u3"], "u6": ["u4", "u5"]}   # gate: what drives it
+print(list(TopologicalSorter(drivers).static_order()))
+
+drivers["u1"] = ["u6"]                       # feed the last gate back to the first
+print(list(TopologicalSorter(drivers).static_order()))</textarea></div>
+          <h3>Levels and the critical path</h3>
+          <p>Once the gates are in topological order, one pass along it answers the question every designer asks: how fast can this block go? The output of a gate is ready a gate delay after its <b>latest</b> input. By the time you get to a gate, its drivers are already done:</p>
+          <div class="pyc" data-title="sta.py"><textarea>from graphlib import TopologicalSorter
+
+drivers = {"u1": [], "u2": [], "u3": ["u1"], "u4": ["u1", "u2"], "u5": ["u3"], "u6": ["u4", "u5"]}
+delay = {"u1": 0.08, "u2": 0.21, "u3": 0.05, "u4": 0.12, "u5": 0.06, "u6": 0.10}     # ns
+
+arrival, latest = {}, {}
+for g in TopologicalSorter(drivers).static_order():
+    latest[g] = max(drivers[g], key=arrival.get, default=None)      # the driver that arrives last
+    arrival[g] = delay[g] + (arrival[latest[g]] if latest[g] else 0)
+    print(f"{g}  ready at {arrival[g]:.2f} ns")
+
+g = max(arrival, key=arrival.get)
+path = []
+while g:                                     # walk back along the latest drivers
+    path.append(g)
+    g = latest[g]
+print("critical path:", " -&gt; ".join(reversed(path)))</textarea></div>
+          <p>You have just written the core of a <b>static timing analyser</b>. Notice that the critical path is not the one with the most gates. u1, u3, u5, u6 has four gates, but u2, u4, u6 is slower. If you give every gate a delay of 1, the arrival time is the gate's <b>level</b>, which is what you will compute in the lab.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>10. Lab: levelise and route</h2>
+          <p>Two small EDA tools. In <code>levelize.py</code> you turn a netlist into a graph, sort it, and find each gate's level; <code>report.py</code>, which is finished, then uses your order to simulate a 4-bit adder on all 512 possible inputs. In <code>router.py</code> you write a maze router, and the report routes four nets on a small die with it. The checker tries your functions on hundreds of random netlists and mazes, and on a few big ones to make sure they are fast.</p>
+          <p><b>Files</b> (<a href="../labs/p10/p10_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p10lab" role="tablist"><button type="button" data-tab="t0" role="tab">levelize.py</button><button type="button" data-tab="t1" role="tab">router.py</button><button type="button" data-tab="t2" role="tab">netlist.py</button><button type="button" data-tab="t3" role="tab">report.py</button><button type="button" data-tab="t4" role="tab">check_p10.py</button></div>
+<div class="tabpanel" data-group="p10lab" data-tab="t0"><pre data-copy>"""levelize: treat a gate netlist as a graph. P10 lab, part 1.
+
+A netlist is a dictionary:  gate name -&gt; (type, [input nets], output net)
+A graph is a dictionary:    gate name -&gt; list of the gates it drives
+Check:  python3 check_p10.py
+"""
+from collections import deque
+
+
+def build_graph(gates):
+    """Return the graph of a netlist: every gate, and the list of gates that its output net goes into.
+    A gate that drives nothing gets []. A gate that uses the same net on two pins is listed once.
+
+    {"u1": ("INV", ["a"], "n"), "u2": ("NAND", ["n", "n"], "y")}  -&gt;  {"u1": ["u2"], "u2": []}
+    """
+    pass   # TODO: first a dict from each output net to the gate that drives it, then look at every input of every gate
+
+
+def topo_order(graph):
+    """Return the gates in an order where each gate comes after every gate that drives it.
+    If the graph has a loop there is no such order: return None. Do not use the graphlib module."""
+    pass   # TODO: Kahn's algorithm: count the arrows into each gate, start a queue with the gates that have none,
+           #       and lower the counts of the gates driven by each gate you take out
+
+
+def find_levels(gates):
+    """Return a dict of gate name -&gt; level, for a whole netlist. A gate fed only by primary inputs is
+    level 1; any other gate is one more than the highest level among the gates that drive it.
+    If the netlist has a loop, return None."""
+    pass   # TODO: use build_graph() and topo_order(), then go through the gates in that order
+
+
+def fanout_cone(graph, gate):
+    """Return the set of all gates that a change at this gate's output could reach, directly or through
+    other gates. (The gate itself is in the set only if it is part of a loop.)"""
+    pass   # TODO: depth-first search with a list as a stack (a chain of 20,000 gates is too deep for recursion)</pre></div>
+<div class="tabpanel" data-group="p10lab" data-tab="t1"><pre data-copy>"""router: find the shortest wire between two squares of a grid. P10 lab, part 2.
+
+A grid is a list of strings, "." for a free square; anything else ("#", or the letter of a
+wire already routed) is blocked. A square is (row, column).
+Check:  python3 check_p10.py
+"""
+from collections import deque
+
+
+def neighbours(grid, square):
+    """Return a list of the free squares directly above, below, left and right of this one (in any order)."""
+    pass   # TODO: up to four squares; leave out those off the grid (careful: row -1 is the LAST row) and those that are not "."
+
+
+def route(grid, start, goal):
+    """Return the squares of a shortest route from start to goal, both included, as a list of (row, column).
+    If there is no route, return []. start and goal are free squares."""
+    pass   # TODO: breadth-first search. Keep a dict came_from: square -&gt; the square you reached it from.
+           #       When you reach goal, follow came_from back to start and reverse.</pre></div>
+<div class="tabpanel" data-group="p10lab" data-tab="t2"><pre data-copy>"""netlist: the data for the P10 lab. Nothing to change here.
+
+A netlist is a dictionary:  gate name -&gt; (type, [input nets], output net)
+A net that no gate drives is a primary input: a pin of the block.
+"""
+
+# a 4-bit ripple-carry adder, a[3:0] + b[3:0] + c0 -&gt; c4 s[3:0], in the jumbled order a synthesis tool might write
+ADDER = {
+    "u17": ("OR",  ["g3", "p3"], "c4"),
+    "u4":  ("XOR", ["x2", "c2"], "s2"),
+    "u9":  ("AND", ["x1", "c1"], "p1"),
+    "u1":  ("XOR", ["a0", "b0"], "x0"),
+    "u12": ("OR",  ["g2", "p2"], "c3"),
+    "u6":  ("XOR", ["a3", "b3"], "x3"),
+    "u2":  ("XOR", ["x0", "c0"], "s0"),
+    "u15": ("AND", ["a3", "b3"], "g3"),
+    "u8":  ("AND", ["a1", "b1"], "g1"),
+    "u5":  ("XOR", ["a2", "b2"], "x2"),
+    "u20": ("AND", ["x0", "c0"], "p0"),
+    "u10": ("OR",  ["g1", "p1"], "c2"),
+    "u16": ("AND", ["x3", "c3"], "p3"),
+    "u3":  ("XOR", ["x1", "c1"], "s1"),
+    "u7":  ("XOR", ["x3", "c3"], "s3"),
+    "u18": ("OR",  ["g0", "p0"], "c1"),
+    "u11": ("AND", ["a2", "b2"], "g2"),
+    "u13": ("AND", ["x2", "c2"], "p2"),
+    "u19": ("AND", ["a0", "b0"], "g0"),
+    "u14": ("XOR", ["a1", "b1"], "x1"),
+}
+
+# two cross-coupled NAND gates: each one waits for the other, so there is no order to simulate them in
+LATCH = {
+    "n1": ("NAND", ["set_n", "qb"], "q"),
+    "n2": ("NAND", ["rst_n", "q"], "qb"),
+    "n3": ("AND",  ["q", "en"], "y"),
+}
+
+# one routing layer: "." is free, "#" is blocked (a macro, or a power strap)
+GRID = [
+    "........................",
+    "..####........####......",
+    "..####........####......",
+    "..####...##...####..##..",
+    ".........##.........##..",
+    "....##...##..####...##..",
+    "....##.......####.......",
+    "....##..............##..",
+    "....##..########....##..",
+    "........########........",
+]
+
+# net name -&gt; (start square, end square); a square is (row, column)
+NETS = {
+    "A": ((7, 3), (2, 13)),
+    "B": ((8, 0), (0, 9)),
+    "C": ((6, 6), (6, 23)),
+    "D": ((5, 1), (5, 17)),
+}</pre></div>
+<div class="tabpanel" data-group="p10lab" data-tab="t3"><pre data-copy>"""report: use levelize.py and router.py on the lab's adder and routing grid. Finished: nothing to change."""
+from collections import defaultdict
+
+from levelize import build_graph, fanout_cone, find_levels, topo_order
+from netlist import ADDER, GRID, LATCH, NETS
+from router import route
+
+LOGIC = {"AND": lambda a, b: a &amp; b, "OR": lambda a, b: a | b, "XOR": lambda a, b: a ^ b, "NAND": lambda a, b: 1 - (a &amp; b)}
+
+
+def add(order, a, b, c0):
+    """Simulate the adder: evaluate every gate once, in topological order."""
+    value = {"c0": c0}
+    for i in range(4):
+        value[f"a{i}"], value[f"b{i}"] = a &gt;&gt; i &amp; 1, b &gt;&gt; i &amp; 1
+    for g in order:
+        kind, ins, out = ADDER[g]
+        value[out] = LOGIC[kind](*[value[n] for n in ins])
+    return sum(value[f"s{i}"] &lt;&lt; i for i in range(4)) + (value["c4"] &lt;&lt; 4)
+
+
+print("LEVELS OF THE ADDER")
+levels = find_levels(ADDER)
+rows = defaultdict(list)
+for g, n in levels.items():
+    rows[n].append(f"{g}:{ADDER[g][2]}")
+for n in sorted(rows):
+    print(f"  level {n}:  " + "  ".join(sorted(rows[n])))
+print(f"  longest path: {max(levels.values())} gates")
+graph = build_graph(ADDER)
+print(f"  a change at u1 can reach {len(fanout_cone(graph, 'u1'))} of the other {len(graph) - 1} gates")
+
+order = topo_order(graph)
+wrong = [(a, b, c) for a in range(16) for b in range(16) for c in (0, 1) if add(order, a, b, c) != a + b + c]
+print(f"  simulated all 512 additions: {len(wrong)} wrong")
+print("  latch:", "combinational loop found" if find_levels(LATCH) is None else "no loop?")
+
+print("\nROUTING")
+
+
+def put(square, char):
+    r, c = square
+    grid[r] = grid[r][:c] + char + grid[r][c + 1:]
+
+
+grid = list(GRID)
+for name, pins in NETS.items():           # the pins of every net block the other nets
+    for square in pins:
+        put(square, name)
+for name, (start, goal) in NETS.items():
+    put(start, ".")                       # ... but not the net itself
+    put(goal, ".")
+    path = route(grid, start, goal)
+    print(f"  net {name}: " + (f"{len(path) - 1} squares long" if path else "NO ROUTE"))
+    for square in [start, goal] + path:   # a finished wire blocks the nets routed after it
+        put(square, name)
+print("\n".join("  " + row for row in grid))</pre></div>
+<div class="tabpanel" data-group="p10lab" data-tab="t4"><pre data-copy>"""Checker for the P10 lab: graphs and routing.
+
+    python3 check_p10.py            check levelize.py and router.py in this folder
+    python3 check_p10.py solution   check the reference solution
+"""
+import ast
+import copy
+import importlib.util
+import pathlib
+import random
+import subprocess
+import sys
+import time
+from collections import deque
+
+FOLDER = pathlib.Path(__file__).resolve().parent / (sys.argv[1] if len(sys.argv) &gt; 1 else "")
+ok = fail = 0
+
+
+def check(name, err):
+    """err is None if the check passed, or a message saying what is wrong."""
+    global ok, fail
+    ok += not err
+    fail += bool(err)
+    print(f"{'FAIL' if err else 'PASS'}  {name}" + (f"\n      {err}" if err else ""))
+    return not err
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+try:
+    L, R = load("levelize"), load("router")
+except Exception as e:
+    print(f"FAIL  a file does not load: {type(e).__name__}: {e}")
+    sys.exit(1)
+
+rng = random.Random(1010)
+
+
+class Wrong(Exception):
+    pass
+
+
+def show(x):
+    r = repr(x)
+    return r if len(r) &lt; 160 else r[:150] + " ..."
+
+
+def call(mod, fname, *args):
+    f = getattr(mod, fname, None)
+    if f is None:
+        raise Wrong(f"there is no function called {fname}")
+    before = copy.deepcopy(args)
+    text = f"{fname}({', '.join(show(a) for a in args)})"
+    try:
+        got = f(*args)
+    except RecursionError:
+        raise Wrong(f"{text}\n      stopped with a RecursionError: too deep for recursion, use a list as a stack")
+    except Exception as e:
+        raise Wrong(f"{text}\n      stopped with {type(e).__name__}: {e}")
+    if args != before:
+        raise Wrong(f"{text}\n      changed what it was given. Build new lists and dicts instead.")
+    return got, text
+
+
+def guard(test):
+    try:
+        test()
+    except Wrong as e:
+        return str(e)
+    return None
+
+
+def bad(text, got, want):
+    raise Wrong(f"{text}\n      returned {show(got)}, expected {show(want)}" + ("  (None means it returned nothing)" if got is None else ""))
+
+
+# ---- random netlists: gate k reads earlier gates or pins, then the gates are shuffled
+def netlist(n, loop=False):
+    gates = []
+    for k in range(n):
+        ins = []
+        for _ in range(rng.randint(1, 3)):
+            ins.append(f"w{rng.randrange(k)}" if k and rng.random() &lt; 0.65 else rng.choice(["a", "b", "c"]))
+        gates.append([f"u{k}", (rng.choice(["AND", "OR", "XOR"]), ins, f"w{k}")])
+    if loop and n &gt; 1:                       # send a later gate's output back to one it depends on
+        j = rng.randrange(n - 1)
+        for k in range(j + 1, n):
+            if f"w{j}" in gates[k][1][1]:
+                gates[j][1][1].append(f"w{k}")
+                break
+        else:
+            gates[j][1][1].append(f"w{j}")
+    rng.shuffle(gates)
+    return dict(gates)
+
+
+def ref_graph(gates):
+    return {g: [h for h in gates if gates[g][2] in gates[h][1]] for g in gates}
+
+
+def ref_level(gates):
+    driver = {v[2]: k for k, v in gates.items()}
+    memo = {}
+
+    def lev(g):
+        if g not in memo:
+            memo[g] = 1 + max((lev(driver[x]) for x in gates[g][1] if x in driver), default=0)
+        return memo[g]
+    return {g: lev(g) for g in gates}
+
+
+good = [netlist(rng.randint(0, 12)) for _ in range(150)]
+good.sort(key=len)
+loops = [netlist(rng.randint(2, 10), loop=True) for _ in range(60)]
+
+
+def t_build():
+    for g in good + loops:
+        got, text = call(L, "build_graph", g)
+        want = ref_graph(g)
+        if not isinstance(got, dict) or set(got) != set(want) or any(not isinstance(got[k], list) or sorted(got[k]) != sorted(want[k]) for k in want):
+            bad(text, got, want)
+
+
+def verify_order(got, text, graph):
+    if not isinstance(got, list):
+        bad(text, got, "a list of all the gates")
+    if sorted(got) != sorted(graph):
+        raise Wrong(f"{text}\n      returned {show(got)}: every gate must be there exactly once")
+    place = {g: i for i, g in enumerate(got)}
+    for g in graph:
+        for d in graph[g]:
+            if place[g] &gt; place[d]:
+                raise Wrong(f"{text}\n      returned {show(got)}, but {g} drives {d}, so {g} must come first")
+
+
+def t_topo():
+    for n in good:
+        g = ref_graph(n)
+        got, text = call(L, "topo_order", g)
+        verify_order(got, text, g)
+
+
+def none_for_loops(fname, args):
+    for a in args:
+        got, text = call(L, fname, a)
+        if got is not None:
+            raise Wrong(f"{text}\n      returned {show(got)}, but this netlist has a loop: expected None")
+
+
+def chain(n):
+    return {f"u{k}": [f"u{k + 1}"] if k &lt; n - 1 else [] for k in range(n)}
+
+
+def timed(limit, what, fn):
+    t0 = time.perf_counter()
+    got = fn()
+    t = time.perf_counter() - t0
+    if t &gt; limit:
+        raise Wrong(f"{what} took {t:.1f} s; it should take well under {limit} s. Are you searching a list with `in`, using pop(0), or visiting things twice?")
+    return got
+
+
+def t_topo_big():
+    g = chain(20000)
+    got, text = timed(2, "topo_order on a chain of 20,000 gates", lambda: call(L, "topo_order", g))
+    verify_order(got, text, g)
+
+
+def t_graphlib():
+    tree = ast.parse((FOLDER / "levelize.py").read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) else []
+        if "graphlib" in names:
+            raise Wrong("levelize.py imports graphlib: write the topological sort yourself")
+
+
+def t_levels():
+    for n in good:
+        got, text = call(L, "find_levels", n)
+        want = ref_level(n)
+        if got != want:
+            bad(text, got, want)
+
+
+def ref_cone(graph, g):
+    seen, todo = set(), list(graph[g])
+    while todo:
+        x = todo.pop()
+        if x not in seen:
+            seen.add(x)
+            todo += graph[x]
+    return seen
+
+
+def t_cone():
+    for n in good + loops:
+        g = ref_graph(n)
+        for gate in g:
+            got, text = call(L, "fanout_cone", g, gate)
+            want = ref_cone(g, gate)
+            if got != want:
+                bad(text, got, want)
+
+
+def t_cone_big():
+    g = chain(20000)
+    got, _ = timed(2, "fanout_cone on a chain of 20,000 gates", lambda: call(L, "fanout_cone", g, "u0"))
+    if got != set(g) - {"u0"}:
+        raise Wrong("fanout_cone of the first gate of a chain of 20,000 should hold the other 19,999")
+
+
+def grid_of(h, w, blocked):
+    return ["".join("#" if rng.random() &lt; blocked else "." for _ in range(w)) for _ in range(h)]
+
+
+def ref_next(grid, sq):
+    r, c = sq
+    return [(a, b) for a, b in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)) if 0 &lt;= a &lt; len(grid) and 0 &lt;= b &lt; len(grid[0]) and grid[a][b] == "."]
+
+
+def ref_dist(grid, start):
+    dist, q = {start: 0}, deque([start])
+    while q:
+        s = q.popleft()
+        for n in ref_next(grid, s):
+            if n not in dist:
+                dist[n] = dist[s] + 1
+                q.append(n)
+    return dist
+
+
+def t_next():
+    for _ in range(60):
+        grid = grid_of(rng.randint(1, 5), rng.randint(1, 6), 0.3)
+        for r in range(len(grid)):
+            for c in range(len(grid[0])):
+                got, text = call(R, "neighbours", grid, (r, c))
+                want = ref_next(grid, (r, c))
+                if not isinstance(got, list) or sorted(got) != sorted(want):
+                    bad(text, got, want)
+
+
+def verify_path(got, text, grid, start, goal, dist):
+    if not isinstance(got, list):
+        bad(text, got, "a list of squares")
+    want = dist + 1
+    if not got or got[0] != start or got[-1] != goal:
+        raise Wrong(f"{text}\n      returned {show(got)}: a route must begin with {start} and end with {goal}")
+    for a, b in zip(got, got[1:]):
+        if b not in ref_next(grid, a):
+            raise Wrong(f"{text}\n      steps from {a} to {b}, which is not a free neighbouring square")
+    if len(got) != want:
+        raise Wrong(f"{text}\n      returned a route of {len(got)} squares; the shortest has {want}. Use a queue (popleft), and mark a square when you first reach it")
+
+
+def route_cases():
+    for _ in range(300):
+        grid = grid_of(rng.randint(1, 8), rng.randint(2, 10), rng.choice([0, 0.2, 0.35]))
+        free = [(r, c) for r, row in enumerate(grid) for c, x in enumerate(row) if x == "."]
+        if free:
+            yield grid, rng.choice(free), rng.choice(free)
+
+
+cases = list(route_cases())
+cases.sort(key=lambda x: len(x[0]) * len(x[0][0]))
+
+
+def t_route():
+    for grid, s, g in cases:
+        d = ref_dist(grid, s)
+        if g in d:
+            got, text = call(R, "route", grid, s, g)
+            verify_path(got, text, grid, s, g, d[g])
+
+
+def t_none():
+    for grid, s, g in cases:
+        if g not in ref_dist(grid, s):
+            got, text = call(R, "route", grid, s, g)
+            if got != []:
+                bad(text, got, [])
+
+
+def t_route_big():
+    grid = ["." * 150] * 150
+    got, text = timed(3, "route across an empty 150 x 150 grid", lambda: call(R, "route", grid, (0, 0), (149, 149)))
+    verify_path(got, text, grid, (0, 0), (149, 149), 298)
+
+
+def t_report():
+    try:
+        p = subprocess.run([sys.executable, "report.py"], cwd=FOLDER, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        raise Wrong("still running after 30 seconds")
+    if p.stderr:
+        raise Wrong(p.stderr.strip().splitlines()[-1])
+    for s in ("longest path: 9 gates", "512 additions: 0 wrong", "combinational loop found", "ROUTING"):
+        if s not in p.stdout:
+            raise Wrong(f"the report should say {s!r}")
+
+
+check(f"build_graph ({len(good + loops)} netlists)", guard(t_build))
+topo = check(f"topo_order ({len(good)} netlists)", guard(t_topo))
+check("topo_order finds loops", guard(lambda: none_for_loops("topo_order", [ref_graph(n) for n in loops])) if topo else "get topo_order right first")
+check("topo_order is fast (20,000 gates)", guard(t_topo_big) if topo else "get topo_order right first")
+check("levelize.py does not use graphlib", guard(t_graphlib))
+lev = check(f"find_levels ({len(good)} netlists)", guard(t_levels))
+check("find_levels finds loops", guard(lambda: none_for_loops("find_levels", loops)) if lev else "get find_levels right first")
+check("fanout_cone (every gate of every netlist)", guard(t_cone))
+check("fanout_cone goes deep (20,000 gates)", guard(t_cone_big))
+check("neighbours (60 grids)", guard(t_next))
+rt = check("route finds a shortest route", guard(t_route))
+check("route returns [] when there is none", guard(t_none))
+check("route is fast (150 x 150 grid)", guard(t_route_big) if rt else "get route right first")
+check("report.py runs", guard(t_report))
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p10s1" data-key="p10-s1"><label for="p10s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p10
+python3 check_p10.py</pre>
+<pre class="mini">FAIL  build_graph (210 netlists)
+      build_graph({})
+      returned None, expected {}  (None means it returned nothing)
+FAIL  topo_order (150 netlists)
+      topo_order({})
+      returned None, expected 'a list of all the gates'  (None means it returned nothing)
+...
+1 passed, 13 failed</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="p10s2" data-key="p10-s2"><label for="p10s2">Write levelize.py, one function at a time, checking after each</label></div>
+          <div class="step-body"><p>Go from top to bottom, since <code>find_levels()</code> uses the two functions above it. Sections 6, 7 and 9 have examples of most of what you need. If <code>build_graph</code> fails, look for a gate that reads the same net twice. For the levels, start every gate at 1; then, in topological order, push each gate's level on to the gates it drives. If <code>fanout_cone</code> fails on 20,000 gates, it is recursive: use a stack.</p></div>
+          <div class="step"><input type="checkbox" id="p10s3" data-key="p10-s3"><label for="p10s3">Write router.py, then run the report</label></div>
+          <div class="step-body"><p>Beware of Python's negative indexes. <code>grid[-1]</code> is not an error but the <i>last</i> row, so a router that forgets to test <code>r &gt;= 0</code> sends wires off the top of the die and in again at the bottom.</p>
+<pre data-copy>python3 check_p10.py
+python3 report.py</pre>
+<pre class="mini">PASS  build_graph (210 netlists)
+...
+PASS  report.py runs
+
+14 passed, 0 failed
+
+LEVELS OF THE ADDER
+  level 1:  u11:g2  u14:x1  u15:g3  u19:g0  u1:x0  u5:x2  u6:x3  u8:g1
+  level 2:  u20:p0  u2:s0
+  level 3:  u18:c1
+  level 4:  u3:s1  u9:p1
+  level 5:  u10:c2
+  level 6:  u13:p2  u4:s2
+  level 7:  u12:c3
+  level 8:  u16:p3  u7:s3
+  level 9:  u17:c4
+  longest path: 9 gates
+  a change at u1 can reach 12 of the other 19 gates
+  simulated all 512 additions: 0 wrong
+  latch: combinational loop found
+
+ROUTING
+  net A: 15 squares long
+  net B: 17 squares long
+  net C: 19 squares long
+  net D: NO ROUTE
+  BBBBBBBBBB..............
+  B.####........####......
+  B.####AAAAAAAA####......
+  B.####A..##...####..##..
+  B..AAAA..##.........##..
+  BD.A##...##..####D..##..
+  B..A##C......####CCCCCCC
+  B..A##CCCCCCCCCCCC..##..
+  B...##..########....##..
+  ........########........</pre>
+            <p>Read the levels. Each carry (c1, c2, c3, c4) waits for the one before, two levels at a time, which is why this is called a <b>ripple-carry</b> adder, and why wide adders use something cleverer. Then look at the routing: net D has no route, because the wires drawn before it fence it in. The router is not at fault, since each wire was as short as it could be <i>when it was drawn</i>. Deciding the order is the hard part of routing.</p>
+            <details><summary>Reference solutions (after you have tried)</summary><pre>"""levelize: treat a gate netlist as a graph. P10 lab, reference solution."""
+from collections import deque
+
+
+def build_graph(gates):
+    driver = {out: name for name, (kind, ins, out) in gates.items()}
+    graph = {name: [] for name in gates}
+    for name, (kind, ins, out) in gates.items():
+        for net in ins:
+            if net in driver and name not in graph[driver[net]]:
+                graph[driver[net]].append(name)
+    return graph
+
+
+def topo_order(graph):
+    waiting = {g: 0 for g in graph}            # arrows into each gate, from gates not yet placed
+    for g in graph:
+        for d in graph[g]:
+            waiting[d] += 1
+    ready = deque(g for g in graph if waiting[g] == 0)
+    order = []
+    while ready:
+        g = ready.popleft()
+        order.append(g)
+        for d in graph[g]:
+            waiting[d] -= 1
+            if waiting[d] == 0:
+                ready.append(d)
+    return order if len(order) == len(graph) else None
+
+
+def find_levels(gates):
+    graph = build_graph(gates)
+    order = topo_order(graph)
+    if order is None:
+        return None
+    level = {g: 1 for g in graph}
+    for g in order:                            # level[g] is final by the time g's turn comes
+        for d in graph[g]:
+            level[d] = max(level[d], level[g] + 1)
+    return level
+
+
+def fanout_cone(graph, gate):
+    seen = set()
+    stack = list(graph[gate])
+    while stack:
+        g = stack.pop()
+        if g not in seen:
+            seen.add(g)
+            stack.extend(graph[g])
+    return seen</pre><pre>"""router: find the shortest wire between two squares of a grid. P10 lab, reference solution."""
+from collections import deque
+
+
+def neighbours(grid, square):
+    r, c = square
+    out = []
+    for r2, c2 in [(r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]:
+        if 0 &lt;= r2 &lt; len(grid) and 0 &lt;= c2 &lt; len(grid[r2]) and grid[r2][c2] == ".":
+            out.append((r2, c2))
+    return out
+
+
+def route(grid, start, goal):
+    came_from = {start: None}                  # also the set of squares seen
+    queue = deque([start])
+    while queue:
+        sq = queue.popleft()
+        if sq == goal:
+            path = []
+            while sq is not None:
+                path.append(sq)
+                sq = came_from[sq]
+            return path[::-1]
+        for n in neighbours(grid, sq):
+            if n not in came_from:
+                came_from[n] = sq
+                queue.append(n)
+    return []</pre></details>
+          </div>
+          <h3>Tasks to submit</h3>
+          <ol>
+            <li>Your <code>levelize.py</code> and <code>router.py</code>, a screenshot of the checker reporting <b>14 passed</b>, and the output of <code>report.py</code>.</li>
+            <li>Change the order of the nets in <code>netlist.py</code> until all four can be routed. How many of the 24 orders work? (Let a program try them: <code>itertools.permutations</code>.) Which working order uses the least wire?</li>
+            <li>Extend <code>ADDER</code> to 8 bits, generating its gates with a loop rather than typing them. How many levels deep is it? Write a formula for n bits, n ≥ 1, and check it for 16.</li>
+            <li>Write <code>find_loop(graph)</code>, which returns the gates of one loop in order, or <code>[]</code> if there is none. For <code>LATCH</code> it should give n1 and n2 but not n3.</li>
+            <li>Draw the graph of the adder with Graphviz: print a line <code>"u1" -&gt; "u2";</code> for each edge between <code>digraph {</code> and <code>}</code>, and run <code>dot -Tsvg</code> on it.</li>
+            <li>Clear Arcade levels 2-13, 2-14 and 2-15, and finish World 2.</li>
+          </ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>11. Arcade: the Maze Router</h2>
+          <p>The last three levels of Wafer Works. In 2-13 you follow a scan chain from flip-flop to flip-flop, and on one hidden die it runs in a circle. In 2-14 you find the depth of a block of logic; one hidden block defeats any program that works out the same gate twice. 2-15 is the world boss: connect two pins around the blockages with the shortest possible wire, on six different dies, one of which cannot be routed at all.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=2-13" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-13</span><span class="py-badge">Play</span></div><h4>Scan chain</h4><p class="py-line">follow a linked list, and find what it misses</p></a><a class="panel py-card" href="arcade.html?level=2-14" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-14</span><span class="py-badge">Play</span></div><h4>Levelise</h4><p class="py-line">how many gates deep is the logic?</p></a><a class="panel py-card" href="arcade.html?level=2-15" style="border-top-color:#3776ab"><div class="py-card-top"><span class="py-num" style="color:#3776ab">Level 2-15</span><span class="py-badge">Boss</span></div><h4>Maze Router</h4><p class="py-line">breadth-first search around the blockages</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=2-13">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>12. Check yourself</h2>
+          <details><summary>1. After <code>q = p</code>, what is the difference between <code>q.value = 5</code> and <code>q = Node(5)</code>?</summary><p>The first changes the node that both names refer to, so <code>p.value</code> is 5 too. The second makes a new node and moves the name <code>q</code> to it; <code>p</code>'s node is unchanged.</p></details>
+          <details><summary>2. Your program stops with <code>'NoneType' object has no attribute 'next'</code>. What happened?</summary><p>You followed an arrow that was <code>None</code>: usually you walked past the end of a linked list. Test <code>is not None</code> before following it.</p></details>
+          <details><summary>3. How many arrows change when you insert a node in the middle of a linked list? How many items move when you insert in the middle of a Python list?</summary><p>Two arrows (the new node's, and the one of the node before it). In a Python list every item after the place moves along by one.</p></details>
+          <details><summary>4. Why is <code>xs[500]</code> fast for a list and slow for a linked list?</summary><p>A list works out where item 500 is in one step. A linked list must be walked from the head, 500 arrows.</p></details>
+          <details><summary>5. What is the rule of a binary search tree?</summary><p>For every node, all keys in its left subtree are smaller, and all keys in its right subtree are bigger. (The whole subtree, not just the child.)</p></details>
+          <details><summary>6. In which order does in-order traversal visit a BST's keys?</summary><p>Sorted, smallest first.</p></details>
+          <details><summary>7. You insert 1, 2, 3, ..., 1000 into a BST in that order. How tall is it, and how many comparisons may a search need?</summary><p>1000 levels and up to 1000 comparisons: every key goes to the right, so the tree is really a linked list.</p></details>
+          <details><summary>8. Which key takes the place of a deleted BST node that has two children?</summary><p>The smallest key of its right subtree. (The biggest key of its left subtree would do as well.)</p></details>
+          <details><summary>9. How do you store a graph in Python, and why not as an n × n matrix?</summary><p>As an adjacency list: a dict from each node to its neighbours. A matrix needs n² entries however few edges there are.</p></details>
+          <details><summary>10. Why must a graph search remember which nodes it has seen?</summary><p>There may be a cycle, and it would go round for ever. Even without one, nodes reached by several paths would be visited many times.</p></details>
+          <details><summary>11. You want the shortest route through a maze. BFS or DFS, and why?</summary><p>BFS. It visits nodes nearest first, so it first reaches the goal by a shortest route. DFS returns the first route it stumbles on.</p></details>
+          <details><summary>12. What single change turns a BFS program into a depth-first one?</summary><p>Take out the newest waiting node instead of the oldest: <code>pop()</code> instead of <code>popleft()</code>.</p></details>
+          <details><summary>13. What does a topological order of a netlist guarantee? When does none exist?</summary><p>Each gate comes after all the gates that drive it. None exists when the graph has a cycle: a combinational loop.</p></details>
+          <details><summary>14. Kahn's algorithm placed 17 of 20 gates. What do you know about the other three?</summary><p>Each is part of a loop, or comes after one (it is driven, directly or not, by a gate in a loop).</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p09-search-sort-recursion.html"><small>← Previous</small>P09 · Searching, sorting and recursion</a>
+            <a class="panel" href="index.html#p11" style="text-align:right"><small>Next →</small>P11 · Files and exceptions (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P10 · Linked lists, trees and graphs · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/treex.js"></script>
+  <script src="../assets/py/mazex.js"></script>
+</body>
+</html>

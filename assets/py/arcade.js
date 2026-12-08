@@ -85,7 +85,7 @@
   // after the program: report the variables the checks look at
   function teardown(L) {
     var names = [];
-    (L.checks || []).forEach(function (c) { if (c.t === "var" && names.indexOf(c.name) < 0) names.push(c.name); });
+    (L.checks || []).forEach(function (c) { if ((c.t === "var" || c.t === "route") && names.indexOf(c.name) < 0) names.push(c.name); });
     return names.map(function (n) {
       return "_v = globals().get(" + JSON.stringify(n) + ", '__missing__')\n_emit('var', " + JSON.stringify(n) + ", _v if isinstance(_v, (int, float, str, bool)) else repr(_v))";
     }).join("\n");
@@ -567,6 +567,98 @@
     return b;
   }
 
+  // World 2, P10. Python source for lists, tuples, strings and None, read as JSON.
+  function pyjson(x) {
+    try { return JSON.parse(String(x).replace(/'/g, '"').replace(/\(/g, "[").replace(/,?\)/g, "]").replace(/\bNone\b/g, "null")); } catch (e) { return null; }
+  }
+  // what is wrong with a route through the maze of variant v, or "" if it is right (len: the shortest, -1 for none)
+  function routeFault(got, v, len, name) {
+    if (got === undefined || got === "__missing__") return "Store the route in a variable called " + name + ".";
+    var p = pyjson(got), grid = pyjson(v.grid), s = pyjson(v.start), t = pyjson(v.goal);
+    if (!Array.isArray(p) || p.some(function (q) { return !Array.isArray(q) || q.length !== 2; })) return name + " must be a list of (row, column) squares.";
+    function eq(a, b) { return a[0] === b[0] && a[1] === b[1]; }
+    if (len < 0) return p.length ? "There is no route on this die, so " + name + " must be an empty list." : "";
+    if (!p.length) return name + " is empty, but there is a route.";
+    if (!eq(p[0], s) || !eq(p[p.length - 1], t)) return name + " must begin at start and end at goal; yours goes from (" + p[0].join(", ") + ") to (" + p[p.length - 1].join(", ") + ").";
+    for (var i = 0; i < p.length; i++) {
+      if (!grid[p[i][0]] || grid[p[i][0]][p[i][1]] !== ".") return name + " goes through (" + p[i].join(", ") + "), which is blocked or off the die.";
+      if (i && Math.abs(p[i][0] - p[i - 1][0]) + Math.abs(p[i][1] - p[i - 1][1]) !== 1) return name + " jumps from (" + p[i - 1].join(", ") + ") to (" + p[i].join(", ") + "): move one square up, down, left or right.";
+    }
+    return p.length - 1 > len ? name + " takes " + (p.length - 1) + " steps, but the shortest takes " + len + ". Breadth-first search (a queue) finds it." : "";
+  }
+
+  // a graph: the nodes of L.list (a dict of name -> name or None, or name -> list of the names that drive it) on an oval,
+  // with arrows. A list answer L.show is marked on it, numbered if L.rank; green: right, red: wrong, yellow: missed.
+  function GraphBoard(host) {
+    var b = {}, L, want, res, svg;
+    b.draw = function (lv, v) {
+      L = lv; want = expectedOf(L, L.show, 0);
+      var g = pyjson(v[L.list]) || {}, names = Object.keys(g), W = 560, H = 330, at = {}, lines = "", nodes = "";
+      names.forEach(function (n, i) { var a = 2 * Math.PI * i / names.length - Math.PI / 2; at[n] = [W / 2 + 225 * Math.cos(a), H / 2 + 128 * Math.sin(a)]; });
+      function arrow(a, c) {
+        if (!at[a] || !at[c]) return;
+        var dx = at[c][0] - at[a][0], dy = at[c][1] - at[a][1], d = Math.hypot(dx, dy) || 1, cut = Math.min(36 / Math.abs(dx || 0.01), 21 / Math.abs(dy || 0.01));
+        lines += '<line x1="' + at[a][0] + '" y1="' + at[a][1] + '" x2="' + (at[c][0] - dx * cut) + '" y2="' + (at[c][1] - dy * cut) + '" marker-end="url(#pa-ah)"/>';
+      }
+      names.forEach(function (n) { if (Array.isArray(g[n])) g[n].forEach(function (d) { arrow(d, n); }); else if (g[n] != null) arrow(n, g[n]); });
+      names.forEach(function (n) {
+        var x = at[n][0], y = at[n][1];
+        nodes += '<g class="pa-gn' + (pyval(v.first) === n ? " first" : "") + '" data-n="' + esc(n) + '"><rect x="' + (x - 31) + '" y="' + (y - 16) + '" width="62" height="32" rx="7"/><text x="' + x + '" y="' + (y + 5) + '">' + esc(n) + '</text><text class="rk" x="' + (x + 40) + '" y="' + (y - 9) + '"></text></g>';
+      });
+      host.innerHTML = '<svg class="pa-graph" viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="A graph: ' + names.length + ' named boxes joined by arrows"><defs><marker id="pa-ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z"/></marker></defs>' + lines + nodes + "</svg>" +
+        '<div class="pa-diecap"><span>' + names.length + (v.first ? " flip-flops · first = " + esc(v.first) : " gates · an arrow runs from a gate to one it drives") + '</span><span class="pa-dieres"></span></div>';
+      svg = host.querySelector("svg"); res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () {
+      res.textContent = ""; res.className = "pa-dieres";
+      [].forEach.call(svg.querySelectorAll(".pa-gn"), function (e) { e.classList.remove("mk-ok", "mk-bad", "mk-miss"); e.querySelector(".rk").textContent = ""; });
+    };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var v = ev[2], got = pyjson(v), should = pyjson(want) || [];
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + (v === want ? " is right" : " is not right yet");
+      res.className = "pa-dieres " + (v === want ? "ok" : "bad");
+      if (!Array.isArray(got)) return;
+      [].forEach.call(svg.querySelectorAll(".pa-gn"), function (e) {
+        var n = e.dataset.n, mine = got.indexOf(n), right = should.indexOf(n), cls = mine >= 0 ? (L.rank ? mine === right : right >= 0) ? "mk-ok" : "mk-bad" : right >= 0 ? "mk-miss" : "";
+        if (cls) e.classList.add(cls);
+        if (L.rank && mine >= 0) e.querySelector(".rk").textContent = mine + 1;
+      });
+    };
+    return b;
+  }
+
+  // the maze router: a grid of "." and "#", S and T, and the learner's path drawn on it as a wire
+  function MazeBoard(host) {
+    var b = {}, L, v0, want, res, wire, C = 34;
+    function xy(q) { return (q[1] * C + C / 2) + "," + (q[0] * C + C / 2); }
+    b.draw = function (lv, v) {
+      L = lv; v0 = v; want = expectedOf(L, "length", 0);
+      var g = pyjson(v.grid), s = pyjson(v.start), t = pyjson(v.goal), W = g[0].length * C, H = g.length * C, h = "";
+      g.forEach(function (row, r) { row.split("").forEach(function (x, c) { h += '<rect class="' + (x === "." ? "f" : "b") + '" x="' + (c * C + 1) + '" y="' + (r * C + 1) + '" width="' + (C - 2) + '" height="' + (C - 2) + '"/>'; }); });
+      function pin(q, n) { return '<rect class="pin" x="' + (q[1] * C + 5) + '" y="' + (q[0] * C + 5) + '" width="' + (C - 10) + '" height="' + (C - 10) + '" rx="4"/><text x="' + (q[1] * C + C / 2) + '" y="' + (q[0] * C + C / 2 + 6) + '">' + n + "</text>"; }
+      host.innerHTML = '<svg class="pa-maze" viewBox="-4 -4 ' + (W + 8) + " " + (H + 8) + '" width="100%" role="img" aria-label="The routing grid, with the start pin S, the goal pin T and blocked squares">' + h + '<polyline points="" pathLength="100"/>' + pin(s, "S") + pin(t, "T") + "</svg>" +
+        '<div class="pa-diecap"><span>' + g.length + " rows × " + g[0].length + " columns · start = " + esc(v.start) + " · goal = " + esc(v.goal) + '</span><span class="pa-dieres"></span></div>';
+      wire = host.querySelector("polyline"); res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; wire.setAttribute("points", ""); wire.setAttribute("class", ""); };
+    b.apply = function (ev) {
+      if (ev[0] !== "var") return;
+      var v = ev[2];
+      if (ev[1] === "length") {
+        res.textContent = v === "__missing__" ? "no variable length yet" : "length = " + v;
+        res.className = "pa-dieres " + (v === want ? "ok" : "bad");
+      }
+      if (ev[1] === "path") {
+        var p = pyjson(v);
+        if (!Array.isArray(p) || !p.every(function (q) { return Array.isArray(q) && q.length === 2; })) return;
+        wire.setAttribute("points", p.map(xy).join(" "));
+        wire.setAttribute("class", routeFault(v, v0, want, "path") ? "bad" : "ok");
+      }
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -663,7 +755,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
@@ -775,6 +867,7 @@
           if (got === "__missing__" || got === undefined) fails.push("Store the answer in a variable called " + c.name + ".");
           else if (!same(got, want2)) fails.push(c.name + " is " + show(got) + ", but it should be " + show(want2) + (c.why ? ". " + c.why : "."));
         }
+        if (c.t === "route") { var why = routeFault(vars[c.name], vs[Math.min(vi, vs.length - 1)], expected(L, c.length, vi), c.name); if (why) fails.push(why); }
         if (c.t === "src" && !new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "nosrc" && new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "pads") {
