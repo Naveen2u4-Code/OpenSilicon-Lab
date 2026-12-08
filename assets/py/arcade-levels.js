@@ -14,6 +14,8 @@
    place; L.post shows each write) or "tree" (a nested design dict). L.post is Python run after the variables are set.
    kind "graph" (World 2, P10): L.list names a dict of node -> next node or None, or node -> list of its drivers; L.show is a
    list of nodes marked on it. kind "maze" (P10): grid, start, goal, and a check {t:"route", name, length}: any shortest path.
+   kind "files" (World 3, P11): a variant's "$files" {name: text} are in the program's folder; L.show is a variable shown
+   under them; a check {t:"json", name, values} compares a JSON file the program must write.
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -330,7 +332,35 @@ window.ARCADE = {
       checks: [{ t: "var", name: "length", values: [14, 19, -1, 21, 22, 6], why: "The shortest route's number of steps (one less than the number of squares in path), or -1 if there is no route." },
         { t: "route", name: "path", length: "length" },
         { t: "printed", text: "{length}" }],
-      hint: "came = {start: None} and q = deque([start]). While q: r, c = q.popleft(); for each of the four neighbours that is on the grid, is \".\" and is not in came: came[it] = (r, c) and append it to q. Afterwards, if goal is in came, follow came back from goal to None, collecting squares, and reverse the list. length = len(path) - 1 is right even when path is empty." }
+      hint: "came = {start: None} and q = deque([start]). While q: r, c = q.popleft(); for each of the four neighbours that is on the grid, is \".\" and is not in came: came[it] = (r, c) and append it to q. Afterwards, if goal is in came, follow came back from goal to None, collecting squares, and reverse the list. length = len(path) - 1 is right even when path is empty." },
+
+    { id: "3-1", world: 3, lesson: 11, title: "Log miner", kind: "files", show: "times",
+      brief: "Ground floor of the Tape-out Tower. A simulation has left its log in a file called <code>sim.log</code>. Each line has a kind of message, a time in ns and some text. Open the file, and put the times of the <code>ERROR</code> messages, as integers, in a list <code>times</code>. Only lines whose <b>first word</b> is exactly <code>ERROR</code> count. Then print <code>3 errors</code> (with the right number). Hidden tests use other logs; some have blank lines.",
+      variants: [{"$files": {"sim.log": "INFO 0 reset released\nINFO 120 first write\nERROR 340 fifo overflow\nINFO 350 no ERROR for a while\nERROR 910 bad parity on byte 7\nWARN 915 retry\nERROR 1200 timeout\nINFO 1300 done\n"}}, {"$files": {"sim.log": "INFO 0 reset released\n\nINFO 55 looking for an ERROR\nWARN 60 ERROR 70 was expected here\nINFO 80 done\n"}}, {"$files": {"sim.log": "ERROR 5 clock stopped"}}, {"$files": {"sim.log": "INFO 0 start\nERRORS so far: 0\nERROR 42 x on the bus\nERRORS so far: 1\n\nERROR 42 x on the bus\nERRORS so far: 2\n"}}],
+      start: "# The file sim.log is in the same folder as your program.\n",
+      par: 6,
+      checks: [{ t: "var", name: "times", values: ["[340, 910, 1200]", "[]", "[5]", "[42, 42]"], why: "Take the second word of each line that starts with ERROR and a space, and make it an int." },
+        { t: "expect", name: "n", values: [3, 0, 1, 2] }, { t: "printed", text: "{n} errors" }],
+      hint: "times = [], then: with open(\"sim.log\") as f: and, indented under it, for line in f:. If line.startswith(\"ERROR \"), with a space after the R, then append int(line.split()[1]). At the end, print(len(times), \"errors\")." },
+
+    { id: "3-2", world: 3, lesson: 11, title: "Broken meter", kind: "files", show: "mean",
+      brief: "First floor. A voltmeter writes one reading on each line of <code>readings.txt</code>, but it is faulty, and some lines hold rubbish instead of a number. Put the mean of the good readings, rounded to 3 decimal places, in <code>mean</code>, or 0 if there are none. Put the number of lines that <code>float()</code> cannot read in <code>bad</code> (a blank line is one of them). Then print <code>3 bad readings</code>. Do not guess which lines are rubbish: try each one, and catch the <code>ValueError</code>.",
+      variants: [{"$files": {"readings.txt": "1.82\n1.79\nERR\n1.80\n\n1.85\nover\n1.81\n"}}, {"$files": {"readings.txt": "3.3\n3.3\n"}}, {"$files": {"readings.txt": "--\nERR\n"}}, {"$files": {"readings.txt": "-0.5\n1e-3\n2,5\n0.25\n1.2 V\n"}}],
+      start: "# The file readings.txt is in the same folder as your program.\n",
+      par: 10,
+      checks: [{ t: "src", re: "except\\s*\\(?\\s*ValueError", msg: "Catch the error by name: except ValueError. A bare except would hide your own mistakes as well." },
+        { t: "var", name: "mean", values: [1.814, 3.3, 0, -0.083], why: "The sum of the good readings divided by how many there are, rounded with round(x, 3); 0 if there are none." },
+        { t: "var", name: "bad", values: [3, 0, 2, 2], why: "Add 1 each time float(line) raises ValueError." },
+        { t: "printed", text: "{bad} bad readings" }],
+      hint: "Keep a list good and a counter bad. For each line: try: good.append(float(line)), then except ValueError: bad += 1. Afterwards mean = round(sum(good) / len(good), 3) if good else 0." },
+
+    { id: "3-3", world: 3, lesson: 11, title: "Paper trail", kind: "files", show: "",
+      brief: "Second floor. The regression writes <code>results.csv</code>, with a header line naming the columns; the manager wants JSON. Write a file <code>summary.json</code> holding an object with two keys: <code>\"tests\"</code>, the number of rows, and <code>\"failed\"</code>, a list of the <code>test</code> names whose <code>status</code> is <code>FAIL</code>, in file order. Beware: a test's name may contain a comma, and the columns may be in another order. If there is no <code>results.csv</code> at all, do not crash: write a summary with 0 tests and no failures.",
+      variants: [{"$files": {"results.csv": "test,status,ms\nsmoke,PASS,12\n\"fifo, full\",FAIL,212\nuart_tx,PASS,41\n\"spi, mode 3\",FAIL,57\n"}}, {"$files": {"results.csv": "test,status,ms\n"}}, {"$files": {}}, {"$files": {"results.csv": "ms,status,test\n9,FAIL,FAIL_safe\n7,PASS,\"a, b, FAIL\"\n"}}],
+      start: "import csv, json\n",
+      par: 9,
+      checks: [{ t: "json", name: "summary.json", values: [{"tests": 4, "failed": ["fifo, full", "spi, mode 3"]}, {"tests": 0, "failed": []}, {"tests": 0, "failed": []}, {"tests": 2, "failed": ["FAIL_safe"]}] }],
+      hint: "In a try: with open(\"results.csv\", newline=\"\") as f: rows = list(csv.DictReader(f)). Then except FileNotFoundError: rows = []. Each row is a dict, so row[\"status\"] works whatever the column order. Finally, with open(\"summary.json\", \"w\") as f: json.dump({...}, f)." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

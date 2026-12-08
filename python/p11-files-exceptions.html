@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P11 · Files and exceptions · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P11 of Python for chip engineers: reading and writing files, file modes, CSV and JSON, pathlib, try/except/else/finally, raising your own exceptions and __name__. Runnable code with real files, a file explorer, an exception tracer, a lab with a checker, and Arcade levels 3-1 to 3-3.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p11-files-exceptions.html" class="active">P11</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P11 Files and exceptions</div>
+      <h1>P11 · Files and exceptions</h1>
+      <p class="lede">Phase 3 is about real programs, and real programs live in an untidy world. Their data is in <b>files</b>, and things go wrong: a file is missing, a line is garbled, a user types nonsense. This lesson shows how to read and write files of every common kind, and how to use <b>exceptions</b> to write programs that carry on sensibly when something fails.</p>
+      <div class="tagline">
+        <span>Phase 3 · Writing real programs</span><span>24 runnable examples</span><span>File explorer</span><span>Exception tracer</span><span>Lab with a checker</span><span>Arcade levels 3-1 to 3-3</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#files">Opening a file</a></li>
+          <li><a href="#reading">Reading</a></li>
+          <li><a href="#writing">Writing and modes</a></li>
+          <li><a href="#explorer">The file explorer</a></li>
+          <li><a href="#formats">CSV and JSON</a></li>
+          <li><a href="#pathlib">pathlib</a></li>
+          <li><a href="#exceptions">Exceptions</a></li>
+          <li><a href="#finally">else and finally</a></li>
+          <li><a href="#raise">Raising your own</a></li>
+          <li><a href="#script">__name__</a></li>
+          <li><a href="#lab">Lab: two file tools</a></li>
+          <li><a href="#arcade">Arcade: Tape-out Tower</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="files">
+          <h2>1. Files: open() and with</h2>
+          <p>Everything your programs have made so far vanished when they ended. A <b>file</b> stays. Simulators, synthesis tools and test equipment all write files, and reading them is the most common job engineers give to Python.</p>
+          <p>To use a file you <b>open</b> it, <b>read</b> or <b>write</b> it, and <b>close</b> it. <code>open()</code> gives back a <b>file object</b>, and <code>with</code> closes it for you:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sim.log&quot;: &quot;INFO reset released\nFAIL uart_rx\nINFO retry\nPASS uart_tx\n&quot;}"><textarea>with open("sim.log", encoding="utf-8") as f:
+    text = f.read()              # the whole file, as one string
+
+print(text)
+print(len(text), "characters")
+print("closed?", f.closed)</textarea></div>
+          <p>The examples on this page come with files, shown under the code. Each run starts with a fresh copy of them, and shows you the folder again when the program has ended.</p>
+          <p>The indented block is the only place where the file is open. When Python leaves the block, the file is closed, <b>even if an error happened inside it</b>. That matters. What you write may wait in memory until the file is closed, and on Windows nobody can delete or rename a file while it is open. You could write <code>f = open(...)</code> and <code>f.close()</code> yourself, but you would sometimes forget. Use <code>with</code>.</p>
+          <div class="callout warn"><b>Say <code>encoding="utf-8"</code>.</b> A file holds bytes, and the <b>encoding</b> says which bytes stand for which letters. UTF-8 is the standard, but if you leave it out, Python before version 3.15 uses your system's own encoding, which on Windows is often not UTF-8, and a µ or an é comes out as rubbish. To keep the code short, the examples after this section leave it out; your programs should not.</div>
+          <p>A plain name such as <code>"sim.log"</code> means a file in the <b>current folder</b>: the one you were in when you typed <code>python3</code>. If it is not there, you get the error that everyone meets first:</p>
+          <div class="pyc" data-title="broken_name.py" data-files="{&quot;sim.log&quot;: &quot;INFO reset released\nFAIL uart_rx\nINFO retry\nPASS uart_tx\n&quot;}"><textarea>with open("sin.log") as f:       # a typing mistake
+    print(f.read())</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="reading">
+          <h2>2. Four ways to read</h2>
+          <p><code>read()</code> is simple, but a log file can be bigger than your computer's memory. Usually you want one line at a time, and for that the file object itself goes in a <code>for</code> loop:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sim.log&quot;: &quot;INFO reset released\nFAIL uart_rx\nINFO retry\nPASS uart_tx\n&quot;}"><textarea>with open("sim.log") as f:
+    for line in f:
+        if line.startswith("FAIL"):
+            print("found:", line)</textarea></div>
+          <p>There is an unexpected empty line in the output. Each line still has its <b>newline</b> character <code>"\n"</code> at the end, and <code>print</code> adds another. Remove it with <code>rstrip("\n")</code>, or with <code>strip()</code> if you want rid of the spaces as well.</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;data.txt&quot;: &quot;3.3\n5.0\n&quot;}" data-predict="[&quot;True&quot;, &quot;False&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: the first line of data.txt is 3.3."><textarea>with open("data.txt") as f:
+    first = f.readline()
+print(first == "3.3")</textarea></div>
+          <p>The line is <code>"3.3\n"</code>. A missing <code>strip()</code> is behind many a comparison that mysteriously fails. (Numbers forgive you: <code>float("3.3\n")</code> works.)</p>
+          <div class="table-scroll"><table>
+            <tr><th>Code</th><th>Gives you</th></tr>
+            <tr><td><code>for line in f:</code></td><td>one line at a time, using little memory: the usual choice</td></tr>
+            <tr><td><code>f.read()</code></td><td>the rest of the file as one string; <code>f.read(10)</code> the next 10 characters</td></tr>
+            <tr><td><code>f.readline()</code></td><td>the next line, or <code>""</code> at the end of the file</td></tr>
+            <tr><td><code>f.readlines()</code></td><td>a list of the remaining lines, each with its newline</td></tr>
+            <tr><td><code>f.read().splitlines()</code></td><td>a list of the remaining lines, without newlines</td></tr>
+          </table></div>
+          <p>A file object remembers its <b>position</b>: how far it has read. So reading twice does not give you the file twice:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sim.log&quot;: &quot;INFO reset released\nFAIL uart_rx\nINFO retry\nPASS uart_tx\n&quot;}" data-predict="[&quot;4 4&quot;, &quot;4 0&quot;, &quot;0 4&quot;]" data-answer="1" data-q="Predict first: sim.log has four lines."><textarea>with open("sim.log") as f:
+    a = f.readlines()
+    b = f.readlines()
+print(len(a), len(b))</textarea></div>
+          <p>The second call starts where the first stopped, at the end. To go back, use <code>f.seek(0)</code>, or keep the first answer in a variable, as here.</p>
+          <p>Here is a small but typical job. It counts the kinds of message in a log, with a dictionary as in P07:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sim.log&quot;: &quot;INFO reset released\nFAIL uart_rx\nINFO retry\nPASS uart_tx\n&quot;}"><textarea>from collections import Counter
+
+counts = Counter()
+with open("sim.log") as f:
+    for n, line in enumerate(f, start=1):      # number the lines from 1
+        kind = line.split()[0]
+        counts[kind] += 1
+        if kind == "FAIL":
+            print(f"line {n}: {line.strip()}")
+print(counts)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="writing">
+          <h2>3. Writing files, and the file modes</h2>
+          <p>The second argument of <code>open()</code> is the <b>mode</b>. <code>"w"</code> is for writing. It makes the file if there is none:</p>
+          <div class="pyc" data-title="main.py" data-files="{}"><textarea>corners = [("ss", 0.91), ("tt", 0.74), ("ff", 0.62)]
+
+with open("report.txt", "w") as f:
+    f.write("corner  delay\n")                # write() adds no newline: you do
+    for name, ns in corners:
+        print(f"{name:&lt;6}  {ns:.2f} ns", file=f)  # print can write to a file, and does
+print("done")</textarea></div>
+          <p><code>write()</code> takes one string and writes exactly that. <code>print(..., file=f)</code> is often handier: it adds the newline and accepts numbers.</p>
+          <div class="pyc" data-title="main.py" data-files="{}" data-predict="[&quot;[&#x27;ss&#x27;, &#x27;tt&#x27;, &#x27;ff&#x27;]&quot;, &quot;[&#x27;ff&#x27;]&quot;, &quot;[&#x27;ss&#x27;]&quot;]" data-answer="1" data-q="Predict first: the file is opened three times."><textarea>for name in ["ss", "tt", "ff"]:
+    with open("out.txt", "w") as f:
+        f.write(name + "\n")
+
+with open("out.txt") as f:
+    print(f.read().split())</textarea></div>
+          <div class="callout warn"><b>Mode <code>"w"</code> empties the file</b> at the moment you open it, before you have written anything. There is no undo. To add to the end of a file instead, use <code>"a"</code>, append. To refuse to touch a file that exists, use <code>"x"</code>.</div>
+          <div class="pyc" data-title="main.py" data-files="{&quot;out.txt&quot;: &quot;old\n&quot;}"><textarea>for name in ["ss", "tt", "ff"]:
+    with open("out.txt", "a") as f:
+        f.write(name + "\n")
+
+with open("out.txt") as f:
+    print(f.read().split())</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Mode</th><th>Meaning</th><th>If the file exists</th><th>If it does not</th></tr>
+            <tr><td><code>"r"</code></td><td>read (what you get if you say nothing)</td><td>starts at the beginning</td><td>FileNotFoundError</td></tr>
+            <tr><td><code>"w"</code></td><td>write</td><td><b>is emptied</b></td><td>is made</td></tr>
+            <tr><td><code>"a"</code></td><td>append</td><td>writes go at the end</td><td>is made</td></tr>
+            <tr><td><code>"x"</code></td><td>make a new file</td><td>FileExistsError</td><td>is made</td></tr>
+            <tr><td><code>"r+"</code></td><td>read and write</td><td>starts at the beginning</td><td>FileNotFoundError</td></tr>
+            <tr><td>add <code>"b"</code></td><td>binary: <code>bytes</code>, not text, as in <code>"rb"</code></td><td></td><td></td></tr>
+          </table></div>
+          <h3>Binary files</h3>
+          <p>A picture, a zip or an FPGA bitstream is not text. Opened in mode <code>"rb"</code>, a file gives you <code>bytes</code>: a sequence of numbers from 0 to 255.</p>
+          <div class="pyc" data-title="main.py" data-files="{}"><textarea>with open("mem.bin", "wb") as f:
+    f.write(bytes([0x7F, 0x45, 0x4C, 0x46, 0, 255]))
+
+with open("mem.bin", "rb") as f:
+    data = f.read()
+print(data)                 # printable bytes are shown as letters
+print(data[0], data[5])     # one byte is a number
+print(data.hex(" "))</textarea></div>
+          <p>This file begins with the four bytes 7F 45 4C 46, or 7F then "ELF", as does every Linux program. Many formats begin with such a signature, and tools look at it rather than trust the file name.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="explorer">
+          <h2>4. The file explorer</h2>
+          <p>Open the file in different modes and try the operations. The red bar is the file position.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>One small file</h3><span class="live">LIVE</span></div>
+            <div class="py-filex"></div>
+          </div>
+          <p class="simnote">Try these. (1) In mode <b>"r"</b>, press <code>f.readline()</code> three times. What does the third one give? (2) Open in <b>"w"</b> and look at the file before you write anything. (3) Find two different ways to get <code>FileExistsError</code> out of the way. (4) Open in <b>"r+"</b> and write at once: does the new text push the old text along, or replace it?</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="formats">
+          <h2>5. CSV and JSON</h2>
+          <p>Most data files are in one of two formats, and Python reads both for you.</p>
+          <h3>CSV: tables</h3>
+          <p>In a <b>CSV</b> file (comma-separated values), each line is a row of a table. Spreadsheets and test equipment read and write it. <code>line.split(",")</code> almost works, until a value contains a comma and is put in quotes. The <code>csv</code> module knows the rules:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;results.csv&quot;: &quot;test,status,ms\nuart_tx,PASS,41\n\&quot;fifo, full\&quot;,FAIL,212\n&quot;}"><textarea>import csv
+
+with open("results.csv", newline="") as f:
+    for row in csv.reader(f):
+        print(row)
+
+print('"fifo, full",FAIL,212'.split(","))      # the wrong way</textarea></div>
+          <p>(<code>newline=""</code> leaves line endings to the csv module. Always include it.) A <code>DictReader</code> is better still. It takes the first row as column names, and makes each other row a dictionary:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;results.csv&quot;: &quot;test,status,ms\nuart_tx,PASS,41\n\&quot;fifo, full\&quot;,FAIL,212\n&quot;}"><textarea>import csv
+
+with open("results.csv", newline="") as f:
+    rows = list(csv.DictReader(f))
+
+print(rows[0])
+failed = [r["test"] for r in rows if r["status"] == "FAIL"]
+total = sum(float(r["ms"]) for r in rows)      # every value is a string: convert it
+print(failed, total)
+
+with open("failed.csv", "w", newline="") as f:
+    w = csv.writer(f)
+    w.writerow(["test", "ms"])
+    for r in rows:
+        if r["status"] == "FAIL":
+            w.writerow([r["test"], r["ms"]])   # puts in the quotes where needed</textarea></div>
+          <h3>JSON: nested data</h3>
+          <p>A table is flat. <b>JSON</b> can hold lists and dictionaries inside one another, and it keeps numbers as numbers. <code>json.dump</code> writes a Python value to a file and <code>json.load</code> reads it back:</p>
+          <div class="pyc" data-title="main.py" data-files="{}"><textarea>import json
+
+config = {"design": "uart", "clock_ns": 2.5, "corners": ["ss", "tt"], "signed_off": False, "owner": None}
+
+with open("config.json", "w") as f:
+    json.dump(config, f, indent=2)
+
+with open("config.json") as f:
+    back = json.load(f)
+print(back["corners"][0], back["clock_ns"] * 2)
+print(back == config)</textarea></div>
+          <p>Look at the file: JSON says <code>false</code> and <code>null</code> for <code>False</code> and <code>None</code>. <code>json.dumps</code> and <code>json.loads</code>, with an s, do the same with a string instead of a file. Not everything survives the journey:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;{1: &#x27;clk&#x27;, 2: (&#x27;a&#x27;, &#x27;b&#x27;)}&quot;, &quot;{&#x27;1&#x27;: &#x27;clk&#x27;, &#x27;2&#x27;: [&#x27;a&#x27;, &#x27;b&#x27;]}&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: to JSON text and back."><textarea>import json
+
+pins = {1: "clk", 2: ("a", "b")}
+back = json.loads(json.dumps(pins))
+print(back)</textarea></div>
+          <p>JSON has no tuples, and its keys are always strings. A set cannot be written at all: <code>json.dump</code> raises <code>TypeError</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pathlib">
+          <h2>6. Finding your way: pathlib</h2>
+          <p>A <b>path</b> says where a file is: <code>rtl/uart.v</code> is in the folder <code>rtl</code>. Windows separates folders with <code>\</code> and everything else with <code>/</code>, so do not glue paths together with <code>+</code>. A <code>Path</code> object does it properly:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;rtl/uart.v&quot;: &quot;module uart;\nendmodule\n&quot;, &quot;rtl/fifo.v&quot;: &quot;module fifo;\n  reg [7:0] m;\nendmodule\n&quot;, &quot;rtl/notes.txt&quot;: &quot;to do\n&quot;}"><textarea>from pathlib import Path
+
+p = Path("rtl") / "uart.v"           # / joins paths
+print(p, p.exists())
+print(p.name, p.stem, p.suffix, p.parent)
+
+for f in sorted(Path("rtl").glob("*.v")):        # every .v file in rtl
+    lines = len(f.read_text().splitlines())
+    print(f"{f.name:&lt;8} {lines} lines")
+
+Path("build").mkdir(exist_ok=True)               # no error if it is there already
+Path("build/list.txt").write_text("uart.v\nfifo.v\n")</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Path method</th><th>Does</th></tr>
+            <tr><td><code>p.exists()</code>, <code>p.is_file()</code>, <code>p.is_dir()</code></td><td>is there such a file or folder?</td></tr>
+            <tr><td><code>p.read_text()</code>, <code>p.write_text(s)</code></td><td>open, read or write everything, and close</td></tr>
+            <tr><td><code>p.glob("*.v")</code>, <code>p.rglob("*.v")</code></td><td>the matching files here, or in all folders below as well</td></tr>
+            <tr><td><code>p.with_suffix(".log")</code></td><td>the same path with another ending</td></tr>
+            <tr><td><code>p.mkdir()</code>, <code>p.rename(q)</code>, <code>p.unlink()</code></td><td>make a folder, rename, delete</td></tr>
+            <tr><td><code>p.stat().st_size</code></td><td>the size in bytes</td></tr>
+          </table></div>
+          <p><code>open()</code> accepts a <code>Path</code> as happily as a string. And when a program must find a file that sits beside it, whatever folder it is run from, it can ask for its own path: <code>Path(__file__).parent / "data.csv"</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="exceptions">
+          <h2>7. When things go wrong: try and except</h2>
+          <p>An error that stops a program is called an <b>exception</b>: Python <b>raises</b> it. You have been reading their names since P01. Some mean your program is wrong and should be mended. Others are nobody's fault: the file is missing, the user typed a word instead of a number. A good program expects those, and <b>catches</b> them:</p>
+          <div class="pyc" data-title="main.py" data-stdin="ten"><textarea>text = input("Clock period in ns? ")
+try:
+    period = float(text)
+    print(f"{1000 / period:.1f} MHz")
+except ValueError:
+    print(f"{text!r} is not a number")
+print("goodbye")</textarea></div>
+          <p>Python runs the <code>try</code> block. If nothing goes wrong, the <code>except</code> block is skipped. If a <code>ValueError</code> is raised, Python <b>leaves the try block at once</b>, at that very line, and runs the <code>except</code> block; the program then carries on below. Now type <code>0</code> in the box and run it again. That is a different exception, which nothing catches, so the program stops. Each kind needs its own <code>except</code>:</p>
+          <div class="pyc" data-title="main.py"><textarea>for text in ["2.5", "ten", "0"]:
+    try:
+        period = float(text)
+        print(f"{1000 / period:.1f} MHz")
+    except ValueError as e:              # e is the exception itself
+        print("not a number:", e)
+    except ZeroDivisionError:
+        print("the period cannot be zero")</textarea></div>
+          <p><code>except (ValueError, ZeroDivisionError):</code> would treat both alike.</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;A B C E&quot;, &quot;A D E&quot;, &quot;A C D E&quot;, &quot;D E&quot;]" data-answer="1" data-q="Predict first: which letters are printed?"><textarea>def load(text):
+    print("A", end=" ")
+    n = int(text)
+    print("B", end=" ")
+    return n
+
+try:
+    load("x")
+    print("C", end=" ")
+except ValueError:
+    print("D", end=" ")
+print("E")</textarea></div>
+          <p>An exception does not only leave the <code>try</code> block; it leaves <b>every function on the way</b>. <code>int()</code> raises it, <code>load()</code> does not catch it, so it goes up to whoever called <code>load()</code>, and there it is caught. One <code>try</code> in the main program can guard a hundred functions below it. If nobody catches it, you see the <b>traceback</b>, which lists those functions.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Exception</th><th>Usual cause</th></tr>
+            <tr><td><code>ValueError</code></td><td>right type, impossible value: <code>int("x")</code></td></tr>
+            <tr><td><code>TypeError</code></td><td>wrong type: <code>"3" + 4</code></td></tr>
+            <tr><td><code>IndexError</code>, <code>KeyError</code></td><td>no such position in a list, no such key in a dict</td></tr>
+            <tr><td><code>ZeroDivisionError</code></td><td><code>1 / 0</code></td></tr>
+            <tr><td><code>FileNotFoundError</code></td><td>opening a file that is not there</td></tr>
+            <tr><td><code>PermissionError</code>, <code>IsADirectoryError</code></td><td>you may not open it; it is a folder</td></tr>
+            <tr><td><code>UnicodeDecodeError</code></td><td>not text in this encoding; perhaps a binary file</td></tr>
+            <tr><td><code>AttributeError</code>, <code>NameError</code></td><td>nearly always a mistake in your program</td></tr>
+            <tr><td><code>KeyboardInterrupt</code></td><td>the user pressed Ctrl+C</td></tr>
+          </table></div>
+          <p>The exceptions are a family tree. <code>FileNotFoundError</code> and <code>PermissionError</code> are kinds of <code>OSError</code>, so <code>except OSError</code> catches all troubles with files. <code>IndexError</code> and <code>KeyError</code> are kinds of <code>LookupError</code>. Nearly all are kinds of <code>Exception</code>.</p>
+          <div class="callout warn"><b>Do not catch everything.</b> <code>except:</code> or <code>except Exception:</code> with <code>pass</code> under it hides your own mistakes as well: a misspelt name becomes a program that silently does nothing. Catch the exceptions you expect, by name, with as few lines as possible in the <code>try</code>.</div>
+          <div class="pyc" data-title="broken_silence.py"><textarea>delays = ["0.91", "0.74"]
+total = 0
+for d in delays:
+    try:
+        total += float(dd)       # a typing mistake
+    except:
+        pass                     # "it crashed, so I made it stop crashing"
+print(total)</textarea></div>
+          <p>It prints 0 and says nothing. Change <code>except:</code> to <code>except ValueError:</code> and Python will tell you what is wrong.</p>
+          <p>Should you test first, or try and catch? For files, try. Between <code>if p.exists():</code> and <code>open(p)</code> another program may delete the file, and <code>exists()</code> says nothing about permission. "It is easier to ask forgiveness than permission" is a Python proverb.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="finally">
+          <h2>8. else and finally</h2>
+          <p>A <code>try</code> can have two more parts. <code>else</code> runs <b>only if there was no exception</b>, and <code>finally</code> runs <b>whatever happens</b>:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sim.log&quot;: &quot;INFO reset released\nFAIL uart_rx\nINFO retry\nPASS uart_tx\n&quot;}"><textarea>def show(path):
+    try:
+        f = open(path)
+    except FileNotFoundError:
+        print(path, "is missing")
+    else:                            # it opened
+        with f:
+            print(path, "has", len(f.readlines()), "lines")
+    finally:                         # in every case
+        print("finished with", path)
+
+show("sim.log")
+show("gone.log")</textarea></div>
+          <p><code>else</code> keeps the <code>try</code> block short: only the line that may fail is in it. <code>finally</code> is for tidying up, such as switching off a power supply or giving back a licence. It runs even if the exception is not caught, and even after a <code>return</code>. With files you rarely need it, because <code>with</code> does the same job.</p>
+          <p>Trace the same program with three different inputs, and watch which parts run:</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>try, except, else, finally</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-presets="{&quot;no error&quot;: &quot;text = \&quot;2.5\&quot;\ntry:\n    x = float(text)\n    f = 1000 / x\nexcept ValueError:\n    f = None\nelse:\n    print(\&quot;ok\&quot;, f)\nfinally:\n    print(\&quot;done\&quot;)\nprint(\&quot;after\&quot;)&quot;, &quot;caught&quot;: &quot;text = \&quot;ten\&quot;\ntry:\n    x = float(text)\n    f = 1000 / x\nexcept ValueError:\n    f = None\nelse:\n    print(\&quot;ok\&quot;, f)\nfinally:\n    print(\&quot;done\&quot;)\nprint(\&quot;after\&quot;)&quot;, &quot;not caught&quot;: &quot;text = \&quot;0\&quot;\ntry:\n    x = float(text)\n    f = 1000 / x\nexcept ValueError:\n    f = None\nelse:\n    print(\&quot;ok\&quot;, f)\nfinally:\n    print(\&quot;done\&quot;)\nprint(\&quot;after\&quot;)&quot;, &quot;retry loop&quot;: &quot;answers = [\&quot;ten\&quot;, \&quot;\&quot;, \&quot;4\&quot;]\nperiod = None\nwhile period is None:\n    text = answers.pop(0)\n    try:\n        period = float(text)\n    except ValueError:\n        print(\&quot;not a number:\&quot;, repr(text))\nprint(1000 / period, \&quot;MHz\&quot;)&quot;, &quot;return in try&quot;: &quot;def read(text):\n    try:\n        return int(text)\n    except ValueError:\n        return -1\n    finally:\n        print(\&quot;finally!\&quot;)\n\na = read(\&quot;7\&quot;)\nb = read(\&quot;x\&quot;)\nprint(a, b)&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>not caught</b>, the last line is never reached, yet <code>finally</code> still runs before the program stops. <b>retry loop</b> is the standard way to ask until the answer makes sense.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="raise">
+          <h2>9. Raising your own errors</h2>
+          <p>Your own functions can raise exceptions too. If a function is asked for something impossible, it should not print a message and not return a special value that the caller may forget to check. It should <code>raise</code>:</p>
+          <div class="pyc" data-title="duty.py"><textarea>def set_duty(percent):
+    if not 0 &lt;= percent &lt;= 100:
+        raise ValueError(f"duty cycle must be 0 to 100, not {percent}")
+    return percent / 100
+
+print(set_duty(25))
+try:
+    set_duty(250)
+except ValueError as e:
+    print("refused:", e)
+print(set_duty(-1))</textarea></div>
+          <p>Choose the built-in exception that fits best, usually <code>ValueError</code> or <code>TypeError</code>, and write a message that says what was wrong <b>and what the value was</b>.</p>
+          <p>A larger program can have exceptions of its own, so that callers can catch those and nothing else. One line makes a new kind. (<code>class</code> is explained in P12; in brackets goes the kind it belongs to.)</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;cells.txt&quot;: &quot;u1 NAND2 1.2\nu2 INV\nu3 DFF big\nu4 INV 0.8\n&quot;}"><textarea>class NetlistError(ValueError):
+    """Something is wrong with a netlist file."""
+
+def read_cell(line, n):
+    try:
+        name, kind, area = line.split()
+        return name, kind, float(area)
+    except ValueError as e:
+        raise NetlistError(f"line {n}: cannot read {line.strip()!r}") from e
+
+cells = []
+with open("cells.txt") as f:
+    for n, line in enumerate(f, start=1):
+        try:
+            cells.append(read_cell(line, n))
+        except NetlistError as e:
+            print("skipped:", e)
+print(cells)</textarea></div>
+          <p><code>float</code> complained about <code>"big"</code>, which would mean little to the user. The function turned that into an error that names the line. <code>from e</code> keeps the original for the traceback. A bare <code>raise</code> inside an <code>except</code> block passes the same exception on.</p>
+          <h3>assert</h3>
+          <p><code>assert condition, "message"</code> raises <code>AssertionError</code> if the condition is false. It is for things that cannot happen unless your program has a bug, not for bad input: <code>python3 -O</code> switches all asserts off.</p>
+          <div class="pyc" data-title="broken_mean.py"><textarea>def mean(xs):
+    assert len(xs) &gt; 0, "mean() of an empty list"
+    return sum(xs) / len(xs)
+
+print(mean([1, 2, 6]))
+print(mean([]))</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="script">
+          <h2>10. Module or script? __name__</h2>
+          <p>In P05 you imported your own modules. Importing a file runs it from top to bottom, so if it calls its own functions and prints things, whoever imports it gets all that too. Python gives each file a variable <code>__name__</code>. It is <code>"__main__"</code> in the file you ran, and the module's own name in a file that was imported:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;units.py&quot;: &quot;def mhz(ns):\n    return 1000 / ns\n\nprint(\&quot;units.py: __name__ is\&quot;, __name__)\n\nif __name__ == \&quot;__main__\&quot;:\n    print(\&quot;a test:\&quot;, mhz(10))\n&quot;}"><textarea>import units                 # runs units.py, with __name__ equal to "units"
+
+print("here, __name__ is", __name__)
+print(units.mhz(2.5))</textarea></div>
+          <p>So the last part of nearly every Python program looks like this. It runs when you type <code>python3 tool.py</code>, and not when you <code>import tool</code>:</p>
+<pre data-copy>import sys
+
+def main(args):
+    if not args:
+        print("usage: python3 tool.py FILE")
+        return 2
+    try:
+        with open(args[0], encoding="utf-8") as f:
+            print(len(f.readlines()), "lines")
+    except OSError as e:
+        print(f"tool: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))</pre>
+          <p><code>sys.argv</code> is the list of words on the command line, beginning with the program's own name. <code>sys.exit(n)</code> ends the program with <b>exit status</b> n: 0 means success, and anything else means failure. Makefiles and CI systems look at nothing else, so a tool that fails with status 0 is a tool that lies. <code>file=sys.stderr</code> sends the message to the <b>error output</b>, which still appears on the screen when the normal output goes to a file. Lesson P15 goes further.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>11. Lab: two file tools</h2>
+          <p>Two tools for the end of a working day. <code>textstats.py</code> counts the lines, words and characters of any text file, like the Unix command <code>wc</code>, and lists its longest words. <code>results.py</code> reads a regression's results, rejects the rows that make no sense, and saves a summary that other programs can read; <code>report.py</code>, which is finished, prints it. The checker makes dozens of files, several of them awkward, and feeds them to your functions.</p>
+          <p><b>Files</b> (<a href="../labs/p11/p11_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p11lab" role="tablist"><button type="button" data-tab="t0" role="tab">textstats.py</button><button type="button" data-tab="t1" role="tab">results.py</button><button type="button" data-tab="t2" role="tab">report.py</button><button type="button" data-tab="t3" role="tab">results.csv</button><button type="button" data-tab="t4" role="tab">notes.txt</button><button type="button" data-tab="t5" role="tab">check_p11.py</button></div>
+<div class="tabpanel" data-group="p11lab" data-tab="t0"><pre data-copy>"""textstats: count the lines, words and characters of text files. P11 lab, part 1.
+
+Use:    python3 textstats.py notes.txt
+Check:  python3 check_p11.py
+"""
+import string
+import sys
+
+
+def count(path):
+    """Return a tuple (lines, words, characters) for a UTF-8 text file.
+    A word is anything between spaces, as split() sees it. Newlines count as characters."""
+    pass   # TODO: open the file with "with" and encoding="utf-8", then loop over its lines
+
+
+def longest_words(path, n=5):
+    """Return a list of the n longest different words in the file, longest first; words of the same
+    length go in alphabetical order. Make each word lower case, and remove any punctuation from its two
+    ends with strip(string.punctuation). Ignore "words" with nothing left. If there are fewer than n
+    words, return them all."""
+    pass   # TODO: collect the words in a set, then sort with key=lambda w: (-len(w), w)
+
+
+def main(paths):
+    """The program. paths is a list of file names. For each file, print two lines like these:
+
+         12     87    512  notes.txt
+           longest: simulation, regression, coverage, random, tests
+
+    (Make the first with f"{lines:&gt;6} {words:&gt;6} {chars:&gt;6}  {path}"; the second begins with 7 spaces.)
+    If a file does not exist, print  textstats: NAME: file not found  and go on to the next one.
+    Return the exit status: 0 if all went well, 1 if any file was missing, or 2 if paths is empty
+    (then print  usage: python3 textstats.py FILE ...  and nothing else)."""
+    pass   # TODO: try, except FileNotFoundError, else
+
+
+# TODO: if this file is being run as a script, and not imported, call sys.exit(main(sys.argv[1:]))</pre></div>
+<div class="tabpanel" data-group="p11lab" data-tab="t1"><pre data-copy>"""results: read a regression's results from CSV and summarise them as JSON. P11 lab, part 2.
+
+A results file has a header line and then one row per test:  test,status,ms
+Check:  python3 check_p11.py
+"""
+import csv
+import json
+import os
+
+
+class BadRow(ValueError):
+    """A row of the results file that makes no sense."""
+
+
+def parse_row(row):
+    """Turn one CSV row, a list of strings, into a dictionary:
+
+    ["uart_tx", "PASS", "41.5"]  -&gt;  {"test": "uart_tx", "status": "PASS", "ms": 41.5}
+
+    If the row is wrong, raise BadRow with one of these messages (test for them in this order):
+      expected 3 columns, got 2
+      unknown status 'MAYBE'         the status is not PASS or FAIL
+      bad time 'fast'                float() cannot read the time
+      negative time -3.0
+    """
+    pass   # TODO (an f-string such as f"unknown status {status!r}" puts the quotes in for you)
+
+
+def read_results(path):
+    """Read a results file. Return two lists: the dictionaries of the good rows, in order, and a list of
+    messages about the bad ones, such as  "line 4: unknown status 'MAYBE'". Skip the header line.
+    If the file does not exist, let FileNotFoundError through: the caller decides what to do about it."""
+    pass   # TODO: csv.reader, parse_row in a try, and reader.line_num for the line number
+
+
+def summarise(good):
+    """Summarise a list of good rows as a dictionary with these keys:
+      "tests"     how many rows          "passed"   how many PASS
+      "failed"    the sorted names of the tests that FAILed
+      "total_ms"  the sum of the times   "slowest"  the name of the slowest test, or None if good is empty
+    """
+    pass   # TODO
+
+
+def save_json(data, path):
+    """Save data in a JSON file, with indent=2 and a newline at the end, so that an error half-way can
+    never leave a damaged file: make the text first with json.dumps(), write it to a temporary file called
+    path + ".tmp", and then put that in place with os.replace(temp, path)."""
+    pass   # TODO</pre></div>
+<div class="tabpanel" data-group="p11lab" data-tab="t2"><pre data-copy>"""report: use results.py on a results file. Finished: nothing to change.
+
+Use:  python3 report.py [FILE]      (FILE is results.csv if you leave it out)
+"""
+import sys
+
+from results import read_results, save_json, summarise
+
+
+def main(path):
+    try:
+        good, problems = read_results(path)
+    except FileNotFoundError:
+        print(f"report: {path}: file not found", file=sys.stderr)
+        return 1
+    summary = summarise(good)
+    print(f"{summary['tests']} tests, {summary['passed']} passed, {len(summary['failed'])} failed")
+    for name in summary["failed"]:
+        print(f"  FAIL  {name}")
+    print(f"total {summary['total_ms'] / 1000:.2f} s, slowest {summary['slowest']}")
+    for p in problems:
+        print(f"  skipped {path}, {p}")
+    save_json(summary, "summary.json")
+    print("wrote summary.json")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) &gt; 1 else "results.csv"))</pre></div>
+<div class="tabpanel" data-group="p11lab" data-tab="t3"><pre data-copy>test,status,ms
+smoke_reset,PASS,12.0
+uart_tx,PASS,41.5
+uart_rx,FAIL,39.0
+fifo_random,PASS,1830.25
+"fifo_full, then empty",FAIL,212.5
+spi_mode0,PASS,55.0
+spi_mode3,MAYBE,57.5
+alu_corner,PASS,fast
+alu_random,PASS,940.0
+cdc_handshake,FAIL
+timer_wrap,PASS,-3
+irq_nested,PASS,118.75</pre></div>
+<div class="tabpanel" data-group="p11lab" data-tab="t4"><pre data-copy>Monday: the FIFO regression is red again. Twelve tests pass and two fail.
+Both failures are in the randomised tests, and both at the same simulation
+time: 4,210 ns. That is suspicious!
+
+Tuesday: found it. The read pointer wraps one address too early, so the
+"almost empty" flag (which nobody had verified) goes high a cycle late.
+The synchroniser is innocent.
+
+Wednesday: fixed the pointer, and added a test - at last - for wraparound.
+Regression green. Coverage 97 %.
+Café visited to celebrate; temperature of the coffee: 85 °C.</pre></div>
+<div class="tabpanel" data-group="p11lab" data-tab="t5"><pre data-copy>#!/usr/bin/env python3
+"""P11 lab checker. It makes files of its own in a temporary folder, calls your functions on them, and runs
+your programs.
+
+usage (in the lab folder):   python3 check_p11.py            checks your programs
+                             python3 check_p11.py solution   checks the reference solutions
+"""
+import contextlib, importlib.util, io, json, os, random, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+TMP = Path(tempfile.mkdtemp(prefix="p11_"))
+ok = fail = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail
+    try:
+        test()
+        detail = ""
+    except Wrong as e:
+        detail = str(e)
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    with contextlib.redirect_stdout(io.StringIO()):
+        spec.loader.exec_module(mod)
+    return mod
+
+
+libs = {}
+for name in ("textstats", "results"):
+    try:
+        libs[name] = load(name)
+    except SystemExit:
+        print(f"FAIL  importing {name}.py ended the program: put the call to main() under  if __name__ == \"__main__\":")
+        sys.exit(1)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+T, R = libs["textstats"], libs["results"]
+
+
+def same(got, want, what):
+    if got != want:
+        none = "  (None means it returned nothing)" if got is None else ""
+        raise Wrong(f"{what}\nreturned {got!r}{none}\nexpected {want!r}")
+
+
+def put(name, text):
+    p = TMP / name
+    p.write_text(text, encoding="utf-8", newline="")
+    return str(p)
+
+
+def run(prog, *args):
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    return subprocess.run([sys.executable, str(FOLDER / prog), *args], cwd=TMP, capture_output=True, encoding="utf-8", timeout=30, env=env)
+
+
+# ---------------------------------------------------------------- part 1: textstats
+rng = random.Random(1111)
+WORDS = ["the", "gate", "Clock", "reset,", "(setup)", "hold.", "--", "don't", "x", "synthesis", "Synthesis", "97%", "µm", "résumé", "e.g.", "\"quoted\""]
+TEXTS = ["", "\n", "one", "one\n", "two words\n\n  spaced   out \n", "no newline\nat the end", "Café 85 °C\n"]
+for _ in range(40):
+    TEXTS.append("".join(rng.choice(WORDS) + rng.choice([" ", " ", "  ", "\n", "\t"]) for _ in range(rng.randint(1, 60))))
+
+
+def t_count():
+    for i, text in enumerate(TEXTS):
+        want = (text.count("\n") + (text != "" and not text.endswith("\n")), len(text.split()), len(text))
+        same(T.count(put(f"t{i}.txt", text)), want, f"count() on a file holding {text[:60]!r}")
+
+
+def t_longest():
+    import string
+    for i, text in enumerate(TEXTS):
+        ws = {w.strip(string.punctuation).lower() for w in text.split()} - {""}
+        want = sorted(sorted(ws), key=len, reverse=True)
+        for n in (5, 1):
+            same(T.longest_words(put(f"t{i}.txt", text), n), want[:n], f"longest_words(file, {n}) on a file holding {text[:60]!r}")
+    same(T.longest_words(put("a.txt", "a bb ccc dddd eeeee ffffff")), ["ffffff", "eeeee", "dddd", "ccc", "bb"], "longest_words(file), with n left out")
+
+
+def t_closed():
+    import warnings
+    p = put("c.txt", "a b\n")
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always", ResourceWarning)
+        same(T.count(p), (1, 2, 4), "count() on a file holding 'a b\\n'")
+        T.longest_words(p)
+        import gc
+        gc.collect()
+    if any(issubclass(x.category, ResourceWarning) for x in w):
+        raise Wrong("a file was left open: use  with open(...) as f:")
+
+
+def t_main():
+    put("a.txt", "one two\nthree\n")
+    put("b.txt", "x\n")
+    p = run("textstats.py", "a.txt", "b.txt")
+    want = "     2      3     14  a.txt\n       longest: three, one, two\n     1      1      2  b.txt\n       longest: x\n"
+    if p.stderr:
+        raise Wrong("python3 textstats.py a.txt b.txt:\n" + p.stderr.strip().splitlines()[-1])
+    same(p.stdout, want, "python3 textstats.py a.txt b.txt")
+    same(p.returncode, 0, "its exit status")
+
+
+def t_missing():
+    p = run("textstats.py", "gone.txt", "b.txt")
+    if p.stderr:
+        raise Wrong("with a missing file:\n" + p.stderr.strip().splitlines()[-1])
+    same(p.stdout, "textstats: gone.txt: file not found\n     1      1      2  b.txt\n       longest: x\n", "python3 textstats.py gone.txt b.txt")
+    same(p.returncode, 1, "the exit status when a file is missing")
+
+
+def t_usage():
+    p = run("textstats.py")
+    same(p.stdout, "usage: python3 textstats.py FILE ...\n", "python3 textstats.py, with no file names")
+    same(p.returncode, 2, "its exit status")
+
+
+# ---------------------------------------------------------------- part 2: results
+def t_parse():
+    same(R.parse_row(["uart_tx", "PASS", "41.5"]), {"test": "uart_tx", "status": "PASS", "ms": 41.5}, "parse_row(['uart_tx', 'PASS', '41.5'])")
+    same(R.parse_row(["a", "FAIL", "1e3"]), {"test": "a", "status": "FAIL", "ms": 1000.0}, "parse_row(['a', 'FAIL', '1e3'])")
+    same(R.parse_row(["a", "PASS", "0"]), {"test": "a", "status": "PASS", "ms": 0.0}, "parse_row(['a', 'PASS', '0'])")
+
+
+def t_bad():
+    for row, want in [(["a", "PASS"], "expected 3 columns, got 2"), ([], "expected 3 columns, got 0"), (["a", "FAIL", "1", "2"], "expected 3 columns, got 4"),
+                      (["a", "MAYBE", "1"], "unknown status 'MAYBE'"), (["a", "pass", "x"], "unknown status 'pass'"),
+                      (["a", "PASS", "fast"], "bad time 'fast'"), (["a", "PASS", ""], "bad time ''"), (["a", "FAIL", "-3"], "negative time -3.0")]:
+        try:
+            got = R.parse_row(row)
+        except R.BadRow as e:
+            same(str(e), want, f"parse_row({row!r}) raised BadRow, and its message")
+        except Exception as e:
+            raise Wrong(f"parse_row({row!r}) raised {type(e).__name__}: {e}\nexpected BadRow: {want}")
+        else:
+            raise Wrong(f"parse_row({row!r})\nreturned {got!r}\nexpected it to raise BadRow: {want}")
+
+
+GOOD = [{"test": "a", "status": "PASS", "ms": 2.0}, {"test": "b, long", "status": "FAIL", "ms": 5.5}]
+
+
+def t_read():
+    p = put("r.csv", 'test,status,ms\na,PASS,2\nx,WHAT,1\n"b, long",FAIL,5.5\ny,PASS\nz,PASS,soon\n')
+    same(R.read_results(p), (GOOD, ["line 3: unknown status 'WHAT'", "line 5: expected 3 columns, got 2", "line 6: bad time 'soon'"]), "read_results() on a file with three bad rows")
+    same(R.read_results(put("h.csv", "test,status,ms\n")), ([], []), "read_results() on a file with only a header")
+    same(R.read_results(put("e.csv", "")), ([], []), "read_results() on an empty file")
+
+
+def t_gone():
+    try:
+        got = R.read_results(str(TMP / "gone.csv"))
+    except FileNotFoundError:
+        return
+    raise Wrong(f"read_results() on a missing file\nreturned {got!r}\nexpected it to let FileNotFoundError through")
+
+
+def t_sum():
+    rows = [{"test": t, "status": s, "ms": m} for t, s, m in [("d", "FAIL", 1.0), ("b", "PASS", 8.0), ("a", "FAIL", 2.5)]]
+    same(R.summarise(rows), {"tests": 3, "passed": 1, "failed": ["a", "d"], "total_ms": 11.5, "slowest": "b"}, "summarise() of three rows")
+    same(R.summarise([]), {"tests": 0, "passed": 0, "failed": [], "total_ms": 0, "slowest": None}, "summarise([])")
+
+
+def t_save():
+    p = TMP / "s.json"
+    data = {"b": [1, 2], "a": None}
+    R.save_json(data, str(p))
+    if not p.exists():
+        raise Wrong("save_json() did not make the file")
+    same(p.read_text(encoding="utf-8"), json.dumps(data, indent=2) + "\n", "save_json() wrote a file, and reading it")
+
+
+def t_safe():
+    p = TMP / "s2.json"
+    p.write_text('"old"\n', encoding="utf-8")
+    try:
+        R.save_json({"ok": 1, "bad": {1, 2}}, str(p))          # JSON cannot hold a set
+    except TypeError:
+        pass
+    else:
+        raise Wrong("save_json() of something JSON cannot hold should let the TypeError through")
+    same(p.read_text(encoding="utf-8"), '"old"\n', "after save_json() failed half-way, the old file")
+    R.save_json([1], str(p))
+    if (TMP / "s2.json.tmp").exists():
+        raise Wrong("the temporary file was left behind: finish with os.replace(temp, path)")
+
+
+def t_report():
+    shutil.copy(HERE / "results.csv", TMP)
+    p = run("report.py")
+    if p.stderr:
+        raise Wrong(p.stderr.strip().splitlines()[-1])
+    for s in ("8 tests, 6 passed, 2 failed", "slowest fifo_random", "line 11: expected 3 columns, got 2"):
+        if s not in p.stdout:
+            raise Wrong(f"the report should say {s!r}")
+    same(run("report.py", "gone.csv").returncode, 1, "report.py's exit status for a missing file")
+
+
+try:
+    check(f"count ({len(TEXTS)} files)", t_count)
+    check(f"longest_words ({len(TEXTS)} files)", t_longest)
+    check("textstats.py closes its files", t_closed)
+    check("textstats.py as a program", t_main)
+    check("textstats.py survives a missing file", t_missing)
+    check("textstats.py with no file names", t_usage)
+    check("parse_row, good rows", t_parse)
+    check("parse_row, bad rows", t_bad)
+    check("read_results", t_read)
+    check("read_results, missing file", t_gone)
+    check("summarise", t_sum)
+    check("save_json", t_save)
+    check("save_json never damages a file", t_safe)
+    check("report.py runs", t_report)
+finally:
+    shutil.rmtree(TMP, ignore_errors=True)
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p11s1" data-key="p11-s1"><label for="p11s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p11
+python3 check_p11.py</pre>
+<pre class="mini">FAIL  count (47 files)
+      count() on a file holding ''
+      returned None  (None means it returned nothing)
+      expected (0, 0, 0)
+...
+0 passed, 14 failed</pre></div>
+          <div class="step"><input type="checkbox" id="p11s2" data-key="p11-s2"><label for="p11s2">Write textstats.py</label></div>
+          <div class="step-body"><p>Write <code>count()</code> first and test it. For <code>longest_words()</code>, note that punctuation goes only from the <b>ends</b> of a word, so that don't keeps its apostrophe. Do not forget the last line of the file: without <code>if __name__ == "__main__":</code> the program does nothing, and with <code>main()</code> but no <code>if</code>, the checker cannot import it.</p>
+<pre data-copy>python3 textstats.py notes.txt gone.txt</pre>
+<pre class="mini">    11     90    530  notes.txt
+       longest: synchroniser, temperature, randomised, regression, simulation
+textstats: gone.txt: file not found</pre></div>
+          <div class="step"><input type="checkbox" id="p11s3" data-key="p11-s3"><label for="p11s3">Write results.py, then run the report</label></div>
+          <div class="step-body"><p>In <code>parse_row()</code>, put only the <code>float()</code> call inside the <code>try</code>. <code>BadRow</code> is a kind of <code>ValueError</code>, so a <code>try</code> around the whole function would catch your own exceptions too.</p>
+<pre data-copy>python3 check_p11.py
+python3 report.py</pre>
+<pre class="mini">8 tests, 6 passed, 2 failed
+  FAIL  fifo_full, then empty
+  FAIL  uart_rx
+total 3.25 s, slowest fifo_random
+  skipped results.csv, line 8: unknown status 'MAYBE'
+  skipped results.csv, line 9: bad time 'fast'
+  skipped results.csv, line 11: expected 3 columns, got 2
+  skipped results.csv, line 12: negative time -3.0
+wrote summary.json</pre><p>Open <code>summary.json</code> in your editor. Then think about <code>save_json()</code>. Why not open the file with <code>"w"</code> straight away? Because that empties it. If the program stopped before it had finished, through an error, a full disk or a power cut, you would have lost the old file and not have the new one. Writing a temporary file and renaming it at the end means there is always a complete one.</p><details><summary>Reference solutions (after you have tried)</summary><pre>"""textstats: count the lines, words and characters of text files. P11 lab, reference solution."""
+import string
+import sys
+
+
+def count(path):
+    lines = words = chars = 0
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            lines += 1
+            words += len(line.split())
+            chars += len(line)
+    return lines, words, chars
+
+
+def longest_words(path, n=5):
+    found = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            for word in line.split():
+                found.add(word.strip(string.punctuation).lower())
+    found.discard("")
+    return sorted(found, key=lambda w: (-len(w), w))[:n]
+
+
+def main(paths):
+    if not paths:
+        print("usage: python3 textstats.py FILE ...")
+        return 2
+    status = 0
+    for path in paths:
+        try:
+            lines, words, chars = count(path)
+        except FileNotFoundError:
+            print(f"textstats: {path}: file not found")
+            status = 1
+        else:
+            print(f"{lines:&gt;6} {words:&gt;6} {chars:&gt;6}  {path}")
+            print("       longest:", ", ".join(longest_words(path)))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))</pre><pre>"""results: read a regression's results from CSV and summarise them as JSON. P11 lab, reference solution."""
+import csv
+import json
+import os
+
+
+class BadRow(ValueError):
+    """A row of the results file that makes no sense."""
+
+
+def parse_row(row):
+    if len(row) != 3:
+        raise BadRow(f"expected 3 columns, got {len(row)}")
+    name, status, ms = row
+    if status not in ("PASS", "FAIL"):
+        raise BadRow(f"unknown status {status!r}")
+    try:
+        ms = float(ms)
+    except ValueError:
+        raise BadRow(f"bad time {ms!r}") from None
+    if ms &lt; 0:
+        raise BadRow(f"negative time {ms}")
+    return {"test": name, "status": status, "ms": ms}
+
+
+def read_results(path):
+    good, problems = [], []
+    with open(path, newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        next(reader, None)
+        for row in reader:
+            try:
+                good.append(parse_row(row))
+            except BadRow as e:
+                problems.append(f"line {reader.line_num}: {e}")
+    return good, problems
+
+
+def summarise(good):
+    slowest = max(good, key=lambda r: r["ms"], default=None)
+    return {
+        "tests": len(good),
+        "passed": sum(r["status"] == "PASS" for r in good),
+        "failed": sorted(r["test"] for r in good if r["status"] == "FAIL"),
+        "total_ms": sum(r["ms"] for r in good),
+        "slowest": slowest["test"] if slowest else None,
+    }
+
+
+def save_json(data, path):
+    text = json.dumps(data, indent=2)
+    temp = str(path) + ".tmp"
+    with open(temp, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+    os.replace(temp, path)</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>textstats.py</code> and <code>results.py</code>, a screenshot of the checker reporting <b>14 passed</b>, and your <code>summary.json</code>.</li><li>Run <code>textstats.py</code> on a photograph. Which exception stops it, and why? Catch it, and print a sensible message.</li><li>Make <code>report.py</code> add one line to a file <code>history.csv</code> each time it runs: the date and time (<code>datetime.now()</code> from P05), the number of tests and the number that failed. Write the header only if the file is new.</li><li>Write <code>diff.py OLD.json NEW.json</code>. It reads two summaries and prints which tests are newly failing and which have been mended. Its exit status is 1 if any test is newly failing.</li><li>Use <code>Path.rglob</code> to count the lines of every <code>.py</code> file you have written in this course. Which is the longest?</li><li>Clear Arcade levels 3-1, 3-2 and 3-3.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>12. Arcade: the Tape-out Tower opens</h2>
+          <p>World 3 is a tower with a broken tool on every floor. On the first three floors you read files, survive bad data and write a file of your own. The hidden tests bring empty files, names with commas in them, and a file that is not there.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=3-1" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-1</span><span class="py-badge">Play</span></div><h4>Log miner</h4><p class="py-line">dig the errors out of a simulation log</p></a><a class="panel py-card" href="arcade.html?level=3-2" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-2</span><span class="py-badge">Play</span></div><h4>Broken meter</h4><p class="py-line">catch the rubbish, keep the numbers</p></a><a class="panel py-card" href="arcade.html?level=3-3" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-3</span><span class="py-badge">Play</span></div><h4>Paper trail</h4><p class="py-line">CSV in, JSON out, no crash</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=3-1">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>13. Check yourself</h2>
+          <details><summary>1. What does <code>with</code> do for you when you open a file?</summary><p>It closes the file when the block ends, even if there was an error in it.</p></details>
+          <details><summary>2. <code>line = f.readline()</code> and the line looks like <code>PASS</code>. Why is <code>line == "PASS"</code> false?</summary><p>The line ends with a newline: it is <code>"PASS\n"</code>. Use <code>line.strip()</code>.</p></details>
+          <details><summary>3. You call <code>f.read()</code> twice. What does the second call return?</summary><p>An empty string: the file position is at the end. <code>f.seek(0)</code> goes back to the beginning.</p></details>
+          <details><summary>4. You want to add a line to a log that already exists. Which mode, and what would <code>"w"</code> do?</summary><p><code>"a"</code>. <code>"w"</code> would empty the log first.</p></details>
+          <details><summary>5. Why read a huge log with <code>for line in f</code> and not <code>f.readlines()</code>?</summary><p>The loop keeps one line in memory at a time; <code>readlines()</code> loads the whole file.</p></details>
+          <details><summary>6. Why is <code>line.split(",")</code> not good enough for CSV?</summary><p>A value in quotes may contain a comma. The <code>csv</code> module understands quotes.</p></details>
+          <details><summary>7. Every value a <code>DictReader</code> gives you has the same type. Which?</summary><p>Strings. Convert numbers with <code>int()</code> or <code>float()</code>.</p></details>
+          <details><summary>8. You save <code>{1: (2, 3)}</code> as JSON and load it again. What do you get?</summary><p><code>{'1': [2, 3]}</code>: keys become strings, and tuples become lists.</p></details>
+          <details><summary>9. In a <code>try</code> block of five lines, the second raises an exception that is caught. Do the other three run?</summary><p>No. Python goes straight to the <code>except</code> block, and afterwards continues below the whole statement.</p></details>
+          <details><summary>10. What is wrong with <code>except: pass</code>?</summary><p>It hides every error, including your own typing mistakes. Catch particular exceptions by name.</p></details>
+          <details><summary>11. When do <code>else</code> and <code>finally</code> run?</summary><p><code>else</code> only if the <code>try</code> block raised nothing; <code>finally</code> always.</p></details>
+          <details><summary>12. A function is given an impossible value. Why raise an exception rather than return -1?</summary><p>The caller may forget to check for -1 and carry on with a wrong answer. An exception cannot be overlooked.</p></details>
+          <details><summary>13. <code>except OSError</code> also catches <code>FileNotFoundError</code>. Why?</summary><p>Because <code>FileNotFoundError</code> is a kind of <code>OSError</code>; an <code>except</code> catches a kind and everything below it in the family.</p></details>
+          <details><summary>14. What does <code>if __name__ == "__main__":</code> achieve?</summary><p>The code under it runs when the file is run as a program, and not when it is imported.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p10-lists-trees-graphs.html"><small>← Previous</small>P10 · Linked lists, trees and graphs</a>
+            <a class="panel" href="index.html#p12" style="text-align:right"><small>Next →</small>P12 · Object-oriented Python (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P11 · Files and exceptions · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/filex.js"></script>
+</body>
+</html>

@@ -5,6 +5,8 @@
    </div>
 
    data-stdin    shows an input box: each line is one answer typed at an input() prompt
+   data-files    JSON {"name": "text"}: the files in the program's own folder when it starts (P11). They are shown under the
+                 cell, and again after each run, with new and changed files marked
    data-predict  the learner picks what the code prints before it runs; data-answer is the right option
    PyEd.make(textarea) -> { get(), set(text), mark(line|null), focus(), onrun }  (Ctrl+Enter runs) */
 (function () {
@@ -75,6 +77,34 @@
     if (!box.textContent) box.appendChild(el("span", "o-none", opt && opt.empty || "(the program ran and printed nothing)"));
   }
 
+  // ---------- files for a cell (P11): a fresh folder before each run, and a look at it afterwards ----------
+  var DIR = "/home/pyodide/cell";
+  function putFiles(files) {
+    return ["import os as _os, shutil as _sh, json as _js", "_os.chdir('/')", "_sh.rmtree('" + DIR + "', ignore_errors=True)", "_os.makedirs('" + DIR + "')", "_os.chdir('" + DIR + "')",
+      "import sys as _sy, importlib as _il", "_sy.dont_write_bytecode = True", "if '" + DIR + "' not in _sy.path: _sy.path.insert(0, '" + DIR + "')",   // the cell's own modules can be imported, afresh each time
+      "for _n in [k for k, m in _sy.modules.items() if str(getattr(m, '__file__', '')).startswith('" + DIR + "')]: del _sy.modules[_n]", "_il.invalidate_caches()",
+      "for _n, _t in _js.loads(" + JSON.stringify(JSON.stringify(files)) + ").items():",
+      "    _os.makedirs(_os.path.dirname(_n) or '.', exist_ok=True)",
+      "    with open(_n, 'w', encoding='utf-8', newline='') as _f: _f.write(_t)"].join("\n");
+  }
+  var LIST = ["import os", "for d, ds, fs in os.walk('" + DIR + "'):", "    for n in fs:", "        p = os.path.join(d, n)",
+    "        with open(p, encoding='utf-8', errors='replace', newline='') as f: t = f.read(4001)",
+    "        _emit('file', os.path.relpath(p, '" + DIR + "'), t)"].join("\n");
+  function showFiles(box, given, now) {
+    box.innerHTML = "";
+    var all = now || given, names = Object.keys(all).sort();
+    box.appendChild(el("div", "pyc-fh", now ? "Files after the run" : "Files in the folder"));
+    if (!names.length) box.appendChild(el("span", "pyc-fnone", "(none)"));
+    names.forEach(function (n) {
+      var d = el("div", "pyc-f"), h = el("div", "pyc-fn", n), tag = !now ? "" : !(n in given) ? "new" : given[n] !== now[n] ? "changed" : "";
+      if (tag) h.appendChild(el("em", tag, tag));
+      d.appendChild(h);
+      var t = all[n]; d.appendChild(el("pre", null, t === "" ? "(empty)" : t.length > 4000 ? t.slice(0, 4000) + "…" : t));
+      box.appendChild(d);
+    });
+    if (now) Object.keys(given).forEach(function (n) { if (!(n in now)) { var d = el("div", "pyc-f gone"), h = el("div", "pyc-fn", n); h.appendChild(el("em", "gone", "gone")); d.appendChild(h); box.appendChild(d); } });
+  }
+
   // ---------- one cell ----------
   function cell(root) {
     var ta = root.querySelector("textarea");
@@ -99,6 +129,8 @@
     }
     var out = el("pre", "pyc-out"); out.hidden = true;
     root.appendChild(out);
+    var files = root.dataset.files == null ? null : JSON.parse(root.dataset.files), fbox = null;
+    if (files) { fbox = el("div", "pyc-files"); showFiles(fbox, files, null); root.appendChild(fbox); }
 
     // predict-before-run
     var predicted = root.dataset.predict == null, choice = -1, pbox = null;
@@ -131,19 +163,24 @@
       if (!predicted) { pbox.classList.add("nudge"); setTimeout(function () { pbox.classList.remove("nudge"); }, 600); return; }
       runB.disabled = true;
       st.textContent = PyRT.state() === "ready" ? "running…" : "starting Python…";
-      PyRT.run(ed.get(), { stdin: stdin ? stdin.value : "", timeout: +root.dataset.timeout || 5000, file: root.dataset.title || "main.py" }).then(function (r) {
+      PyRT.run(ed.get(), { stdin: stdin ? stdin.value : "", timeout: +root.dataset.timeout || 5000, file: root.dataset.title || "main.py", setup: files ? putFiles(files) : "" }).then(function (r) {
         runB.disabled = false;
         st.textContent = r.error ? (r.error.line ? "error on line " + r.error.line : r.error.type === "Timeout" ? "stopped" : "error") : "done in " + Math.max(1, Math.round(r.ms)) + " ms";
         st.className = "pyc-state " + (r.error ? "bad" : "ok");
         ed.mark(r.error && r.error.line);
         out.hidden = false;
         showResult(out, r);
+        if (files && !r.timedOut) PyRT.run(LIST).then(function (q) {
+          var now = {};
+          q.events.forEach(function (e) { if (e[0] === "file") now[e[1]] = e[2]; });
+          showFiles(fbox, files, now);
+        });
         root.dispatchEvent(new CustomEvent("pyc:ran", { detail: r, bubbles: true }));
       });
     }
     ed.onrun = run;
     runB.onclick = run;
-    resetB.onclick = function () { ed.set(original); out.hidden = true; st.textContent = ""; };
+    resetB.onclick = function () { ed.set(original); out.hidden = true; st.textContent = ""; if (files) showFiles(fbox, files, null); };
     ta.addEventListener("focus", function () { PyRT.warm(); }, { once: true });
   }
 

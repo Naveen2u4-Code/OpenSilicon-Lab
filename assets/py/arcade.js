@@ -76,11 +76,17 @@
   // a level's starting variables (values are written as Python source, e.g. "0b1000_0010"), then Bit Bot if the level has a grid
   // a variant may bring its own die layout in "$grid"; keys starting with $ are not Python variables
   function gridOf(L, v) { return (v && v.$grid) || L.grid; }
+  // a variant's "$files" (World 3) are put in an empty folder before the run
+  function putFiles(files) {
+    return ["import os as _os, shutil as _sh, json as _js", "_os.chdir('/')", "_sh.rmtree('/home/pyodide/level', ignore_errors=True)", "_os.makedirs('/home/pyodide/level')", "_os.chdir('/home/pyodide/level')",
+      "for _n, _t in _js.loads(" + JSON.stringify(JSON.stringify(files)) + ").items():",
+      "    with open(_n, 'w', encoding='utf-8', newline='') as _f: _f.write(_t)"].join("\n");
+  }
   function setup(L, v) {
     var vars = Object.keys(v || {}).filter(function (k) { return k.charAt(0) !== "$"; }).map(function (k) { return k + " = " + (typeof v[k] === "string" ? v[k] : JSON.stringify(v[k])); }).join("\n");
     // L.pre: extra Python for this level only, after Bit Bot is set up (e.g. "del turn_right");
     // L.post: extra Python after the variables are set (e.g. wrap a list so that every read is counted and shown)
-    return (L.grid ? botSetup(L, v) + "\n" : "") + (L.pre ? L.pre + "\n" : "") + vars + (L.post ? "\n" + L.post : "");
+    return (v && v.$files ? putFiles(v.$files) + "\n" : "") + (L.grid ? botSetup(L, v) + "\n" : "") + (L.pre ? L.pre + "\n" : "") + vars + (L.post ? "\n" + L.post : "");
   }
   // after the program: report the variables the checks look at
   function teardown(L) {
@@ -88,7 +94,9 @@
     (L.checks || []).forEach(function (c) { if ((c.t === "var" || c.t === "route") && names.indexOf(c.name) < 0) names.push(c.name); });
     return names.map(function (n) {
       return "_v = globals().get(" + JSON.stringify(n) + ", '__missing__')\n_emit('var', " + JSON.stringify(n) + ", _v if isinstance(_v, (int, float, str, bool)) else repr(_v))";
-    }).join("\n");
+    }).concat((L.checks || []).filter(function (c) { return c.t === "json"; }).map(function (c) {
+      return "try:\n    with open(" + JSON.stringify(c.name) + ", encoding='utf-8') as _f: _emit('file', " + JSON.stringify(c.name) + ", _f.read())\nexcept OSError:\n    _emit('file', " + JSON.stringify(c.name) + ", None)";
+    })).join("\n");
   }
 
   // ---------------------------------------------------------------- board
@@ -659,6 +667,36 @@
     return b;
   }
 
+  // World 3, P11: the files of the level as sheets of paper, the learner's answer L.show below, and any file the level asks for
+  function FileBoard(host) {
+    var b = {}, L, want, res, outs;
+    function sheet(n, t, cls) { return '<div class="pa-sheet ' + (cls || "") + '"><b>' + esc(n) + "</b><pre>" + (t === "" ? "(empty file)" : esc(t)) + "</pre></div>"; }
+    b.draw = function (lv, v) {
+      L = lv; want = expectedOf(L, L.show, (L.variants || []).indexOf(v));
+      var f = v.$files || {}, names = Object.keys(f);
+      host.innerHTML = '<div class="pa-files">' + names.map(function (n) { return sheet(n, f[n]); }).join("") + (names.length ? "" : '<div class="pa-sheet none">the folder is empty</div>') + '<div class="pa-outs"></div></div>' +
+        '<div class="pa-diecap"><span>' + names.length + " file" + (names.length === 1 ? "" : "s") + ' in the folder</span><span class="pa-dieres"></span></div>';
+      outs = host.querySelector(".pa-outs"); res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; outs.innerHTML = ""; };
+    b.apply = function (ev) {
+      if (ev[0] === "file") outs.innerHTML = ev[2] == null ? sheet(ev[1], "(you have not written this file yet)", "none") : sheet(ev[1] + " (yours)", ev[2], "mine");
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var v = ev[2];
+      res.textContent = v === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + v;
+      res.className = "pa-dieres " + (v === want ? "ok" : "bad");
+    };
+    return b;
+  }
+  // what is wrong with a JSON file the learner wrote, or ""
+  function jsonFault(text, want, name) {
+    if (text == null) return "Your program must write a file called " + name + ".";
+    var got;
+    try { got = JSON.parse(text); } catch (e) { return name + " is not valid JSON. Write it with json.dump()."; }
+    function canon(x) { return x && typeof x === "object" && !Array.isArray(x) ? "{" + Object.keys(x).sort().map(function (k) { return JSON.stringify(k) + ": " + canon(x[k]); }).join(", ") + "}" : Array.isArray(x) ? "[" + x.map(canon).join(", ") + "]" : JSON.stringify(x); }
+    return canon(got) === canon(want) ? "" : name + " holds " + canon(got) + ", but it should hold " + canon(want) + ".";
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -755,7 +793,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
@@ -768,7 +806,7 @@
       persist();
       $(".pa-run").disabled = true; $(".pa-run").textContent = PyRT.state() === "ready" ? "Running…" : "Starting Python…";
       $(".pa-result").hidden = true; ed.mark(null);
-      if (L.grid) board.draw(L, vs[0]); else board.reset();
+      if (L.grid || L.kind === "files") board.draw(L, vs[0]); else board.reset();
       var con = $(".pa-console"); con.className = "pa-console"; con.textContent = "";
       PyRT.run(src, { setup: setup(L, vs[0]), teardown: teardown(L), timeout: 4000 }).then(function (r) {
         $(".pa-run").textContent = "Playing…";
@@ -780,7 +818,7 @@
           if (ev[0] === "out" || ev[0] === "err") { con.appendChild(el("span", "o-" + ev[0])).textContent = ev[1]; return step(); }
           if (ev[0] === "say") said.push(ev[1]);
           board.apply(ev);
-          if (ev[0] === "var") return step();
+          if (ev[0] === "var" || ev[0] === "file") return step();
           setTimeout(step, ev[0] === "say" ? Math.max(speed * 2, 300) : speed);
         })();
 
@@ -802,6 +840,10 @@
               var f = evaluate(L, r2, k, [], src);
               if (!f.length) return hidden(k + 1);
               f = f.map(function (x) { return "Hidden test with " + describe(vs[k]) + ": " + x; });
+              if (L.kind === "files") {
+                board.draw(L, vs[k]); (r2.events || []).forEach(function (e) { board.apply(e); });
+                return finish(f.concat(["The board now shows that hidden test's files; the next Run starts with the first ones again."]), k);
+              }
               if (!L.grid) return finish(f, k);
               // show the failing layout and play the run on it, so the learner can see what went wrong
               $(".pa-run").textContent = "Replaying the hidden test…";
@@ -829,7 +871,7 @@
       return ks.map(function (k) {
         var t = String(v[k]);   // a long list (a whole wafer map) is cut short: the board shows it in full
         return k + " = " + (t.length > 48 ? t.slice(0, 40) + " …" + t.slice(-1) : t);
-      }).concat(die ? [die] : []).join(", ") || "other values";
+      }).concat(v.$files ? [Object.keys(v.$files).length ? "other files" : "an empty folder"] : []).concat(die ? [die] : []).join(", ") || "other values";
     }
     function expected(L, name, vi) {
       var c = (L.checks || []).filter(function (c) { return (c.t === "var" || c.t === "expect") && c.name === name; })[0];
@@ -840,12 +882,13 @@
 
     // what is wrong with one run of the learner's program: [] when it passes
     function evaluate(L, r, vi, said, src) {
-      var printed = "", vars = {}, probed = {}, empty = 0, vs = L.variants || [{}], G = L.grid ? gridOf(L, vs[Math.min(vi, vs.length - 1)]) : null;
+      var printed = "", vars = {}, wrote = {}, probed = {}, empty = 0, vs = L.variants || [{}], G = L.grid ? gridOf(L, vs[Math.min(vi, vs.length - 1)]) : null;
       var pos = G ? [G.bot[0], G.bot[1]] : [0, 0];
       // everything is judged from the run's own events, so hidden runs (which are not animated) are judged the same way
       (r.events || []).forEach(function (e) {
         if (e[0] === "out") printed += e[1];
         if (e[0] === "var") vars[e[1]] = e[2];
+        if (e[0] === "file") wrote[e[1]] = e[2];
         if (e[0] === "move") pos = [e[1], e[2]];
         if (e[0] === "probe") { if (e[3]) probed[e[1] + "," + e[2]] = 1; else empty++; }
       });
@@ -868,6 +911,7 @@
           else if (!same(got, want2)) fails.push(c.name + " is " + show(got) + ", but it should be " + show(want2) + (c.why ? ". " + c.why : "."));
         }
         if (c.t === "route") { var why = routeFault(vars[c.name], vs[Math.min(vi, vs.length - 1)], expected(L, c.length, vi), c.name); if (why) fails.push(why); }
+        if (c.t === "json") { var bad = jsonFault(wrote[c.name], c.values[Math.min(vi, c.values.length - 1)], c.name); if (bad) fails.push(bad); }
         if (c.t === "src" && !new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "nosrc" && new RegExp(c.re).test(src)) fails.push(c.msg);
         if (c.t === "pads") {
@@ -885,7 +929,8 @@
     function worldDone(wn) {
       var all = A.levels.filter(function (x) { return x.world === wn; });
       var w = A.worlds.filter(function (x) { return x.n === wn; })[0], nw = A.worlds.filter(function (x) { return x.n === wn + 1; })[0];
-      if (all.every(function (x) { return playable(x) && rec(x.id).done; })) {
+      var total = ((C.worlds || []).filter(function (x) { return x.n === wn; })[0] || {}).levels || 0;   // levels still to be written count as not done
+      if (all.length >= total && all.every(function (x) { return playable(x) && rec(x.id).done; })) {
         var stars = all.reduce(function (t, x) { return t + rec(x.id).stars; }, 0);
         return '<p class="pa-done pa-trophy">🏆 <b>' + esc(w.name) + " complete!</b> " + stars + " of " + 3 * all.length + " stars." +
           (nw ? " World " + nw.n + ", " + esc(nw.name) + ", opens with the " + esc(nw.phase.replace(/ \(.*/, "").toLowerCase()) + " lessons." : "") + "</p>";

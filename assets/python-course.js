@@ -58,7 +58,7 @@ window.PYCOURSE = {
       id: "real", title: "Writing real programs", world: 3,
       blurb: "Programs that read files, survive bad input, are organised into classes and modules, and run from the command line.",
       lessons: [
-        { n: 11, title: "Files and exceptions", page: null,
+        { n: 11, title: "Files and exceptions", page: "python/p11-files-exceptions.html",
           topics: ["open() and with", "File modes: r, w, a, x, b", "read(), readline(), readlines(), write(), seek()", "Reading, writing and appending", "CSV and JSON files", "pathlib", "try / except / else / finally", "Built-in exceptions", "Raising your own errors", "Running a module as a script: __name__"],
           lab: "Count the lines, words and characters of a text file and list its longest words; read a CSV of test results and write a JSON summary",
           arcade: "Log Miner: dig the failures out of a simulation log" },
