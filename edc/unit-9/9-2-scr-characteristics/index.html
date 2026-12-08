@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.2 SCR Characteristics, Turn-On and Turn-Off</title>
+  <meta name="description" content="SCR V-I characteristic, breakover voltage, latching and holding current, effect of gate current, turn-on methods, turn-on and turn-off times, natural and forced commutation. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">V-I curve</a></li><li><a href="#s1">Gate current</a></li><li><a href="#s2">Ways to turn on</a></li><li><a href="#s3">Turn-on time</a></li><li><a href="#s4">Turn-off: AC</a></li><li><a href="#s5">Turn-off: DC</a></li><li><a href="#s6">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.2</nav>
+        <p class="eyebrow">TOPIC 9.2</p>
+        <h1>SCR Characteristics, Turn-On and Turn-Off</h1>
+        <p class="subtitle">The V-I curve, what switches an SCR on, and how to switch it off again</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">The V-I characteristic</h2>
+        <div class="prose">
+          <p>The V-I characteristic plots the anode current <strong>I<sub>A</sub></strong> against the anode-to-cathode voltage <strong>V<sub>AK</sub></strong>, here with no gate current.</p>
+          <ul><li><strong>FORWARD BLOCKING</strong>: V<sub>AK</sub> is positive, but J<sub>2</sub> is reverse biased. Only leakage flows.</li><li><strong>FORWARD BREAKOVER</strong>: at the <strong>BREAKOVER VOLTAGE V<sub>BO</sub></strong>, J<sub>2</sub> breaks down. The current rises, the SCR latches and its voltage collapses to about 1 V.</li><li><strong>ON STATE</strong>: the curve looks like that of a diode. The load sets the current.</li><li><strong>REVERSE BLOCKING</strong>: V<sub>AK</sub> is negative. J<sub>1</sub> and J<sub>3</sub> block, so only leakage flows.</li><li><strong>REVERSE BREAKDOWN</strong>: beyond <strong>V<sub>BR</sub></strong> a large reverse current flows, and it can destroy the SCR.</li></ul>
+          <p>Two currents are marked. The <strong>LATCHING CURRENT I<sub>L</sub></strong> is the smallest anode current that keeps the SCR on when the gate pulse ends just after turn-on. The <strong>HOLDING CURRENT I<sub>H</sub></strong> is the current below which an SCR that is already on turns off. I<sub>L</sub> is larger, typically 1.5 to 3 times I<sub>H</sub>.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Region"><button class="btn" type="button" data-s="0" aria-pressed="false">Blocking</button><button class="btn" type="button" data-s="1" aria-pressed="false">Breakover</button><button class="btn" type="button" data-s="2" aria-pressed="false">On</button><button class="btn" type="button" data-s="3" aria-pressed="false">Reduce current</button><button class="btn" type="button" data-s="5" aria-pressed="false">Reverse</button><button class="btn" type="button" data-s="6" aria-pressed="false">Breakdown</button></div>
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/430" role="img" aria-label="V-I characteristic of an SCR. A dot traces forward blocking, breakover, the on state, turn-off below the holding current, reverse blocking and reverse breakdown."></canvas><div class="counters narrow"><div class="ctr v">V<sub>AK</sub><b id="c0v"></b></div><div class="ctr cur">I<sub>A</sub><b id="c0i"></b></div></div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Off: high voltage, almost no current. On: high current, about 1 to 1.5 V.</li><li>V<sub>BO</sub> is the forward voltage at which the SCR turns on without gate current.</li><li>I<sub>L</sub> belongs to turning on, I<sub>H</sub> to turning off, and I<sub>L</sub> > I<sub>H</sub>.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">How gate current changes the curve</h2>
+        <div class="prose">
+          <p>Turning an SCR on by exceeding V<sub>BO</sub> is rough and uncontrolled. Instead, choose an SCR whose V<sub>BO</sub> is well above the supply, and use the gate. <strong>The larger the gate current, the lower the breakover voltage.</strong></p>
+          <p>With enough gate current, the <strong>GATE TRIGGER CURRENT I<sub>GT</sub></strong>, the SCR turns on at a few volts and behaves like an ordinary diode. Once it is on, the gate no longer matters: every curve joins the same on-state line.</p>
+          <p>Press Reset, then set the supply to 250 V and raise I<sub>G</sub> slowly. When the SCR turns on, bring I<sub>G</sub> back to zero: it stays on.</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a1g"><span>Gate current I<sub>G</sub></span><output id="a1go" for="a1g"></output></label><input type="range" id="a1g" min="0" max="6" step="0.1" value="2"></div><div class="slider"><label for="a1v"><span>Supply voltage</span><output id="a1vo" for="a1v"></output></label><input type="range" id="a1v" min="0" max="650" step="1" value="0"></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/380" role="img" aria-label="Forward characteristics for several gate currents. Breakover moves to lower voltage as gate current rises; the operating point jumps along the load line to the on state."></canvas><div class="counters narrow"><div class="ctr q">V<sub>BO</sub> at this I<sub>G</sub><b id="c1b"></b></div><div class="ctr v">V<sub>AK</sub><b id="c1v"></b></div><div class="ctr cur">I<sub>A</sub><b id="c1i"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b1"></span></div><p class="note9 narrow">Illustrative SCR: V<sub>BO</sub> = 600 V with no gate current, I<sub>GT</sub> = 5 mA, 100 Ω load. The small numbers 0 to 4 above the axis are gate currents in mA.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Raising I<sub>G</sub> lowers V<sub>BO</sub>.</li><li>At I<sub>G</sub> = I<sub>GT</sub> or more, the SCR turns on like a diode.</li><li>The gate controls turn-on only; it does not set the on-state current.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">Five ways to turn an SCR on</h2>
+        <div class="prose">
+          <p>Anything that raises the current through J<sub>2</sub> raises α<sub>1</sub> + α<sub>2</sub>. When the sum reaches 1, the SCR turns on. With the anode positive, five things can do it:</p>
+          <ol><li><strong>GATE TRIGGERING</strong>: the normal method.</li><li><strong>FORWARD VOLTAGE TRIGGERING</strong>: V<sub>AK</sub> above V<sub>BO</sub>.</li><li><strong>dv/dt TRIGGERING</strong>: a fast-rising V<sub>AK</sub>.</li><li><strong>THERMAL TRIGGERING</strong>: a rise in temperature.</li><li><strong>LIGHT TRIGGERING</strong>: used in the light-activated SCR (LASCR).</li></ol>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Method"><button class="btn" type="button" data-w="g" aria-pressed="false">Gate</button><button class="btn" type="button" data-w="v" aria-pressed="false">Voltage</button><button class="btn" type="button" data-w="r" aria-pressed="false">dv/dt</button><button class="btn" type="button" data-w="t" aria-pressed="false">Heat</button><button class="btn" type="button" data-w="l" aria-pressed="false">Light</button></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/380" role="img" aria-label="An SCR bar with the depletion layer at J2, and gauges of the chosen trigger and of alpha 1 plus alpha 2. When the sum reaches 1 the lamp lights."></canvas><p class="note9 narrow" id="d2"></p><div class="counters narrow"><div class="ctr v"><span id="c2xl"></span><b id="c2x"></b></div><div class="ctr cur">SCR<b id="c2s"></b></div></div>
+        </figure>
+        <div class="prose">
+          <p><strong>Why does dv/dt matter?</strong> The reverse-biased junction J<sub>2</sub> acts as a capacitor C<sub>J</sub>. A changing voltage drives a charging current through it:</p>
+          <p class="eq">i = C<sub>J</sub> × dv/dt</p>
+          <p>If this current is about as large as the trigger current, the SCR turns on without a gate pulse. A <strong>SNUBBER</strong>, a resistor and capacitor in series placed across the SCR, slows the voltage rise. Try it, taking the limit as 5 mA:</p>
+        </div>
+        <div class="narrow"><div class="ctrls"><div class="slider"><label for="a2c"><span>Junction capacitance C<sub>J</sub></span><output id="a2co" for="a2c"></output></label><input type="range" id="a2c" min="10" max="200" step="5" value="50"></div><div class="slider"><label for="a2r"><span>dv/dt</span><output id="a2ro" for="a2r"></output></label><input type="range" id="a2r" min="5" max="300" step="5" value="60"></div></div><div class="counters narrow"><div class="ctr cur">Charging current<b id="c2d"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b2"></span></div></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>All five methods bring α<sub>1</sub> + α<sub>2</sub> to 1.</li><li>Gate triggering is normal; voltage, dv/dt and thermal triggering are usually unwanted.</li><li>A snubber protects against dv/dt triggering.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">Turn-on time</h2>
+        <div class="prose">
+          <p>An SCR does not turn on instantly. The <strong>TURN-ON TIME</strong> has three parts:</p>
+          <ul><li><strong>DELAY TIME t<sub>d</sub></strong>: from the gate pulse until I<sub>A</sub> reaches 10 % of its final value.</li><li><strong>RISE TIME t<sub>r</sub></strong>: I<sub>A</sub> rises from 10 % to 90 %. V<sub>AK</sub> and I<sub>A</sub> are both large, so the power loss peaks.</li><li><strong>SPREAD TIME t<sub>s</sub></strong>: conduction, which began near the gate, spreads over the whole cathode.</li></ul>
+          <p class="eq">t<sub>on</sub> = t<sub>d</sub> + t<sub>r</sub> + t<sub>s</sub></p>
+          <p>If the current rises faster than conduction can spread, it crowds into a small area and burns a hot spot. The <strong>di/dt RATING</strong> gives the limit; a small inductor in series keeps the current rise within it. A stronger gate pulse shortens the delay.</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a3g"><span>Gate current I<sub>G</sub></span><output id="a3go" for="a3g"></output></label><input type="range" id="a3g" min="5" max="50" step="1" value="5"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/470" role="img" aria-label="Gate current, anode voltage, anode current and power during turn-on, with delay, rise and spread times shaded, beside a view of the cathode in which the conducting area spreads out from the gate."></canvas><div class="counters narrow"><div class="ctr v">t<sub>d</sub><b id="c3d"></b></div><div class="ctr q">t<sub>r</sub><b id="c3r"></b></div><div class="ctr mu">t<sub>s</sub><b id="c3p"></b></div><div class="ctr ">t<sub>on</sub><b id="c3t"></b></div></div><p class="note9 narrow">Typical shapes with round numbers, for a resistive load.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>t<sub>on</sub> = t<sub>d</sub> + t<sub>r</sub> + t<sub>s</sub>, usually a few microseconds.</li><li>Power loss is greatest during the rise time.</li><li>Too high a di/dt makes a hot spot near the gate; a series inductor limits it.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Turning off: natural commutation</h2>
+        <div class="prose">
+          <p>The gate cannot turn an ordinary SCR off. Two things are needed: I<sub>A</sub> must fall <strong>below I<sub>H</sub></strong>, and the SCR must then have <strong>time to recover</strong> before forward voltage returns. Turning an SCR off is called <strong>COMMUTATION</strong>.</p>
+          <p>On an AC supply it happens by itself. The current falls to zero at the end of every positive half-cycle, and the negative half-cycle then reverse biases the SCR. This is <strong>NATURAL COMMUTATION</strong> (or line commutation). The SCR needs a new gate pulse in each cycle.</p>
+          <p>On a DC supply the current never falls by itself, so the SCR stays on. Compare the two:</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Supply"><button class="btn" type="button" data-m="ac" aria-pressed="false">AC supply</button><button class="btn" type="button" data-m="dc" aria-pressed="false">DC supply</button></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/430" role="img" aria-label="Supply voltage, gate pulses and load current. On AC the current stops at each zero crossing and does not restart without a pulse; on DC it never stops."></canvas><div class="counters narrow"><div class="ctr ">Time<b id="c4t"></b></div><div class="ctr v">Supply<b id="c4v"></b></div><div class="ctr cur">Load current<b id="c4i"></b></div></div><div class="badges narrow"><span class="bdg" id="b4"></span></div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Turn-off needs I<sub>A</sub> below I<sub>H</sub>, then time to recover.</li><li>On AC the supply itself turns the SCR off at the current zero: natural commutation.</li><li>On DC a separate circuit must do it: forced commutation.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">Forced commutation and turn-off time</h2>
+        <div class="prose">
+          <p>Even at zero current, the layers are still full of carriers. If forward voltage returns too soon, the SCR turns on again with no gate pulse. The <strong>TURN-OFF TIME t<sub>q</sub></strong> is the time it needs, from current zero, to block again:</p>
+          <p class="eq">t<sub>q</sub> = t<sub>rr</sub> + t<sub>gr</sub></p>
+          <p>During the <strong>REVERSE RECOVERY TIME t<sub>rr</sub></strong>, a reverse current sweeps out the carriers near J<sub>1</sub> and J<sub>3</sub>. During the <strong>GATE RECOVERY TIME t<sub>gr</sub></strong>, the carriers left around J<sub>2</sub> recombine.</p>
+          <p>In <strong>FORCED COMMUTATION</strong> an extra circuit, here a charged capacitor, does the work. C is first charged to 100 V with its lower plate positive. Closing switch S puts it across the SCR <strong>backwards</strong>, so the SCR current drops to zero at once. The supply then recharges C through R, and V<sub>AK</sub> climbs back:</p>
+          <p class="eq">V<sub>AK</sub> = V<sub>S</sub>(1 − 2e<sup>−t/RC</sup>)</p>
+          <p>V<sub>AK</sub> is negative for the <strong>CIRCUIT TURN-OFF TIME</strong>, t<sub>c</sub> = RC ln 2 = 0.693 RC. Success requires <strong>t<sub>c</sub> > t<sub>q</sub></strong>. Reduce C and watch it fail.</p>
+        </div>
+        <figure class="anim" id="anim5">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a5r"><span>Load R</span><output id="a5ro" for="a5r"></output></label><input type="range" id="a5r" min="5" max="15" step="1" value="10"></div><div class="slider"><label for="a5c"><span>Capacitor C</span><output id="a5co" for="a5c"></output></label><input type="range" id="a5c" min="1" max="15" step="1" value="10"></div>
+          </div>
+          <canvas id="cv5" class="narrow " style="aspect-ratio:600/600" role="img" aria-label="A DC supply, load and SCR with a charged capacitor and switch across the SCR, above a plot of the anode voltage, which goes to minus 100 V and recharges towards plus 100 V."></canvas><div class="counters narrow"><div class="ctr ">Time<b id="c5t"></b></div><div class="ctr v">V<sub>AK</sub><b id="c5v"></b></div><div class="ctr mu">t<sub>c</sub><b id="c5c"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b5"></span></div><p class="note9 narrow">Ideal switch and capacitor; the brief reverse recovery current is not shown.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>t<sub>q</sub> = t<sub>rr</sub> + t<sub>gr</sub>, typically tens of microseconds.</li><li>The circuit must keep the SCR reverse biased for t<sub>c</sub> > t<sub>q</sub>.</li><li>For this circuit t<sub>c</sub> = 0.693 RC.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s6" aria-labelledby="hd6">
+        <h2 id="hd6">Summary</h2>
+        <div class="prose">
+          <p>An SCR is off until something brings α<sub>1</sub> + α<sub>2</sub> to 1, and on until its current falls below I<sub>H</sub> for long enough.</p>
+          <div class="tblw"><table class="cmp9"><tr><th>Term</th><th>Meaning</th><th>Example SCR</th></tr><tr><td>V<sub>BO</sub></td><td>forward voltage at which it turns on with no gate current</td><td>600 V</td></tr><tr><td>V<sub>BR</sub></td><td>reverse breakdown voltage</td><td>600 V</td></tr><tr><td>I<sub>GT</sub></td><td>gate current that triggers it</td><td>5 mA</td></tr><tr><td>I<sub>L</sub></td><td>anode current needed to latch at turn-on</td><td>15 mA</td></tr><tr><td>I<sub>H</sub></td><td>anode current below which it turns off</td><td>10 mA</td></tr><tr><td>t<sub>on</sub></td><td>turn-on time</td><td>a few µs</td></tr><tr><td>t<sub>q</sub></td><td>turn-off time</td><td>40 µs</td></tr></table></div>
+          <div class="tblw"><table class="cmp9"><tr><th>Danger</th><th>What happens</th><th>Protection</th></tr><tr><td>High dv/dt</td><td>false turn-on</td><td>RC snubber across the SCR</td></tr><tr><td>High di/dt</td><td>hot spot near the gate</td><td>inductor in series</td></tr><tr><td>Overheating</td><td>false turn-on, damage</td><td>heat sink</td></tr></table></div>
+          <p><strong>Worked example.</strong> An SCR with t<sub>q</sub> = 40 µs feeds an 8 Ω load from a DC supply and is turned off by the capacitor circuit above. Find the smallest C.</p>
+          <p class="eq">0.693 RC > t<sub>q</sub> , &nbsp; C > 40 µs / (0.693 × 8 Ω) = 7.2 µF</p>
+          <p>Choose 10 µF to leave a margin: t<sub>c</sub> = 55 µs.</p>
+        </div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>i = C<sub>J</sub> × dv/dt</li><li>t<sub>on</sub> = t<sub>d</sub> + t<sub>r</sub> + t<sub>s</sub></li><li>t<sub>q</sub> = t<sub>rr</sub> + t<sub>gr</sub></li><li>t<sub>c</sub> = 0.693 RC, with t<sub>c</sub> > t<sub>q</sub></li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Turn on: gate, voltage, dv/dt, temperature or light.</li><li>Turn off: natural commutation on AC, forced commutation on DC.</li><li>Next, topic 9.3 uses the gate timing to control the power in a load.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-1-scr-structure/index.html"><small>← Previous</small>9.1 SCR: Structure and Working</a>
+        <a class="next" href="../index.html"><small>Next →</small>9.3 SCR Phase Control (coming soon)</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+
+  /* =========================================================
+     0. The V-I characteristic, traced point by point (not to scale)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 430), root = $('anim0'), X0 = 300, Y0 = 240;
+    const on = h => [X0 + 10 + h * 0.07, Y0 - h], HI = 30, LA = 68;
+    const FB = [[X0, Y0], [X0 + 215, Y0 - 7], [X0 + 232, Y0 - 13]], RB = [[X0, Y0], [X0 - 215, Y0 + 6], [X0 - 228, Y0 + 14], [X0 - 234, Y0 + 135]];
+    const K = [
+      { p: FB, d: 3.5, n: 'Forward blocking', v: 'rising', i: 'leakage only', col: C.v },
+      { p: [FB[2], on(110)], d: 1.2, n: 'Breakover', v: 'falls to about 1 V', i: 'jumps up', col: C.q },
+      { p: [on(110), on(195)], d: 2.5, n: 'On: the load sets the current', v: '1 to 1.5 V', i: 'large', col: C.cur },
+      { p: [on(195), on(HI)], d: 3, n: 'Still on: current being reduced', v: 'about 1 V', i: 'falling to I_H', col: C.cur },
+      { p: [on(HI), [X0 + 80, Y0 - 3], [X0, Y0]], d: 2, n: 'Below holding current: off', v: 'blocking again', i: 'leakage only', col: C.v },
+      { p: RB.slice(0, 2), d: 3, n: 'Reverse blocking', v: 'negative', i: 'leakage only', col: C.gm },
+      { p: RB.slice(1), d: 2, n: 'Reverse breakdown', v: 'stuck at V_BR', i: 'large, reversed', col: C.q }];
+    let k, u, A;
+    const at = (p, f) => { const L = []; let s = 0; for (let j = 0; j + 1 < p.length; j++) { const l = Math.hypot(p[j + 1][0] - p[j][0], p[j + 1][1] - p[j][1]); L.push(l); s += l; } let q = f * s; for (let j = 0; j < L.length; j++) { if (q <= L[j] || j === L.length - 1) { const r = Math.min(1, q / L[j]); return [lerp(p[j][0], p[j + 1][0], r), lerp(p[j][1], p[j + 1][1], r)]; } q -= L[j]; } };
+    const sb = s => s.replace(/_([A-Z]+)/, '<sub>$1</sub>');
+    function upd() { segSel(root, 's', k); $('c0v').innerHTML = sb(K[k].v); $('c0i').innerHTML = sb(K[k].i); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      txt(c, K[k].n, 300, 20, K[k].col, 15, 700, 'center');
+      arrow(c, 30, Y0, 590, Y0, C.muted, 1.5, 9); arrow(c, X0, 400, X0, 38, C.muted, 1.5, 9);
+      subs(c, [['V', 'AK']], 588, Y0 + 24, C.muted, 13, 'right'); subs(c, [['I', 'A']], X0 - 10, 52, C.muted, 13, 'right');
+      pline(c, FB, C.v, 2.6); pline(c, [FB[2], on(110)], C.q, 2, [6, 5]); pline(c, [on(HI), on(200)], C.cur, 2.6); pline(c, [on(HI), [X0 + 80, Y0 - 3]], C.muted, 1.6, [4, 4]); pline(c, RB, C.gm, 2.6);
+      [[HI, 'H', C.tan], [LA, 'L', C.rd]].forEach(q => { line(c, X0 - 8, Y0 - q[0], X0 + 22, Y0 - q[0], q[2], 2); subs(c, [['I', q[1]]], X0 - 14, Y0 - q[0], q[2], 13, 'right'); });
+      line(c, FB[2][0], Y0 - 6, FB[2][0], Y0 + 6, C.q, 2); subs(c, [['V', 'BO']], FB[2][0] - 20, Y0 - 38, C.q, 13, 'left'); subs(c, [['V', 'BR']], 66, Y0 - 18, C.q, 13, 'center');
+      txt(c, 'on state', X0 + 36, 70, C.cur, 12, 700); txt(c, 'forward blocking', X0 + 130, Y0 + 24, C.v, 12, 700, 'center'); txt(c, 'reverse blocking', X0 - 110, Y0 + 30, C.gm, 12, 700, 'center');
+      if (k < 6) txt(c, 'not to scale', 330, 385, C.muted, 11, 600); else txt(c, 'never operate here', 84, 350, C.q, 12, 700);
+      const p = at(K[k].p, ease(u)); qDot(c, p[0], p[1]);
+      cv.wm(c);
+    }
+    const o = { reset() { k = 0; u = RM ? 0.6 : 0; upd(); }, step(dt) { u += dt / K[k].d; if (u > 1.25) { u = 0; k = (k + 1) % K.length; upd(); } }, draw: draw };
+    A = new Anim('anim0', o);
+    root.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { k = +b.dataset.s; u = A.playing ? 0 : 0.6; upd(); }));
+  })();
+
+  /* =========================================================
+     1. Gate current lowers the breakover voltage. Illustrative model:
+        VBO = 3 + 597·(1 − IG/5 mA)^1.3 for IG < 5 mA, else 3 V. RL = 100 Ω, VT = 1.2 V.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 380), sg = $('a1g'), sv = $('a1v'), P = mkP(60, 580, 40, 310, 0, 700, 0, 7);
+    const vbo = g => g >= 5 ? 3 : 3 + 597 * Math.pow(1 - g / 5, 1.3);
+    let on, dir, pos, A;
+    function upd() {
+      const g = +sg.value, v = +sv.value;
+      if (!on && v >= vbo(g)) on = true; if (on && v < 2.2) on = false;
+      const I = on ? (v - 1.2) / 100 : 0;
+      $('a1go').textContent = g.toFixed(1) + ' mA'; $('a1vo').textContent = Math.round(v) + ' V';
+      $('c1b').textContent = g >= 5 ? 'a few volts' : Math.round(vbo(g)) + ' V'; $('c1v').textContent = on ? '1.2 V' : Math.round(v) + ' V'; $('c1i').textContent = on ? I.toFixed(2) + ' A' : '≈ 0';
+      const b = $('b1'); b.className = 'bdg ' + (on ? 'r-sat' : 'r-ohm'); b.textContent = on ? 'On' : 'Off: blocking the supply voltage';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const g = +sg.value, v = +sv.value, vb = vbo(g);
+      frame(c, P, [0, 100, 200, 300, 400, 500, 600, 700], [0, 1, 2, 3, 4, 5, 6, 7], x => x % 200 ? '' : x.toFixed(0), y => y.toFixed(0), [['V', 'AK'], [' (V)', '']], [['I', 'A'], [' (A)', '']]);
+      [0, 1, 2, 3, 4].forEach(q => { const x = vbo(q); pline(c, [[P.X(x), P.Y(0)], [P.X(1.2), P.Y(x / 100)]], 'rgba(255,255,255,.22)', 1.5, [5, 5]); circ(c, P.X(x), P.b - 2, 4, C.muted); txt(c, String(q), P.X(x) + 14, P.b - 20, C.muted, 11, 700, 'center'); });
+      pline(c, [[P.X(0), P.b - 2], [P.X(vb), P.b - 2]], C.v, 3.4);
+      line(c, P.X(vb), P.b - 40, P.X(vb), P.b, C.q, 2.4); subs(c, [['V', 'BO']], clamp(P.X(vb), 100, 550), P.b - 58, C.q, 13, 'center');
+      line(c, P.X(1.2), P.Y(0), P.X(1.2), P.Y(7), C.cur, 3); txt(c, 'on', P.X(1.2) + 10, P.t + 14, C.cur, 13, 700);
+      if (v > 5) { line(c, P.X(v), P.Y(0), P.X(0), P.Y(v / 100), C.tan, 1.8); if (v > 200) txt(c, 'load line', P.X(v * 0.5) + 14, P.Y(v * 0.0055), C.tan, 12, 700); }
+      if (on) qDot(c, P.X(1.2), P.Y((v - 1.2) / 100)); else qDot(c, P.X(v), P.b - 2);
+      cv.wm(c);
+    }
+    const o = { reset() { sg.value = 2; pos = RM ? 250 : 0; sv.value = pos; on = false; dir = 1; upd(); }, step(dt) { pos += dir * dt * 110; if (pos >= 650) { pos = 650; dir = -1; } if (pos <= 0) { pos = 0; dir = 1; } sv.value = pos; upd(); }, draw: draw };
+    A = new Anim('anim1', o);
+    sg.addEventListener('input', upd); sv.addEventListener('input', () => { A.setPlaying(false); pos = +sv.value; upd(); });
+  })();
+
+  /* =========================================================
+     2. Five ways to turn on: each raises the current through J2 until α1 + α2 = 1
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 380), root = $('anim2'), x0 = 110, x1 = 230;
+    const LYR = [[50, 95, PCOL, 'P', '1'], [95, 225, NCOL, 'N', '1'], [225, 280, PCOL, 'P', '2'], [280, 325, NCOL, 'N', '2']];
+    const W = {
+      g: { n: 'Gate current', f: u => (5 * u).toFixed(1) + ' mA', d: 'The normal method. Current into the gate turns on the NPN half, and regeneration does the rest.', col: C.cur },
+      v: { n: 'Anode voltage', f: u => Math.round(600 * u) + ' V', d: 'Above the breakover voltage, J2 breaks down by avalanche. This can damage the SCR, so it is avoided.', col: C.q },
+      r: { n: 'dv/dt', f: u => Math.round(100 * u) + ' V/µs', d: 'A fast-rising anode voltage charges the capacitance of J2. The charging current acts like a gate current, usually unwanted.', col: C.tan },
+      t: { n: 'Temperature', f: u => Math.round(25 + 125 * u) + ' °C', d: 'Heat increases the leakage current of J2. An overheated SCR can turn on by itself.', col: C.rd },
+      l: { n: 'Light', f: u => Math.round(100 * u) + ' %', d: 'Light creates electron-hole pairs near J2. The LASCR uses this to keep the control circuit isolated from a high voltage.', col: C.v }
+    };
+    const ORD = ['g', 'v', 'r', 't', 'l']; let m, t, dots, A;
+    const U = () => clamp(t / 4, 0, 1), isOn = () => t >= 4;
+    function upd() { segSel(root, 'w', m); $('d2').textContent = W[m].d; $('c2x').textContent = W[m].f(U()); $('c2xl').textContent = W[m].n; $('c2s').textContent = isOn() ? 'ON' : 'off'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const w = W[m], u = U(), on = isOn(), xm = (x0 + x1) / 2;
+      line(c, xm, 16, xm, 44, C.wire, 2.6); line(c, xm, 331, xm, 362, C.wire, 2.6); txt(c, 'A +', xm + 12, 24, C.text, 13, 700); txt(c, 'K −', xm + 12, 354, C.text, 13, 700);
+      line(c, 50, 252, x0, 252, m === 'g' ? C.cur : C.wire, 2.6); txt(c, 'G', 32, 252, m === 'g' ? C.cur : C.text, 13, 700, 'center');
+      LYR.forEach(l => { c.fillStyle = l[2]; c.fillRect(x0, l[0], x1 - x0, l[1] - l[0]); });
+      if (m === 't') { c.fillStyle = 'rgba(255,120,40,' + (0.4 * u).toFixed(2) + ')'; c.fillRect(x0, 50, x1 - x0, 275); }
+      c.fillStyle = '#90a4ae'; c.fillRect(x0, 44, x1 - x0, 6); c.fillRect(x0, 325, x1 - x0, 6);
+      const dw = on ? 4 : 70 + (m === 'v' ? 30 : m === 'r' ? 20 : -20) * u, ya = 225 - dw * 0.85, yb = 225 + dw * 0.15;
+      c.fillStyle = '#39404f'; c.fillRect(x0, ya, x1 - x0, yb - ya);
+      const n = on ? dots.length : Math.round(dots.length * (0.06 + 0.5 * u * u));
+      for (let k = 0; k < n; k++) { const d = dots[k], s = (d.u + t * d.s) % 1; if (on) circ(c, d.x, d.h ? 54 + s * 268 : 322 - s * 268, 3.4, d.h ? HO : EL); else circ(c, d.x, d.h ? ya + s * (yb - ya) : yb - s * (yb - ya), 3.4, d.h ? HO : EL); }
+      LYR.forEach((l, k) => subs(c, [[l[3], l[4]]], x1 + 8, k === 1 ? 130 : (l[0] + l[1]) / 2 + (k === 2 ? 4 : 0), '#fff', 13, 'left'));
+      subs(c, [['J', '2']], x1 + 8, 218, C.tan, 13, 'left');
+      if (m === 'g') flow(c, path([[52, 252], [x0 + 30, 252]]), (t * 1.6) % 1, 24, C.cur, 3 + 2 * u);
+      if (m === 'l') { c.globalAlpha = 0.2 + 0.8 * u; for (let k = 0; k < 4; k++) { const s = (t * 0.9 + k * 0.25) % 1; arrow(c, 16 + 60 * s, 130 + k * 18 + 24 * s, 46 + 60 * s, 142 + k * 18 + 24 * s, C.v, 2.4, 9); } c.globalAlpha = 1; }
+      const gx = 310, gw = 270, g2 = on ? 1 : 0.15 + 0.85 * u * u;
+      txt(c, w.n, gx, 50, w.col, 13, 700); txt(c, w.f(u), gx + gw, 50, w.col, 13, 700, 'right');
+      c.fillStyle = '#0f1420'; c.fillRect(gx, 72, gw, 24); c.fillStyle = w.col; c.fillRect(gx, 72, gw * u, 24);
+      subs(c, [['α', '1'], [' + α', '2']], gx, 146, on ? C.cur : C.text, 14, 'left'); txt(c, g2.toFixed(2), gx + gw, 146, on ? C.cur : C.text, 14, 700, 'right');
+      c.fillStyle = '#0f1420'; c.fillRect(gx, 170, gw, 24); c.fillStyle = on ? C.cur : C.gm; c.fillRect(gx, 170, gw * g2, 24); line(c, gx + gw, 162, gx + gw, 202, '#fff', 2);
+      lamp(c, gx + gw / 2, 266, 30, on); txt(c, on ? 'SCR on' : 'SCR off', gx + gw / 2, 324, on ? C.cur : C.muted, 14, 700, 'center');
+      cv.wm(c);
+    }
+    const o = {
+      reset() { m = 'g'; t = RM ? 4.5 : 0; dots = []; for (let k = 0; k < 60; k++) dots.push({ x: x0 + 8 + (x1 - x0 - 16) * ((k * 0.618034) % 1), u: Math.random(), s: rnd(0.3, 0.6), h: k % 2 }); upd(); },
+      step(dt) { t += dt; if (t > 6.5) { t = 0; m = ORD[(ORD.indexOf(m) + 1) % 5]; } upd(); }, draw: draw
+    };
+    A = new Anim('anim2', o);
+    root.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => { m = b.dataset.w; t = A.playing ? 0 : 4.5; upd(); }));
+    // dv/dt calculator: i = Cj·dv/dt (pF × V/µs = µA)
+    const sc = $('a2c'), sr = $('a2r');
+    function dv() {
+      const C0 = +sc.value, r = +sr.value, i = C0 * r / 1000; $('a2co').textContent = C0 + ' pF'; $('a2ro').textContent = r + ' V/µs'; $('c2d').textContent = i.toFixed(2) + ' mA';
+      const b = $('b2'); b.className = 'bdg ' + (i >= 5 ? 'r-bad' : 'r-sat'); b.textContent = i >= 5 ? 'False turn-on: 5 mA or more' : 'Safe: below 5 mA';
+    }
+    [sc, sr].forEach(x => x.addEventListener('input', dv)); dv();
+  })();
+
+  /* =========================================================
+     3. Turn-on time. Illustrative (µs): td = 3·(5/IG)^0.7, tr = 1.5·(5/IG)^0.3, spread 3
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 470), sg = $('a3g'), T0 = 1, TE = 11;
+    const PG = mkP(62, 400, 40, 90, 0, TE, 0, 1.25), P = mkP(62, 400, 140, 390, 0, TE, 0, 1.08);
+    let t, A, td, tr; const ts = 3;
+    function ia(x) { x -= T0; if (x <= 0) return 0; if (x < td) return 0.1 * (x / td) * (x / td); x -= td; if (x < tr) return 0.1 + 0.8 * x / tr; x -= tr; if (x < ts) return 0.9 + 0.1 * (1 - Math.pow(1 - x / ts, 2)); return 1; }
+    const va = x => 1 - 0.98 * ia(x);
+    function upd() {
+      const g = +sg.value; td = 3 * Math.pow(5 / g, 0.7); tr = 1.5 * Math.pow(5 / g, 0.3);
+      $('a3go').textContent = g + ' mA'; $('c3d').textContent = td.toFixed(1) + ' µs'; $('c3r').textContent = tr.toFixed(1) + ' µs'; $('c3p').textContent = ts.toFixed(1) + ' µs'; $('c3t').textContent = (td + tr + ts).toFixed(1) + ' µs';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const e = [T0, T0 + td, T0 + td + tr, T0 + td + tr + ts], cl = [C.v, C.q, C.tan];
+      frame(c, PG, [], [], null, null, null, [['I', 'G']]); pline(c, [[PG.l, PG.b], [PG.X(T0), PG.b], [PG.X(T0), PG.Y(1)], [PG.r, PG.Y(1)]], C.v, 2.6);
+      frame(c, P, [0, 2, 4, 6, 8, 10], [0.1, 0.9], v => v.toFixed(0), v => Math.round(v * 100) + '%', [['time (µs)', '']], null);
+      [0, 1, 2].forEach(k => { c.globalAlpha = 0.14; c.fillStyle = cl[k]; c.fillRect(P.X(e[k]), P.t, P.X(e[k + 1]) - P.X(e[k]), P.b - P.t); c.globalAlpha = 1; subs(c, [['t', 'drs'[k]]], (P.X(e[k]) + P.X(e[k + 1])) / 2, P.t - 18, cl[k], 13, 'center'); });
+      const I = [], V = [], Pw = [], n = 220; for (let k = 0; k <= n; k++) { const x = TE * k / n, q = P.X(x); I.push([q, P.Y(ia(x))]); V.push([q, P.Y(va(x))]); Pw.push([q, P.Y(ia(x) * va(x) * 3)]); }
+      poly(c, Pw.concat([[P.r, P.b], [P.l, P.b]]), 'rgba(255,138,101,.28)'); pline(c, Pw, C.q, 1.6);
+      pline(c, V, C.gm, 2.6); pline(c, I, C.cur, 2.8);
+      subs(c, [['V', 'AK']], P.l + 8, P.Y(0.82), C.gm, 13, 'left'); subs(c, [['I', 'A']], P.r - 8, P.Y(0.82), C.cur, 13, 'right'); txt(c, 'power', P.r - 8, P.Y(0.2), C.q, 12, 700, 'right');
+      line(c, P.X(t), PG.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(ia(t)), 6);
+      // cathode seen from above: the conducting area spreads from the gate
+      const cx = 505, cy = 220, R = 72; circ(c, cx, cy, R, NCOL, '#90a4ae', 3);
+      const i = ia(t), p = i * va(t) * 4, rr = t < e[1] ? 10 + 8 * Math.max(0, t - T0) / td : 18 + (R - 18) * ease((t - e[1]) / (tr + ts)), hot = p > 0.4;
+      if (t > T0) { c.save(); c.shadowColor = C.q; c.shadowBlur = 30 * p; circ(c, cx, cy, Math.min(R - 2, rr), hot ? '#ff8a65' : 'rgba(129,199,132,.85)'); c.restore(); }
+      circ(c, cx, cy, 9, C.v); txt(c, 'cathode face', cx, 86, C.muted, 12, 600, 'center'); txt(c, 'gate at centre', cx, 118, C.v, 11, 700, 'center');
+      txt(c, t < T0 ? 'off' : t < e[1] ? 'delay' : t < e[2] ? 'rise: hot!' : t < e[3] ? 'spreading' : 'fully on', cx, 322, hot ? C.q : C.cur, 14, 700, 'center'); subs(c, [['I', 'A'], [' ' + Math.round(i * 100) + ' %', '']], cx, 356, C.text, 12, 'center');
+      cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 5 : 0; sg.value = 5; upd(); }, step(dt) { t += dt * 1.5; if (t > TE) t = 0; }, draw: draw };
+    A = new Anim('anim3', o); sg.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     4. Natural commutation: 230 V 50 Hz (325 V peak) or 325 V DC, RL = 100 Ω
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 430), root = $('anim4'), TE = 60, PW = 0.6;
+    const PV = mkP(60, 580, 40, 150, 0, TE, -1.1, 1.1), PG = mkP(60, 580, 195, 225, 0, TE, 0, 1.1), PI = mkP(60, 580, 275, 365, 0, TE, 0, 1.1);
+    const GP = [3, 23]; let m, t, A;
+    const vs = x => m === 'dc' ? 1 : Math.sin(TAU * x / 20);
+    const on = x => m === 'dc' ? x >= 3 : GP.some(g => x >= g && x < g + 7);
+    const ga = x => GP.some(g => x >= g && x < g + PW);
+    function upd() {
+      segSel(root, 'm', m); const s = on(t); $('c4t').textContent = t.toFixed(1) + ' ms'; $('c4v').textContent = Math.round(325 * vs(t)) + ' V'; $('c4i').textContent = s ? (3.25 * vs(t)).toFixed(2) + ' A' : '≈ 0';
+      const b = $('b4'); b.className = 'bdg ' + (s ? 'r-sat' : 'r-ohm');
+      b.textContent = m === 'dc' ? (s ? 'On: with DC the current never falls, so it stays on' : 'Off: waiting for a gate pulse') : s ? 'On' : vs(t) < -1e-6 ? 'Off: the negative half-cycle keeps it off' : t > 40 ? 'Off: no gate pulse this cycle' : 'Off: waiting for a gate pulse';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      frame(c, PV, [0, 10, 20, 30, 40, 50, 60], [-1, 0, 1], null, v => (325 * v).toFixed(0), null, [['Supply voltage (V)', '']]);
+      frame(c, PG, [], [], null, null, null, [['Gate pulses', '']]);
+      frame(c, PI, [0, 10, 20, 30, 40, 50, 60], [0, 1], v => v.toFixed(0), v => v ? '3.25' : '0', [['time (ms)', '']], [['Load current (A)', '']]);
+      const V = [], I = [], G = [], n = 1200; for (let k = 0; k <= n; k++) { const x = TE * k / n; V.push([PV.X(x), PV.Y(vs(x))]); G.push([PG.X(x), PG.Y(ga(x) ? 1 : 0)]); I.push([PI.X(x), PI.Y(on(x) ? vs(x) : 0)]); }
+      pline(c, V, C.gm, 2.4); pline(c, G, C.v, 2); poly(c, I.concat([[PI.r, PI.b], [PI.l, PI.b]]), 'rgba(129,199,132,.18)'); pline(c, I, C.cur, 2.6);
+      if (m === 'ac') [10, 30].forEach(x => { line(c, PI.X(x), PV.Y(0), PI.X(x), PI.b, C.q, 1.5, [4, 4]); circ(c, PI.X(x), PI.b, 5, C.q); txt(c, 'off', PI.X(x) + 8, PI.Y(0.5), C.q, 12, 700); });
+      line(c, PI.X(t), PV.t, PI.X(t), PI.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, PI.X(t), PI.Y(on(t) ? vs(t) : 0), 6);
+      cv.wm(c);
+    }
+    const o = { reset() { m = 'ac'; t = RM ? 5 : 0; upd(); }, step(dt) { t += dt * 7; if (t > TE) t = 0; upd(); }, draw: draw };
+    A = new Anim('anim4', o);
+    root.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { m = b.dataset.m; t = A.playing ? 0 : 5; upd(); }));
+  })();
+
+  /* =========================================================
+     5. Forced commutation. VS = 100 V; a capacitor charged to VS is put across the SCR in reverse at t = 0.
+        vAK = VS·(1 − 2e^(−t/RC)), tc = RC·ln 2, tq = 40 µs. If tc < tq the SCR conducts again.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv5', 600, 600), sr = $('a5r'), sc = $('a5c'), VS = 100, TQ = 40, TE = 200, TB = -25;
+    const P = mkP(60, 580, 310, 500, TB, TE, -110, 110); let t, A, tc, ok, tau;
+    const vk = x => x < 0 ? 1.2 : (!ok && x >= tc) ? 1.2 : VS * (1 - 2 * Math.exp(-x / tau));
+    function upd() {
+      const R = +sr.value, K = +sc.value; tau = R * K; tc = tau * Math.LN2; ok = tc > TQ;
+      $('a5ro').textContent = R + ' Ω'; $('a5co').textContent = K + ' µF'; $('c5c').textContent = tc.toFixed(1) + ' µs'; $('c5v').textContent = vk(t).toFixed(0) + ' V';
+      $('c5t').textContent = Math.round(t) + ' µs';
+      const b = $('b5'); b.className = 'bdg ' + (ok ? 'r-sat' : 'r-bad'); b.textContent = ok ? 'Turns off: reverse biased for longer than 40 µs' : 'Turn-off fails: forward voltage returns before 40 µs';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const v = vk(t), cl = t >= 0, son = t < 0 || (!ok && t >= tc), ch = cl && !son && VS - v > 3;
+      const xs = 110, xa = 300, xc = 450, yt = 30, yn = 130, yb = 250;
+      pline(c, [[xa, yn], [xa, yt], [xs, yt], [xs, yb], [xc, yb], [xc, 198]], C.wire, 2.4); line(c, xa, 220, xa, yb, C.wire, 2.4);
+      batt(c, xs, 140, true); txt(c, '100 V', xs - 26, 140, C.v, 12, 700, 'right');
+      res(c, xa, 78, 50, C.rd); txt(c, 'R (load)', xa + 20, 70, C.rd, 12, 700);
+      circ(c, xa, yn, 4, C.wire); line(c, xa, yn, xa, 140, C.wire, 2.4); scrSym(c, xa, 180, son ? C.cur : C.wire); txt(c, son ? 'SCR on' : 'SCR off', xa + 26, 186, son ? C.cur : C.muted, 12, 700);
+      line(c, xa, yn, 385, yn, C.wire, 2.4); pline(c, [[425, yn], [xc, yn], [xc, 182]], C.wire, 2.4); circ(c, 385, yn, 4, C.wire); circ(c, 425, yn, 4, C.wire); line(c, 385, yn, cl ? 425 : 418, cl ? yn : yn - 24, C.wire, 4); txt(c, cl ? 'S closed' : 'S open', 405, yn - 36 + (cl ? 14 : 0), C.text, 12, 700, 'left');
+      line(c, xc - 22, 182, xc + 22, 182, C.tan, 4); line(c, xc - 22, 198, xc + 22, 198, C.tan, 4);
+      if (!(cl && son)) { const up = cl && v > 0; txt(c, up ? '+' : '−', xc + 36, 172, C.v, 15, 700, 'center'); txt(c, up ? '−' : '+', xc + 36, 210, C.v, 15, 700, 'center'); }
+      txt(c, 'C', xc + 70, 190, C.tan, 13, 700, 'center');
+      const ph = ((t + 100) / 12) % 1;
+      if (son) flow(c, path([[xs, 125], [xs, yt], [xa, yt], [xa, yb], [xs, yb], [xs, 155]]), ph, 40, C.cur);
+      else if (ch) flow(c, path([[xs, 125], [xs, yt], [xa, yt], [xa, yn], [xc, yn], [xc, yb], [xs, yb], [xs, 155]]), ph, 40, C.gm);
+      frame(c, P, [0, 50, 100, 150, 200], [-100, -50, 0, 50, 100], x => x.toFixed(0), y => y.toFixed(0), [['time after S closes (µs)', '']], [['V', 'AK'], [' (V)', '']]);
+      line(c, P.l, P.Y(0), P.r, P.Y(0), C.muted, 1.2);
+      c.fillStyle = 'rgba(255,213,79,.14)'; c.fillRect(P.X(0), P.Y(0), P.X(TQ) - P.X(0), P.b - P.Y(0)); line(c, P.X(TQ), P.Y(0), P.X(TQ), P.b, C.v, 1.6, [5, 4]);
+      subs(c, [['t', 'q'], [' = 40 µs', '']], P.X(TQ) + 8, P.b - 18, C.v, 12, 'left');
+      const tx = Math.min(tc, TE), tcol = ok ? C.cur : C.q; line(c, P.X(0), P.Y(14), P.X(tx), P.Y(14), tcol, 3); line(c, P.X(tx), P.Y(4), P.X(tx), P.Y(24), tcol, 3); subs(c, [['t', 'c']], P.X(tx / 2), P.Y(38), tcol, 13, 'center');
+      clip(c, P); const W = [[P.X(TB), P.Y(1.2)], [P.X(0), P.Y(1.2)]]; for (let x = 0; x <= TE; x += 0.5) W.push([P.X(x), P.Y(vk(x))]); gline(c, W, C.gm, 2.8); c.restore();
+      qDot(c, P.X(t), P.Y(v), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 20 : TB; sr.value = 10; sc.value = 10; upd(); }, step(dt) { t += dt * 25; if (t > TE) t = TB; upd(); }, draw: draw };
+    A = new Anim('anim5', o); [sr, sc].forEach(x => x.addEventListener('input', upd));
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
