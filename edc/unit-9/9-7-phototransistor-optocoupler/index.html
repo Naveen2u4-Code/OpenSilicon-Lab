@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.7 Phototransistor and Optocoupler</title>
+  <meta name="description" content="The phototransistor and the optocoupler: structure, working, characteristics, light switch, speed, current transfer ratio and electrical isolation. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">Phototransistor</a></li><li><a href="#s1">Characteristics</a></li><li><a href="#s2">Speed</a></li><li><a href="#s3">Optocoupler</a></li><li><a href="#s4">Isolation</a></li><li><a href="#s5">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.7</nav>
+        <p class="eyebrow">TOPIC 9.7</p>
+        <h1>Phototransistor and Optocoupler</h1>
+        <p class="subtitle">Control by light</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">The phototransistor</h2>
+        <div class="prose">
+          <p>A <strong>PHOTOTRANSISTOR</strong> is a transistor controlled by light instead of base current. It is usually an NPN transistor with a clear window or lens, and often <strong>no base lead</strong> at all.</p>
+          <ol><li><strong>Light makes carriers.</strong> The collector-base junction is reverse biased. Light falling on it creates electron-hole pairs, and the junction field separates them. This is a photodiode, and its current is the <strong>PHOTOCURRENT</strong> I<sub>λ</sub>.</li><li><strong>Holes collect in the base.</strong> The electrons go to the collector and the holes to the base. With no base lead, the holes cannot leave.</li><li><strong>The emitter responds.</strong> The positive charge of the holes forward biases the base-emitter junction, so the emitter injects electrons, about β for every hole.</li></ol>
+          <p>So the photocurrent acts as the base current, and the transistor amplifies it:</p>
+          <p class="eq">I<sub>C</sub> = (β + 1) I<sub>λ</sub> ≈ β I<sub>λ</sub></p>
+          <p>In darkness only a tiny <strong>DARK CURRENT</strong> flows, I<sub>CEO</sub>, usually nanoamperes.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a0e"><span>Light</span><output id="a0eo" for="a0e"></output></label><input type="range" id="a0e" min="0" max="5" step="0.1" value="2"></div>
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/620" role="img" aria-label="NPN phototransistor. Light on the collector-base junction makes electron-hole pairs; holes collect in the base and many electrons flow from emitter to collector. The symbol is shown below."></canvas><div class="counters narrow"><div class="ctr v">Photocurrent I<sub>λ</sub><b id="c0l"></b></div><div class="ctr cur">Collector current I<sub>C</sub><b id="c0c"></b></div></div><p class="note9 narrow">Blue dots are electrons and orange rings are holes; the numbers are not to scale. Dots in the wire show conventional current. β = 100, and I<sub>λ</sub> = 10 µA for each mW/cm² of light.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Light on the collector-base junction replaces base current.</li><li>I<sub>C</sub> ≈ β I<sub>λ</sub>: about β times the current of a photodiode.</li><li>In the dark only a tiny dark current flows.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">Characteristics and the light switch</h2>
+        <div class="prose">
+          <p>The output curves look like those of an ordinary transistor (I<sub>C</sub> against V<sub>CE</sub>), but each curve is for a different <strong>light level</strong> instead of a different base current.</p>
+          <p>Put a load resistor R<sub>L</sub> in series with the collector and draw its load line. As the light changes, the operating point slides along it:</p>
+          <ul><li><strong>Dark:</strong> almost no current, V<sub>CE</sub> ≈ V<sub>CC</sub>. The transistor is an open switch.</li><li><strong>Some light:</strong> active region. The current follows the light, so it is a <strong>light sensor</strong>.</li><li><strong>Bright light:</strong> saturated, V<sub>CE</sub> ≈ 0.2 V. It is a closed switch, so it is a <strong>light switch</strong>.</li></ul>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a1e"><span>Light</span><output id="a1eo" for="a1e"></output></label><input type="range" id="a1e" min="0" max="5" step="0.1" value="2"></div><div class="slider"><label for="a1r"><span>R<sub>L</sub></span><output id="a1ro" for="a1r"></output></label><input type="range" id="a1r" min="1.8" max="10" step="0.1" value="2.5"></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/420" role="img" aria-label="Collector current against collector-emitter voltage for five light levels, with the load line. The operating point moves along the load line as the light changes."></canvas><div class="counters narrow"><div class="ctr cur">I<sub>C</sub><b id="c1i"></b></div><div class="ctr v">V<sub>CE</sub><b id="c1v"></b></div></div><div class="badges narrow"><span class="bdg" id="b1"></span></div><p class="note9 narrow">V<sub>CC</sub> = 10 V. Yellow: curve at the present light level. Orange: load line. The light sweeps by itself until you move its slider.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>Each output curve is for one light level.</li><li>Active region: light sensor. Cut-off and saturation: light switch.</li><li>A larger R<sub>L</sub> saturates at a lower light level.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">Speed: the price of gain</h2>
+        <div class="prose">
+          <p>A phototransistor is much more sensitive than a photodiode, but <strong>slower</strong>. The holes collected in the base take time to build up and to disappear, and the large collector-base junction has a capacitance that the transistor action makes look bigger (the Miller effect).</p>
+          <p>A larger load resistor gives a larger output voltage but a <strong>longer rise time</strong>. You must choose between sensitivity and speed. Typical rise times are a few microseconds; photodiodes can be a thousand times faster.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a2r"><span>R<sub>L</sub></span><output id="a2ro" for="a2r"></output></label><input type="range" id="a2r" min="0.5" max="12" step="0.5" value="2"></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/480" role="img" aria-label="Square light pulses at 10 kHz above, and the output voltage below. With a larger load resistor the output is larger but its edges become rounded."></canvas><div class="counters narrow"><div class="ctr cur">Output swing<b id="c2v"></b></div><div class="ctr q">Rise time<b id="c2t"></b></div></div><div class="badges narrow"><span class="bdg" id="b2"></span></div><p class="note9 narrow">Simplified: I<sub>C</sub> = 0.4 mA in the light, and time constant = 1 µs + 2 µs for each kΩ. The dashed line is an infinitely fast device.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>More gain than a photodiode, but slower.</li><li>Larger R<sub>L</sub>: larger output, longer rise time.</li><li>For fast data links, use a photodiode.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">The optocoupler</h2>
+        <div class="prose">
+          <p>An <strong>OPTOCOUPLER</strong> (or opto-isolator) is an LED and a phototransistor sealed in one dark package, facing each other across a transparent insulating gap. The input current lights the LED, and the light turns on the phototransistor. <strong>Only light crosses the gap</strong>: there is no electrical connection between input and output.</p>
+          <p>Its main figure is the <strong>CURRENT TRANSFER RATIO (CTR)</strong>, the output current as a percentage of the LED current:</p>
+          <p class="eq">CTR = (I<sub>C</sub> / I<sub>F</sub>) × 100 %</p>
+          <p>Typical values are 20 % to 300 %. To use it as a switch, make sure the available current CTR × I<sub>F</sub> is <strong>more</strong> than the load needs, so that the phototransistor saturates:</p>
+          <p class="eq">CTR × I<sub>F</sub> > (V<sub>CC</sub> − V<sub>CE(sat)</sub>) / R<sub>L</sub></p>
+          <p>With R<sub>L</sub> in the collector, the output is <strong>inverted</strong>: input high, output low.</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a3c"><span>CTR</span><output id="a3co" for="a3c"></output></label><input type="range" id="a3c" min="10" max="200" step="5" value="100"></div><div class="slider"><label for="a3r"><span>R<sub>L</sub></span><output id="a3ro" for="a3r"></output></label><input type="range" id="a3r" min="0.5" max="5" step="0.1" value="2.2"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/740" role="img" aria-label="Optocoupler circuit. The input drives an LED; its light turns on a phototransistor in a separate circuit. Waveforms show the output going low when the input is high."></canvas><div class="counters narrow"><div class="ctr gm">I<sub>F</sub>, LED on<b id="c3f"></b></div><div class="ctr cur">I<sub>C</sub>, LED on<b id="c3i"></b></div><div class="ctr mu">Low output<b id="c3v"></b></div></div><div class="badges narrow"><span class="bdg" id="b3"></span></div><p class="note9 narrow">Input 5 V pulses, R<sub>1</sub> = 330 Ω, LED voltage 1.2 V, V<sub>CE(sat)</sub> = 0.2 V. The two sides have separate grounds.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>LED + phototransistor in one package; only light crosses.</li><li>CTR = I<sub>C</sub>/I<sub>F</sub> × 100 %.</li><li>For switching, CTR × I<sub>F</sub> must exceed the load current. LEDs fade with age, so leave a margin.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Why isolate?</h2>
+        <div class="prose">
+          <p>The gap withstands a few <strong>kilovolts</strong>, commonly up to 5 kV. This protects delicate circuits, and people, from dangerous voltages. It also lets two circuits have <strong>different grounds</strong>, so that noise in one ground does not enter the other.</p>
+          <ul><li><strong>Microcontroller to mains:</strong> switching motors, lamps and heaters safely.</li><li><strong>Power supplies:</strong> sending the output-voltage feedback back to the mains side.</li><li><strong>Medical equipment:</strong> keeping the patient isolated from the mains.</li><li><strong>Digital interfaces:</strong> MIDI and industrial inputs, to break ground loops.</li></ul>
+          <p>The output device need not be a phototransistor. A <strong>photo-Darlington</strong> gives a higher CTR, a <strong>photodiode</strong> gives speed, and a <strong>photo-SCR</strong> or <strong>photo-TRIAC</strong> switches AC (topics 9.1 and 9.4).</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="seg" role="group" aria-label="Connection"><button class="btn" type="button" data-m="w" aria-pressed="false">Direct wire</button><button class="btn" type="button" data-m="o" aria-pressed="false">Optocoupler</button></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/360" role="img" aria-label="A 5 volt controller connected to a 230 volt mains circuit. With a direct wire a surge destroys the controller; with an optocoupler it stops at the gap."></canvas><p class="note9 narrow" id="d4"></p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>An optocoupler isolates up to a few kilovolts.</li><li>It separates grounds and blocks noise.</li><li>Photo-TRIAC types switch AC loads.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">Summary</h2>
+        <div class="prose">
+          <div class="tblw"><table class="cmp9"><tr><th></th><th>Photodiode</th><th>Phototransistor</th></tr><tr><td>Junctions</td><td>one</td><td>two</td></tr><tr><td>Output current</td><td>microamperes</td><td>milliamperes</td></tr><tr><td>Gain</td><td>none</td><td>about β</td></tr><tr><td>Speed</td><td>fast (nanoseconds)</td><td>slow (microseconds)</td></tr><tr><td>Linearity</td><td>very good</td><td>fair</td></tr><tr><td>Use</td><td>light meters, fibre links</td><td>object sensors, encoders, optocouplers</td></tr></table></div>
+          <p><strong>Worked example.</strong> A 5 V logic signal drives an optocoupler through R<sub>1</sub> = 330 Ω. The LED drops 1.2 V and the CTR is at least 50 %. The output side has V<sub>CC</sub> = 5 V, R<sub>L</sub> = 2.2 kΩ and V<sub>CE(sat)</sub> = 0.2 V. Does the phototransistor saturate?</p>
+          <p class="eq">I<sub>F</sub> = (5 − 1.2) / 330 Ω = 11.5 mA</p>
+          <p class="eq">available I<sub>C</sub> = 0.50 × 11.5 mA = 5.76 mA</p>
+          <p class="eq">needed I<sub>C</sub> = (5 − 0.2) / 2.2 kΩ = 2.18 mA</p>
+          <p>5.76 mA is more than 2.18 mA, so <strong>yes</strong>: the low output is 0.2 V, with a margin of 2.6 times for ageing. Try your own values:</p>
+        </div>
+        <div class="narrow"><div class="ctrls"><div class="slider"><label for="a5v"><span>Input</span><output id="a5vo" for="a5v"></output></label><input type="range" id="a5v" min="3" max="12" step="0.5" value="5"></div><div class="slider"><label for="a5r"><span>R<sub>1</sub></span><output id="a5ro" for="a5r"></output></label><input type="range" id="a5r" min="220" max="2200" step="10" value="330"></div><div class="slider"><label for="a5c"><span>CTR</span><output id="a5co" for="a5c"></output></label><input type="range" id="a5c" min="10" max="300" step="5" value="50"></div><div class="slider"><label for="a5l"><span>R<sub>L</sub></span><output id="a5lo" for="a5l"></output></label><input type="range" id="a5l" min="0.5" max="10" step="0.1" value="2.2"></div></div><div class="counters narrow"><div class="ctr gm">I<sub>F</sub><b id="c5f"></b></div><div class="ctr cur">Available I<sub>C</sub><b id="c5a"></b></div><div class="ctr q">Needed I<sub>C</sub><b id="c5n"></b></div><div class="ctr ">Saturates?<b id="c5s"></b></div><div class="ctr mu">Low output<b id="c5o"></b></div></div></div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>I<sub>C</sub> = (β + 1) I<sub>λ</sub></li><li>CTR = (I<sub>C</sub>/I<sub>F</sub>) × 100 %</li><li>I<sub>F</sub> = (V<sub>in</sub> − V<sub>F</sub>)/R<sub>1</sub></li><li>CTR × I<sub>F</sub> > (V<sub>CC</sub> − V<sub>CE(sat)</sub>)/R<sub>L</sub></li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A phototransistor turns light into an amplified current.</li><li>An optocoupler passes a signal as light, with no electrical connection.</li><li>CTR tells how much output current each milliampere of LED current gives.</li><li>Next, topic 9.8 covers the FinFET.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-6-ujt-relaxation-oscillator/index.html"><small>← Previous</small>9.6 UJT Relaxation Oscillator</a>
+        <a class="next" href="../index.html"><small>Next →</small>9.8 FinFET (coming soon)</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+  function acSrc(c, x, y, col) { circ(c, x, y, 22, '#141b2b', col || C.gm, 2.4); const p = []; for (let k = -12; k <= 12; k++) p.push([x + k, y - 8 * Math.sin(k / 12 * Math.PI)]); pline(c, p, col || C.gm, 2); }
+  // SCR pointing up: anode lead at (x, y + 32), cathode lead at (x, y - 32)
+  function scrUp(c, x, y, col, g) { line(c, x, y - 32, x, y + 32, col, 2.4); poly(c, [[x - 15, y + 12], [x + 15, y + 12], [x, y - 12]], '#141b2b', col, 2.4); line(c, x - 15, y - 12, x + 15, y - 12, col, 2.8); pline(c, [[x - 3, y - 12], [x - 16, y - 26], [x - 28, y - 26]], g ? C.v : col, g ? 3.4 : 2.2); }
+  // vertical diode at (x, y); up = current flows upwards
+  function dio(c, x, y, up, col) { const s = up ? -1 : 1; poly(c, [[x - 13, y - 10 * s], [x + 13, y - 10 * s], [x, y + 10 * s]], '#141b2b', col, 2.2); line(c, x - 13, y + 10 * s, x + 13, y + 10 * s, col, 2.6); }
+
+  const PI = Math.PI, VM = 230 * Math.SQRT2, rad = d => d * PI / 180, sd = d => Math.sin(rad(d));
+  // n = 1 half-wave, 2 full-wave; a in degrees; values relative to the peak VM
+  const vdc = (a, n) => n * (1 + Math.cos(rad(a))) / (2 * PI);
+  const vrms = (a, n) => Math.sqrt(Math.max(0, n * (PI - rad(a) + Math.sin(2 * rad(a)) / 2) / (4 * PI)));
+  const pfrac = a => { const q = vrms(a, 1); return q * q * 4; };
+  const fW = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : w >= 10 ? w.toFixed(0) + ' W' : w.toFixed(1) + ' W';
+  const DEG = [0, 90, 180, 270, 360, 450, 540, 630, 720], dl = v => v % 180 ? '' : v + '°';
+  // Curve f(deg) over 0..720 with a fill to zero
+  function wave(c, P, f, col, fill, lw) { const p = []; for (let d = 0; d <= 720; d += 0.75) p.push([P.X(d), P.Y(f(d))]); if (fill) poly(c, p.concat([[P.X(720), P.Y(0)], [P.X(0), P.Y(0)]]), fill); pline(c, p, col, lw || 2.5); }
+
+  // UJT symbol: bar centred at (x, y); B2 lead ends at (x + 40, y - 60), B1 at (x + 40, y + 60), emitter at (x - 60, y - 30)
+  function ujtSym(c, x, y, on, ecol) {
+    const k = on ? C.cur : C.wire; line(c, x, y - 34, x, y + 34, C.wire, 5);
+    pline(c, [[x, y - 24], [x + 40, y - 24], [x + 40, y - 60]], C.wire, 2.4); pline(c, [[x, y + 24], [x + 40, y + 24], [x + 40, y + 60]], k, 2.4);
+    line(c, x - 60, y - 30, x - 44, y - 30, ecol || k, 2.4); arrow(c, x - 44, y - 30, x - 3, y + 2, ecol || k, 2.4, 13);
+  }
+  // Emitter curve, mA and V: VE = 1.2 + (VP − 1.2)·e^(−i/0.8) + 0.1·i
+  const VD = 0.7, ETA = 0.65, RBB = 7, vpk = vbb => ETA * vbb + VD, vE = (i, vbb) => 1.2 + (vpk(vbb) - 1.2) * Math.exp(-i / 0.8) + 0.1 * i, iV = vbb => 0.8 * Math.log((vpk(vbb) - 1.2) / 0.08);
+  // Voltage colour along the bar: f = 0 at B1, 1 at B2
+  const vcol = f => 'rgb(' + Math.round(30 + 60 * f) + ',' + Math.round(50 + 80 * f) + ',' + Math.round(95 + 150 * f) + ')';
+
+  // Phototransistor used on this page: light E in mW/cm², photocurrent 10 µA per mW/cm², beta = 100
+  const BETA = 100, iL = e => 10 * e, iC = e => (BETA + 1) * iL(e) / 1000;
+  const icv = (e, v) => iC(e) * (1 - Math.exp(-v / 0.12));
+  // Light arrow: wavy-free short arrow
+  const ray = (c, x0, y0, x1, y1, a) => { c.globalAlpha = a === undefined ? 1 : a; arrow(c, x0, y0, x1, y1, C.v, 2.6, 11); c.globalAlpha = 1; };
+  // Phototransistor symbol: collector lead at (x, y - 50), emitter lead at (x, y + 50)
+  function ptSym(c, x, y, on) {
+    const k = on ? C.cur : C.wire; circ(c, x - 8, y, 36, '#141b2b', C.muted, 1.6); line(c, x - 24, y - 20, x - 24, y + 20, C.wire, 4.5);
+    pline(c, [[x - 24, y - 8], [x, y - 26], [x, y - 50]], k, 2.4); line(c, x, y + 26, x, y + 50, k, 2.4); arrow(c, x - 24, y + 8, x, y + 26, k, 2.4, 12);
+  }
+  const gnd = (c, x, y, col) => { [18, 11, 4].forEach((w, k) => line(c, x - w, y + k * 7, x + w, y + k * 7, col, 2.4)); };
+
+  /* =========================================================
+     0. Structure and working (carrier numbers not to scale)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 620), s = $('a0e'); let t, A; const fr = (k, g) => (k * g) % 1;
+    function upd() { const e = +s.value; $('a0eo').innerHTML = e.toFixed(1) + ' mW/cm²'; $('c0l').textContent = iL(e).toFixed(0) + ' µA'; $('c0c').textContent = iC(e).toFixed(2) + ' mA'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const e = +s.value, T = 150, B = 290, on = e > 0;
+      pline(c, [[70, 220], [34, 220], [34, 560], [548, 560], [548, 220], [510, 220]], on ? C.cur : C.wire, 2.4); batt(c, 548, 430, true);
+      c.fillStyle = NCOL; c.fillRect(70, T, 120, B - T); c.fillRect(290, T, 220, B - T); c.fillStyle = PCOL; c.fillRect(190, T, 100, B - T); c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(268, T, 64, B - T); c.strokeStyle = C.wire; c.lineWidth = 1.6; c.strokeRect(70, T, 440, B - T);
+      for (let k = 0; k < 4; k++) if (on) { const u = (t * 0.9 + k * 0.27) % 1, x = 272 + k * 18; ray(c, x - 40 + 40 * u - 22, 40 + 70 * u, x - 18 + 40 * u, 78 + 70 * u, (0.3 + 0.7 * e / 5) * (u < 0.85 ? 1 : (1 - u) / 0.15)); }
+      txt(c, 'LIGHT', 130, 60, on ? C.v : C.muted, 14, 700, 'center');
+      [['emitter N', 120], ['base P', 244], ['collector N', 426]].forEach(p => { const w = p[0].split(' '); txt(c, w[0], p[1], 318, C.text, 11, 700, 'center'); txt(c, w[1], p[1], T + 16, 'rgba(255,255,255,.75)', 12, 700, 'center'); });
+      // light-generated pairs: electron to the collector, hole into the base
+      const n = Math.ceil(e); for (let k = 0; k < n; k++) { const u = (t * 0.35 + fr(k + 1, 0.618)) % 1, y = T + 36 + fr(k + 1, 0.382) * 88, x = 300; if (u < 0.15) { circ(c, x, y, 5 + 60 * u, null, C.v, 1.6); } const w = clamp((u - 0.1) / 0.9, 0, 1); circ(c, x + 200 * w, y, 5.5, EL); if (w < 0.97) circ(c, Math.max(222, x - 120 * w), y + 8, 5.5, '#141b2b', HO, 2.4); }
+      // many more electrons injected by the emitter
+      const m = Math.round(e * 9); for (let k = 0; k < m; k++) { const u = (t * 0.4 + fr(k + 3, 0.618)) % 1; circ(c, 76 + 428 * u, T + 34 + fr(k + 2, 0.7549) * 96, 3.8, EL); }
+      if (on) [[[66, 220], [34, 220], [34, 560], [548, 560], [548, 442]], [[548, 418], [548, 220], [514, 220]]].forEach(p => flow(c, path(p), (t * (0.3 + e * 0.5)) % 1, 34, C.cur, 4));
+      ptSym(c, 300, 455, on); ray(c, 200, 415, 246, 438, on ? 1 : 0.35); ray(c, 200, 445, 246, 468, on ? 1 : 0.35); txt(c, 'C', 316, 402, C.text, 13, 700); txt(c, 'E', 316, 512, C.text, 13, 700); txt(c, 'symbol', 356, 456, C.muted, 13, 600); txt(c, 'base: no lead', 244, 352, C.muted, 11, 600, 'center'); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 0.5 : 0; s.value = 2; upd(); }, step(dt) { t += dt; }, draw: draw };
+    A = new Anim('anim0', o); s.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     1. Characteristics and load line: VCC = 10 V, RL = 2.5 kΩ. The light sweeps until the slider is used.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 420), s = $('a1e'), r = $('a1r'), P = mkP(64, 560, 44, 330, 0, 10.5, 0, 6); let t, A, auto;
+    const q = () => { const e = +s.value, R = +r.value; let a = 0, b = 10; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (icv(e, m) < (10 - m) / R) a = m; else b = m; } return { v: a, i: icv(e, a) }; };
+    function upd() { const e = +s.value, p = q(); $('a1eo').textContent = e.toFixed(1) + ' mW/cm²'; $('a1ro').textContent = (+r.value).toFixed(1) + ' kΩ'; $('c1i').textContent = p.i.toFixed(2) + ' mA'; $('c1v').textContent = p.v.toFixed(2) + ' V'; const b = $('b1'), z = p.i < 0.06 ? 0 : p.v < 0.4 ? 2 : 1, tx = ['Dark: off, like an open switch', 'Active: current follows the light', 'Saturated: on, like a closed switch'][z]; if (b.textContent !== tx) b.textContent = tx; b.className = 'bdg ' + ['r-bad', 'r-ohm', 'r-sat'][z]; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; frame(c, P, [0, 2, 4, 6, 8, 10], [0, 1, 2, 3, 4, 5, 6], x => x.toFixed(0), y => y.toFixed(0), [['V', 'CE'], [' (V)', '']], [['I', 'C'], [' (mA)', '']]);
+      const cu = e => { const p = []; for (let v = 0; v <= 10.5; v += 0.03) p.push([P.X(v), P.Y(icv(e, v))]); return p; };
+      [1, 2, 3, 4, 5].forEach(e => { pline(c, cu(e), 'rgba(79,195,247,.45)', 1.8); txt(c, String(e), P.r + 8, P.Y(iC(e)), C.gm, 11, 700); }); txt(c, 'mW/cm²', 596, P.Y(5.6), C.gm, 11, 700, 'right');
+      clip(c, P); line(c, P.X(0), P.Y(10 / r.value), P.X(10), P.Y(0), C.rd, 2.4); c.restore(); gline(c, cu(+s.value), C.v, 2.6);
+      const p = q(); qDot(c, P.X(p.v), P.Y(p.i)); cv.wm(c);
+    }
+    const o = { reset() { t = 0; auto = !RM; s.value = 2; r.value = 2.5; upd(); }, step(dt) { if (!auto) return; t += dt; s.value = 2.5 - 2.5 * Math.cos(t * 0.7 + 1.37); upd(); }, draw: draw };
+    A = new Anim('anim1', o); s.addEventListener('input', () => { auto = false; upd(); }); r.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     2. Speed: light pulses at 10 kHz, 0.4 mA; time constant = 1 µs + 2 µs per kΩ of load
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 480), r = $('a2r'), PA = mkP(64, 568, 44, 110, 0, 200, 0, 1.2), P = mkP(64, 568, 180, 380, 0, 200, 0, 5); let t, A, w;
+    const tau = () => 1 + 2 * r.value, lt = x => x % 100 < 50 ? 1 : 0;
+    function upd() { const T = tau(), v0 = 0.4 * r.value; w = []; let v = 0; for (let x = -300; x <= 200; x += 0.25) { v += (lt(x + 300) * v0 - v) * 0.25 / T; if (x >= 0) w.push(v); } $('a2ro').textContent = (+r.value).toFixed(1) + ' kΩ'; $('c2v').textContent = (Math.max(...w) - Math.min(...w)).toFixed(2) + ' V'; $('c2t').textContent = (2.2 * T).toFixed(1) + ' µs'; const z = 2.2 * T < 25, b = $('b2'); b.className = 'bdg ' + (z ? 'r-sat' : 'r-bad'); b.textContent = z ? 'The output follows the light pulses' : 'Too slow: the pulses are rounded'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; frame(c, PA, [0, 50, 100, 150, 200], [], null, null, null, [['Light', '']]); frame(c, P, [0, 50, 100, 150, 200], [0, 1, 2, 3, 4, 5], x => x.toFixed(0), y => y.toFixed(0), [['time (µs)', '']], [['Output voltage (V)', '']]);
+      const a = []; [0, 50, 100, 150].forEach((x, k) => { const y = PA.Y(k % 2 ? 0 : 1); a.push([PA.X(x), y], [PA.X(x + 50), y]); }); pline(c, a, C.v, 2.4);
+      pline(c, w.map((v, k) => [P.X(k * 0.25), P.Y(lt(k * 0.25) * 0.4 * r.value)]), 'rgba(255,255,255,.28)', 1.5, [5, 4]);
+      gline(c, w.map((v, k) => [P.X(k * 0.25), P.Y(v)]), C.cur, 2.8); line(c, P.X(t), PA.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(w[Math.min(w.length - 1, Math.round(t * 4))]), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 40 : 0; r.value = 2; upd(); }, step(dt) { t = (t + dt * 25) % 200; }, draw: draw };
+    A = new Anim('anim2', o); r.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     3. Optocoupler: 5 V pulses, R1 = 330 Ω, VF = 1.2 V; VCC = 5 V, VCE(sat) = 0.2 V
+     ========================================================= */
+  const opto = (vin, r1, ctr, vcc, rl) => { const f = Math.max(0, (vin - 1.2) / r1), a = f * ctr / 100, m = (vcc - 0.2) / rl, i = Math.min(a, m); return { f: f, a: a, m: m, i: i, v: vcc - i * rl, sat: a >= m }; };
+  (function () {
+    const cv = new Cv('cv3', 600, 740), sc = $('a3c'), sr = $('a3r'), P = [mkP(64, 568, 410, 480, 0, 4, 0, 5.5), mkP(64, 568, 560, 640, 0, 4, 0, 5.5)]; let t, A;
+    const g = () => opto(5, 0.33, +sc.value, 5, +sr.value), hi = x => x % 1 < 0.5;
+    function upd() { const p = g(); $('a3co').textContent = sc.value + ' %'; $('a3ro').textContent = (+sr.value).toFixed(1) + ' kΩ'; $('c3f').textContent = p.f.toFixed(1) + ' mA'; $('c3i').textContent = p.i.toFixed(2) + ' mA'; $('c3v').textContent = p.v.toFixed(2) + ' V'; const b = $('b3'); b.className = 'bdg ' + (p.sat ? 'r-sat' : 'r-bad'); b.textContent = p.sat ? 'Saturated: a clean low output' : 'Not saturated: the low output is too high'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const on = hi(t), p = g(), yb = 330, u = (t * 4) % 1, kl = on ? C.gm : C.wire, kr = on ? C.cur : C.wire;
+      c.fillStyle = '#0f1524'; c.fillRect(150, 158, 300, 106); c.strokeStyle = C.muted; c.lineWidth = 1.8; c.strokeRect(150, 158, 300, 106); line(c, 290, 20, 290, 350, C.q, 2, [7, 6]);
+      pline(c, [[60, 150], [60, 50], [205, 50], [205, yb], [60, yb], [60, 194]], kl, 2.4); circ(c, 60, 172, 24, '#141b2b', kl, 2.4); pline(c, [[46, 180], [53, 180], [53, 164], [66, 164], [66, 180], [74, 180]], kl, 2.2); txt(c, 'input', 72, 226, kl, 13, 700, 'left');
+      res(c, 205, 106, 50, C.rd); subs(c, [['R', '1']], 180, 106, C.rd, 13, 'right'); dio(c, 205, 211, false, on ? C.v : C.wire); gnd(c, 130, yb, C.wire);
+      if (on) [0, 1].forEach(k => ray(c, 226 + 60 * u, 200 + 22 * k, 250 + 60 * u, 200 + 22 * k, 1 - u * 0.5));
+      pline(c, [[380, 50], [380, 161]], kr, 2.4); line(c, 380, 261, 380, yb, kr, 2.4); ptSym(c, 380, 211, on); res(c, 380, 100, 50, C.tan); subs(c, [['R', 'L']], 402, 98, C.tan, 13); txt(c, '+5 V', 380, 30, C.v, 13, 700, 'center'); gnd(c, 380, yb, C.cur);
+      circ(c, 380, 144, 4, kr); line(c, 380, 144, 486, 144, kr, 2.4); txt(c, 'output', 494, 144, kr, 13, 700); txt(c, 'optocoupler', 596, 288, C.muted, 11, 600, 'right');
+      if (on) { flow(c, path([[60, 148], [60, 50], [205, 50], [205, yb], [60, yb], [60, 196]]), (t * 8) % 1, 34, C.gm, 4); flow(c, path([[380, 52], [380, 185], [356, 203], [356, 219], [380, 237], [380, yb]]), (t * 8) % 1, 34, C.cur, 4); }
+      frame(c, P[0], [], [0, 5], null, v => v.toFixed(0), null, [['Input (V)', '']]); frame(c, P[1], [], [0, 5], null, v => v.toFixed(0), [['time', '']], [['Output (V)', '']]);
+      const a = [], b = []; for (let k = 0; k < 8; k++) { const h = k % 2 === 0; a.push([P[0].X(k / 2), P[0].Y(h ? 5 : 0)], [P[0].X(k / 2 + 0.5), P[0].Y(h ? 5 : 0)]); b.push([P[1].X(k / 2), P[1].Y(h ? p.v : 5)], [P[1].X(k / 2 + 0.5), P[1].Y(h ? p.v : 5)]); }
+      pline(c, a, C.gm, 2.6); pline(c, b, C.cur, 2.6); line(c, P[0].X(t), P[0].t, P[0].X(t), P[1].b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P[1].X(t), P[1].Y(on ? p.v : 5), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 0.2 : 0; sc.value = 100; sr.value = 2.2; upd(); }, step(dt) { t = (t + dt * 0.25) % 4; }, draw: draw };
+    A = new Anim('anim3', o); [sc, sr].forEach(x => x.addEventListener('input', upd));
+  })();
+
+  /* =========================================================
+     4. Isolation: a signal goes right, then a surge comes back left
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 360), root = $('anim4'); let t, A, m;
+    function bolt(c, x, y) { poly(c, [[x + 4, y - 26], [x - 14, y + 4], [x - 1, y + 4], [x - 6, y + 26], [x + 14, y - 5], [x + 1, y - 5]], '#ff5252'); }
+    const ph = () => t < 2.5 ? 0 : t < 4.2 ? 1 : 2;
+    function upd() { segSel(root, 'm', m); $('d4').textContent = ph() === 0 ? (m === 'w' ? 'The control signal travels along the wire.' : 'The control signal crosses the gap as light.') : ph() === 1 ? 'A high-voltage surge comes back from the mains side.' : m === 'w' ? 'The wire carries the surge straight into the controller and destroys it.' : 'The surge stops at the gap. The controller is safe.'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const p = ph(), w = m === 'w', y = 170, dead = w && p === 2, end = w ? 186 : 338;
+      const box = (x, a, col, f) => { c.fillStyle = f; c.fillRect(x, 120, 156, 100); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x, 120, 156, 100); txt(c, a, x + 78, 250, col, 12, 700, 'center'); };
+      box(18, 'controller', dead ? '#ff5252' : C.gm, dead ? 'rgba(255,82,82,.3)' : '#14283a'); box(426, 'mains side', C.rd, '#33270f'); txt(c, '5 V', 96, y, C.gm, 17, 700, 'center'); txt(c, '230 V', 504, y, C.rd, 17, 700, 'center');
+      if (dead) { line(c, 40, 130, 152, 210, '#ff5252', 5); line(c, 40, 210, 152, 130, '#ff5252', 5); }
+      if (w) line(c, 174, y, 426, y, C.wire, 3); else { line(c, 174, y, 250, y, C.wire, 3); line(c, 350, y, 426, y, C.wire, 3); c.strokeStyle = C.muted; c.lineWidth = 2; c.strokeRect(244, 120, 112, 100); line(c, 300, 110, 300, 230, C.q, 2, [7, 6]); txt(c, 'optocoupler', 300, 92, C.muted, 12, 700, 'center'); }
+      if (w) txt(c, 'direct wire', 300, 130, C.muted, 12, 700, 'center');
+      if (p === 0) for (let k = 0; k < 3; k++) { const x = 174 + ((t * 100 + k * 84) % 252); if (!w && x > 244 && x < 340) ray(c, x, y, x + 22, y); else if (w || x < 244 || x > 352) circ(c, x, y, 7, C.cur); }
+      if (p === 1) bolt(c, Math.max(end, 426 - (t - 2.5) * 150), y); if (p === 2 && !w) bolt(c, 338, y);
+      txt(c, dead ? 'DESTROYED' : p === 2 ? 'SAFE' : '', 96, 296, dead ? '#ff5252' : C.cur, 14, 700, 'center'); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 4.5 : 0; m = 'o'; upd(); }, step(dt) { const a = ph(); t += dt; if (t > 6.5) t = 0; if (a !== ph()) upd(); }, draw: draw };
+    A = new Anim('anim4', o); root.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { m = b.dataset.m; t = RM ? 4.5 : 0; upd(); }));
+  })();
+
+  /* ---------- 5. Calculator ---------- */
+  (function () {
+    const ids = ['a5v', 'a5r', 'a5c', 'a5l'], e = ids.map($), un = [' V', ' Ω', ' %', ' kΩ'];
+    function upd() { const x = e.map(q => +q.value), p = opto(x[0], x[1] / 1000, x[2], 5, x[3]); e.forEach((q, k) => { $(ids[k] + 'o').textContent = q.value + un[k]; }); $('c5f').textContent = p.f.toFixed(1) + ' mA'; $('c5a').textContent = p.a.toFixed(2) + ' mA'; $('c5n').textContent = p.m.toFixed(2) + ' mA'; $('c5s').textContent = p.sat ? 'yes' : 'no'; $('c5o').textContent = p.v.toFixed(2) + ' V'; }
+    e.forEach(x => x.addEventListener('input', upd)); upd();
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>

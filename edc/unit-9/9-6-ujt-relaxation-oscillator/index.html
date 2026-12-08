@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9.6 UJT Relaxation Oscillator</title>
+  <meta name="description" content="The UJT relaxation oscillator: circuit and working, sawtooth and pulse outputs, frequency derivation, limits on R, the output pulse, and synchronised SCR triggering. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; row-gap: 4px; flex-wrap: wrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    /* Section 3 check panel */
+    .check { margin: 10px auto 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+    .check h3 { color: var(--energy); font-size: .95rem; margin: 0 0 6px; }
+    .check .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+    .check .row:first-of-type { border-top: 0; }
+    .check .row span:last-child { font-family: var(--mono); white-space: nowrap; }
+    .check .gm { color: #4fc3f7; } .check .rd { color: #ffb74d; } .check .mu { color: #81c784; }
+    .check .note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+
+    .bdg.r-bad { color: #ff8a65; border-color: #ff8a65; background: rgba(191,54,12,.25); }
+    .note9 { margin: 10px auto 0; font-size: .9rem; color: var(--muted); }
+    .tblw { overflow-x: auto; margin: 0 0 14px; }
+    .cmp9 { border-collapse: collapse; width: 100%; font-size: .92rem; line-height: 1.45; }
+    .cmp9 th, .cmp9 td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
+    .cmp9 th { background: #141b2b; color: var(--energy); }
+    .cmp9 td:first-child { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections"><ul><li><a href="#s0">Working</a></li><li><a href="#s1">Frequency</a></li><li><a href="#s2">Choosing R</a></li><li><a href="#s3">The pulse</a></li><li><a href="#s4">Firing an SCR</a></li><li><a href="#s5">Summary</a></li></ul></nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 9</a> / 9.6</nav>
+        <p class="eyebrow">TOPIC 9.6</p>
+        <h1>UJT Relaxation Oscillator</h1>
+        <p class="subtitle">Charge slowly, discharge suddenly, repeat</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders, buttons and dragging still update the picture.</p>
+      </header>
+
+      <section id="s0" aria-labelledby="hd0">
+        <h2 id="hd0">The circuit and how it works</h2>
+        <div class="prose">
+          <p>An <strong>OSCILLATOR</strong> produces a repeating signal from a DC supply. A <strong>RELAXATION OSCILLATOR</strong> does it by slowly charging a capacitor and then suddenly discharging it, again and again. A UJT is ideal for the sudden part, because it fires at a definite voltage.</p>
+          <ol><li><strong>Charging.</strong> The UJT is off. C charges through R towards the supply V<sub>BB</sub>.</li><li><strong>Firing.</strong> When the capacitor reaches the peak voltage V<sub>P</sub>, the UJT fires.</li><li><strong>Discharging.</strong> C empties quickly through the emitter, B1 and R<sub>1</sub>. The burst of current makes a <strong>sharp pulse</strong> across R<sub>1</sub>.</li><li><strong>Resetting.</strong> When the capacitor voltage falls to about the valley voltage V<sub>V</sub>, R alone cannot supply the valley current, so the UJT turns off. C starts charging again.</li></ol>
+          <p>So there are two outputs: a <strong>sawtooth</strong> at the emitter and <strong>narrow pulses</strong> at B1. (A negative pulse also appears at B2.)</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            
+          </div>
+          <canvas id="cv0" class="narrow " style="aspect-ratio:600/720" role="img" aria-label="UJT relaxation oscillator circuit. Current charges C through R; at the peak voltage, C discharges through the UJT and R1. Below are the sawtooth capacitor voltage and the output pulses."></canvas><p class="note9 narrow" id="d0"></p><div class="counters narrow"><div class="ctr ">Capacitor<b id="c0v"></b></div><div class="ctr cur">UJT<b id="c0u"></b></div><div class="ctr mu">Output<b id="c0o"></b></div></div><p class="note9 narrow">The discharge is drawn much longer than it really is. UJT of topic 9.5: η = 0.65, V<sub>P</sub> = 13.7 V, V<sub>V</sub> = 1.7 V with a 20 V supply.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>C charges slowly through R and discharges quickly through the UJT.</li><li>The capacitor voltage swings between V<sub>V</sub> and V<sub>P</sub>.</li><li>Outputs: a sawtooth at E and sharp pulses at B1.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s1" aria-labelledby="hd1">
+        <h2 id="hd1">Frequency of oscillation</h2>
+        <div class="prose">
+          <p>The discharge is very short, so the period T is almost exactly the <strong>charging time from V<sub>V</sub> to V<sub>P</sub></strong>. A capacitor charging towards V<sub>BB</sub> from V<sub>V</sub> follows</p>
+          <p class="eq">v(t) = V<sub>BB</sub> − (V<sub>BB</sub> − V<sub>V</sub>) e<sup>−t/RC</sup></p>
+          <p>At t = T it reaches V<sub>P</sub>. Solving for T:</p>
+          <p class="eq">T = RC ln[ (V<sub>BB</sub> − V<sub>V</sub>) / (V<sub>BB</sub> − V<sub>P</sub>) ]</p>
+          <p>Now simplify. V<sub>V</sub> and V<sub>D</sub> are small compared with V<sub>BB</sub>, so take V<sub>V</sub> ≈ 0 and V<sub>P</sub> ≈ ηV<sub>BB</sub>. The supply voltage cancels:</p>
+          <p class="eq">T ≈ RC ln[ 1 / (1 − η) ] , &nbsp; f = 1/T</p>
+          <p>So to a good approximation the frequency <strong>does not depend on the supply voltage</strong>. R, C and η decide it. For η = 0.63, ln[1/(1 − η)] is almost 1, and T ≈ RC.</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a1r"><span>R</span><output id="a1ro" for="a1r"></output></label><input type="range" id="a1r" min="10" max="60" step="1" value="20"></div><div class="slider"><label for="a1c"><span>C</span><output id="a1co" for="a1c"></output></label><input type="range" id="a1c" min="0.05" max="0.2" step="0.01" value="0.1"></div><div class="slider"><label for="a1e"><span>η</span><output id="a1eo" for="a1e"></output></label><input type="range" id="a1e" min="0.5" max="0.8" step="0.01" value="0.65"></div>
+          </div>
+          <canvas id="cv1" class="narrow " style="aspect-ratio:600/360" role="img" aria-label="Sawtooth capacitor voltage against time, rising to the peak voltage and dropping at once, with the period T marked."></canvas><div class="counters narrow"><div class="ctr q">V<sub>P</sub><b id="c1p"></b></div><div class="ctr mu">Period T<b id="c1t"></b></div><div class="ctr cur">Frequency<b id="c1f"></b></div><div class="ctr ">Approximate formula<b id="c1a"></b></div></div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>T = RC ln[(V<sub>BB</sub> − V<sub>V</sub>)/(V<sub>BB</sub> − V<sub>P</sub>)].</li><li>T ≈ RC ln[1/(1 − η)].</li><li>Increase R or C to lower the frequency. The supply voltage hardly matters.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s2" aria-labelledby="hd2">
+        <h2 id="hd2">Choosing R so that it oscillates</h2>
+        <div class="prose">
+          <p>R cannot have just any value.</p>
+          <p><strong>R must not be too large.</strong> At the peak point, R must supply at least the peak current I<sub>P</sub>, or the UJT never fires:</p>
+          <p class="eq">R < (V<sub>BB</sub> − V<sub>P</sub>) / I<sub>P</sub></p>
+          <p><strong>R must not be too small.</strong> At the valley point, R must supply <strong>less</strong> than the valley current I<sub>V</sub>. Otherwise R alone keeps the UJT on and it never resets:</p>
+          <p class="eq">R > (V<sub>BB</sub> − V<sub>V</sub>) / I<sub>V</sub></p>
+          <p>On the graph, the load line of R must cross the UJT curve <strong>in its negative resistance part</strong>, between peak and valley. Try the extremes.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a2r"><span>R</span><output id="a2ro" for="a2r"></output></label><input type="range" id="a2r" min="0" max="3.7" step="0.02" value="1.3"></div>
+          </div>
+          <canvas id="cv2" class="narrow " style="aspect-ratio:600/420" role="img" aria-label="UJT emitter curve with the load line of R on a logarithmic current axis. If the line crosses between the peak and valley points, the operating point keeps looping."></canvas><div class="counters narrow"><div class="ctr v">R supplies at the peak<b id="c2p"></b></div><div class="ctr q">R supplies at the valley<b id="c2v"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b2"></span></div><p class="note9 narrow">V<sub>BB</sub> = 20 V, I<sub>P</sub> = 5 µA, I<sub>V</sub> = 4 mA. So R must lie between 4.6 kΩ and 1.26 MΩ.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>(V<sub>BB</sub> − V<sub>V</sub>)/I<sub>V</sub> < R < (V<sub>BB</sub> − V<sub>P</sub>)/I<sub>P</sub>.</li><li>Too large: never fires. Too small: stays on.</li><li>The load line must cross the negative resistance region.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s3" aria-labelledby="hd3">
+        <h2 id="hd3">The output pulse, R<sub>1</sub> and R<sub>2</sub></h2>
+        <div class="prose">
+          <p><strong>R<sub>1</sub></strong> turns the discharge current into a voltage pulse, usually to fire an SCR. A larger R<sub>1</sub> or C gives a longer pulse. But even while the UJT is off, a small current flows from B2 to B1 and through R<sub>1</sub>. This <strong>idle voltage</strong> must stay below the gate voltage that could fire the SCR, say 0.2 V. So R<sub>1</sub> is small, <strong>usually below 100 Ω</strong>.</p>
+          <p class="eq">V<sub>idle</sub> = V<sub>BB</sub> R<sub>1</sub> / (R<sub>BB</sub> + R<sub>1</sub> + R<sub>2</sub>)</p>
+          <p><strong>R<sub>2</sub></strong>, a few hundred ohms in series with B2, steadies the frequency against temperature. As the UJT warms, V<sub>D</sub> falls, which would lower V<sub>P</sub>. But R<sub>BB</sub> rises, so less voltage is lost in R<sub>2</sub> and the voltage across the UJT rises. The two effects roughly cancel.</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a3r"><span>R<sub>1</sub></span><output id="a3ro" for="a3r"></output></label><input type="range" id="a3r" min="5" max="150" step="1" value="47"></div><div class="slider"><label for="a3c"><span>C</span><output id="a3co" for="a3c"></output></label><input type="range" id="a3c" min="0.05" max="0.5" step="0.01" value="0.1"></div>
+          </div>
+          <canvas id="cv3" class="narrow " style="aspect-ratio:600/380" role="img" aria-label="Voltage pulse across R1: a sudden rise when the UJT fires and an exponential fall as the capacitor empties."></canvas><div class="counters narrow"><div class="ctr mu">Pulse height<b id="c3p"></b></div><div class="ctr ">Width, above 1 V<b id="c3w"></b></div><div class="ctr q">Idle voltage<b id="c3i"></b></div></div><div class="badges narrow" aria-live="polite"><span class="bdg" id="b3"></span></div><p class="note9 narrow">Simplified: the UJT that is on is taken as 20 Ω, and R<sub>2</sub> and the SCR gate are ignored.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>R<sub>1</sub> produces the pulse; keep it small so that the idle voltage is low.</li><li>Pulse width depends on R<sub>1</sub> and C.</li><li>R<sub>2</sub> steadies the frequency against temperature.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s4" aria-labelledby="hd4">
+        <h2 id="hd4">Firing an SCR in step with the mains</h2>
+        <div class="prose">
+          <p>For phase control (topic 9.3), each pulse must come at the <strong>same angle</strong> in every half-cycle. The oscillator must therefore <strong>restart at every zero crossing</strong>; this is called <strong>SYNCHRONISING</strong> it.</p>
+          <p>The trick is to feed the UJT from the same mains, full-wave rectified and clipped to 20 V by a <strong>Zener diode</strong>. Near each zero crossing this supply falls to zero. V<sub>P</sub> falls with it, so the UJT fires and empties the capacitor. Every half-cycle then starts with an empty capacitor.</p>
+          <p>The <strong>first</strong> pulse in each half-cycle fires the SCR. Later pulses do nothing, because the SCR is already on. Changing R moves the first pulse and so changes the firing angle α.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider"><label for="a4r"><span>R</span><output id="a4ro" for="a4r"></output></label><input type="range" id="a4r" min="10" max="90" step="1" value="30"></div>
+          </div>
+          <canvas id="cv4" class="narrow " style="aspect-ratio:600/640" role="img" aria-label="Four waveforms over two mains cycles: clipped UJT supply, capacitor voltage, trigger pulses and load voltage. The first pulse of each half-cycle starts conduction."></canvas><div class="counters narrow"><div class="ctr v">Firing angle α<b id="c4a"></b></div><div class="ctr ">Delay<b id="c4d"></b></div><div class="ctr mu">Load power, relative to full<b id="c4p"></b></div></div><p class="note9 narrow">Full-wave controlled rectifier, 230 V, 50 Hz, resistive load, C = 0.1 µF.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>A synchronised oscillator restarts at every zero crossing.</li><li>A Zener-clipped, rectified supply does this automatically.</li><li>Larger R: later first pulse, larger α, less power.</li></ul></aside>
+      </section>
+      <hr class="sep">
+      <section id="s5" aria-labelledby="hd5">
+        <h2 id="hd5">Summary</h2>
+        <div class="prose">
+          <p>A UJT, a resistor and a capacitor make a simple oscillator. It is used for firing SCRs and TRIACs, for timers, and for sawtooth generators.</p>
+          <div class="tblw"><table class="cmp9"><tr><th>Part</th><th>What it does</th></tr><tr><td>R</td><td>charges C; sets the frequency; must lie within limits</td></tr><tr><td>C</td><td>sets the frequency and supplies the pulse</td></tr><tr><td>UJT</td><td>fires at V<sub>P</sub> and discharges C</td></tr><tr><td>R<sub>1</sub></td><td>produces the output pulse</td></tr><tr><td>R<sub>2</sub></td><td>steadies the frequency against temperature</td></tr></table></div>
+          <p><strong>Worked example.</strong> A UJT with η = 0.65, V<sub>V</sub> = 1.7 V, I<sub>P</sub> = 5 µA and I<sub>V</sub> = 4 mA works from 20 V with R = 10 kΩ and C = 0.1 µF. Find the frequency, and check R.</p>
+          <p class="eq">V<sub>P</sub> = 0.65 × 20 + 0.7 = 13.7 V , &nbsp; RC = 1 ms</p>
+          <p class="eq">T = 1 ms × ln(18.3/6.3) = 1.07 ms , &nbsp; f = 938 Hz</p>
+          <p>The approximate formula gives T = 1.05 ms and f = 953 Hz, within 2 %.</p>
+          <p class="eq">R<sub>min</sub> = 18.3 V/4 mA = 4.6 kΩ , &nbsp; R<sub>max</sub> = 6.3 V/5 µA = 1.26 MΩ</p>
+          <p>10 kΩ lies between them, so the circuit oscillates. Try your own values:</p>
+        </div>
+        <div class="narrow"><div class="ctrls"><div class="slider"><label for="a5r"><span>R</span><output id="a5ro" for="a5r"></output></label><input type="range" id="a5r" min="5" max="200" step="1" value="10"></div><div class="slider"><label for="a5c"><span>C</span><output id="a5co" for="a5c"></output></label><input type="range" id="a5c" min="0.01" max="1" step="0.01" value="0.1"></div><div class="slider"><label for="a5e"><span>η</span><output id="a5eo" for="a5e"></output></label><input type="range" id="a5e" min="0.5" max="0.8" step="0.01" value="0.65"></div><div class="slider"><label for="a5v"><span>V<sub>BB</sub></span><output id="a5vo" for="a5v"></output></label><input type="range" id="a5v" min="10" max="30" step="1" value="20"></div></div><div class="counters narrow"><div class="ctr q">V<sub>P</sub><b id="c5p"></b></div><div class="ctr mu">T<b id="c5t"></b></div><div class="ctr cur">f<b id="c5f"></b></div><div class="ctr ">R must exceed<b id="c5n"></b></div><div class="ctr ">R must be below<b id="c5x"></b></div></div></div>
+        <div class="formulas" aria-label="Key formulas"><h3>Key formulas</h3><ul><li>T = RC ln[(V<sub>BB</sub> − V<sub>V</sub>)/(V<sub>BB</sub> − V<sub>P</sub>)]</li><li>T ≈ RC ln[1/(1 − η)]</li><li>(V<sub>BB</sub> − V<sub>V</sub>)/I<sub>V</sub> < R < (V<sub>BB</sub> − V<sub>P</sub>)/I<sub>P</sub></li></ul></div>
+        <aside class="keypoints" aria-label="Key points"><h3>Key points</h3><ul><li>C charges to V<sub>P</sub>, the UJT fires, C discharges to V<sub>V</sub>, and so on.</li><li>R and C set the frequency.</li><li>Synchronised to the mains, it fires SCRs at a chosen angle.</li><li>Next, topic 9.7 covers the phototransistor and the optocoupler.</li></ul></aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../9-5-ujt/index.html"><small>← Previous</small>9.5 UJT: Structure and Characteristics</a>
+        <a class="next" href="../9-7-phototransistor-optocoupler/index.html"><small>Next →</small>9.7 Phototransistor and Optocoupler</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    gm: '#4fc3f7', rd: '#ffb74d', mu: '#81c784', trc: '#80cbc4', grid: 'rgba(255,255,255,.07)'
+  };
+  const VPAL = { '0': '#f06292', '-1': '#4db6ac', '-2': '#9fa8da', '-3': '#bcaaa4' };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const PCOL = '#8e3b46', NCOL = '#2d4a86', EL = '#4fc3f7', HO = '#ff8a65';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- drawing helpers for this topic ---------- */
+  function lamp(c, x, y, r, on) {
+    if (on) { c.save(); c.shadowColor = '#ffd54f'; c.shadowBlur = 34; circ(c, x, y, r, '#ffd54f'); c.restore(); }
+    else circ(c, x, y, r, '#141b2b');
+    const k = r * 0.7, col = on ? '#5d4600' : C.wire;
+    line(c, x - k, y - k, x + k, y + k, col, 2); line(c, x - k, y + k, x + k, y - k, col, 2);
+    circ(c, x, y, r, null, C.wire, 2);
+  }
+  // vertical battery on a wire at x, centred at y; top plate positive when up is true
+  function batt(c, x, y, up, bg) {
+    c.fillStyle = bg || '#141b2b'; c.fillRect(x - 4, y - 8, 8, 16);
+    const yl = up ? y - 8 : y + 8, ys = up ? y + 8 : y - 8;
+    line(c, x - 20, yl, x + 20, yl, C.v, 3); line(c, x - 10, ys, x + 10, ys, C.v, 5);
+    txt(c, '+', x + 30, yl, C.v, 15, 700, 'center'); txt(c, '−', x + 30, ys, C.v, 15, 700, 'center');
+  }
+  // SCR symbol: anode lead at (x, y - 45), cathode lead at (x, y + 45), gate lead ends at (x - 60, y + 45)
+  function scrSym(c, x, y, col, gcol) {
+    line(c, x, y - 45, x, y - 16, col, 2.4); line(c, x, y + 16, x, y + 45, col, 2.4);
+    poly(c, [[x - 20, y - 16], [x + 20, y - 16], [x, y + 16]], '#141b2b', col, 2.4);
+    line(c, x - 20, y + 16, x + 20, y + 16, col, 2.8);
+    pline(c, [[x - 4, y + 16], [x - 24, y + 45], [x - 60, y + 45]], gcol || col, 2.4);
+  }
+  // dots moving along a polyline; ph in [0, 1) is the phase between dots
+  function flow(c, pts, ph, gap, col, r) {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const a = pts[k], b = pts[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let s = ((ph * gap) - pts.len0[k]) % gap; if (s < 0) s += gap;
+      for (; s < L; s += gap) circ(c, a[0] + (b[0] - a[0]) * s / L, a[1] + (b[1] - a[1]) * s / L, r || 4, col);
+    }
+  }
+  function path(pts) { pts.len0 = []; let s = 0; pts.forEach((p, k) => { pts.len0.push(s); if (k + 1 < pts.length) s += Math.hypot(pts[k + 1][0] - p[0], pts[k + 1][1] - p[1]); }); return pts; }
+
+  function res(c, x, y, h, col) { c.fillStyle = '#141b2b'; c.fillRect(x - 11, y - h / 2, 22, h); c.strokeStyle = col; c.lineWidth = 2.4; c.strokeRect(x - 11, y - h / 2, 22, h); }
+  function acSrc(c, x, y, col) { circ(c, x, y, 22, '#141b2b', col || C.gm, 2.4); const p = []; for (let k = -12; k <= 12; k++) p.push([x + k, y - 8 * Math.sin(k / 12 * Math.PI)]); pline(c, p, col || C.gm, 2); }
+  // SCR pointing up: anode lead at (x, y + 32), cathode lead at (x, y - 32)
+  function scrUp(c, x, y, col, g) { line(c, x, y - 32, x, y + 32, col, 2.4); poly(c, [[x - 15, y + 12], [x + 15, y + 12], [x, y - 12]], '#141b2b', col, 2.4); line(c, x - 15, y - 12, x + 15, y - 12, col, 2.8); pline(c, [[x - 3, y - 12], [x - 16, y - 26], [x - 28, y - 26]], g ? C.v : col, g ? 3.4 : 2.2); }
+  // vertical diode at (x, y); up = current flows upwards
+  function dio(c, x, y, up, col) { const s = up ? -1 : 1; poly(c, [[x - 13, y - 10 * s], [x + 13, y - 10 * s], [x, y + 10 * s]], '#141b2b', col, 2.2); line(c, x - 13, y + 10 * s, x + 13, y + 10 * s, col, 2.6); }
+
+  const PI = Math.PI, VM = 230 * Math.SQRT2, rad = d => d * PI / 180, sd = d => Math.sin(rad(d));
+  // n = 1 half-wave, 2 full-wave; a in degrees; values relative to the peak VM
+  const vdc = (a, n) => n * (1 + Math.cos(rad(a))) / (2 * PI);
+  const vrms = (a, n) => Math.sqrt(Math.max(0, n * (PI - rad(a) + Math.sin(2 * rad(a)) / 2) / (4 * PI)));
+  const pfrac = a => { const q = vrms(a, 1); return q * q * 4; };
+  const fW = w => w >= 1000 ? (w / 1000).toFixed(2) + ' kW' : w >= 10 ? w.toFixed(0) + ' W' : w.toFixed(1) + ' W';
+  const DEG = [0, 90, 180, 270, 360, 450, 540, 630, 720], dl = v => v % 180 ? '' : v + '°';
+  // Curve f(deg) over 0..720 with a fill to zero
+  function wave(c, P, f, col, fill, lw) { const p = []; for (let d = 0; d <= 720; d += 0.75) p.push([P.X(d), P.Y(f(d))]); if (fill) poly(c, p.concat([[P.X(720), P.Y(0)], [P.X(0), P.Y(0)]]), fill); pline(c, p, col, lw || 2.5); }
+
+  // UJT symbol: bar centred at (x, y); B2 lead ends at (x + 40, y - 60), B1 at (x + 40, y + 60), emitter at (x - 60, y - 30)
+  function ujtSym(c, x, y, on, ecol) {
+    const k = on ? C.cur : C.wire; line(c, x, y - 34, x, y + 34, C.wire, 5);
+    pline(c, [[x, y - 24], [x + 40, y - 24], [x + 40, y - 60]], C.wire, 2.4); pline(c, [[x, y + 24], [x + 40, y + 24], [x + 40, y + 60]], k, 2.4);
+    line(c, x - 60, y - 30, x - 44, y - 30, ecol || k, 2.4); arrow(c, x - 44, y - 30, x - 3, y + 2, ecol || k, 2.4, 13);
+  }
+  // Emitter curve, mA and V: VE = 1.2 + (VP − 1.2)·e^(−i/0.8) + 0.1·i
+  const VD = 0.7, ETA = 0.65, RBB = 7, vpk = vbb => ETA * vbb + VD, vE = (i, vbb) => 1.2 + (vpk(vbb) - 1.2) * Math.exp(-i / 0.8) + 0.1 * i, iV = vbb => 0.8 * Math.log((vpk(vbb) - 1.2) / 0.08);
+  // Voltage colour along the bar: f = 0 at B1, 1 at B2
+  const vcol = f => 'rgb(' + Math.round(30 + 60 * f) + ',' + Math.round(50 + 80 * f) + ',' + Math.round(95 + 150 * f) + ')';
+
+  // Oscillator values used on this page
+  const V0 = 20, VPK = vpk(V0), VVA = 1.7, IPK = 0.005, IVA = 4, LN = Math.log((V0 - VVA) / (V0 - VPK));
+  const fT = ms => ms >= 1 ? ms.toFixed(2) + ' ms' : (ms * 1000).toFixed(0) + ' µs', fF = hz => hz >= 1000 ? (hz / 1000).toFixed(2) + ' kHz' : hz.toFixed(0) + ' Hz';
+  const fR = k => k >= 1000 ? (k / 1000).toFixed(2) + ' MΩ' : k >= 100 ? k.toFixed(0) + ' kΩ' : k.toFixed(1) + ' kΩ';
+  const DIS = 0.12;   // drawn length of the discharge, as a fraction of the charging time
+  // One drawn cycle, s from 0 to 1 + DIS: capacitor voltage and B1 pulse
+  const vCap = s => s < 1 ? V0 - (V0 - VVA) * Math.exp(-LN * s) : Math.max(VVA, VVA + (VPK - VVA) * Math.exp(-(s - 1) / (DIS / 4.5)));
+  const vB1 = s => s < 1 ? 0.13 : 0.13 + 8.4 * Math.exp(-(s - 1) / (DIS / 4.5));
+
+  /* =========================================================
+     0. The circuit and how it works (discharge stretched)
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv0', 600, 720), P = [mkP(70, 568, 370, 480, 0, 3.4, 0, 20), mkP(70, 568, 540, 620, 0, 3.4, 0, 10)]; let t, A;
+    const CY = 1 + DIS, s = x => x % CY;
+    function upd() { const q = s(t); $('c0v').textContent = vCap(q).toFixed(1) + ' V'; $('c0u').textContent = q < 1 ? 'off' : 'on'; $('c0o').textContent = vB1(q).toFixed(1) + ' V'; $('d0').textContent = q < 1 ? 'Charging: the UJT is off, and the capacitor charges through R towards 20 V.' : 'Discharging: the capacitor reached 13.7 V, so the UJT fired. The capacitor empties through the emitter, B1 and R1.'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = s(t), on = q >= 1, yt = 36, yb = 310, ye = 140, ph = (t * 6) % 1;
+      pline(c, [[70, 160], [70, yt], [380, yt], [380, 110]], C.wire, 2.4); pline(c, [[70, 160], [70, yb], [380, yb], [380, 230]], C.wire, 2.4); batt(c, 70, 175, true); txt(c, '20 V', 84, 250, C.v, 13, 700);
+      line(c, 190, yt, 190, 205, C.wire, 2.4); res(c, 190, 88, 56, C.rd); txt(c, 'R', 166, 88, C.rd, 14, 700, 'right'); circ(c, 190, yt, 4, C.wire); circ(c, 190, ye, 4, C.wire);
+      line(c, 168, 205, 212, 205, C.gm, 4); line(c, 168, 221, 212, 221, C.gm, 4); line(c, 190, 221, 190, yb, C.wire, 2.4); circ(c, 190, yb, 4, C.wire); txt(c, 'C', 154, 213, C.gm, 14, 700, 'right');
+      const f = vCap(q) / 20; c.globalAlpha = f; line(c, 168, 205, 212, 205, C.v, 5); c.globalAlpha = 1;
+      line(c, 190, ye, 280, ye, on ? C.cur : C.wire, 2.4); ujtSym(c, 340, 170, on); txt(c, 'E', 250, ye - 18, C.text, 13, 700, 'center'); txt(c, 'B2', 394, 122, C.text, 13, 700); txt(c, 'B1', 394, 208, C.text, 13, 700);
+      res(c, 380, 74, 44, C.wire); subs(c, [['R', '2']], 402, 74, C.text, 13, 'left'); res(c, 380, 268, 44, C.tan); subs(c, [['R', '1']], 356, 268, C.tan, 13, 'right');
+      circ(c, 380, 232, 4, C.wire); pline(c, [[380, 232], [460, 232]], on ? C.tan : C.wire, 2.4); line(c, 380, yb, 460, yb, C.wire, 2.4); circ(c, 464, 232, 4, on ? C.tan : C.wire); circ(c, 464, yb, 4, C.wire); txt(c, 'output', 476, 270, on ? C.tan : C.muted, 14, 700);
+      if (!on) flow(c, path([[70, 155], [70, yt], [190, yt], [190, 203]]), ph, 34, C.gm, 4); else { flow(c, path([[190, 203], [190, ye], [337, ye], [340, 194], [380, 194], [380, yb], [190, yb], [190, 223]]), (t * 30) % 1, 30, C.cur, 4.5); }
+      txt(c, on ? 'DISCHARGING' : 'CHARGING', 510, 170, on ? C.cur : C.gm, 15, 700, 'center');
+      frame(c, P[0], [], [0, 10, 20], null, v => v.toFixed(0), null, [['Capacitor voltage V', 'E'], [' (V)', '']]); frame(c, P[1], [], [0, 5, 10], null, v => v.toFixed(0), [['time', '']], [['Output at B', '1'], [' (V)', '']]);
+      const a = [], b = []; for (let x = 0; x <= 3.4; x += 0.004) { a.push([P[0].X(x), P[0].Y(vCap(s(x)))]); b.push([P[1].X(x), P[1].Y(vB1(s(x)))]); }
+      line(c, P[0].l, P[0].Y(VPK), P[0].r, P[0].Y(VPK), C.q, 1.5, [6, 4]); line(c, P[0].l, P[0].Y(VVA), P[0].r, P[0].Y(VVA), C.tan, 1.5, [6, 4]); subs(c, [['V', 'P']], 598, P[0].Y(VPK), C.q, 11, 'right'); subs(c, [['V', 'V']], 598, P[0].Y(VVA) - 4, C.tan, 11, 'right');
+      pline(c, a, C.gm, 2.6); pline(c, b, C.tan, 2.4); line(c, P[0].X(t), P[0].t, P[0].X(t), P[1].b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P[0].X(t), P[0].Y(vCap(q)), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 0.6 : 0; upd(); }, step(dt) { const q = s(t); t += dt * (q < 1 ? 0.3 : 0.06); if (t > 3.36) t = 0; upd(); }, draw: draw };
+    A = new Anim('anim0', o);
+  })();
+
+  /* =========================================================
+     1. Frequency: R, C, eta. Exact with VV = 1.7 V, VD = 0.7 V, V = 20 V; discharge time neglected
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv1', 600, 360), sr = $('a1r'), sc = $('a1c'), se = $('a1e'), P = mkP(64, 568, 44, 280, 0, 10, 0, 20); let t, A;
+    const g = () => { const rc = sr.value * sc.value, n = +se.value, vp = n * V0 + VD; return { rc: rc, vp: vp, T: rc * Math.log((V0 - VVA) / (V0 - vp)), Ta: rc * Math.log(1 / (1 - n)) }; };
+    const v = (x, q) => V0 - (V0 - VVA) * Math.exp(-(x % q.T) / q.rc);
+    function upd() { const q = g(); $('a1ro').textContent = sr.value + ' kΩ'; $('a1co').textContent = (+sc.value).toFixed(2) + ' µF'; $('a1eo').textContent = (+se.value).toFixed(2); $('c1p').textContent = q.vp.toFixed(1) + ' V'; $('c1t').textContent = fT(q.T); $('c1f').textContent = fF(1000 / q.T); $('c1a').textContent = fF(1000 / q.Ta); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = g(); frame(c, P, [0, 2, 4, 6, 8, 10], [0, 5, 10, 15, 20], x => x.toFixed(0), y => y.toFixed(0), [['time (ms)', '']], [['V', 'E'], [' (V)', '']]);
+      line(c, P.l, P.Y(q.vp), P.r, P.Y(q.vp), C.q, 1.6, [6, 4]); subs(c, [['V', 'P']], 598, P.Y(q.vp), C.q, 11, 'right');
+      const p = []; let k = 0; for (let x = 0; x <= 10; x += 0.005) { if (Math.floor(x / q.T) > k) { k++; p.push([P.X(k * q.T), P.Y(q.vp)]); p.push([P.X(k * q.T), P.Y(VVA)]); } p.push([P.X(x), P.Y(v(x, q))]); } pline(c, p, C.gm, 2.4);
+      const y = P.Y(18.6); if (q.T < 10) { line(c, P.X(0), y, P.X(q.T), y, C.cur, 2.4); line(c, P.X(q.T), y - 7, P.X(q.T), y + 7, C.cur, 2.4); line(c, P.X(0), y - 7, P.X(0), y + 7, C.cur, 2.4); txt(c, 'T', P.X(q.T) + 8, y, C.cur, 14, 700); }
+      line(c, P.X(t), P.t, P.X(t), P.b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, P.X(t), P.Y(v(t, q)), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 0.6 : 0; sr.value = 20; sc.value = 0.1; se.value = 0.65; upd(); }, step(dt) { t += dt * 0.8; if (t > 10) t = 0; }, draw: draw };
+    A = new Anim('anim1', o); [sr, sc, se].forEach(x => x.addEventListener('input', upd));
+  })();
+
+  /* =========================================================
+     2. Choosing R: load line on the emitter curve, logarithmic current. IP = 5 µA, IV = 4 mA.
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv2', 600, 420), sr = $('a2r'), lg = Math.log10, P = mkP(64, 568, 40, 330, -3, 1.5, 0, 21); let t, A;
+    const R = () => Math.pow(10, +sr.value), st = () => { const r = R(); return (V0 - VPK) / r < IPK ? 'no' : (V0 - VVA) / r > IVA ? 'hi' : 'ok'; };
+    // the dot's loop: up the cut-off line, across, down to the valley, back
+    const LOOP = [[-2.7, VVA], [lg(IPK), VPK], [lg(15), vE(15, V0)], [lg(IVA), VVA], [-2.7, VVA]], DUR = [3, 0.6, 1, 0.5];
+    const cut = v => -2.7 + (lg(IPK) + 2.7) * v / VPK;
+    function upd() { const r = R(), s = st(); $('a2ro').textContent = fR(r); $('c2p').textContent = ((V0 - VPK) / r * 1000).toFixed((V0 - VPK) / r < 0.1 ? 1 : 0) + ' µA'; $('c2v').textContent = ((V0 - VVA) / r).toFixed((V0 - VVA) / r < 0.1 ? 3 : 2) + ' mA'; const b = $('b2'); b.className = 'bdg ' + (s === 'ok' ? 'r-sat' : 'r-bad'); b.textContent = s === 'ok' ? 'Oscillates' : s === 'no' ? 'R too large: it never fires' : 'R too small: it fires once and stays on'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const r = R(), s = st();
+      frame(c, P, [-3, -2, -1, 0, 1], [0, 5, 10, 15, 20], x => ['1 µA', '10 µA', '0.1 mA', '1 mA', '10 mA'][x + 3], y => y.toFixed(0), [['I', 'E'], [' (log scale)', '']], [['V', 'E'], [' (V)', '']]);
+      const cu = [[P.X(-2.7), P.Y(0)], [P.X(lg(IPK)), P.Y(VPK)]]; for (let x = lg(IPK); x <= 1.5; x += 0.02) cu.push([P.X(x), P.Y(Math.min(VPK, vE(Math.pow(10, x), V0)))]); pline(c, cu, C.tan, 2.8);
+      clip(c, P); const ll = []; for (let v = 0; v < 19.98; v += 0.05) ll.push([P.X(lg((V0 - v) / r)), P.Y(v)]); gline(c, ll, C.rd, 2.6); c.restore();
+      txt(c, 'load line of R', P.X(-0.1), P.Y(19.4), C.rd, 12, 700, 'left'); txt(c, 'UJT', P.X(-1.5), P.Y(15), C.tan, 12, 700); circ(c, P.X(lg(IPK)), P.Y(VPK), 6, C.q); txt(c, 'peak', P.X(lg(IPK)), P.Y(VPK) - 20, C.q, 12, 700, 'center'); circ(c, P.X(lg(IVA)), P.Y(vE(IVA, V0)), 6, C.q); txt(c, 'valley', P.X(lg(IVA)), P.Y(vE(IVA, V0)) - 22, C.q, 12, 700, 'center');
+      let d; if (s === 'no') { let a = 0, b = VPK; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (Math.pow(10, cut(m)) < (V0 - m) / r) a = m; else b = m; } d = [cut(a), a]; }
+      else if (s === 'hi') { let a = IVA, b = 30; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (V0 - m * r - vE(m, V0) > 0) a = m; else b = m; } d = [lg(a), vE(a, V0)]; }
+      else { let x = t % 5.1, k = 0; while (x > DUR[k]) { x -= DUR[k]; k++; } const f = x / DUR[k], p = LOOP[k], q = LOOP[k + 1]; d = k === 0 ? [cut(lerp(VVA, VPK, f)), lerp(VVA, VPK, f)] : [lerp(p[0], q[0], f), lerp(p[1], q[1], f)]; pline(c, LOOP.slice(1).map(p => [P.X(p[0]), P.Y(p[1])]), 'rgba(255,255,255,.3)', 1.4, [4, 4]); }
+      qDot(c, P.X(d[0]), P.Y(d[1])); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 1 : 0; sr.value = 1.3; upd(); }, step(dt) { t += dt; }, draw: draw };
+    A = new Anim('anim2', o); sr.addEventListener('input', upd);
+  })();
+
+  /* =========================================================
+     3. Output pulse: C discharges from VP through 20 Ω (UJT) + R1. Idle voltage = 20·R1/(RBB + R1), R2 neglected
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv3', 600, 380), s1 = $('a3r'), sc = $('a3c'), P = mkP(64, 568, 44, 270, -5, 60, 0, 13); let f, A;
+    const g = () => { const R = +s1.value, C0 = +sc.value, pk = (VPK - VVA) * R / (R + 20), tau = (R + 20) * C0, id = V0 * R / (7000 + R); return { pk: pk, tau: tau, id: id, w: pk > 1 ? tau * Math.log(pk) : 0 }; };
+    function upd() { const q = g(); $('a3ro').textContent = s1.value + ' Ω'; $('a3co').textContent = (+sc.value).toFixed(2) + ' µF'; $('c3p').textContent = q.pk.toFixed(1) + ' V'; $('c3w').textContent = q.w.toFixed(1) + ' µs'; $('c3i').textContent = q.id.toFixed(2) + ' V'; const e = q.id > 0.2 ? 'Idle voltage above 0.2 V: the SCR may fire by itself' : q.pk < 3 ? 'Pulse below 3 V: too weak' : q.w < 5 ? 'Pulse shorter than 5 µs: too short' : ''; const b = $('b3'); b.className = 'bdg ' + (e ? 'r-bad' : 'r-sat'); b.textContent = e || 'Good trigger pulse'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const q = g(); frame(c, P, [0, 10, 20, 30, 40, 50, 60], [0, 3, 6, 9, 12], x => x.toFixed(0), y => y.toFixed(0), [['time after firing (µs)', '']], [['Voltage across R', '1'], [' (V)', '']]);
+      const v = x => x < 0 ? q.id : Math.max(q.id, q.pk * Math.exp(-x / q.tau)), p = []; for (let x = -5; x <= -5 + 65 * f; x += 0.1) p.push([P.X(x), P.Y(v(x))]); if (p.length > 1) { poly(c, p.concat([[p[p.length - 1][0], P.b], [P.l, P.b]]), 'rgba(206,147,216,.2)'); gline(c, p, C.tan, 2.8); }
+      line(c, P.l, P.Y(3), P.r, P.Y(3), C.q, 1.6, [6, 4]); txt(c, 'needed for a sure trigger', P.r, P.Y(3) - 14, C.q, 12, 700, 'right'); cv.wm(c);
+    }
+    const o = { reset() { f = RM ? 1 : 0; s1.value = 47; sc.value = 0.1; upd(); }, step(dt) { f += dt / 3; if (f > 1.4) f = 0; }, draw: () => { const k = f; f = Math.min(1, f); draw(); f = k; } };
+    A = new Anim('anim3', o); [s1, sc].forEach(x => x.addEventListener('input', () => { f = Math.max(f, 0.6); upd(); }));
+  })();
+
+  /* =========================================================
+     4. Synchronised SCR trigger: full-wave rectified 230 V, clipped at 20 V by a Zener for the UJT; C = 0.1 µF
+     ========================================================= */
+  (function () {
+    const cv = new Cv('cv4', 600, 640), sr = $('a4r'), st = 0.1; let t, w, al, A;
+    const PP = [mkP(70, 568, 44, 124, 0, 720, 0, 24), mkP(70, 568, 178, 278, 0, 720, 0, 16), mkP(70, 568, 332, 382, 0, 720, 0, 1.1), mkP(70, 568, 436, 560, 0, 720, 0, 1.1)];
+    function solve() {
+      const tau = +sr.value * 0.1, dt = st / 18; let x = 0; al = null; w = [];
+      for (let k = 0; k < 3 * 1800; k++) { const d = (k % 1800) * st, v = Math.min(20, VM * sd(d)), vp = ETA * v + VD; let f = 0; x += (v - x) / tau * dt; if (x >= vp) { if (v >= 19.9) { f = 1; x = VVA; if (k >= 3600 && al === null) al = d; } else x = Math.max(0, Math.min(x, vp)); } if (k >= 3600) w.push({ v: v, x: x, f: f }); }
+    }
+    const at = d => w[Math.min(1799, Math.floor((d % 180) / st + 1e-6))], on = d => al !== null && d % 180 >= al;
+    function upd(q) { if (q) solve(); $('a4ro').textContent = sr.value + ' kΩ'; $('c4a').textContent = al === null ? 'does not fire' : al.toFixed(0) + '°'; $('c4d').textContent = al === null ? '—' : (al / 18).toFixed(1) + ' ms'; $('c4p').textContent = (al === null ? 0 : 100 * pfrac(al)).toFixed(0) + ' %'; if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return; const L = [[['UJT supply (V)', '']], [['Capacitor voltage (V)', '']], [['Trigger pulses', '']], [['Load voltage (V)', '']]];
+      PP.forEach((P, k) => frame(c, P, DEG, k === 0 ? [0, 20] : k === 1 ? [0, 13.7] : k === 2 ? [] : [0, 1], k === 3 ? dl : null, v => k === 3 ? (325 * v).toFixed(0) : v.toFixed(v % 1 ? 1 : 0), k === 3 ? [['ωt', '']] : null, L[k]));
+      wave(c, PP[0], d => at(d).v, C.v); wave(c, PP[1], d => at(d).x, C.gm); let n = 0;
+      for (let h = 0; h < 4; h++) { n = 0; w.forEach((q, k) => { if (q.f) { const x = PP[2].X(h * 180 + k * st); line(c, x, PP[2].b, x, PP[2].Y(1), n ? 'rgba(206,147,216,.45)' : C.q, n ? 2 : 4); n++; } }); }
+      wave(c, PP[3], d => Math.abs(sd(d)), 'rgba(79,195,247,.35)', null, 1.6); wave(c, PP[3], d => on(d) ? Math.abs(sd(d)) : 0, C.cur, 'rgba(129,199,132,.25)');
+      line(c, PP[0].X(t), PP[0].t, PP[0].X(t), PP[3].b, 'rgba(255,255,255,.4)', 1, [3, 3]); qDot(c, PP[1].X(t), PP[1].Y(at(t).x), 6); qDot(c, PP[3].X(t), PP[3].Y(on(t) ? Math.abs(sd(t)) : 0), 6); cv.wm(c);
+    }
+    const o = { reset() { t = RM ? 120 : 0; sr.value = 30; upd(true); }, step(dt) { t = (t + dt * 80) % 720; }, draw: draw };
+    A = new Anim('anim4', o); sr.addEventListener('input', () => upd(true));
+  })();
+
+  /* ---------- 5. Calculator ---------- */
+  (function () {
+    const r = $('a5r'), k = $('a5c'), e = $('a5e'), v = $('a5v');
+    function upd() { const R = +r.value, K = +k.value, n = +e.value, V = +v.value, vp = n * V + VD, T = R * K * Math.log((V - VVA) / (V - vp)); $('a5ro').textContent = R + ' kΩ'; $('a5co').textContent = K.toFixed(2) + ' µF'; $('a5eo').textContent = n.toFixed(2); $('a5vo').textContent = V + ' V'; $('c5p').textContent = vp.toFixed(1) + ' V'; $('c5t').textContent = fT(T); $('c5f').textContent = fF(1000 / T); $('c5n').textContent = fR((V - VVA) / IVA); $('c5x').textContent = fR((V - vp) / IPK); }
+    [r, k, e, v].forEach(x => x.addEventListener('input', upd)); upd();
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
