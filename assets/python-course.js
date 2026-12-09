@@ -70,7 +70,7 @@ window.PYCOURSE = {
           topics: ["The iterator protocol", "Generators and yield", "Generator expressions", "itertools and functools", "Decorators", "Context managers"],
           lab: "A lazy reader for huge log files; a @timed decorator",
           arcade: "Endless Stream: process data that never fits in memory" },
-        { n: 14, title: "Regular expressions and parsing", page: null,
+        { n: 14, title: "Regular expressions and parsing", page: "python/p14-regular-expressions.html",
           topics: ["re.search, match, findall", "Groups and named groups", "Greedy and lazy", "Compiling patterns", "Parsing a timing report", "When a parser beats a regex"],
           lab: "Extract worst slack and failing paths from an OpenSTA report; list a Verilog module's ports",
           arcade: "Pattern Hunter: catch every match, and nothing else" },

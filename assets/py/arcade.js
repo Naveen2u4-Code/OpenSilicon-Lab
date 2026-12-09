@@ -807,6 +807,27 @@
     return b;
   }
 
+  // World 3, P14: labels to catch or leave alone with one regular expression
+  function HuntBoard(host) {
+    var b = {}, L, all, want, res;
+    b.draw = function (lv, v) {
+      L = lv; all = pyjson(v.labels) || []; want = pyjson(expectedOf(L, "caught", Math.max(0, (L.variants || []).indexOf(v)))) || [];
+      host.innerHTML = '<div class="pa-hunt">' + all.map(function (s) { return '<span class="pa-lab ' + (want.indexOf(s) >= 0 ? "yes" : "no") + '">' + esc(s).replace(/ /g, "␣") + "</span>"; }).join("") + "</div>" +
+        '<div class="pa-diecap"><span><i class="pa-key y"></i> catch <i class="pa-key n"></i> leave alone</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; [].forEach.call(host.querySelectorAll(".pa-lab"), function (d) { d.classList.remove("ok", "bad"); }); };
+    b.apply = function (ev) {
+      if (ev[0] !== "var" || ev[1] !== "caught") return;
+      var got = pyjson(ev[2]);
+      if (!Array.isArray(got)) return;
+      [].forEach.call(host.querySelectorAll(".pa-lab"), function (d, i) { d.classList.add((got.indexOf(all[i]) >= 0) === (want.indexOf(all[i]) >= 0) ? "ok" : "bad"); });
+      var right = all.filter(function (s) { return (got.indexOf(s) >= 0) === (want.indexOf(s) >= 0); }).length;
+      res.textContent = right + " of " + all.length + " labels right"; res.className = "pa-dieres " + (right === all.length ? "ok" : "bad");
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -903,7 +924,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();

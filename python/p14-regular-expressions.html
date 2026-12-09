@@ -1,0 +1,1462 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P14 · Regular expressions and parsing · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P14 of Python for chip engineers: regular expressions from the first search to groups, greedy and lazy matching, substitution and flags; parsing a timing report; and a recursive-descent parser. Runnable code, a live regex explorer, a lab on a real OpenSTA report and a Verilog header, and Arcade levels 3-8 and 3-9.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p14-regular-expressions.html" class="active">P14</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P14 Regular expressions and parsing</div>
+      <h1>P14 · Regular expressions and parsing</h1>
+      <p class="lede">The tools of chip design write reports for people: thousands of lines, with the one number you need somewhere in the middle. A <b>regular expression</b> is a pattern that describes the text you are looking for, and a few dozen characters of it can do the work of a page of code. You will learn to read and write them, use them on a real timing report, and find out where they stop working and a <b>parser</b> has to take over.</p>
+      <div class="tagline">
+        <span>Phase 3 · Writing real programs</span><span>19 runnable examples</span><span>Live regex explorer</span><span>Parser tracer</span><span>Lab with a checker</span><span>Arcade levels 3-8 and 3-9</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#first">A first search</a></li>
+          <li><a href="#lang">The pattern language</a></li>
+          <li><a href="#explorer">The regex explorer</a></li>
+          <li><a href="#groups">Groups</a></li>
+          <li><a href="#greedy">Greedy and lazy</a></li>
+          <li><a href="#funcs">The re module</a></li>
+          <li><a href="#report">Parsing a timing report</a></li>
+          <li><a href="#parser">When a parser beats a regex</a></li>
+          <li><a href="#lab">Lab: reports and ports</a></li>
+          <li><a href="#arcade">Arcade: Pattern hunter</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="first">
+          <h2>1. A first search</h2>
+          <p>With the string methods of P03 you can ask whether a line contains <code>ERROR</code>. You cannot ask whether it contains <b>a number followed by "ns"</b>, because you do not know which number. A <b>regular expression</b>, or <b>regex</b>, is a pattern: it describes what a piece of text looks like, instead of spelling it out.</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+line = "ERROR at 340 ns: fifo overflow"
+m = re.search(r"\d+ ns", line)
+
+print(m)
+print(m.group())             # the text that was found; m[0] means the same
+print(m.start(), m.end())    # where</textarea></div>
+          <ul><li><code>\d</code> means "a digit", and <code>+</code> means "one or more of them". The other characters, <code> ns</code>, stand for themselves.</li><li><code>re.search(pattern, text)</code> looks for the first place where the pattern fits. It returns a <b>match object</b>, or <code>None</code> if there is no such place.</li><li>The <code>r</code> before the string makes it a <b>raw string</b>: Python leaves every backslash alone. Patterns are full of backslashes, so <b>write every pattern with <code>r"..."</code></b>.</li></ul>
+          <p>Because the result may be <code>None</code>, test it before you use it. This is the mistake that everybody makes first:</p>
+          <div class="pyc" data-title="broken_none.py"><textarea>import re
+
+for line in ["took 12 ns", "took a while"]:
+    m = re.search(r"\d+ ns", line)
+    print(m.group())</textarea></div>
+          <p>The short way to write the test uses <code>:=</code>, the "walrus", which assigns a value in the middle of an expression:</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+for line in ["took 12 ns", "took a while"]:
+    if m := re.search(r"\d+ ns", line):      # put it in m, and then: is it something?
+        print("found", m[0])
+    else:
+        print("nothing in", repr(line))</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;found&quot;, &quot;not found&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: the string has no r in front."><textarea>import re
+# in an ordinary string, \b is one character: a backspace
+print("found" if re.search("\bclk\b", "posedge clk") else "not found")</textarea></div>
+          <p>With <code>r"\bclk\b"</code> it would be found: to a regex, <code>\b</code> means the edge of a word. Without the <code>r</code>, Python turned it into something else before the regex ever saw it.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lang">
+          <h2>2. The pattern language</h2>
+          <p>There are four kinds of thing in a pattern. The first says <b>which character</b>:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Pattern</th><th>Matches one character that is</th></tr>
+            <tr><td><code>a</code></td><td>the letter a</td></tr>
+            <tr><td><code>.</code></td><td>anything, except the end of a line</td></tr>
+            <tr><td><code>\d</code>, <code>\w</code>, <code>\s</code></td><td>a digit; a letter, digit or underscore; white space</td></tr>
+            <tr><td><code>\D</code>, <code>\W</code>, <code>\S</code></td><td>the opposite of each</td></tr>
+            <tr><td><code>[aeiou]</code>, <code>[A-Fa-f0-9]</code></td><td>one of those in the brackets; a hyphen makes a range</td></tr>
+            <tr><td><code>[^,;]</code></td><td>anything that is <b>not</b> in the brackets</td></tr>
+            <tr><td><code>\.</code>, <code>\[</code>, <code>\(</code>, <code>\\</code></td><td>the dot, bracket, parenthesis or backslash itself</td></tr>
+          </table></div>
+          <p>The second says <b>how many</b> of the thing before it:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Pattern</th><th>How many</th><th>Example</th></tr>
+            <tr><td><code>*</code></td><td>any number, or none</td><td><code>ab*</code> fits a, ab, abbb</td></tr>
+            <tr><td><code>+</code></td><td>one or more</td><td><code>\d+</code> fits 7, 1044</td></tr>
+            <tr><td><code>?</code></td><td>one or none</td><td><code>-?\d+</code> fits 5, -5</td></tr>
+            <tr><td><code>{4}</code>, <code>{2,3}</code></td><td>exactly 4; 2 or 3</td><td><code>[01]{8}</code> fits a byte in binary</td></tr>
+          </table></div>
+          <p>The third says <b>where</b>, and matches no character at all: <code>^</code> is the start of the text, <code>$</code> its end, and <code>\b</code> the edge of a word. The fourth is <b>or</b>: <code>rst|reset</code> fits either.</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+def test(pattern, *texts):
+    print(f"{pattern:&lt;20}", [t for t in texts if re.search(pattern, t)])
+
+test(r"^u_\w+$",            "u_alu", "u_", "cpu_core", "u_a b")       # an instance name
+test(r"sky130.*__inv_\d",   "sky130_fd_sc_hd__inv_2", "sky130_fd_sc_hd__buf_2")
+test(r"0x[0-9a-fA-F]+",     "0x1F", "x1F", "0xG")
+test(r"^-?\d+\.\d+$",       "3.14", "-0.5", "3", "3x14")              # a decimal number
+test(r"\b(rst|reset)\b",    "rst", "soft reset", "presets")</textarea></div>
+          <p>Letters and signs that mean something special, <code>. ^ $ * + ? { } [ ] \ | ( )</code>, need a backslash if you mean the character itself. Chip people forget it all the time, because bus bits have square brackets:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;[&#x27;acc[3]&#x27;]&quot;, &quot;[&#x27;acc3&#x27;]&quot;, &quot;[]&quot;]" data-answer="1" data-q="Predict first: the pattern is meant to find acc[3]."><textarea>import re
+print(re.findall(r"acc[3]", "acc[3] acc3"))</textarea></div>
+          <p><code>[3]</code> is "one character out of this list: 3". Write <code>r"acc\[3\]"</code>. If the text comes from a variable, <code>re.escape(name)</code> puts in the backslashes.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="explorer">
+          <h2>3. The regex explorer</h2>
+          <p>Type a pattern, and see at once what Python finds. The seven challenges begin with a pattern that is nearly right. Find everything that is asked for, and nothing else.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>What does it match?</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-regx"></div>
+          </div>
+          <p class="simnote">Challenges 5 and 6 use ideas from the next two sections. Come back to them.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="groups">
+          <h2>4. Groups: keep the parts</h2>
+          <p>Usually you want one part of what was found: not "340 ns" but 340. Put <b>round brackets</b> around a part of the pattern, and it becomes a <b>group</b>, which you can ask for by number:</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+line = "Endpoint: acc_reg[18] (rising edge-triggered flip-flop clocked by clk)"
+m = re.search(r"Endpoint: (\w+)\[(\d+)\]", line)
+print(m[0])                  # everything
+print(m[1])                  # group 1
+print(int(m[2]))             # group 2: always a string until you convert it
+print(m.groups())</textarea></div>
+          <p>Note the two kinds of bracket: <code>\[</code> is a real square bracket in the text, and <code>(</code> starts a group. When there are more than two groups, give them names with <code>(?P&lt;name&gt;...)</code>. The pattern explains itself, and adding a group does not renumber the rest:</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+ROW = r"(?P&lt;delay&gt;-?\d+\.\d+)\s+(?P&lt;time&gt;-?\d+\.\d+)\s+[v^]\s+(?P&lt;pin&gt;\S+)\s+\((?P&lt;cell&gt;\w+)\)"
+
+m = re.search(ROW, "   1.074    1.572 ^ _0616_/X (sky130_fd_sc_hd__and2_0)")
+print(m["pin"], float(m["delay"]))
+print(m.groupdict())</textarea></div>
+          <p>Brackets also hold things together: <code>(ab)+</code> is ab, abab, …, while <code>ab+</code> is ab, abb, …. If you need them only for that, write <code>(?:...)</code>, which keeps nothing. A group that had no part in the match is <code>None</code>:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;(&#x27;clk&#x27;, &#x27;&#x27;)&quot;, &quot;(&#x27;clk&#x27;, None)&quot;, &quot;(&#x27;clk&#x27;,)&quot;]" data-answer="1" data-q="Predict first: the second group is optional."><textarea>import re
+m = re.search(r"^(\w+)(\[\d+\])?$", "clk")
+print(m.groups())</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="greedy">
+          <h2>5. Greedy and lazy</h2>
+          <p><code>*</code>, <code>+</code> and <code>?</code> are <b>greedy</b>: they take as much as they can, as long as the rest of the pattern still fits.</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;start&quot;, &quot;start\&quot;); $display(\&quot;done&quot;, &quot;done&quot;]" data-answer="1" data-q="Predict first: what does the group hold?"><textarea>import re
+text = '$display("start"); $display("done");'
+print(re.search(r'"(.*)"', text)[1])</textarea></div>
+          <p><code>.*</code> ran to the end of the line, and gave back only as much as it had to: up to the <b>last</b> quote. There are two cures. Add a <code>?</code> to make the quantifier <b>lazy</b>, so that it takes as little as it can. Or, often better, say what you mean: not "anything", but "anything except a quote".</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+text = '$display("start"); $display("done");'
+print(re.findall(r'"(.*)"', text))          # greedy
+print(re.findall(r'"(.*?)"', text))         # lazy
+print(re.findall(r'"([^"]*)"', text))       # exact</textarea></div>
+          <div class="callout warn"><b>Distrust <code>.*</code>.</b> Most patterns that find too much have one. Look at what may really come there, and write <code>\d+</code>, <code>\w+</code>, <code>\S+</code> or <code>[^,]*</code> instead.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="funcs">
+          <h2>6. The re module</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Function</th><th>Gives</th></tr>
+            <tr><td><code>re.search(p, text)</code></td><td>a match for the first place that fits, or <code>None</code></td></tr>
+            <tr><td><code>re.match(p, text)</code></td><td>the same, but only at the <b>start</b> of the text</td></tr>
+            <tr><td><code>re.fullmatch(p, text)</code></td><td>the same, but only if the <b>whole</b> text fits: for checking input</td></tr>
+            <tr><td><code>re.findall(p, text)</code></td><td>a list of strings, or of groups if there are any</td></tr>
+            <tr><td><code>re.finditer(p, text)</code></td><td>match objects, one by one: an iterator (P13)</td></tr>
+            <tr><td><code>re.sub(p, new, text)</code></td><td>the text with every match replaced</td></tr>
+            <tr><td><code>re.split(p, text)</code></td><td>the text cut up at every match</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+text = "wns -0.893 tns -1.796 paths 11"
+print(re.findall(r"-\d+\.\d+", text))                # no group: the matches
+print(re.findall(r"(\w+) (-\d+\.\d+)", text))        # two groups: a list of tuples
+print(re.split(r"[,;\s]+", "clk, rst;en  data"))     # any mixture of commas, semicolons and spaces
+print(bool(re.match(r"\d+", "12ab")), bool(re.fullmatch(r"\d+", "12ab")))</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;[&#x27;ab12&#x27;, &#x27;cd34&#x27;]&quot;, &quot;[&#x27;12&#x27;, &#x27;34&#x27;]&quot;, &quot;[(&#x27;ab12&#x27;, &#x27;12&#x27;), (&#x27;cd34&#x27;, &#x27;34&#x27;)]&quot;]" data-answer="1" data-q="Predict first: the pattern has one group."><textarea>import re
+print(re.findall(r"[a-z]+(\d+)", "ab12 cd34"))</textarea></div>
+          <p>With one group, <code>findall</code> gives you only the group. If you want both, use <code>finditer</code>, or <code>(?:...)</code>.</p>
+          <h3>Replacing</h3>
+          <p>In the new text, <code>\1</code> stands for group 1 and <code>\g&lt;name&gt;</code> for a named one. Instead of a text you can give a <b>function</b>, which gets each match object and returns the replacement:</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+# data[7] becomes data_7_, as some tools insist
+print(re.sub(r"\[(\d+)\]", r"_\1_", "assign q[3] = data[7] &amp; en;"))
+
+# every time in ns becomes one in ps
+def to_ps(m):
+    return f"{float(m[1]) * 1000:.0f} ps"
+print(re.sub(r"(\d+\.\d+) ns", to_ps, "setup 0.138 ns, hold 0.057 ns"))</textarea></div>
+          <h3>Compiling, flags and long patterns</h3>
+          <p><code>re.compile()</code> turns a pattern into an object with the same functions as methods. It saves a little time in a long loop, but above all it gives the pattern a name. <b>Flags</b> change the rules, and can be joined with <code>|</code>:</p>
+          <div class="table-scroll"><table>
+            <tr><th>Flag</th><th>Effect</th></tr>
+            <tr><td><code>re.I</code>, IGNORECASE</td><td>capitals and small letters are the same</td></tr>
+            <tr><td><code>re.M</code>, MULTILINE</td><td><code>^</code> and <code>$</code> also fit at the start and end of <b>every line</b></td></tr>
+            <tr><td><code>re.S</code>, DOTALL</td><td><code>.</code> also matches the end of a line</td></tr>
+            <tr><td><code>re.X</code>, VERBOSE</td><td>spaces and comments in the pattern are ignored: for patterns that somebody must read</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+NUMBER = re.compile(r"""
+    (?P&lt;size&gt;  \d+ )?           # how many bits; may be left out
+    '                           # the quote
+    (?P&lt;base&gt;  [bdh] )          # binary, decimal or hexadecimal
+    (?P&lt;digits&gt; [0-9a-f_]+ )
+    """, re.X | re.I)
+
+BASE = {"b": 2, "d": 10, "h": 16}
+for m in NUMBER.finditer("a = 8'hFF; b = 4'b10_10; c = 'd42;"):
+    value = int(m["digits"].replace("_", ""), BASE[m["base"].lower()])
+    print(f"{m[0]:&lt;9} is {value}, size {m['size']}")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="report">
+          <h2>7. Parsing a timing report</h2>
+          <p>Here is the kind of thing that regular expressions are for. OpenSTA checks every path through a chip and writes a report for people to read. You want a table. The facts about one path are spread over many lines, so a single pattern will not do. Go through the file <b>line by line</b>, with a small pattern for each kind of line that matters, and <b>remember</b> what you have seen until the path is complete:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sta.rpt&quot;: &quot;Startpoint: a_q_reg[7] (rising edge-triggered flip-flop clocked by clk)\nEndpoint: acc_reg[18] (rising edge-triggered flip-flop clocked by clk)\nPath Type: max\n\n   0.431    0.431 ^ a_q_reg[7]/Q (sky130_fd_sc_hd__dfxtp_1)\n   1.055    1.486 ^ _0616_/X (sky130_fd_sc_hd__and2_0)\n            7.669   data arrival time\n            6.862   data required time\n           -0.806   slack (VIOLATED)\n\nStartpoint: clear (input port clocked by clk)\nEndpoint: acc_reg[4] (rising edge-triggered flip-flop clocked by clk)\nPath Type: max\n\n            1.486   data arrival time\n            6.863   data required time\n            5.377   slack (MET)\n&quot;}"><textarea>import re
+
+START = re.compile(r"^Startpoint: (\S+)")
+END   = re.compile(r"^Endpoint: (\S+)")
+SLACK = re.compile(r"^\s*(-?\d+\.\d+)\s+slack \((\w+)\)")
+
+start = end = None
+with open("sta.rpt") as f:
+    for line in f:
+        if m := START.search(line):
+            start = m[1]
+        elif m := END.search(line):
+            end = m[1]
+        elif m := SLACK.search(line):              # the last line of a path
+            print(f"{start:&lt;12} {end:&lt;12} {float(m[1]):7.3f}  {m[2]}")</textarea></div>
+          <p>Three habits make such a program last:</p>
+          <ul><li><b>Anchor.</b> <code>^Endpoint:</code> cannot be fooled by the word turning up elsewhere in the file.</li><li><b>Be exact about what you keep, and generous about the spaces.</b> <code>\s+</code> survives a tool that changes its columns; counting characters does not.</li><li><b>Count.</b> A pattern that fits nothing raises no error. If a report has 11 slack lines and you have found 10 paths, say so loudly. A silent zero looks just like good news.</li></ul>
+          <p>You now know how to take a text apart. Before you do, ask the tool whether you have to: many can write CSV or JSON, and <code>csv</code> and <code>json</code> (P11) are better at reading those than any pattern of yours.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="parser">
+          <h2>8. When a parser beats a regex</h2>
+          <p>A port may be declared as <code>input [2*(W+1)-1:0] data</code>. How wide is it, when <code>W</code> is 8? A regex can find the part between the brackets. It cannot work it out, because brackets may stand inside brackets, as deep as you like, and <b>a regular expression cannot count</b>. The same goes for JSON, for HTML and for a whole Verilog file. Anything <b>nested</b> needs a <b>parser</b>.</p>
+          <p>It has two parts. The first, the <b>tokenizer</b>, cuts the text into words, or <b>tokens</b>. For that a regex is perfect:</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+TOKEN = re.compile(r"\s*(?:(?P&lt;number&gt;\d+)|(?P&lt;name&gt;[A-Za-z_]\w*)|(?P&lt;sign&gt;[-+*/()]))")
+
+for m in TOKEN.finditer("2*(W + 1) - 1"):
+    print(f"{m.lastgroup:&lt;7} {m[m.lastgroup]}")     # lastgroup: the name of the group that fitted</textarea></div>
+          <p>The second part follows the <b>grammar</b>, the rules of the language. For sums there are three:</p>
+<pre class="mini">expr   =  term,   then any number of   + term   or   - term
+term   =  factor, then any number of   * factor
+factor =  a number,   a name,   or   ( expr )</pre>
+          <p>Write <b>one function for each rule</b>. It is called <b>recursive descent</b>, since <code>factor</code> may call <code>expr</code> again for what is in brackets (P09). That <code>*</code> goes before <code>+</code> comes out by itself: a sum is made of terms, so each product is finished before it is added.</p>
+          <div class="pyc" data-title="main.py"><textarea>import re
+
+def evaluate(text, names):
+    todo = re.findall(r"\d+|[A-Za-z_]\w*|[-+*()]", text)
+
+    def peek():
+        return todo[0] if todo else None
+
+    def expr():
+        value = term()
+        while peek() in ("+", "-"):
+            if todo.pop(0) == "+":
+                value += term()
+            else:
+                value -= term()
+        return value
+
+    def term():
+        value = factor()
+        while peek() == "*":
+            todo.pop(0)
+            value *= factor()
+        return value
+
+    def factor():
+        t = todo.pop(0)
+        if t == "(":
+            value = expr()           # whatever is in the brackets
+            todo.pop(0)              # the closing one
+            return value
+        return int(t) if t.isdecimal() else names[t]
+
+    return expr()
+
+print(evaluate("2*(W+1)-1", {"W": 8}))
+print(evaluate("2+3*4", {}), evaluate("(2+3)*4", {}))</textarea></div>
+          <p>It is about thirty lines, and compilers, simulators and Python itself begin in the same way. (Python's own <code>eval()</code> would be shorter, but never give it text from a file: it runs <b>any</b> Python, including the kind that deletes your work.)</p>
+          <h3>Watch it descend</h3>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>One function for each rule</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-presets="{&quot;2*(3+4)&quot;: &quot;todo = [\&quot;2\&quot;, \&quot;*\&quot;, \&quot;(\&quot;, \&quot;3\&quot;, \&quot;+\&quot;, \&quot;4\&quot;, \&quot;)\&quot;, \&quot;.\&quot;]\n\ndef expr():\n    value = term()\n    while todo[0] == \&quot;+\&quot;:\n        todo.pop(0)\n        value += term()\n    return value\n\ndef term():\n    value = factor()\n    while todo[0] == \&quot;*\&quot;:\n        todo.pop(0)\n        value *= factor()\n    return value\n\ndef factor():\n    t = todo.pop(0)\n    if t == \&quot;(\&quot;:\n        value = expr()\n        todo.pop(0)\n        return value\n    return int(t)\n\nprint(expr())&quot;, &quot;2+3*4&quot;: &quot;todo = [\&quot;2\&quot;, \&quot;+\&quot;, \&quot;3\&quot;, \&quot;*\&quot;, \&quot;4\&quot;, \&quot;.\&quot;]\n\ndef expr():\n    value = term()\n    while todo[0] == \&quot;+\&quot;:\n        todo.pop(0)\n        value += term()\n    return value\n\ndef term():\n    value = factor()\n    while todo[0] == \&quot;*\&quot;:\n        todo.pop(0)\n        value *= factor()\n    return value\n\ndef factor():\n    t = todo.pop(0)\n    if t == \&quot;(\&quot;:\n        value = expr()\n        todo.pop(0)\n        return value\n    return int(t)\n\nprint(expr())&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">How many calls deep does it go for <code>2*(3+4)</code>, and why deeper than for <code>2+3*4</code>? (The dot at the end only marks the end.)</p>
+          <h3>Patterns that take for ever</h3>
+          <p>When a pattern does not fit, Python goes back and tries every other way of sharing out the characters. This is <b>backtracking</b>. If one quantifier stands inside another, the number of ways <b>doubles with every letter</b>:</p>
+          <div class="pyc" data-title="slow.py"><textarea>import re, time
+
+for n in (14, 16, 18, 20):
+    text = "a" * n + "!"
+    start = time.perf_counter()
+    re.fullmatch(r"(a+)+", text)         # a+ would mean the same
+    ms = (time.perf_counter() - start) * 1000
+    print(f"{n} letters: {ms:8.1f} ms")</textarea></div>
+          <p>Two letters more, four times as long; at 50 letters it would not finish in your lifetime. Avoid a repeat of a repeat, such as <code>(a+)+</code> or <code>(\s*\w*)*</code>.</p>
+          <div class="callout"><b>Which tool?</b> A fixed word: <code>in</code> and <code>startswith</code>. Columns: <code>split()</code>. CSV or JSON: their modules. A shape within a line: a regex. Anything with brackets inside brackets: a parser.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: read a timing report and a Verilog header</h2>
+          <p>Both inputs are real. <code>mac.v</code> is a multiply-accumulate unit. It was synthesised with Yosys for the sky130 process, its flip-flops were named after their registers, and OpenSTA wrote <code>timing.rpt</code> about 11 of its paths, with a clock of 7 ns. In part 1 you turn the report into objects. In part 2 you list the module's ports with their widths, for which you need a small parser. <code>demo.py</code>, which is finished, prints a summary of the timing and writes the first lines of a testbench for you.</p>
+          <p><b>Files</b> (<a href="../labs/p14/p14_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p14lab" role="tablist"><button type="button" data-tab="t0" role="tab">timing.py</button><button type="button" data-tab="t1" role="tab">vports.py</button><button type="button" data-tab="t2" role="tab">demo.py</button><button type="button" data-tab="t3" role="tab">timing.rpt</button><button type="button" data-tab="t4" role="tab">mac.v</button><button type="button" data-tab="t5" role="tab">check_p14.py</button></div>
+<div class="tabpanel" data-group="p14lab" data-tab="t0"><pre data-copy>"""timing: read an OpenSTA timing report with regular expressions. P14 lab, part 1.
+
+The report is timing.rpt. Look at it before you write anything.
+Check:  python3 check_p14.py
+"""
+import re
+from typing import NamedTuple
+
+
+class Stage(NamedTuple):
+    """One cell on a path. Finished."""
+    delay: float        # in ns
+    pin: str            # such as "_0616_/X"
+    cell: str           # such as "sky130_fd_sc_hd__and2_0"
+
+
+class Path(NamedTuple):
+    """One path of the report. Finished."""
+    start: str          # its startpoint, such as "a_q_reg[7]"
+    end: str            # its endpoint
+    kind: str           # its path type: "max" (a setup check) or "min" (a hold check)
+    slack: float        # in ns; negative if the path fails
+    stages: list        # of Stage objects, in order
+
+
+def stage(line):
+    """If the line describes a pin of a cell, with a delay and a time, as in
+           0.499    0.499 ^ a_q_reg[7]/Q (sky130_fd_sc_hd__dfxtp_1)
+    return Stage(0.499, "a_q_reg[7]/Q", "sky130_fd_sc_hd__dfxtp_1"). Otherwise return None. In particular, lines with
+    one number only, and ports, such as "^ clear (in)", which have no "/" in their names, are not stages."""
+    return None   # TODO: the letter v or the sign ^ stands before the pin. A delay may be negative.
+
+
+def read_paths(lines):
+    """A generator: yield a Path for each path in the report. lines is a list of lines, or an open file.
+    A path begins at its Startpoint line and is complete at its slack line."""
+    return iter([])   # TODO: go line by line, remember what you have seen, and yield at "slack (MET)" or "slack (VIOLATED)"
+
+
+def failing(paths):
+    """A list of the paths with a negative slack, the worst first."""
+    return []   # TODO: no pattern is needed
+
+
+def bus_names(paths):
+    """A sorted list of the endpoints' names, without the bit number in square brackets at the end (if there is one),
+    each name once. The endpoints acc_reg[0], acc_reg[18] and sat give ["acc_reg", "sat"]."""
+    return []   # TODO: re.sub
+
+
+def drive_strengths(path):
+    """How many of the path's stages use each drive strength, as a dictionary. The drive strength is the number at the
+    end of a sky130_fd_sc_hd__... cell's name: sky130_fd_sc_hd__a21oi_4 has 4. Leave out cells of any other name."""
+    return {}   # TODO</pre></div>
+<div class="tabpanel" data-group="p14lab" data-tab="t1"><pre data-copy>"""vports: list the ports of a Verilog module. P14 lab, part 2.
+
+The example is mac.v. Widths such as [2*W-1:0] are worked out with a small parser.
+Check:  python3 check_p14.py
+"""
+import re
+from typing import NamedTuple
+
+
+class Port(NamedTuple):
+    """Finished."""
+    direction: str      # "input", "output" or "inout"
+    name: str
+    bits: int           # its width
+
+
+# What a module's header looks like, once the comments are gone: a name, maybe parameters in #( ), and ports in ( ).
+# Group 1 is the name, group 2 the parameters (or None) and group 3 the ports. Finished.
+MODULE = re.compile(r"\bmodule\s+(\w+)\s*(?:#\s*\((.*?)\)\s*)?\((.*?)\)\s*;", re.S)
+
+
+def strip_comments(text):
+    """The text with each comment, // to the end of the line or /* to */, replaced by one space. (The end of the line
+    stays.) What stands in "double quotes" is not a comment: "see http://x" must come through unchanged."""
+    return text   # TODO: one pattern  "..." | //... | /*...*/  with a group around the first part, and re.sub with a function
+
+
+def tokens(text):
+    """Cut an expression into a list of tokens: whole numbers, names, and the signs + - * / ( ). White space may stand
+    between them. tokens("2*W - 1") is ["2", "*", "W", "-", "1"]. Anything else in the text raises ValueError."""
+    return []   # TODO: compile a pattern for one token, and use its match(text, pos) again and again
+
+
+class Parser:
+    """Works out an expression by recursive descent, as in section 8 of the lesson.
+
+        expr   =  term, then any number of:  + term  or  - term
+        term   =  factor, then any number of:  * factor  or  / factor
+        factor =  a number,  a name,  - factor,  or  ( expr )
+    """
+
+    def __init__(self, text, names):
+        self.todo = tokens(text)        # the tokens that have not been used yet
+        self.names = names              # a dictionary of names and their values
+
+    def peek(self):
+        """The next token, or None at the end. Finished."""
+        return self.todo[0] if self.todo else None
+
+    def take(self):
+        """Remove the next token and return it. Finished."""
+        if not self.todo:
+            raise ValueError("the expression is not complete")
+        return self.todo.pop(0)
+
+    def expr(self):
+        value = self.term()
+        while self.peek() in ("+", "-"):
+            if self.take() == "+":
+                value += self.term()
+            else:
+                value -= self.term()
+        return value
+
+    def term(self):
+        return self.factor()   # TODO: like expr. Use // for the division.
+
+    def factor(self):
+        raise ValueError("not written yet")   # TODO: four cases. Anything else raises ValueError.
+
+
+def evaluate(text, names):
+    """The value of an expression: evaluate("2*W-1", {"W": 8}) is 15. A bad expression raises ValueError, also if
+    something is left over at the end, as in "2 3"."""
+    return Parser(text, names).expr()   # TODO: one thing is missing
+
+
+def read_module(text):
+    """Read the first module in a Verilog text, and return a tuple (its name, a dictionary of its parameters, a list of
+    its Ports). Raise ValueError if there is none.
+
+    A parameter's value is an expression, and may use the parameters before it. A port's width is the difference of the
+    two numbers in [ : ] plus 1, or 1 if there are no brackets. The words wire, reg, logic, signed and unsigned may stand
+    between the direction and the name. A port without a direction has the same direction and width as the one before."""
+    raise ValueError("not written yet")   # TODO: strip the comments, search for MODULE, split groups 2 and 3 at commas</pre></div>
+<div class="tabpanel" data-group="p14lab" data-tab="t2"><pre data-copy>"""demo: a summary of timing.rpt, and an instance of the module in mac.v. Finished: nothing to change."""
+from pathlib import Path
+
+from timing import bus_names, drive_strengths, failing, read_paths
+from vports import read_module
+
+HERE = Path(__file__).resolve().parent
+HERE = HERE if (HERE / "mac.v").exists() else HERE.parent       # the solution folder has no data of its own
+
+with open(HERE / "timing.rpt") as f:
+    paths = list(read_paths(f))
+print(f"{len(paths)} paths, {len(failing(paths))} failing; endpoints: {', '.join(bus_names(paths))}")
+for p in failing(paths):
+    slow = max(p.stages, key=lambda s: s.delay)
+    print(f"  {p.slack:7.3f} ns  {p.start:&lt;11} to {p.end:&lt;12} {len(p.stages)} pins, slowest {slow.pin} with {slow.delay} ns")
+print("  drive strengths on the worst one:", dict(sorted(drive_strengths(failing(paths)[0]).items())))
+
+name, params, ports = read_module((HERE / "mac.v").read_text())
+print()
+for p in ports:
+    if p.direction == "input":
+        print(f"reg  {f'[{p.bits - 1}:0]' if p.bits &gt; 1 else '':&lt;7} {p.name};")
+    else:
+        print(f"wire {f'[{p.bits - 1}:0]' if p.bits &gt; 1 else '':&lt;7} {p.name};")
+print(f"\n{name} #({', '.join(f'.{k}({v})' for k, v in params.items())}) dut (")
+print(",\n".join(f"    .{p.name}({p.name})" for p in ports))
+print(");")</pre></div>
+<div class="tabpanel" data-group="p14lab" data-tab="t3"><pre data-copy>Startpoint: a_q_reg[7] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[18] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ a_q_reg[7]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.431    0.431 ^ a_q_reg[7]/Q (sky130_fd_sc_hd__dfxtp_1)
+   1.055    1.486 ^ _0616_/X (sky130_fd_sc_hd__and2_0)
+   0.246    1.732 v _0918_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.460    2.192 v _0953_/X (sky130_fd_sc_hd__xor3_1)
+   0.391    2.583 v _0988_/X (sky130_fd_sc_hd__xor3_1)
+   0.225    2.808 v _1012_/X (sky130_fd_sc_hd__xor3_1)
+   0.354    3.163 v _1032_/X (sky130_fd_sc_hd__xnor3_1)
+   0.089    3.252 ^ _1063_/Y (sky130_fd_sc_hd__nand2_1)
+   0.089    3.342 v _1065_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.380    3.722 v _1066_/X (sky130_fd_sc_hd__maj3_1)
+   0.391    4.113 v _1067_/X (sky130_fd_sc_hd__maj3_1)
+   0.383    4.497 v _1068_/X (sky130_fd_sc_hd__maj3_1)
+   0.271    4.768 ^ _1070_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.264    5.032 ^ _1071_/X (sky130_fd_sc_hd__maj3_1)
+   0.202    5.233 ^ _1073_/X (sky130_fd_sc_hd__maj3_1)
+   0.090    5.324 v _1074_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.244    5.567 ^ _1075_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.141    5.708 v _1076_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.394    6.102 v _1077_/X (sky130_fd_sc_hd__maj3_1)
+   0.384    6.486 v _1078_/X (sky130_fd_sc_hd__maj3_1)
+   0.157    6.642 v _1094_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.642    7.285 ^ _1096_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.185    7.469 v _1173_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.153    7.622 ^ _1174_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.047    7.669 v _1175_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    7.669 v acc_reg[18]/D (sky130_fd_sc_hd__dfxtp_1)
+            7.669   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[18]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.138    6.862   library setup time
+            6.862   data required time
+-----------------------------------------------------------
+            6.862   data required time
+           -7.669   data arrival time
+-----------------------------------------------------------
+           -0.806   slack (VIOLATED)
+
+
+Startpoint: clear (input port clocked by clk)
+Endpoint: acc_reg[4] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   1.000    1.000 ^ input external delay
+   0.000    1.000 ^ clear (in)
+   0.399    1.399 ^ _1100_/Y (sky130_fd_sc_hd__nand2b_1)
+   0.087    1.486 v _1119_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    1.486 v acc_reg[4]/D (sky130_fd_sc_hd__dfxtp_1)
+            1.486   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[4]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.138    6.862   library setup time
+            6.862   data required time
+-----------------------------------------------------------
+            6.862   data required time
+           -1.486   data arrival time
+-----------------------------------------------------------
+            5.377   slack (MET)
+
+
+Startpoint: b_q_reg[0] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[13] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ b_q_reg[0]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.499    0.499 ^ b_q_reg[0]/Q (sky130_fd_sc_hd__dfxtp_1)
+   1.074    1.572 ^ _0616_/X (sky130_fd_sc_hd__and2_0)
+   0.246    1.818 v _0918_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.460    2.279 v _0953_/X (sky130_fd_sc_hd__xor3_1)
+   0.391    2.669 v _0988_/X (sky130_fd_sc_hd__xor3_1)
+   0.225    2.895 v _1012_/X (sky130_fd_sc_hd__xor3_1)
+   0.354    3.249 v _1032_/X (sky130_fd_sc_hd__xnor3_1)
+   0.089    3.338 ^ _1063_/Y (sky130_fd_sc_hd__nand2_1)
+   0.089    3.428 v _1065_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.380    3.808 v _1066_/X (sky130_fd_sc_hd__maj3_1)
+   0.391    4.200 v _1067_/X (sky130_fd_sc_hd__maj3_1)
+   0.383    4.583 v _1068_/X (sky130_fd_sc_hd__maj3_1)
+   0.271    4.854 ^ _1070_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.264    5.118 ^ _1071_/X (sky130_fd_sc_hd__maj3_1)
+   0.202    5.320 ^ _1073_/X (sky130_fd_sc_hd__maj3_1)
+   0.090    5.410 v _1074_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.244    5.654 ^ _1075_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.141    5.795 v _1076_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.394    6.188 v _1077_/X (sky130_fd_sc_hd__maj3_1)
+   0.384    6.572 v _1078_/X (sky130_fd_sc_hd__maj3_1)
+   0.157    6.729 v _1094_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.642    7.371 ^ _1096_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.185    7.556 v _1153_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.153    7.708 ^ _1154_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.047    7.755 v _1155_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    7.755 v acc_reg[13]/D (sky130_fd_sc_hd__dfxtp_1)
+            7.755   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[13]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.138    6.862   library setup time
+            6.862   data required time
+-----------------------------------------------------------
+            6.862   data required time
+           -7.755   data arrival time
+-----------------------------------------------------------
+           -0.893   slack (VIOLATED)
+
+
+Startpoint: acc_reg[10] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[9] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ acc_reg[10]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.476    0.476 ^ acc_reg[10]/Q (sky130_fd_sc_hd__dfxtp_1)
+   0.472    0.948 v _0820_/X (sky130_fd_sc_hd__xnor3_1)
+   0.154    1.102 v _0822_/X (sky130_fd_sc_hd__xor2_1)
+   0.412    1.514 v _0825_/X (sky130_fd_sc_hd__or3_1)
+   0.089    1.603 ^ _0859_/Y (sky130_fd_sc_hd__nand2_1)
+   0.199    1.802 ^ _0860_/X (sky130_fd_sc_hd__xor2_1)
+   0.180    1.982 ^ _0905_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.377    2.359 v _0912_/X (sky130_fd_sc_hd__xor3_1)
+   0.164    2.523 v _0943_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.375    2.898 v _1068_/X (sky130_fd_sc_hd__maj3_1)
+   0.271    3.169 ^ _1070_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.264    3.433 ^ _1071_/X (sky130_fd_sc_hd__maj3_1)
+   0.202    3.635 ^ _1073_/X (sky130_fd_sc_hd__maj3_1)
+   0.090    3.725 v _1074_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.244    3.969 ^ _1075_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.141    4.109 v _1076_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.394    4.503 v _1077_/X (sky130_fd_sc_hd__maj3_1)
+   0.384    4.887 v _1078_/X (sky130_fd_sc_hd__maj3_1)
+   0.157    5.044 v _1094_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.642    5.686 ^ _1096_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.185    5.871 v _1137_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.153    6.023 ^ _1138_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.047    6.070 v _1139_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    6.070 v acc_reg[9]/D (sky130_fd_sc_hd__dfxtp_1)
+            6.070   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[9]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.138    6.862   library setup time
+            6.862   data required time
+-----------------------------------------------------------
+            6.862   data required time
+           -6.070   data arrival time
+-----------------------------------------------------------
+            0.792   slack (MET)
+
+
+Startpoint: a_q_reg[3] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[0] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ a_q_reg[3]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.455    0.455 ^ a_q_reg[3]/Q (sky130_fd_sc_hd__dfxtp_1)
+   0.111    0.566 v _0993_/Y (sky130_fd_sc_hd__nand2_1)
+   0.380    0.946 v _1022_/X (sky130_fd_sc_hd__xnor3_1)
+   0.374    1.320 v _1026_/X (sky130_fd_sc_hd__maj3_1)
+   0.359    1.680 v _1028_/X (sky130_fd_sc_hd__maj3_1)
+   0.207    1.886 ^ _1048_/X (sky130_fd_sc_hd__xor2_1)
+   0.402    2.288 ^ _1061_/Y (sky130_fd_sc_hd__nor4b_1)
+   0.289    2.578 ^ _1062_/X (sky130_fd_sc_hd__maj3_1)
+   0.094    2.672 v _1065_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.380    3.053 v _1066_/X (sky130_fd_sc_hd__maj3_1)
+   0.391    3.444 v _1067_/X (sky130_fd_sc_hd__maj3_1)
+   0.383    3.827 v _1068_/X (sky130_fd_sc_hd__maj3_1)
+   0.271    4.098 ^ _1070_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.264    4.362 ^ _1071_/X (sky130_fd_sc_hd__maj3_1)
+   0.202    4.564 ^ _1073_/X (sky130_fd_sc_hd__maj3_1)
+   0.090    4.654 v _1074_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.244    4.898 ^ _1075_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.141    5.039 v _1076_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.394    5.433 v _1077_/X (sky130_fd_sc_hd__maj3_1)
+   0.384    5.817 v _1078_/X (sky130_fd_sc_hd__maj3_1)
+   0.157    5.973 v _1094_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.642    6.615 ^ _1096_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.141    6.757 v _1098_/Y (sky130_fd_sc_hd__o31ai_1)
+   0.147    6.903 ^ _1099_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.057    6.960 v _1101_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    6.960 v acc_reg[0]/D (sky130_fd_sc_hd__dfxtp_1)
+            6.960   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[0]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.137    6.863   library setup time
+            6.863   data required time
+-----------------------------------------------------------
+            6.863   data required time
+           -6.960   data arrival time
+-----------------------------------------------------------
+           -0.097   slack (VIOLATED)
+
+
+Startpoint: acc_reg[0] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[16] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ acc_reg[0]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.467    0.467 ^ acc_reg[0]/Q (sky130_fd_sc_hd__dfxtp_1)
+   0.232    0.699 ^ _1051_/X (sky130_fd_sc_hd__and3_1)
+   0.218    0.917 ^ _1053_/X (sky130_fd_sc_hd__and3_1)
+   0.124    1.041 v _1056_/Y (sky130_fd_sc_hd__nand3_1)
+   0.410    1.452 ^ _1061_/Y (sky130_fd_sc_hd__nor4b_1)
+   0.289    1.741 ^ _1062_/X (sky130_fd_sc_hd__maj3_1)
+   0.094    1.836 v _1065_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.380    2.216 v _1066_/X (sky130_fd_sc_hd__maj3_1)
+   0.391    2.607 v _1067_/X (sky130_fd_sc_hd__maj3_1)
+   0.383    2.991 v _1068_/X (sky130_fd_sc_hd__maj3_1)
+   0.271    3.262 ^ _1070_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.264    3.526 ^ _1071_/X (sky130_fd_sc_hd__maj3_1)
+   0.202    3.728 ^ _1073_/X (sky130_fd_sc_hd__maj3_1)
+   0.090    3.818 v _1074_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.244    4.062 ^ _1075_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.141    4.202 v _1076_/Y (sky130_fd_sc_hd__a21oi_1)
+   0.394    4.596 v _1077_/X (sky130_fd_sc_hd__maj3_1)
+   0.384    4.980 v _1078_/X (sky130_fd_sc_hd__maj3_1)
+   0.157    5.137 v _1094_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.642    5.779 ^ _1096_/Y (sky130_fd_sc_hd__xnor2_1)
+   0.185    5.964 v _1165_/Y (sky130_fd_sc_hd__o21ai_0)
+   0.153    6.116 ^ _1166_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.047    6.163 v _1167_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    6.163 v acc_reg[16]/D (sky130_fd_sc_hd__dfxtp_1)
+            6.163   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[16]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.138    6.862   library setup time
+            6.862   data required time
+-----------------------------------------------------------
+            6.862   data required time
+           -6.163   data arrival time
+-----------------------------------------------------------
+            0.699   slack (MET)
+
+
+Startpoint: en_q_reg (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[7] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ en_q_reg/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.889    0.889 ^ en_q_reg/Q (sky130_fd_sc_hd__dfxtp_1)
+   0.254    1.143 ^ _1130_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.047    1.190 v _1131_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    1.190 v acc_reg[7]/D (sky130_fd_sc_hd__dfxtp_1)
+            1.190   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ acc_reg[7]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.138    6.862   library setup time
+            6.862   data required time
+-----------------------------------------------------------
+            6.862   data required time
+           -1.190   data arrival time
+-----------------------------------------------------------
+            5.672   slack (MET)
+
+
+Startpoint: acc_reg[3] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: sat (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ acc_reg[3]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.488    0.488 ^ acc_reg[3]/Q (sky130_fd_sc_hd__dfxtp_1)
+   0.105    0.593 v _0610_/Y (sky130_fd_sc_hd__nand4_1)
+   0.372    0.965 v _0613_/X (sky130_fd_sc_hd__or3_1)
+   0.562    1.527 ^ _0614_/Y (sky130_fd_sc_hd__o31ai_1)
+   0.000    1.527 ^ sat (out)
+            1.527   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+  -1.500    5.500   output external delay
+            5.500   data required time
+-----------------------------------------------------------
+            5.500   data required time
+           -1.527   data arrival time
+-----------------------------------------------------------
+            3.973   slack (MET)
+
+
+Startpoint: a[3] (input port clocked by clk)
+Endpoint: a_q_reg[3] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   1.000    1.000 v input external delay
+   0.000    1.000 v a[3] (in)
+   0.120    1.120 v _1182_/X (sky130_fd_sc_hd__and2_0)
+   0.000    1.120 v a_q_reg[3]/D (sky130_fd_sc_hd__dfxtp_1)
+            1.120   data arrival time
+
+   7.000    7.000   clock clk (rise edge)
+   0.000    7.000   clock network delay (ideal)
+   0.000    7.000   clock reconvergence pessimism
+            7.000 ^ a_q_reg[3]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.116    6.884   library setup time
+            6.884   data required time
+-----------------------------------------------------------
+            6.884   data required time
+           -1.120   data arrival time
+-----------------------------------------------------------
+            5.764   slack (MET)
+
+
+Startpoint: acc_reg[5] (rising edge-triggered flip-flop clocked by clk)
+Endpoint: acc_reg[5] (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000 ^ acc_reg[5]/CLK (sky130_fd_sc_hd__dfxtp_1)
+   0.371    0.371 v acc_reg[5]/Q (sky130_fd_sc_hd__dfxtp_1)
+   0.150    0.521 ^ _1122_/Y (sky130_fd_sc_hd__mux2i_1)
+   0.044    0.565 v _1123_/Y (sky130_fd_sc_hd__nor2_1)
+   0.000    0.565 v acc_reg[5]/D (sky130_fd_sc_hd__dfxtp_1)
+            0.565   data arrival time
+
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000   clock reconvergence pessimism
+            0.000 ^ acc_reg[5]/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.057   -0.057   library hold time
+           -0.057   data required time
+-----------------------------------------------------------
+           -0.057   data required time
+           -0.565   data arrival time
+-----------------------------------------------------------
+            0.622   slack (MET)
+
+
+Startpoint: en (input port clocked by clk)
+Endpoint: en_q_reg (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+   Delay     Time   Description
+-----------------------------------------------------------
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   1.000    1.000 ^ input external delay
+   0.000    1.000 ^ en (in)
+   0.090    1.090 ^ _0615_/X (sky130_fd_sc_hd__and2_0)
+   0.000    1.090 ^ en_q_reg/D (sky130_fd_sc_hd__dfxtp_1)
+            1.090   data arrival time
+
+   0.000    0.000   clock clk (rise edge)
+   0.000    0.000   clock network delay (ideal)
+   0.000    0.000   clock reconvergence pessimism
+            0.000 ^ en_q_reg/CLK (sky130_fd_sc_hd__dfxtp_1)
+  -0.037   -0.037   library hold time
+           -0.037   data required time
+-----------------------------------------------------------
+           -0.037   data required time
+           -1.090   data arrival time
+-----------------------------------------------------------
+            1.127   slack (MET)</pre></div>
+<div class="tabpanel" data-group="p14lab" data-tab="t4"><pre data-copy>// mac: multiply and accumulate, with saturation.
+// The old version was:  module mac (input clk, input [7:0] x, output [15:0] y);
+
+module mac #(
+    parameter W    = 8,            // width of each factor
+    parameter ACCW = 20            // width of the sum
+) (
+    input  wire            clk,
+    input  wire            rst_n,  // active low; input from the pad ring
+    input  wire            en, clear,
+    input  wire signed [W-1:0] a,
+    input  wire signed [W-1:0] b,  /* input wire [3:0] shift, (removed
+                                      in revision 2) */
+    output reg  signed [ACCW-1:0] acc,
+    output reg             valid,
+    output wire            sat     // 1 when acc has reached its limit
+);
+    localparam signed [ACCW-1:0] MAX = {1'b0, {(ACCW-1){1'b1}}};
+
+    reg  signed [W-1:0]    a_q, b_q;
+    reg                    en_q;
+    wire signed [2*W-1:0]  prod = a_q * b_q;
+    wire signed [ACCW:0]   sum  = acc + prod;
+    wire over = sum[ACCW] != sum[ACCW-1];
+
+    assign sat = (acc == MAX) | (acc == ~MAX);
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            a_q &lt;= 0;  b_q &lt;= 0;  en_q &lt;= 0;
+            acc &lt;= 0;  valid &lt;= 0;
+        end else begin
+            a_q &lt;= a;  b_q &lt;= b;  en_q &lt;= en;
+            valid &lt;= en_q;
+            if (clear)     acc &lt;= 0;
+            else if (en_q) acc &lt;= over ? (sum[ACCW] ? ~MAX : MAX) : sum[ACCW-1:0];
+        end
+    end
+endmodule</pre></div>
+<div class="tabpanel" data-group="p14lab" data-tab="t5"><pre data-copy>#!/usr/bin/env python3
+"""P14 lab checker: gives your functions reports, Verilog and expressions, easy ones and nasty ones.
+
+usage (in the lab folder):   python3 check_p14.py            checks your programs
+                             python3 check_p14.py solution   checks the reference solutions
+"""
+import importlib.util, random, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+sys.dont_write_bytecode = True
+ok = fail = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail
+    try:
+        test()
+        detail = ""
+    except Wrong as e:
+        detail = str(e)
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+    return mod
+
+
+T, V = load("timing"), load("vports")
+RPT = (HERE / "timing.rpt").read_text()
+
+
+def same(got, want, what):
+    if got != want:
+        raise Wrong(f"{what}\ngave     {got!r}\nexpected {want!r}")
+
+
+def refuses(f, what):
+    try:
+        got = f()
+    except ValueError:
+        return
+    except Exception as e:
+        raise Wrong(f"{what}\nraised   {type(e).__name__}: {e}\nexpected ValueError")
+    raise Wrong(f"{what}\ngave     {got!r}\nexpected it to raise ValueError")
+
+
+# ---------------------------------------------------------------- part 1: timing
+def t_stage():
+    S = T.Stage
+    for line, want in [
+        ("   0.499    0.499 ^ a_q_reg[7]/Q (sky130_fd_sc_hd__dfxtp_1)", S(0.499, "a_q_reg[7]/Q", "sky130_fd_sc_hd__dfxtp_1")),
+        ("   1.074    1.572 v _0616_/X (sky130_fd_sc_hd__and2_0)\n", S(1.074, "_0616_/X", "sky130_fd_sc_hd__and2_0")),
+        ("  -0.012   10.250 v u_core/u_alu/_12_/Y (inv_x4)", S(-0.012, "u_core/u_alu/_12_/Y", "inv_x4")),
+        ("            7.000 ^ acc_reg[18]/CLK (sky130_fd_sc_hd__dfxtp_1)", None),
+        ("   0.000    1.000 ^ clear (in)", None),
+        ("   0.000    0.000   clock clk (rise edge)", None),
+        ("  -0.138    6.862   library setup time", None),
+        ("Startpoint: a_q_reg[7] (rising edge-triggered flip-flop clocked by clk)", None),
+        ("", None),
+    ]:
+        same(T.stage(line), want, f"stage({line!r})")
+
+
+def t_paths():
+    ps = list(T.read_paths(RPT.splitlines()))
+    same(len(ps), RPT.count("Startpoint:"), "the number of paths in timing.rpt")
+    for p in ps:
+        if not isinstance(p, T.Path):
+            raise Wrong(f"read_paths() should yield Path objects, not {type(p).__name__}")
+    same([(p.start, p.end) for p in ps[:3]], [("a_q_reg[7]", "acc_reg[18]"), ("clear", "acc_reg[4]"), ("b_q_reg[0]", "acc_reg[13]")], "start and end of the first three paths")
+    same([p.kind for p in ps], ["max"] * 9 + ["min"] * 2, "the kinds of the paths")
+    same([p.slack for p in ps], [float(x.split()[0]) for x in RPT.splitlines() if " slack (" in x], "the slacks of the paths")
+
+
+def t_stages():
+    for k, (p, block) in enumerate(zip(T.read_paths(RPT.splitlines()), RPT.split("Startpoint:")[1:]), 1):
+        rows = [w for w in (x.split() for x in block.splitlines()) if len(w) == 5 and w[2] in "v^" and "/" in w[3]]
+        same([tuple(s) for s in p.stages], [(float(w[0]), w[3], w[4].strip("()")) for w in rows], f"the stages of path {k} of timing.rpt")
+    if not list(T.read_paths(RPT.splitlines())):
+        raise Wrong("read_paths() found no paths")
+
+
+def t_lazy():
+    def feed():
+        for block in range(10 ** 6):
+            if block &gt; 1:
+                raise Wrong("read_paths() read far past the first path before it yielded it")
+            yield from RPT.split("\n\n\n")[0].splitlines(keepends=True)
+    first = next(iter(T.read_paths(feed())))
+    same(first.end, "acc_reg[18]", "the end of the first path")
+    with open(HERE / "timing.rpt") as f:
+        same(len(list(T.read_paths(f))), RPT.count("Startpoint:"), "the number of paths, read from an open file")
+
+
+def P(end="q", slack=0.0, cells=()):
+    return T.Path("a", end, "max", slack, [T.Stage(0.1, "u/Y", c) for c in cells])
+
+
+def t_failing():
+    ps = [P("a", 0.2), P("b", -0.1), P("c", 0.0), P("d", -0.5), P("e", -0.3)]
+    same([p.end for p in T.failing(ps)], ["d", "e", "b"], "the ends of failing(), for slacks a 0.2, b -0.1, c 0.0, d -0.5 and e -0.3")
+    same(T.failing(iter(ps[:1])), [], "failing() when no path fails")
+
+
+def t_bus():
+    same(T.bus_names([P("acc_reg[18]"), P("sat"), P("acc_reg[0]")]), ["acc_reg", "sat"], "bus_names() for acc_reg[18], sat and acc_reg[0]")
+    same(T.bus_names([P("mem[3]/data_reg[12]"), P("x[1]y")]), ["mem[3]/data_reg", "x[1]y"], "bus_names() for mem[3]/data_reg[12] and x[1]y")
+
+
+def t_drive():
+    h = "sky130_fd_sc_hd__"
+    same(T.drive_strengths(P(cells=[h + "a21oi_4", h + "and2_0", h + "dfxtp_1", h + "buf_16", h + "inv_1"])), {4: 1, 0: 1, 1: 2, 16: 1}, "drive_strengths() for a21oi_4, and2_0, dfxtp_1, buf_16 and inv_1")
+    same(T.drive_strengths(P(cells=["my_" + h + "inv_2", "inv_x4", h + "macro", h + "sram_32x8"])), {}, "drive_strengths() for " + ", ".join(["my_" + h + "inv_2", "inv_x4", h + "macro", h + "sram_32x8"]))
+
+
+# ---------------------------------------------------------------- part 2: vports
+def t_comments():
+    for text, want in [
+        ("a // b\nc", "a  \nc"), ("a /* b\n * c */ d", "a   d"), ("/*x*/ y /*z*/", "  y  "), ("a / b * c", "a / b * c"),
+        ('s = "http://x"; // url', 's = "http://x";  '), ('p = "/*"; q = "*/";', 'p = "/*"; q = "*/";'), (r't = "a\"//b"; //c', r't = "a\"//b";  '),
+        ('// "quoted\n"x"', ' \n"x"'), ("/* // */ a", "  a"), ("// /*\nb // */", " \nb  "),
+    ]:
+        same(V.strip_comments(text), want, f"strip_comments({text!r})")
+
+
+def t_tokens():
+    same(V.tokens("2*W - 1"), ["2", "*", "W", "-", "1"], "tokens('2*W - 1')")
+    same(V.tokens(" (ADDR_W+16)/ -x2 "), ["(", "ADDR_W", "+", "16", ")", "/", "-", "x2"], "tokens(' (ADDR_W+16)/ -x2 ')")
+    same(V.tokens("  "), [], "tokens('  ')")
+    for bad in ("2 $ 3", "a ? b : c", "W-1]"):
+        refuses(lambda: V.tokens(bad), f"tokens({bad!r})")
+
+
+def t_eval():
+    n = {"W": 8, "D": 3}
+    for text, want in [("7", 7), ("W", 8), ("W-1", 7), ("2*W-1", 15), ("2+3*4", 14), ("(2+3)*4", 20), ("8-3-2", 3), ("24/4/2", 3), ("7/2", 3), ("-W+10", 2), ("2*-3", -6), ("--5", 5), ("((W))", 8), ("W*(D+1)-(2-1)", 31)]:
+        same(V.evaluate(text, n), want, f"evaluate({text!r}, {n})")
+
+
+def t_eval_random():
+    rng = random.Random(14)
+
+    def make(depth):
+        k = rng.randrange(6) if depth else rng.randrange(2)
+        if k == 0: return str(rng.randint(0, 20))
+        if k == 1: return rng.choice("WD")
+        if k == 2: return f"({make(depth - 1)})"
+        return f"{make(depth - 1)}{rng.choice([' + ', '-', '*', ' *'])}{make(depth - 1)}"
+    for _ in range(300):
+        text = make(4)
+        same(V.evaluate(text, {"W": 8, "D": 3}), eval(text, {"W": 8, "D": 3}), f"evaluate({text!r}, {{'W': 8, 'D': 3}})")
+
+
+def t_eval_bad():
+    same(V.evaluate("W+1", {"W": 8}), 9, "evaluate('W+1', {'W': 8}), a good one for comparison")
+    for bad in ("", "2 3", "2+", "*2", "(2", "2)", "()", "Q+1", "2+(3*)"):
+        refuses(lambda: V.evaluate(bad, {"W": 8}), f"evaluate({bad!r}, {{'W': 8}})")
+
+
+def module(text):
+    name, params, ports = V.read_module(text)
+    return name, params, [tuple(p) for p in ports]
+
+
+def t_module():
+    same(module("module inv (input a, output y); assign y = ~a; endmodule"), ("inv", {}, [("input", "a", 1), ("output", "y", 1)]), "read_module() of an inverter")
+    got = module((HERE / "mac.v").read_text())
+    same(got, ("mac", {"W": 8, "ACCW": 20}, [("input", "clk", 1), ("input", "rst_n", 1), ("input", "en", 1), ("input", "clear", 1), ("input", "a", 8), ("input", "b", 8), ("output", "acc", 20), ("output", "valid", 1), ("output", "sat", 1)]), "read_module() of mac.v")
+
+
+def t_module_hard():
+    text = """// module fake (input no);
+module fifo #(parameter W = 4, parameter D = (W + 1) * 2, AW = D/2)
+(
+  input  wire clk, rst,
+  input  [W-1:0] din, /* x, */ dmask, input push,
+  output reg [2*W-1 : 0] wide, output logic signed [0:AW-1] rev,
+  inout sda
+);
+endmodule
+module other (input z); endmodule"""
+    want = ("fifo", {"W": 4, "D": 10, "AW": 5}, [("input", "clk", 1), ("input", "rst", 1), ("input", "din", 4), ("input", "dmask", 4), ("input", "push", 1), ("output", "wide", 8), ("output", "rev", 5), ("inout", "sda", 1)])
+    same(module(text), want, f"read_module() of\n{text}")
+    same(module("module tb (); endmodule"), ("tb", {}, []), "read_module('module tb (); endmodule')")
+    same(module("module m (input input_valid, output reg_out, output wire [3:0] wires); endmodule")[2], [("input", "input_valid", 1), ("output", "reg_out", 1), ("output", "wires", 4)], "the ports of a module with the names input_valid, reg_out and wires")
+    refuses(lambda: V.read_module("// module x (input a);"), "read_module() of a text whose only module is in a comment")
+
+
+def t_demo():
+    p = subprocess.run([sys.executable, "-B", "demo.py"], cwd=FOLDER, capture_output=True, text=True, timeout=60)
+    if p.stderr:
+        raise Wrong(p.stderr.strip().splitlines()[-1])
+    for s in ("11 paths, 3 failing; endpoints: a_q_reg, acc_reg, en_q_reg, sat", "wire [19:0]  acc;", "mac #(.W(8), .ACCW(20)) dut ("):
+        if s not in p.stdout:
+            raise Wrong(f"the demo should say {s!r}")
+
+
+check("stage", t_stage)
+check("read_paths: endpoints, kinds and slacks", t_paths)
+check("read_paths: stages", t_stages)
+check("read_paths: one path at a time", t_lazy)
+check("failing", t_failing)
+check("bus_names", t_bus)
+check("drive_strengths", t_drive)
+check("strip_comments", t_comments)
+check("tokens", t_tokens)
+check("evaluate", t_eval)
+check("evaluate: 300 random expressions", t_eval_random)
+check("evaluate: bad expressions", t_eval_bad)
+check("read_module", t_module)
+check("read_module: hard cases", t_module_hard)
+check("demo.py runs", t_demo)
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p14s1" data-key="p14-s1"><label for="p14s1">Read the two inputs, then run the checker</label></div>
+          <div class="step-body"><p>Look through <code>timing.rpt</code> and <code>mac.v</code> before you write a pattern. Which lines of the report do you need? What in the header of <code>mac.v</code> might mislead a careless program?</p>
+<pre data-copy>cd p14
+python3 check_p14.py</pre>
+<pre class="mini">FAIL  stage
+      stage('   0.499    0.499 ^ a_q_reg[7]/Q (sky130_fd_sc_hd__dfxtp_1)')
+      gave     None
+      expected Stage(delay=0.499, pin='a_q_reg[7]/Q', cell='sky130_fd_sc_hd__dfxtp_1')
+...
+0 passed, 15 failed</pre></div>
+          <div class="step"><input type="checkbox" id="p14s2" data-key="p14-s2"><label for="p14s2">Write timing.py</label></div>
+          <div class="step-body"><p>Try the pattern for <code>stage()</code> in the explorer of section 3 first: paste twenty lines of the report as the text, tick <b>m</b>, and build the pattern up from the left, a piece at a time. Inside square brackets, <code>^</code> means itself unless it comes first, so <code>[v^]</code> is right and <code>[^v]</code> is not. In <code>read_paths()</code>, begin a <b>new</b> list of stages for every path. If you empty the old one with <code>clear()</code>, the path you have already yielded loses its stages too (P06).</p></div>
+          <div class="step"><input type="checkbox" id="p14s3" data-key="p14-s3"><label for="p14s3">Write vports.py</label></div>
+          <div class="step-body"><p>In <code>strip_comments()</code> the order matters: a regex reads from left to right, and whichever of string, <code>//</code> and <code>/*</code> begins first wins. So one pattern with three alternatives gets right what three separate replacements would get wrong. In <code>tokens()</code>, do not use <code>findall</code>, which silently skips what it cannot read. In <code>read_module()</code>, put <code>\b</code> after the keywords, or a port called <code>input_valid</code> becomes an input called <code>_valid</code>.</p></div>
+          <div class="step"><input type="checkbox" id="p14s4" data-key="p14-s4"><label for="p14s4">Run the demo</label></div>
+          <div class="step-body">
+<pre data-copy>python3 check_p14.py
+python3 demo.py</pre>
+<pre class="mini">11 paths, 3 failing; endpoints: a_q_reg, acc_reg, en_q_reg, sat
+   -0.893 ns  b_q_reg[0]  to acc_reg[13]  27 pins, slowest _0616_/X with 1.074 ns
+   -0.806 ns  a_q_reg[7]  to acc_reg[18]  27 pins, slowest _0616_/X with 1.055 ns
+   -0.097 ns  a_q_reg[3]  to acc_reg[0]   27 pins, slowest _1096_/Y with 0.642 ns
+  drive strengths on the worst one: {0: 4, 1: 23}
+
+reg          clk;
+reg          rst_n;
+reg          en;
+reg          clear;
+reg  [7:0]   a;
+reg  [7:0]   b;
+wire [19:0]  acc;
+wire         valid;
+wire         sat;
+
+mac #(.W(8), .ACCW(20)) dut (
+    .clk(clk),
+    .rst_n(rst_n),
+    .en(en),
+    .clear(clear),
+    .a(a),
+    .b(b),
+    .acc(acc),
+    .valid(valid),
+    .sat(sat)
+);</pre><p>Two of the three failing paths go through the same slow gate, <code>_0616_/X</code>, an AND of the smallest size, <code>and2_0</code>, that takes over 1 ns. A place-and-route tool would begin by making it bigger.</p><details><summary>Reference solutions (after you have tried)</summary><pre>"""timing: read an OpenSTA timing report with regular expressions. P14 lab, reference solution."""
+import re
+from typing import NamedTuple
+
+
+class Stage(NamedTuple):
+    delay: float
+    pin: str
+    cell: str
+
+
+class Path(NamedTuple):
+    start: str
+    end: str
+    kind: str
+    slack: float
+    stages: list
+
+
+STAGE = re.compile(r"^\s*(?P&lt;delay&gt;-?\d+\.\d+)\s+-?\d+\.\d+\s+[v^]\s+(?P&lt;pin&gt;\S+/\w+)\s+\((?P&lt;cell&gt;\w+)\)\s*$")
+SLACK = re.compile(r"^\s*(-?\d+\.\d+)\s+slack \((?:MET|VIOLATED)\)")
+FIELD = re.compile(r"^(Startpoint|Endpoint|Path Type):\s+(\S+)")
+
+
+def stage(line):
+    m = STAGE.search(line)
+    return Stage(float(m["delay"]), m["pin"], m["cell"]) if m else None
+
+
+def read_paths(lines):
+    fields, stages = {}, []
+    for line in lines:
+        if m := FIELD.search(line):
+            if m[1] == "Startpoint":
+                fields, stages = {}, []
+            fields[m[1]] = m[2]
+        elif s := stage(line):
+            stages.append(s)
+        elif m := SLACK.search(line):
+            yield Path(fields["Startpoint"], fields["Endpoint"], fields["Path Type"], float(m[1]), stages)
+
+
+def failing(paths):
+    return sorted((p for p in paths if p.slack &lt; 0), key=lambda p: p.slack)
+
+
+def bus_names(paths):
+    return sorted({re.sub(r"\[\d+\]$", "", p.end) for p in paths})
+
+
+def drive_strengths(path):
+    count = {}
+    for s in path.stages:
+        m = re.fullmatch(r"sky130_fd_sc_hd__\w+_(\d+)", s.cell)
+        if m:
+            count[int(m[1])] = count.get(int(m[1]), 0) + 1
+    return count</pre><pre>"""vports: list the ports of a Verilog module. P14 lab, reference solution."""
+import re
+from typing import NamedTuple
+
+
+class Port(NamedTuple):
+    direction: str
+    name: str
+    bits: int
+
+
+COMMENT = re.compile(r'("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', re.S)
+TOKEN = re.compile(r"\s*(?:(\d+)|([A-Za-z_]\w*)|([-+*/()]))")
+MODULE = re.compile(r"\bmodule\s+(\w+)\s*(?:#\s*\((.*?)\)\s*)?\((.*?)\)\s*;", re.S)
+PORT = re.compile(r"""
+    (?: (?P&lt;direction&gt; input | output | inout ) \b \s* )?
+    (?: (?: wire | reg | logic | signed | unsigned ) \b \s* )*
+    (?: \[ (?P&lt;msb&gt; .*? ) : (?P&lt;lsb&gt; .*? ) \] \s* )?
+    (?P&lt;name&gt; \w+ )
+    """, re.X | re.S)
+
+
+def strip_comments(text):
+    return COMMENT.sub(lambda m: m[1] or " ", text)
+
+
+def tokens(text):
+    text, out, pos = text.rstrip(), [], 0
+    while pos &lt; len(text):
+        m = TOKEN.match(text, pos)
+        if not m:
+            raise ValueError(f"cannot read {text[pos:].strip()!r}")
+        out.append(m[1] or m[2] or m[3])
+        pos = m.end()
+    return out
+
+
+class Parser:
+    def __init__(self, text, names):
+        self.todo = tokens(text)
+        self.names = names
+
+    def peek(self):
+        return self.todo[0] if self.todo else None
+
+    def take(self):
+        if not self.todo:
+            raise ValueError("the expression is not complete")
+        return self.todo.pop(0)
+
+    def expr(self):
+        value = self.term()
+        while self.peek() in ("+", "-"):
+            if self.take() == "+":
+                value += self.term()
+            else:
+                value -= self.term()
+        return value
+
+    def term(self):
+        value = self.factor()
+        while self.peek() in ("*", "/"):
+            if self.take() == "*":
+                value *= self.factor()
+            else:
+                value //= self.factor()
+        return value
+
+    def factor(self):
+        t = self.take()
+        if t.isdecimal():
+            return int(t)
+        if t == "-":
+            return -self.factor()
+        if t == "(":
+            value = self.expr()
+            if self.take() != ")":
+                raise ValueError("a ) is missing")
+            return value
+        if t in self.names:
+            return self.names[t]
+        raise ValueError(f"did not expect {t!r}")
+
+
+def evaluate(text, names):
+    p = Parser(text, names)
+    value = p.expr()
+    if p.todo:
+        raise ValueError(f"did not expect {p.peek()!r}")
+    return value
+
+
+def read_module(text):
+    m = MODULE.search(strip_comments(text))
+    if not m:
+        raise ValueError("no module found")
+    params = {}
+    for item in (m[2] or "").split(","):
+        if p := re.search(r"(\w+)\s*=\s*(.+)", item, re.S):
+            params[p[1]] = evaluate(p[2], params)
+    ports, direction, bits = [], None, 1
+    for item in m[3].split(","):
+        p = PORT.fullmatch(item.strip())
+        if not p:
+            continue
+        if p["direction"]:
+            direction, bits = p["direction"], 1
+            if p["msb"] is not None:
+                bits = abs(evaluate(p["msb"], params) - evaluate(p["lsb"], params)) + 1
+        ports.append(Port(direction, p["name"], bits))
+    return m[1], params, ports</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>timing.py</code> and <code>vports.py</code>, a screenshot of the checker reporting <b>15 passed</b>, and the output of <code>demo.py</code>.</li><li>Add up the delay of each kind of cell (<code>maj3</code>, <code>xor3</code>, …) over the worst path. Which kind costs the most?</li><li>Check the report: for every setup path, the slack should be the required time less the arrival time, to within 0.002 ns. Extend <code>Path</code> with those two numbers and test all the paths. (They appear twice in each path. Which will you keep?)</li><li>Run <code>read_module()</code> on five Verilog files of your own, or from the digital labs. Find one that it gets wrong, and explain why. Is the cure a better pattern or a better parser?</li><li>Add <code>%</code> and <code>&lt;&lt;</code> to the expression parser. Where in the grammar does each belong? (In Verilog, <code>&lt;&lt;</code> comes after <code>+</code> and <code>-</code>.)</li><li>Clear Arcade levels 3-8 and 3-9.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>10. Arcade: two more floors of the tower</h2>
+          <p>On the seventh floor one line of code must catch every lot number and nothing else. On the eighth, you find the paths that are too slow.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=3-8" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-8</span><span class="py-badge">Play</span></div><h4>Pattern hunter</h4><p class="py-line">one pattern for lot numbers, and only for them</p></a><a class="panel py-card" href="arcade.html?level=3-9" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-9</span><span class="py-badge">Play</span></div><h4>Slack line</h4><p class="py-line">the violated paths of a timing report</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=3-8">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>11. Check yourself</h2>
+          <details><summary>1. Why is a pattern written <code>r"..."</code>?</summary><p>In a raw string Python leaves backslashes alone, so that <code>\b</code> or <code>\d</code> reaches the regex as it is.</p></details>
+          <details><summary>2. "'NoneType' object has no attribute 'group'." What happened?</summary><p><code>re.search</code> found nothing and returned <code>None</code>. Test the result first.</p></details>
+          <details><summary>3. What do <code>\d</code>, <code>\w</code> and <code>\s</code> match?</summary><p>A digit; a letter, digit or underscore; a space, tab or newline. Each matches one character.</p></details>
+          <details><summary>4. What is the difference between <code>*</code>, <code>+</code> and <code>?</code></summary><p>Any number or none; one or more; one or none.</p></details>
+          <details><summary>5. Write a pattern for the bus bit <code>data[12]</code>, with any number.</summary><p><code>r"data\[\d+\]"</code>. Without backslashes, <code>[...]</code> is a list of characters.</p></details>
+          <details><summary>6. How do you find <code>clk</code> but not <code>clk_en</code>?</summary><p><code>r"\bclk\b"</code>. The underscore counts as part of a word, so there is no edge after the k of <code>clk_en</code>.</p></details>
+          <details><summary>7. What is <code>^</code> outside brackets, and in <code>[^,]</code>?</summary><p>Outside: the start of the text. As the first character in brackets: "not".</p></details>
+          <details><summary>8. What are <code>m[0]</code>, <code>m[1]</code> and <code>m["pin"]</code>?</summary><p>The whole match; group 1; the group named pin, written <code>(?P&lt;pin&gt;...)</code>.</p></details>
+          <details><summary>9. <code>r"&lt;.*&gt;"</code> on <code>&lt;a&gt; &lt;b&gt;</code> finds too much. Give two cures.</summary><p>Lazy: <code>r"&lt;.*?&gt;"</code>. Exact: <code>r"&lt;[^&gt;]*&gt;"</code>.</p></details>
+          <details><summary>10. What is the difference between <code>search</code>, <code>match</code> and <code>fullmatch</code>?</summary><p>Anywhere in the text; at its start; the whole text.</p></details>
+          <details><summary>11. <code>re.findall(r"(\w+)=\d+", text)</code> gives only the names. Why?</summary><p>With one group, <code>findall</code> returns the group and not the whole match.</p></details>
+          <details><summary>12. What does <code>re.sub(r"(\w+)-(\w+)", r"\2-\1", "a-b")</code> give?</summary><p><code>b-a</code>: the two groups change places.</p></details>
+          <details><summary>13. Which flag makes <code>^</code> fit at the start of every line?</summary><p><code>re.M</code>.</p></details>
+          <details><summary>14. Why can a regex not check that brackets are balanced to any depth?</summary><p>It cannot count. Nested things need a parser (or a stack, as in P08).</p></details>
+          <details><summary>15. What are the two parts of a parser?</summary><p>The tokenizer, which cuts the text into tokens, and the functions that follow the grammar, one for each rule.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p13-iterators-generators-decorators.html"><small>← Previous</small>P13 · Iterators, generators and decorators</a>
+            <a class="panel" href="index.html#p15" style="text-align:right"><small>Next →</small>P15 · Command-line tools and environments (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P14 · Regular expressions and parsing · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/regx.js"></script>
+</body>
+</html>
