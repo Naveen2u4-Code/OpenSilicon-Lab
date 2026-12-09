@@ -887,6 +887,24 @@
     return b;
   }
 
+  // World 4, P17: a lot of wafers, drawn from a "lot" event: [[name, [[x, y, passed]...]]...]
+  function LotBoard(host) {
+    var b = {}, L, res, maps;
+    b.draw = function (lv) {
+      L = lv;
+      host.innerHTML = '<div class="pa-lot"><p>Press Run to load the lot.</p></div><div class="pa-diecap"><span>' + (L.cap || "") + '</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres"); maps = host.querySelector(".pa-lot");
+    };
+    b.reset = function () { res.textContent = ""; };
+    b.apply = function (ev) {
+      if (ev[0] === "lot") maps.innerHTML = ev[1].map(function (w) {
+        return '<div data-w="' + esc(w[0]) + '"><svg viewBox="-3.6 -3.6 7.2 7.2" role="img" aria-label="wafer ' + esc(w[0]) + '"><circle r="3.45" class="w"/>' + w[1].map(function (d) { return '<rect x="' + (d[0] - 0.42) + '" y="' + (d[1] - 0.42) + '" width="0.84" height="0.84" rx="0.12" class="' + (d[2] ? "ok" : "bad") + '"/>'; }).join("") + "</svg><b>" + esc(w[0]) + "</b></div>";
+      }).join("");
+      if (ev[0] === "var" && ev[1] === L.show) [].forEach.call(maps.querySelectorAll("[data-w]"), function (d) { d.classList.toggle("pickd", d.dataset.w === ev[2]); });
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -983,7 +1001,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard, deck: DeckBoard, race: RaceBoard, scope: ScopeBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard, deck: DeckBoard, race: RaceBoard, scope: ScopeBoard, lot: LotBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();

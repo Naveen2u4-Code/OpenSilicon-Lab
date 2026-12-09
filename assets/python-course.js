@@ -88,7 +88,7 @@ window.PYCOURSE = {
           topics: ["Arrays, dtypes and random matrices", "Matrix add, subtract, multiply (@)", "Solving linear equations: inv() and solve()", "Vectorising a loop", "Plotting waveforms and data read from a file", "Histograms", "Curve fitting with polyfit", "scipy.stats: do two data sets have the same mean?", "FFT of a sampled signal"],
           lab: "Solve the node voltages of a resistor network with matrices; fit a line through measured delay against load; plot an ngspice transient and measure its rise time",
           arcade: "Vector Sprint: replace slow loops with array maths" },
-        { n: 17, title: "Data analysis with pandas", page: null,
+        { n: 17, title: "Data analysis with pandas", page: "python/p17-pandas.html",
           topics: ["Series and DataFrame", "Reading CSV and Excel files", "Selecting and filtering rows", "Cleaning missing values", "groupby and summary statistics", "Plotting from a DataFrame", "Jupyter notebooks"],
           lab: "Analyse a wafer-test CSV: yield per wafer and per bin, the worst dies, and a report with plots",
           arcade: "Yield Analyst: answer questions about a whole lot of wafers" },

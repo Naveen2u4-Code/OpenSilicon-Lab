@@ -25,6 +25,8 @@
    replace subprocess.run in L.post by machines that behave as the variant's "plant" says: (return code, stdout, stderr, seconds).
    kind "race" and "scope" (World 4, P16): L.post builds NumPy arrays from a variant's "plant"; L.after emits ["race", ms of a
    loop, ms of the learner] or ["scope", "x" or "clean", samples].
+   kind "lot" (World 4, P17): L.post makes a DataFrame and emits ["lot", [[wafer, [[x, y, passed]]]]]; the wafer named by the
+   variable L.show is framed.
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -486,7 +488,29 @@ window.ARCADE = {
       after: "def _q2():\n    c = globals().get('clean')\n    if c is None: return 'missing: make an array called clean'\n    try: c = _np.asarray(c, dtype=complex)\n    except Exception: return 'not an array of numbers'\n    if c.shape != _good.shape: return f'an array of shape {c.shape} instead of {_good.shape}'\n    if _np.abs(c.imag).max() > 1e-9: return 'full of complex numbers'\n    _emit('scope', 'clean', [round(float(y), 3) for y in c.real[:200]])\n    d = _np.abs(c.real - _good).max()\n    return 'clean' if d < 1e-6 else f'wrong by up to {d:.3g}'\nquality = _q2()\n_x = globals().get('hum')\nif isinstance(_x, (_np.generic, _np.ndarray)) and _x.size == 1: hum = _x.item()",
       checks: [{ t: "var", name: "hum", values: [1000.0, 336.0, 99.0, 476.0], why: "That is the frequency of the strongest sine wave, in Hz." },
         { t: "var", name: "quality", values: ["clean"], why: "This is how your array clean compares with the signal without the hum." }],
-      hint: "X = np.fft.rfft(x). k = np.argmax(np.abs(X[1:])) + 1 skips frequency 0. hum = np.fft.rfftfreq(len(x), 1 / fs)[k]. Then X[k] = 0 and clean = np.fft.irfft(X, len(x))." }
+      hint: "X = np.fft.rfft(x). k = np.argmax(np.abs(X[1:])) + 1 skips frequency 0. hum = np.fft.rfftfreq(len(x), 1 / fs)[k]. Then X[k] = 0 and clean = np.fft.irfft(X, len(x))." },
+
+    { id: "4-3", world: 4, lesson: 17, title: "Yield Analyst", kind: "lot", show: "worst", cap: "green passed, red failed; your worst wafer is framed",
+      brief: "Half-way up, the yield has slipped, and nobody knows why. The DataFrame <code>dies</code> has one row for each die: <code>wafer</code>, <code>x</code>, <code>y</code>, <code>tester</code>, and <code>passed</code>, which is True or False. Answer four questions. <code>lot_yield</code>: what percentage of all dies passed, rounded to one decimal place? <code>worst</code>: the name of the wafer with the lowest yield. <code>tester</code>: the name of the tester with the lowest yield. <code>low</code>: a list of the wafers whose yield is below 75 %. <b>No loops.</b>",
+      variants: [{"plant": "(7, ['K1', 'K2', 'K3', 'K4', 'K5', 'K6'], 'K4', 'T2')"}, {"plant": "(107, ['W01', 'W02', 'W03', 'W04', 'W05', 'W06', 'W07', 'W08'], 'W08', 'T1')"}, {"plant": "(207, ['A', 'B'], 'A', 'T3')"}, {"plant": "(307, ['P7', 'P9', 'P3'], 'P9', 'T2')"}],
+      start: "import pandas as pd\n# dies is already set. Try print(dies.head())\n",
+      par: 6, post: "import pandas as _pd\ndef _mk(s, wafers, bad, weak):\n    rows = []\n    for w in wafers:\n        for y in range(-2, 3):\n            for x in range(-2, 3):\n                s = (s * 1103515245 + 12345) % 2 ** 31\n                t = 'T' + str(1 + (s >> 20) % 3)\n                rows.append((w, x, y, t, (s >> 8) % 100 >= 8 + 35 * (w == bad) + 30 * (t == weak)))\n    return _pd.DataFrame(rows, columns=['wafer', 'x', 'y', 'tester', 'passed'])\ndies = _mk(*plant)\ndel plant\n_emit('lot', [[w, d[['x', 'y', 'passed']].astype(int).values.tolist()] for w, d in dies.groupby('wafer')])",
+      after: "for _n in ('lot_yield', 'worst', 'tester'):\n    _x = globals().get(_n)\n    if hasattr(_x, 'item') and getattr(_x, 'size', 1) == 1: globals()[_n] = _x.item()\n_x = globals().get('low')\nif isinstance(_x, (_pd.Index, _pd.Series)) or type(_x).__name__ in ('ndarray', 'tuple', 'set'): _x = list(_x)\nif isinstance(_x, list): low = sorted(str(a) for a in _x)",
+      checks: [{ t: "nosrc", re: "(^|\\n)[^#\\n]*\\b(for|while)\\b", msg: "No loops, please: groupby does the work." },
+        { t: "var", name: "lot_yield", values: [80.0, 73.0, 74.0, 62.7] },
+        { t: "var", name: "worst", values: ["K4", "W08", "A", "P9"] },
+        { t: "var", name: "tester", values: ["T2", "T1", "T3", "T2"] },
+        { t: "var", name: "low", values: ["['K3', 'K4']", "['W01', 'W05', 'W08']", "['A']", "['P9']"], why: "The wafers whose yield is below 75 %." }],
+      hint: "The mean of True and False is the fraction that is True: y = dies.groupby(\"wafer\")[\"passed\"].mean(). Then y.idxmin() is the name of the lowest, and list(y[y < 0.75].index) the names below 75 %. Do the same for \"tester\". And round(100 * dies[\"passed\"].mean(), 1)." },
+
+    { id: "4-4", world: 4, lesson: 17, title: "Speed bins", kind: "files", show: "revenue",
+      brief: "Fast chips sell for more. <code>tests.csv</code> has the highest clock frequency of each die, in MHz. A die that was tested more than once (the same wafer <b>and</b> die) counts with its <b>last</b> test. Grade each one: <code>fast</code> from 1000 MHz, <code>standard</code> from 800 MHz; slower dies, and those with no frequency, are worth nothing. <code>prices.csv</code> says what a chip of each grade costs. Work out <code>revenue</code>: for each wafer, what all its chips are worth together, as a Series or a dictionary. A wafer with nothing to sell is in it too, with 0.",
+      variants: [{"$files": {"tests.csv": "wafer,die,fmax\nW1,1,1040\nW1,2,870\nW1,3,790\nW2,1,\nW2,2,1000\nW1,3,820\nW2,3,650\n", "prices.csv": "grade,price\nfast,20\nstandard,12.5\n"}}, {"$files": {"tests.csv": "wafer,die,fmax\nA,1,800\nA,2,799\nB,1,\nB,2,500\nA,2,999\n", "prices.csv": "grade,price\nstandard,10\nfast,30\n"}}, {"$files": {"tests.csv": "wafer,die,fmax\nX,5,1200\nX,5,\nX,6,1200\nY,5,900\n", "prices.csv": "grade,price\nfast,7\nstandard,5\n"}}, {"$files": {"tests.csv": "wafer,die,fmax\nQ3,1,700\nQ1,1,1000\nQ2,1,999.5\nQ1,1,1001\nQ2,2,800\n", "prices.csv": "grade,price\nfast,100\nstandard,1\n"}}],
+      start: "import pandas as pd\n# The files tests.csv and prices.csv are in the same folder as your program.\n",
+      par: 12,
+      after: "_x = globals().get('revenue')\nif hasattr(_x, 'to_dict'):\n    _x = _x.to_dict()\nif isinstance(_x, dict):\n    try: revenue = {str(k): round(float(v), 2) for k, v in sorted(_x.items())}\n    except Exception: revenue = str(_x)",
+      checks: [{ t: "var", name: "revenue", values: ["{'W1': 45.0, 'W2': 20.0}", "{'A': 20.0, 'B': 0.0}", "{'X': 7.0, 'Y': 5.0}", "{'Q1': 100.0, 'Q2': 2.0, 'Q3': 0.0}"], why: "What the chips of each wafer are worth." }],
+      hint: "t = pd.read_csv(\"tests.csv\").drop_duplicates([\"wafer\", \"die\"], keep=\"last\"). Make a column: t[\"grade\"] = \"reject\", then t.loc[t[\"fmax\"] >= 800, \"grade\"] = \"standard\", and the same for fast. t.merge(prices, on=\"grade\", how=\"left\") adds the prices, and keeps the rejects, with NaN. Then groupby(\"wafer\")[\"price\"].sum()." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

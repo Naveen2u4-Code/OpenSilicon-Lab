@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P17 · Data analysis with pandas · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P17 of Python for chip engineers: pandas Series and DataFrames, reading CSV and Excel files, selecting rows, missing values, groupby, merge, plots and Jupyter notebooks. Runnable code, a table explorer, a lab on the yield of a lot of wafers, and Arcade levels 4-3 and 4-4.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p17-pandas.html" class="active">P17</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P17 Data analysis with pandas</div>
+      <h1>P17 · Data analysis with pandas</h1>
+      <p class="lede">A lot of wafers comes back from test: thousands of dies, a dozen measurements, some missing, some repeated. Which wafer is bad? Which tester? Is it the edge? You could scroll through a spreadsheet until your eyes hurt. With <b>pandas</b>, each of those questions is one line. In this lesson you read tables, clean them, ask them questions, and draw the answers.</p>
+      <div class="tagline">
+        <span>Phase 4 · Advanced</span><span>11 runnable examples</span><span>Table explorer</span><span>Plots in the browser</span><span>Lab with a checker</span><span>Arcade levels 4-3 and 4-4</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#df">Series and DataFrame</a></li>
+          <li><a href="#read">Reading files</a></li>
+          <li><a href="#pick">Selecting rows and columns</a></li>
+          <li><a href="#clean">Missing values</a></li>
+          <li><a href="#group">groupby</a></li>
+          <li><a href="#plot">Plotting from a DataFrame</a></li>
+          <li><a href="#nb">Jupyter notebooks</a></li>
+          <li><a href="#lab">Lab: a lot of wafers</a></li>
+          <li><a href="#arcade">Arcade: Yield Analyst</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="df">
+          <h2>1. Series and DataFrame</h2>
+          <p>An array (P16) holds numbers, all of one type. The data of an engineer look more like a spreadsheet: names in one column, numbers in the next, dates in a third, and gaps here and there. For those there is <b>pandas</b>, imported by custom as <code>pd</code>. Its <b>DataFrame</b> is a table with named columns:</p>
+          <div class="pyc" data-title="main.py"><textarea>import pandas as pd
+
+df = pd.DataFrame({
+    "cell":  ["INV", "NAND2", "NOR2", "DFF"],
+    "area":  [1.2, 1.8, 1.9, 6.1],         # um2
+    "count": [5200, 8100, 2300, 1900],
+})
+print(df)
+print()
+print(df["area"])              # one column</textarea></div>
+          <p>One column is a <b>Series</b>: an array with labels. The labels on the left, 0 to 3, are the <b>index</b>. Both can be calculated with as in NumPy, without a loop, and you make a new column by assigning to it:</p>
+          <div class="pyc" data-title="main.py"><textarea>import pandas as pd
+
+df = pd.DataFrame({"cell": ["INV", "NAND2", "NOR2", "DFF"], "area": [1.2, 1.8, 1.9, 6.1], "count": [5200, 8100, 2300, 1900]})
+
+df["total"] = df["area"] * df["count"]
+df["share"] = (100 * df["total"] / df["total"].sum()).round(1)
+print(df.sort_values("total", ascending=False))
+print()
+print("largest:", df["cell"][df["total"].idxmax()])</textarea></div>
+          <p>Arithmetic goes by the <b>labels</b>, and not by the order. That is convenient, and sometimes a surprise:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;a 11, b 22&quot;, &quot;a 21, b 12&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: what is in the sum?"><textarea>import pandas as pd
+
+x = pd.Series([1, 2], index=["a", "b"])
+y = pd.Series([10, 20], index=["b", "a"])
+s = x + y
+print(f"a {s['a']}, b {s['b']}")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="read">
+          <h2>2. Reading files</h2>
+          <p><code>pd.read_csv</code> takes the first line for the column names, finds out which columns are numbers, and gives you a DataFrame. Compare that with the CSV program of P11.</p>
+          <p>Then <b>look</b> at what you have, always, before you calculate anything:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;dies.csv&quot;: &quot;wafer,x,site,idd,fmax\nW1,0,S1,41,910\nW1,1,S2,52,905\nW1,2,S1,39,934\nW2,0,S1,44,898\nW2,1,S2,48,921\nW2,2,S2,55,880\nW3,0,S1,40,927\nW3,1,S2,47,915\n&quot;}"><textarea>import pandas as pd
+
+df = pd.read_csv("dies.csv")
+print(df.head(3))             # the first rows; df.tail() has the last
+print(df.shape)               # rows, columns
+print()
+print(df.dtypes)
+print()
+print(df.describe().round(1))</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>read_csv(...)</th><th>For</th></tr>
+            <tr><td><code>sep=";"</code>, <code>sep=r"\s+"</code></td><td>semicolons, or any number of spaces (a regular expression, P14), instead of commas</td></tr>
+            <tr><td><code>comment="#"</code>, <code>skiprows=3</code></td><td>leave out comments, or the first three lines</td></tr>
+            <tr><td><code>usecols=["wafer", "idd"]</code></td><td>only these columns</td></tr>
+            <tr><td><code>na_values=["OPEN", "-999"]</code></td><td>take these for missing</td></tr>
+            <tr><td><code>parse_dates=["time"]</code></td><td>make real dates and times of a column</td></tr>
+          </table></div>
+          <p><code>df.to_csv("out.csv", index=False)</code> writes a file. (Without <code>index=False</code>, the 0, 1, 2 ... go into it as a column with no name.)</p>
+          <h3>Excel</h3>
+          <p>Excel files work the same way, on your own computer, after <code>pip install openpyxl</code>:</p>
+<pre data-copy>df = pd.read_excel("results.xlsx", sheet_name="wafer test")
+df.to_excel("report.xlsx", index=False)</pre>
+          <div class="callout tip"><b>dtypes first.</b> If a column of numbers shows up as <code>object</code> or <code>str</code>, then something in it is not a number: a stray "OPEN", or a comma where a point should be. Find it before it finds you.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pick">
+          <h2>3. Selecting rows and columns</h2>
+          <div class="table-scroll"><table>
+            <tr><th>Write</th><th>and get</th></tr>
+            <tr><td><code>df["idd"]</code></td><td>one column, as a Series</td></tr>
+            <tr><td><code>df[["wafer", "idd"]]</code></td><td>several columns, as a DataFrame: a list inside the brackets</td></tr>
+            <tr><td><code>df[df["idd"] &gt; 50]</code></td><td>the rows for which that is True: a mask, as in P16</td></tr>
+            <tr><td><code>df[(a) &amp; (b)]</code>, <code>|</code>, <code>~</code></td><td>and, or, not, with brackets round each part</td></tr>
+            <tr><td><code>df[df["wafer"].isin(["W1", "W3"])]</code></td><td>one of several values</td></tr>
+            <tr><td><code>df[df["test"].str.startswith("uart")]</code></td><td>by text: after <code>.str</code> come the string methods of P07</td></tr>
+            <tr><td><code>df.loc[rows, columns]</code></td><td>by <b>label</b> or mask; a slice <b>includes</b> its end</td></tr>
+            <tr><td><code>df.iloc[rows, columns]</code></td><td>by <b>position</b>, like a list; a slice leaves its end out</td></tr>
+          </table></div>
+          <p>Try them here. <code>df</code> has ten dies, from three wafers, measured at two sites of a probe card. The bottom row of buttons belongs to section 5.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Table explorer</h3><span class="live">LIVE</span></div>
+            <div class="py-df"></div>
+          </div>
+          <h3>Changing some of the values</h3>
+          <p>Use <code>loc</code>, with the rows and the column in <b>one</b> pair of brackets:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;dies.csv&quot;: &quot;wafer,x,site,idd,fmax\nW1,0,S1,41,910\nW1,1,S2,52,905\nW1,2,S1,39,934\nW2,0,S1,44,898\nW2,1,S2,48,921\nW2,2,S2,55,880\nW3,0,S1,40,927\nW3,1,S2,47,915\n&quot;}"><textarea>import pandas as pd
+
+df = pd.read_csv("dies.csv")
+df["grade"] = "standard"
+df.loc[df["fmax"] &gt;= 920, "grade"] = "fast"
+df.loc[df["idd"] &gt; 50, "grade"] = "reject"
+print(df)</textarea></div>
+          <div class="callout warn"><b>Not <code>df[df["idd"] &gt; 50]["grade"] = "reject"</code>.</b> The first pair of brackets makes a new table, and the second changes that one. Yours stays as it was. Older versions of pandas give you a warning about it.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="clean">
+          <h2>4. Missing values and other dirt</h2>
+          <p>Most of data analysis is cleaning. A value that is not there shows up as <code>NaN</code>, "not a number". Sums and means leave it out. But what about comparisons?</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;1 and 2&quot;, &quot;1 and 1&quot;, &quot;2 and 1&quot;]" data-answer="1" data-q="Predict first: three dies, one without a measurement."><textarea>import pandas as pd
+
+idd = pd.Series([40, None, 60])
+print((idd &gt; 50).sum(), "and", (idd &lt;= 50).sum())</textarea></div>
+          <p>Every comparison with NaN is False. So the second die is neither above 50 nor below it, and a program that calls everything which is <b>not bad</b> good will ship it to a customer.</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;raw.csv&quot;: &quot;wafer,x,idd\nW1,0,41.5\n w1,1,OPEN\nW1 ,2,44.0\nW2,0,\nW2,1,-999\nW2,2,39.5\nW2,2,40.5\n&quot;}"><textarea>import pandas as pd
+
+df = pd.read_csv("raw.csv", na_values=["OPEN", "-999"])
+print("missing:", df["idd"].isna().sum())
+
+df["wafer"] = df["wafer"].str.strip().str.upper()               # " w1" is W1
+df = df.drop_duplicates(["wafer", "x"], keep="last")            # tested twice: keep the last
+df = df.dropna(subset=["idd"])                                  # no measurement: leave out
+df = df.reset_index(drop=True)                                  # count 0, 1, 2 ... again
+print(df)</textarea></div>
+          <p>Run it again without <code>na_values=...</code>, and then with only <code>na_values=["OPEN"]</code>. The second is worse: there is no error, and a current of −999 is in your mean.</p>
+          <ul><li><b>Leave out</b> (<code>dropna</code>) if you want the mean of what was measured.</li><li><b>Fill in</b> (<code>fillna(0)</code>) only if the missing value really <b>is</b> 0. An unmeasured current is not.</li><li><b>Keep, and report:</b> a die with no reading may be dead. How many there are is itself a result.</li></ul>
+          <div class="callout"><b>Never edit the raw file.</b> Clean it in the program. Then anybody can see what you did, and do it again when the next lot comes.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="group">
+          <h2>5. groupby</h2>
+          <p>What is the yield <b>of each wafer</b>? What is the mean delay <b>for each corner</b>? Any question with "for each" in it is a <code>groupby</code>. It <b>splits</b> the table into groups, works something out for each, and puts the answers together. Go back to the explorer and press the bottom row of buttons; the colours are the groups.</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;dies.csv&quot;: &quot;wafer,x,site,idd,fmax\nW1,0,S1,41,910\nW1,1,S2,52,905\nW1,2,S1,39,934\nW2,0,S1,44,898\nW2,1,S2,48,921\nW2,2,S2,55,880\nW3,0,S1,40,927\nW3,1,S2,47,915\n&quot;}"><textarea>import pandas as pd
+
+df = pd.read_csv("dies.csv")
+df["good"] = (df["idd"] &lt;= 50) &amp; (df["fmax"] &gt;= 900)
+
+print(df.groupby("wafer")["good"].mean())     # the mean of True and False: the yield
+print()
+print(df.groupby("wafer").agg(
+    dies=("x", "size"),
+    good=("good", "sum"),
+    slowest=("fmax", "min"),
+))</textarea></div>
+          <p>Read <code>df.groupby("wafer")["good"].mean()</code> from left to right: for each wafer, take the column good, and its mean. In <code>agg</code>, each line is a new column: <code>name=(column, what)</code>. The "what" may be <code>"size"</code>, <code>"sum"</code>, <code>"mean"</code>, <code>"median"</code>, <code>"std"</code>, <code>"min"</code>, <code>"max"</code>, or a function of yours.</p>
+          <div class="callout warn"><b>size or count?</b> <code>size</code> counts rows. <code>count</code> counts the values that are <b>not missing</b>.</div>
+          <h3>Two directions at once</h3>
+          <div class="pyc" data-title="main.py" data-files="{&quot;dies.csv&quot;: &quot;wafer,x,site,idd,fmax\nW1,0,S1,41,910\nW1,1,S2,52,905\nW1,2,S1,39,934\nW2,0,S1,44,898\nW2,1,S2,48,921\nW2,2,S2,55,880\nW3,0,S1,40,927\nW3,1,S2,47,915\n&quot;}"><textarea>import pandas as pd
+
+df = pd.read_csv("dies.csv")
+print(pd.crosstab(df["wafer"], df["site"]))        # how many of each
+print()
+print(df.pivot_table(index="wafer", columns="site", values="idd", aggfunc="mean").round(1))</textarea></div>
+          <h3>Joining two tables</h3>
+          <p><code>merge</code> puts tables together that have a column in common, as a netlist report and a cell library have the cell's name:</p>
+          <div class="pyc" data-title="main.py"><textarea>import pandas as pd
+
+netlist = pd.DataFrame({"inst": ["u1", "u2", "u3", "u4"], "cell": ["INV", "NAND2", "INV", "MYSTERY"]})
+library = pd.DataFrame({"cell": ["INV", "NAND2", "DFF"], "area": [1.2, 1.8, 6.1]})
+
+print(netlist.merge(library, on="cell"))                  # only those in both
+print()
+print(netlist.merge(library, on="cell", how="left"))      # all rows of the first</textarea></div>
+          <p>In the first result, <code>u4</code> is gone, and nobody said a word. With <code>how="left"</code> it is still there, with NaN, and you can look for it. After each merge, compare the number of rows with what you expected.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="plot">
+          <h2>6. Plotting from a DataFrame</h2>
+          <p>A DataFrame can draw itself, with Matplotlib. The index goes along the x axis, and each column becomes a line:</p>
+          <div class="pyc" data-title="main.py"><textarea>import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+rng = np.random.default_rng(17)
+df = pd.DataFrame({
+    "site": np.repeat(["S1", "S2", "S3"], 300),
+    "idd": np.concatenate([rng.normal(42, 4, 300), rng.normal(42, 4, 300), rng.normal(48, 4, 300)]),
+})
+
+fig, (a, b) = plt.subplots(1, 2, figsize=(9, 3.6), layout="constrained")
+(df["idd"] &lt;= 50).groupby(df["site"]).mean().mul(100).plot.bar(ax=a, rot=0, ylabel="yield (%)")
+df.boxplot(column="idd", by="site", ax=b)
+b.set(title="idd at each site", ylabel="idd (uA)")
+fig.suptitle("")
+plt.show()</textarea></div>
+          <p>On the left you see <b>that</b> site S3 is worse; on the right, <b>why</b>. Each box holds the middle half of the dies, with a line at the median. All of S3's currents have moved up together. That is not a defect on the wafer. It is more likely the probe card: a dirty needle, or a leaky relay.</p>
+          <div class="table-scroll"><table>
+            <tr><th></th><th></th></tr>
+            <tr><td><code>s.plot()</code>, <code>df.plot(x="time", y="vout")</code></td><td>lines</td></tr>
+            <tr><td><code>s.plot.bar()</code>, <code>s.plot.barh()</code></td><td>bars, upright or lying</td></tr>
+            <tr><td><code>s.plot.hist(bins=30)</code></td><td>a histogram</td></tr>
+            <tr><td><code>df.plot.scatter("vth", "fmax")</code></td><td>two columns against each other</td></tr>
+            <tr><td><code>df.boxplot("idd", by="site")</code></td><td>the spread of each group</td></tr>
+          </table></div>
+          <p>All of them take <code>ax=</code>, so that you can arrange and label them as in P16.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="nb">
+          <h2>7. Jupyter notebooks</h2>
+          <p>Data analysis is a conversation: you ask, look at the answer, and ask again. A <b>notebook</b> suits that better than a script. It consists of <b>cells</b>, which you run one at a time, and the result, tables and plots included, appears under each. All the variables stay. (The boxes in these lessons look like cells, but each begins afresh.)</p>
+<pre data-copy>pip install jupyterlab
+jupyter lab</pre>
+          <p>It opens in your browser, but runs on your own computer. VS Code can open notebooks too (install its Jupyter extension), and Google Colab runs them with nothing to install.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Key or command</th><th>Does</th></tr>
+            <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>run this cell, and go to the next</td></tr>
+            <tr><td><kbd>Esc</kbd>, then <kbd>A</kbd> or <kbd>B</kbd></td><td>a new cell above or below</td></tr>
+            <tr><td><kbd>Esc</kbd>, then <kbd>M</kbd> or <kbd>Y</kbd></td><td>make it text (Markdown), or code</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td>complete a name</td></tr>
+            <tr><td><code>df.head</code> followed by <code>?</code></td><td>show the help</td></tr>
+            <tr><td><code>!pip list</code></td><td>run a shell command</td></tr>
+            <tr><td><code>%timeit x.sum()</code></td><td>measure how long something takes</td></tr>
+          </table></div>
+          <p>The last line of a cell is shown without <code>print</code>, and a DataFrame looks better that way.</p>
+          <div class="callout warn"><b>A notebook remembers what you deleted.</b> You can run cells in any order, so it may work only because of a cell that is no longer there. Before you give it to anybody: <b>Kernel → Restart Kernel and Run All Cells</b>. If that fails, it did not work.</div>
+          <p>When you find that you run a notebook every week, move its functions into a <code>.py</code> file with tests, and import that. The lab is arranged in this way: the work is in <code>lot.py</code>, and <code>explore.ipynb</code> is for looking around.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>8. Lab: a lot of wafers</h2>
+          <p>Lot K17 has come back from wafer test: 12 wafers with 137 dies each, and a yield that is lower than it should be. (The data are invented, but the troubles are real ones.) The file begins like this:</p>
+<pre class="mini"># lot K17, wafer test, 25 C
+# idd in uA, vth in mV, fmax in MHz
+wafer,x,y,site,idd,vth,fmax
+W01,-2,-6,S1,46.4,454,846
+W01,-1,-6,S2,37.0,427,895
+W01,0,-6,S1,38.8,440,881
+...</pre>
+          <p>It is not clean. Write <code>lot.py</code>, which cleans it, puts each die in a bin, and finds out where the yield went. <code>report.py</code> is finished; it draws the result.</p>
+          <p><b>Files</b> (<a href="../labs/p17/p17_lab.zip" download>download as a zip</a>, which has <code>lot.csv</code> and the notebook too):</p>
+          <div class="tabs" data-group="p17lab" role="tablist"><button type="button" data-tab="t0" role="tab">lot.py</button><button type="button" data-tab="t1" role="tab">limits.csv</button><button type="button" data-tab="t2" role="tab">report.py</button><button type="button" data-tab="t3" role="tab">check_p17.py</button></div>
+<div class="tabpanel" data-group="p17lab" data-tab="t0"><pre data-copy>"""lot: what wafer test says about a lot of wafers. P17 lab.
+
+lot.csv has one line for each die that was tested: wafer, x and y (the die's place; 0, 0 is the middle of the wafer),
+site (which of the probe card's four sites tested it), and three measurements, idd, vth and fmax.
+limits.csv has the limits of each test, and the bin number of a die that fails it.
+Check:  python3 check_p17.py
+"""
+import pandas as pd
+
+
+def load(path):
+    """Read a file like lot.csv, and clean it. Return a DataFrame in which:
+    - lines that start with # are left out;
+    - a measurement of -999 or OPEN, or none at all, is missing (NaN), and the measurements are numbers;
+    - wafer names are tidy: no spaces round them, and capital letters ("W03");
+    - a die that was tested more than once (the same wafer, x and y) appears once, with its last test;
+    - the index counts 0, 1, 2 ..."""
+    return pd.DataFrame()   # TODO: read_csv has comment= and na_values=; tidy the names before you look for duplicates
+
+
+def bins(df, limits):
+    """Return a copy of df with one more column, bin, of whole numbers:
+    1 if the die passes every test in limits; the bin of the first test (in the order of limits) that it fails;
+    9 if any of the tests has no measurement for that die. A value equal to a limit passes. A limit may be missing:
+    then there is none on that side. Do not change df itself."""
+    return df.copy()   # TODO: start with 1 everywhere; a loop over the few tests is fine, but not one over the dies
+
+
+def yield_by(df, key):
+    """A Series: the yield of each wafer, site, or whatever column key names. That is the percentage of its dies that are
+    in bin 1, rounded to one decimal place. The lowest comes first."""
+    return pd.Series(dtype=float)   # TODO: groupby. The mean of True and False is the fraction that is True
+
+
+def bin_counts(df):
+    """A DataFrame with a row for each wafer and a column for each bin, which says how many dies there are. 0 if none."""
+    return pd.DataFrame()   # TODO: pd.crosstab
+
+
+def summary(df):
+    """A DataFrame with a row for each wafer and three columns: dies (how many were tested), good (how many are in bin 1)
+    and fmax (the median of fmax, leaving out those that are missing)."""
+    return pd.DataFrame()   # TODO: groupby("wafer").agg(dies=("x", "size"), ...)
+
+
+def zones(df, radius):
+    """A Series with the same index as df: "edge" for dies whose distance from the middle of the wafer is more than radius,
+    and "centre" for the others."""
+    return pd.Series(dtype=object)   # TODO
+
+
+def wafer_map(df, wafer):
+    """One wafer as a map: a DataFrame with a row for each y, a column for each x, and the bins inside. NaN where there
+    is no die."""
+    return pd.DataFrame()   # TODO: pick the wafer's rows, then pivot</pre></div>
+<div class="tabpanel" data-group="p17lab" data-tab="t1"><pre data-copy>test,low,high,bin
+idd,,50,2
+vth,420,480,3
+fmax,850,,4</pre></div>
+<div class="tabpanel" data-group="p17lab" data-tab="t2"><pre data-copy>"""report: prints what lot.py finds, and draws it in report.png. Finished: nothing to change."""
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")           # draw into a file; no window is needed
+import matplotlib.pyplot as plt
+import pandas as pd
+
+import lot
+
+HERE = Path(__file__).resolve().parent
+DATA = HERE if (HERE / "lot.csv").exists() else HERE.parent       # the solution folder has no data of its own
+
+df = lot.bins(lot.load(DATA / "lot.csv"), pd.read_csv(DATA / "limits.csv"))
+df["zone"] = lot.zones(df, 5)
+by_wafer = lot.yield_by(df, "wafer")
+worst = by_wafer.index[0]
+
+print(f"{len(df)} dies, yield {100 * (df['bin'] == 1).mean():.1f} %\n")
+print(lot.summary(df).join(lot.bin_counts(df)).to_string(), "\n")
+print(lot.yield_by(df, "site").to_string(), "\n")
+print(lot.yield_by(df, "zone").to_string())
+
+fig, (a, b, c) = plt.subplots(1, 3, figsize=(13, 4), layout="constrained")
+a.barh(by_wafer.index, by_wafer, height=0.7)
+a.invert_yaxis()                # the worst at the top
+a.set(xlabel="yield (%)", xlim=(0, 100), title="Yield of each wafer")
+
+place = (100 * (df["bin"] == 1)).groupby([df["y"], df["x"]]).mean().unstack()
+box = [-6.5, 6.5, -6.5, 6.5]
+pic = b.imshow(place, origin="lower", extent=box, cmap="Blues", vmin=0, vmax=100)
+fig.colorbar(pic, ax=b, shrink=0.8, label="yield (%)")
+b.set(xlabel="x", ylabel="y", title="Yield of each place, all wafers")
+
+one = df[df["wafer"] == worst]
+for number, name, colour, mark in [(1, "pass", "#d5dbe6", "s"), (2, "idd", "#d1495b", "X"), (3, "vth", "#2a78d6", "^"), (4, "fmax", "#c98500", "v"), (9, "no data", "#444444", "x")]:
+    d = one[one["bin"] == number]
+    c.scatter(d["x"], d["y"], c=colour, marker=mark, s=70, label=f"{number}: {name}")
+c.set(xlabel="x", ylabel="y", title=f"Wafer {worst}, the worst", aspect="equal")
+c.legend(loc="center left", bbox_to_anchor=(1, 0.5))
+fig.savefig(HERE / "report.png", dpi=110)</pre></div>
+<div class="tabpanel" data-group="p17lab" data-tab="t3"><pre data-copy>#!/usr/bin/env python3
+"""P17 lab checker.
+
+usage (in the lab folder):   python3 check_p17.py            checks your lot.py
+                             python3 check_p17.py solution   checks the reference solution
+"""
+import csv, importlib.util, io, math, subprocess, sys, tempfile, time, warnings
+from pathlib import Path
+
+try:
+    import matplotlib, pandas as pd
+except ImportError as e:
+    sys.exit(f"{e}. Install what is missing:  python3 -m pip install pandas matplotlib")
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+sys.dont_write_bytecode = True
+ok = fail = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail
+    try:
+        test()
+        detail = ""
+    except Wrong as e:
+        detail = str(e)
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+spec = importlib.util.spec_from_file_location("lot", FOLDER / "lot.py")
+L = importlib.util.module_from_spec(spec)
+try:
+    spec.loader.exec_module(L)
+except Exception as e:
+    print(f"FAIL  lot.py does not load: {type(e).__name__}: {e}")
+    sys.exit(1)
+
+
+def plain(x):
+    """numbers and strings of NumPy and pandas as Python's own; a missing value is None"""
+    if isinstance(x, (list, tuple)):
+        return [plain(v) for v in x]
+    if isinstance(x, dict):
+        return {plain(k): plain(v) for k, v in x.items()}
+    if x is None or x is pd.NA:
+        return None
+    if hasattr(x, "item"):
+        x = x.item()
+    if isinstance(x, float):
+        return None if math.isnan(x) else int(x) if x == int(x) else round(x, 9)
+    return x
+
+
+def same(got, want, what):
+    got, want = plain(got), plain(want)
+    if got != want:
+        raise Wrong(f"{what}\ngave     {got}\nexpected {want}")
+
+
+def kind(x, cls, what):
+    if not isinstance(x, cls):
+        raise Wrong(f"{what} should return a {cls.__name__}, not a {type(x).__name__}")
+
+
+def read(text):
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d, "t.csv")
+        p.write_text(text, encoding="utf-8")
+        return L.load(p)
+
+
+HEAD = "wafer,x,y,site,idd,vth,fmax\n"
+
+
+def rows(df):
+    return df.values.tolist()
+
+
+def t_load():
+    df = read("# a comment\n" + HEAD + "W01,0,1,S1,40.5,450,900\nW01,1,1,S2,41.0,451,901\n")
+    kind(df, pd.DataFrame, "load()")
+    same(list(df.columns), ["wafer", "x", "y", "site", "idd", "vth", "fmax"], "the columns")
+    same(rows(df), [["W01", 0, 1, "S1", 40.5, 450, 900], ["W01", 1, 1, "S2", 41, 451, 901]], "the rows of a file with two dies and a comment")
+
+
+def t_missing():
+    df = read(HEAD + "W01,0,0,S1,-999,OPEN,\nW01,1,0,S1,40,450,900\n")
+    same(rows(df)[:1], [["W01", 0, 0, "S1", None, None, None]], "a die with -999, OPEN and nothing")
+    for c in ("idd", "vth", "fmax"):
+        if not pd.api.types.is_numeric_dtype(df[c]):
+            raise Wrong(f"the column {c} should hold numbers, not {df[c].dtype}")
+
+
+def t_tidy():
+    df = read(HEAD + "w01,0,0,S1,40,450,900\n W01 ,1,0,S1,41,450,900\nW02,0,0,S1,42,450,900\n w01,0,0,S1,43,450,900\n")
+    same(df["wafer"].tolist(), ["W01", "W02", "W01"], "the wafers, after w01, ' W01 ', W02 and ' w01' (the same die as the first)")
+    same(df["idd"].tolist(), [41, 42, 43], "... and idd: the last test of a die counts")
+    same(df.index.tolist(), [0, 1, 2], "... and the index")
+
+
+LIM = pd.read_csv(io.StringIO("test,low,high,bin\nidd,,50,2\nvth,420,480,3\n"))
+
+
+def frame(idd, vth):
+    return pd.DataFrame({"wafer": "W01", "x": range(len(idd)), "y": 0, "site": "S1", "idd": idd, "vth": vth, "fmax": 900.0})
+
+
+def t_bins():
+    df = frame([40, 60, 40, 40, 60, 50], [450, 450, 400, 500, 400, 480])
+    before = df.copy()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = L.bins(df, LIM)
+    kind(got, pd.DataFrame, "bins()")
+    same(got["bin"].tolist(), [1, 2, 3, 3, 2, 1], "the bins for idd = [40, 60, 40, 40, 60, 50], vth = [450, 450, 400, 500, 400, 480], idd &lt;= 50 and 420 &lt;= vth &lt;= 480")
+    if not df.equals(before):
+        raise Wrong("bins() has changed the DataFrame that it was given")
+    swapped = L.bins(frame([60.0], [400.0]), LIM.iloc[::-1])
+    same(swapped["bin"].tolist(), [3], "a die that fails both tests, if vth comes first in limits")
+
+
+def t_nobins():
+    got = L.bins(frame([None, 60, 40.0], [450, None, 450.0]), LIM)
+    same(got["bin"].tolist(), [9, 9, 1], "the bins of dies with a measurement missing")
+    d = frame([40.0], [450.0])
+    d["fmax"] = float("nan")
+    same(L.bins(d, LIM)["bin"].tolist(), [1], "a die without fmax, when fmax is not in limits")
+
+
+def t_speed():
+    n = 60_000
+    start = time.perf_counter()
+    got = L.bins(frame([40.0, 60.0] * (n // 2), [450.0] * n), LIM)
+    s = time.perf_counter() - start
+    same(int((got["bin"] == 2).sum()), n // 2, "how many of 60 000 dies are in bin 2")
+    if s &gt; 1:
+        raise Wrong(f"60 000 dies took {s:.1f} s: there must be a loop over the dies")
+
+
+B = pd.DataFrame({"wafer": ["W02", "W01", "W02", "W01", "W02", "W03"], "site": ["S1", "S1", "S2", "S2", "S1", "S1"], "x": [0, 0, 1, 1, 2, 3], "y": [0, 0, 0, 1, 2, 4],
+                  "fmax": [900, 910, None, 930, 700, 800.0], "bin": [1, 1, 9, 1, 4, 4]})
+
+
+def t_yield():
+    y = L.yield_by(B, "wafer")
+    kind(y, pd.Series, "yield_by()")
+    same(list(y.items()), [("W03", 0), ("W02", 33.3), ("W01", 100)], "yield_by(df, 'wafer')")
+    same(L.yield_by(B, "site").to_dict(), {"S1": 50, "S2": 50}, "yield_by(df, 'site')")
+    if "good" in B or len(B.columns) != 6:
+        raise Wrong("yield_by() has changed the DataFrame that it was given")
+
+
+def t_counts():
+    c = L.bin_counts(B)
+    kind(c, pd.DataFrame, "bin_counts()")
+    same(c.to_dict("index"), {"W01": {1: 2, 4: 0, 9: 0}, "W02": {1: 1, 4: 1, 9: 1}, "W03": {1: 0, 4: 1, 9: 0}}, "bin_counts()")
+
+
+def t_summary():
+    s = L.summary(B)
+    kind(s, pd.DataFrame, "summary()")
+    same(list(s.columns), ["dies", "good", "fmax"], "the columns of summary()")
+    same(s.to_dict("index"), {"W01": dict(dies=2, good=2, fmax=920), "W02": dict(dies=3, good=1, fmax=800), "W03": dict(dies=1, good=0, fmax=800)}, "summary()")
+
+
+def t_zones():
+    d = B.iloc[::-1]
+    z = L.zones(d, 4.9)
+    kind(z, pd.Series, "zones()")
+    same(list(z.items()), [(5, "edge"), (4, "centre"), (3, "centre"), (2, "centre"), (1, "centre"), (0, "centre")], "zones() with radius 4.9 (the first of these dies is at 3, 4)")
+    same(L.zones(d, 5).iloc[0], "centre", "a die whose distance is exactly the radius")
+
+
+def t_map():
+    m = L.wafer_map(B, "W02")
+    kind(m, pd.DataFrame, "wafer_map()")
+    same((m.index.tolist(), m.columns.tolist()), ([0, 2], [0, 1, 2]), "the y and x of wafer_map(df, 'W02')")
+    same(m.values.tolist(), [[1, 9, None], [None, None, 4]], "wafer_map(df, 'W02')")
+
+
+def t_real():
+    """the whole lot, against a calculation without pandas"""
+    last = {}
+    with open(HERE / "lot.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(x for x in f if not x.startswith("#")):
+            last[r["wafer"].strip().upper(), r["x"], r["y"]] = r
+    want = {}
+    for (w, _, _), r in last.items():
+        v = [r["idd"], r["vth"], r["fmax"]]
+        if any(x in ("", "-999", "OPEN") for x in v):
+            b = 9
+        else:
+            i, t, f = map(float, v)
+            b = 2 if i &gt; 50 else 3 if not 420 &lt;= t &lt;= 480 else 4 if f &lt; 850 else 1
+        want.setdefault(w, []).append(b)
+    df = L.bins(L.load(HERE / "lot.csv"), pd.read_csv(HERE / "limits.csv"))
+    same({w: int(n) for w, n in df.groupby("wafer").size().items()}, {w: len(b) for w, b in sorted(want.items())}, "the number of dies on each wafer of lot.csv")
+    same(df.groupby("bin").size().to_dict(), {b: sum(x.count(b) for x in want.values()) for b in (1, 2, 3, 4, 9)}, "how many dies of lot.csv are in each bin")
+    same(L.yield_by(df, "wafer").to_dict(), {w: round(100 * b.count(1) / len(b), 1) for w, b in want.items()}, "the yields of lot.csv")
+
+
+def t_report():
+    p = subprocess.run([sys.executable, "-B", "report.py"], cwd=FOLDER, capture_output=True, text=True, timeout=180)
+    if p.returncode:
+        raise Wrong((p.stderr.strip().splitlines() or ["report.py stopped"])[-1])
+
+
+check("load", t_load)
+check("load: missing measurements", t_missing)
+check("load: wafer names and retests", t_tidy)
+check("bins", t_bins)
+check("bins: missing measurements", t_nobins)
+check("bins: 60 000 dies", t_speed)
+check("yield_by", t_yield)
+check("bin_counts", t_counts)
+check("summary", t_summary)
+check("zones", t_zones)
+check("wafer_map", t_map)
+check("the whole lot", t_real)
+check("report.py runs", t_report)
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p17s1" data-key="p17-s1"><label for="p17s1">Install pandas and run the checker</label></div>
+          <div class="step-body">
+<pre data-copy>cd p17
+python3 -m venv .venv
+source .venv/bin/activate
+pip install pandas matplotlib jupyterlab
+python3 check_p17.py</pre>
+<pre class="mini">FAIL  load
+...
+0 passed, 13 failed</pre></div>
+          <div class="step"><input type="checkbox" id="p17s2" data-key="p17-s2"><label for="p17s2">Write load() and bins()</label></div>
+          <div class="step-body"><p>Open <code>lot.csv</code> in an editor first, and look for trouble. In <code>bins()</code>, go through the tests in order, and give a bin only to dies that do not have one yet. Do the missing measurements last. Remember what a comparison with NaN gives; here it helps.</p></div>
+          <div class="step"><input type="checkbox" id="p17s3" data-key="p17-s3"><label for="p17s3">Write the other functions</label></div>
+          <div class="step-body"><p>Each is a line or two. If one of yours gets longer than five, look for the method that does it. Work in <code>explore.ipynb</code> (type <code>jupyter lab</code>) if you like: try out a line there, and move it to <code>lot.py</code> when it works. After you change <code>lot.py</code>, restart the notebook's kernel, because an import is done only once.</p></div>
+          <div class="step"><input type="checkbox" id="p17s4" data-key="p17-s4"><label for="p17s4">Read the report</label></div>
+          <div class="step-body">
+<pre data-copy>python3 check_p17.py
+python3 report.py</pre>
+<pre class="mini">1644 dies, yield 79.7 %
+
+       dies  good   fmax    1   2   3   4  9
+wafer
+W01     137   112  911.0  112   9   1  14  1
+W02     137   115  910.0  115   7   0   8  7
+W03     137   114  910.0  114  10   0  11  2
+W04     137   109  909.5  109  17   1   9  1
+W05     137   101  891.0  101   8  10  16  2
+W06     137   116  902.0  116  15   0   4  2
+W07     137   108  910.0  108  11   3   9  6
+W08     137    93  907.0   93  26   1  14  3
+W09     137   106  915.5  106  17   2   9  3
+W10     137   106  904.0  106  15   0  13  3
+W11     137   115  911.0  115  10   0  10  2
+W12     137   116  903.0  116   8   0  11  2
+
+site
+S3    63.0
+S1    82.9
+S2    83.8
+S4    89.6
+
+zone
+edge      73.2
+centre    84.3</pre>
+          <p>And <code>report.png</code>:</p>
+          <p><img src="../labs/p17/report_expected.png" alt="Left: bars with the yield of each wafer, W08 lowest. Middle: the yield at each place, over all wafers. Right: wafer W08, with a line of dies that fail idd across it." style="max-width:100%;height:auto" loading="lazy"></p>
+          <p>At least three different things are wrong with this lot. One has to do with the tester, one with a single wafer, and one with the process. Can you see them?</p>
+          <details><summary>Reference solution (after you have tried)</summary><pre>"""lot: what wafer test says about a lot of wafers. P17 lab, reference solution."""
+import numpy as np
+import pandas as pd
+
+
+def load(path):
+    df = pd.read_csv(path, comment="#", na_values=["-999", "OPEN"])
+    df["wafer"] = df["wafer"].str.strip().str.upper()
+    return df.drop_duplicates(["wafer", "x", "y"], keep="last").reset_index(drop=True)
+
+
+def bins(df, limits):
+    df = df.copy()
+    df["bin"] = 1
+    for lim in limits.itertuples():
+        value = df[lim.test]
+        failed = (value &lt; lim.low) | (value &gt; lim.high)        # a comparison with NaN is False
+        df.loc[failed &amp; (df["bin"] == 1), "bin"] = lim.bin
+    df.loc[df[list(limits["test"])].isna().any(axis=1), "bin"] = 9
+    return df
+
+
+def yield_by(df, key):
+    good = df["bin"] == 1
+    return (100 * good.groupby(df[key]).mean()).round(1).sort_values()
+
+
+def bin_counts(df):
+    return pd.crosstab(df["wafer"], df["bin"])
+
+
+def summary(df):
+    return df.assign(good=df["bin"] == 1).groupby("wafer").agg(dies=("x", "size"), good=("good", "sum"), fmax=("fmax", "median"))
+
+
+def zones(df, radius):
+    edge = df["x"] ** 2 + df["y"] ** 2 &gt; radius ** 2
+    return pd.Series(np.where(edge, "edge", "centre"), index=df.index)
+
+
+def wafer_map(df, wafer):
+    return df[df["wafer"] == wafer].pivot(index="y", columns="x", values="bin")</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>lot.py</code>, and a screenshot of the checker with 13 passed.</li><li>Find the three troubles. For each: which plot or table shows it, what may have caused it, and what would you tell the test floor or the fab to do?</li><li>If site S3 were as good as the others, what would the yield of the lot be? Say how you worked it out. (Why is it not enough to leave out the dies of S3 that failed?)</li><li>Wafer W05 has another trouble, which the yield hardly shows. Compare the median of each measurement, wafer by wafer, and find it.</li><li>Write a function <code>neighbours(df)</code> that counts, for each die, how many of the 8 dies around it failed. A good die with 5 or more bad neighbours is suspicious, and some companies throw it away. How many are there?</li><li>A notebook that tells the story of lot K17, with text between the plots, and that runs from the top after a restart.</li><li>Clear Arcade levels 4-3 and 4-4, and submit a screenshot.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>9. Arcade: Yield Analyst</h2>
+          <p>Two more steps up Silicon Summit.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=4-3" style="border-top-color:#be185d"><div class="py-card-top"><span class="py-num" style="color:#be185d">Level 4-3</span><span class="py-badge">Play</span></div><h4>Yield Analyst</h4><p class="py-line">four questions about a lot of wafers</p></a><a class="panel py-card" href="arcade.html?level=4-4" style="border-top-color:#be185d"><div class="py-card-top"><span class="py-num" style="color:#be185d">Level 4-4</span><span class="py-badge">Play</span></div><h4>Speed bins</h4><p class="py-line">two files, some dirt, and a price list</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=4-3">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>10. Check yourself</h2>
+          <details><summary>1. What is the difference between a Series and a DataFrame?</summary><p>A Series is one column of values with an index. A DataFrame is a table: several Series that share an index.</p></details>
+          <details><summary>2. What should you look at first, after reading a file?</summary><p><code>df.head()</code>, <code>df.shape</code>, <code>df.dtypes</code>, <code>df.describe()</code>: is it what you expected?</p></details>
+          <details><summary>3. A column of numbers has the dtype <code>object</code> (or <code>str</code>). Why?</summary><p>Something in it could not be read as a number.</p></details>
+          <details><summary>4. How do you get two columns, and why are there two pairs of brackets?</summary><p><code>df[["a", "b"]]</code>. The inner pair makes a list of names.</p></details>
+          <details><summary>5. What do <code>df.loc[2:4]</code> and <code>df.iloc[2:4]</code> give, with the usual index?</summary><p>Rows 2, 3 and 4; rows 2 and 3.</p></details>
+          <details><summary>6. How do you select the rows with idd above 50 on wafer W1?</summary><p><code>df[(df["idd"] &gt; 50) &amp; (df["wafer"] == "W1")]</code></p></details>
+          <details><summary>7. Why does <code>df[mask]["bin"] = 2</code> not work?</summary><p><code>df[mask]</code> is a new table, and that one is changed. Write <code>df.loc[mask, "bin"] = 2</code>.</p></details>
+          <details><summary>8. What is <code>NaN &lt; 50</code>? And <code>NaN &gt;= 50</code>?</summary><p>Both are False.</p></details>
+          <details><summary>9. When is <code>fillna(0)</code> wrong?</summary><p>Whenever a missing value does not mean 0, as with a current that was not measured.</p></details>
+          <details><summary>10. How do you work out the yield of each wafer, from a column <code>good</code> of True and False?</summary><p><code>df.groupby("wafer")["good"].mean()</code></p></details>
+          <details><summary>11. What is the difference between <code>size</code> and <code>count</code>?</summary><p><code>size</code> counts rows; <code>count</code> leaves out missing values.</p></details>
+          <details><summary>12. What does <code>pd.crosstab(df["wafer"], df["bin"])</code> show?</summary><p>How many dies of each bin there are on each wafer.</p></details>
+          <details><summary>13. After a merge, some rows have disappeared. Why, and what do you do?</summary><p>They had no partner in the other table. Use <code>how="left"</code>, and look for NaN.</p></details>
+          <details><summary>14. Why <code>to_csv(..., index=False)</code>?</summary><p>Otherwise the index goes into the file, as a column with no name.</p></details>
+          <details><summary>15. What should you do before you give somebody a notebook?</summary><p>Restart the kernel and run all cells, from the top.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p16-numpy-scipy-matplotlib.html"><small>← Previous</small>P16 · NumPy, SciPy and Matplotlib</a>
+            <a class="panel" href="index.html#p18" style="text-align:right"><small>Next →</small>P18 · Python on a Raspberry Pi: GPIO and sensors (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P17 · Data analysis with pandas · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/dfx.js"></script>
+</body>
+</html>

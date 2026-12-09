@@ -88,7 +88,7 @@
     // packages, and the Python that imports them in advance: the first import is slow, and should not eat up the time limit
     "var PKG = { numpy: 'import numpy', scipy: 'import scipy.stats, scipy.optimize, scipy.signal', matplotlib: \"import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot\", pandas: 'import pandas' }, have = {};",
     "function fetchFor(d) {",
-    "  var t = [d.src, d.setup, d.teardown].join('\\n'), want = Object.keys(PKG).filter(function (p) { return !have[p] && new RegExp('^[ \\\\t]*(import|from)[ \\\\t][^\\\\n]*\\\\b' + p + '\\\\b', 'm').test(t); });",
+    "  var t = [d.src, d.setup, d.teardown].join('\\n'), want = Object.keys(PKG).filter(function (p) { return !have[p] && (p === 'matplotlib' && /pandas/.test(t) && /[.](plot|hist|boxplot)[.(]/.test(t) || new RegExp('^[ \\\\t]*(import|from)[ \\\\t][^\\\\n]*\\\\b' + p + '\\\\b', 'm').test(t)); });",
     "  if (!want.length) return Promise.resolve();",
     "  postMessage({ type: 'pkg', id: d.id, names: want });",
     "  return py.loadPackage(want, { messageCallback: function () {} }).then(function () { want.forEach(function (p) { py.runPython(PKG[p]); have[p] = 1; }); });",
