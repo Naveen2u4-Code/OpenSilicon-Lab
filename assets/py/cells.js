@@ -74,10 +74,11 @@
   function showResult(box, r, opt) {
     box.innerHTML = "";
     (r.events || []).forEach(function (ev) {
+      if (ev[0] === "img") { var im = box.appendChild(el("img", "o-img")); im.alt = "The plot that the program drew"; im.src = "data:image/png;base64," + ev[1]; }
       if (ev[0] === "out" || ev[0] === "err" || ev[0] === "in") box.appendChild(el("span", "o-" + ev[0], ev[1]));
     });
     if (r.error) box.appendChild(el("span", "o-tb", (box.textContent && !/\n$/.test(box.textContent) ? "\n" : "") + r.error.text));
-    if (!box.textContent) box.appendChild(el("span", "o-none", opt && opt.empty || "(the program ran and printed nothing)"));
+    if (!box.textContent && !box.querySelector("img")) box.appendChild(el("span", "o-none", opt && opt.empty || "(the program ran and printed nothing)"));
   }
 
   // ---------- files for a cell (P11): a fresh folder before each run, and a look at it afterwards ----------
@@ -188,7 +189,8 @@
       if (!predicted) { pbox.classList.add("nudge"); setTimeout(function () { pbox.classList.remove("nudge"); }, 600); return; }
       runB.disabled = true;
       st.textContent = PyRT.state() === "ready" ? "running…" : "starting Python…";
-      PyRT.run(ed.get(), { stdin: stdin ? stdin.value : "", timeout: +root.dataset.timeout || 5000, file: root.dataset.title || "main.py", setup: before() }).then(function (r) {
+      PyRT.run(ed.get(), { stdin: stdin ? stdin.value : "", timeout: +root.dataset.timeout || 5000, file: root.dataset.title || "main.py", setup: before(),
+        onpkg: function (names) { st.textContent = "fetching " + names + ", once…"; } }).then(function (r) {
         runB.disabled = false;
         st.textContent = r.error ? (r.error.line ? "error on line " + r.error.line : r.error.type === "Timeout" ? "stopped" : "error") : "done in " + Math.max(1, Math.round(r.ms)) + " ms";
         st.className = "pyc-state " + (r.error ? "bad" : "ok");

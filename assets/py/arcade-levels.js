@@ -23,6 +23,8 @@
    kind "hunt" (World 3, P14): L.variants' labels are matched with the learner's pattern by L.after; "caught" is drawn on them.
    kind "deck" (World 3, P15): L.list names a list of commands or tests; the list L.show is drawn beside them. 3-11 and 3-12
    replace subprocess.run in L.post by machines that behave as the variant's "plant" says: (return code, stdout, stderr, seconds).
+   kind "race" and "scope" (World 4, P16): L.post builds NumPy arrays from a variant's "plant"; L.after emits ["race", ms of a
+   loop, ms of the learner] or ["scope", "x" or "clean", samples].
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -462,7 +464,29 @@ window.ARCADE = {
       after: "started = _LOG",
       checks: [{ t: "var", name: "started", values: ["['compile alu', 'simulate alu', 'compile fifo', 'simulate fifo', 'compile uart', 'compile spi', 'simulate spi', 'compile dma', 'simulate dma']", "['compile a', 'simulate a']", "['compile x', 'compile y', 'simulate y', 'compile z', 'simulate z']", "['compile p', 'simulate p', 'compile q', 'simulate q', 'compile r', 'simulate r', 'compile p2', 'simulate p2']"], why: "Those are the machines that you started, in order. Compile each test once, and simulate it only if that worked." },
         { t: "json", name: "report.json", values: [{"passed": 2, "failed": ["fifo", "uart", "dma"], "coverage": 86.8}, {"passed": 1, "failed": [], "coverage": 100}, {"passed": 0, "failed": ["x", "y", "z"], "coverage": 0}, {"passed": 3, "failed": ["p2"], "coverage": 50}] }],
-      hint: "Write a function run(name) that returns the coverage as a float, or None for a failure. p = subprocess.run([\"compile\", name], capture_output=True, text=True); if p.returncode: return None. In try: the same with simulate and timeout=30; except subprocess.TimeoutExpired: return None. Then m = re.search(r\"^RESULT PASS coverage=([\\d.]+)%\", p.stdout, re.M), and return float(m[1]) if m and p.returncode == 0 else None. Collect {name: run(name)} in a dictionary, and make the report from that. Mind: a coverage of 0 is not None." }
+      hint: "Write a function run(name) that returns the coverage as a float, or None for a failure. p = subprocess.run([\"compile\", name], capture_output=True, text=True); if p.returncode: return None. In try: the same with simulate and timeout=30; except subprocess.TimeoutExpired: return None. Then m = re.search(r\"^RESULT PASS coverage=([\\d.]+)%\", p.stdout, re.M), and return float(m[1]) if m and p.returncode == 0 else None. Collect {name: run(name)} in a dictionary, and make the report from that. Mind: a coverage of 0 is not None." },
+
+    { id: "4-1", world: 4, lesson: 16, title: "Vector Sprint", kind: "race", show: "", cap: "100 000 samples, timed on your computer",
+      brief: "Silicon Summit. The path to the top begins with a race. A chip's supply has been sampled: <code>v</code> is a NumPy array of voltages, in V, and <code>i</code> an array of currents, in mA, at the same moments, <code>dt</code> ns apart. The power at each moment is <code>v</code> times <code>i</code>, in mW. Work out <code>energy</code>, the sum of all the powers times <code>dt</code>; <code>peak</code>, the largest power; and <code>busy</code>, the number of samples at which the power is more than half of the peak. <b>No loops</b>, no comprehensions, and none of Python's own <code>sum()</code> and <code>max()</code>: let the arrays do it.",
+      variants: [{"plant": "(100000, 0.013, 0.0007)", "dt": "0.5"}, {"plant": "(1000, 0.2, 0.01)", "dt": "2.0"}, {"plant": "(37, 0.5, 0.3)", "dt": "0.25"}, {"plant": "(50001, 0.001, 0.02)", "dt": "1.5"}],
+      start: "import numpy as np\n# v, i and dt are already set.\n",
+      par: 6, post: "import numpy as _np, time as _tm\n_k = _np.arange(plant[0])\nv = 1.8 - 0.05 * _np.abs(_np.sin(plant[1] * _k))\ni = 4.0 * (1.1 + _np.sin(plant[2] * _k)) ** 3\n_v, _i = v.copy(), i.copy()\ndel plant\n_T0 = _tm.perf_counter()",
+      after: "_ms = 1000 * (_tm.perf_counter() - _T0)\nfor _n in ('energy', 'peak', 'busy'):\n    _x = globals().get(_n)\n    if isinstance(_x, (_np.generic, _np.ndarray)) and _x.size == 1: globals()[_n] = _x.item()\ndef _loop():\n    e = top = b = 0\n    for k in range(len(_v)):\n        p = _v[k] * _i[k]\n        e += p\n        if p > top: top = p\n    for k in range(len(_v)):\n        if _v[k] * _i[k] > top / 2: b += 1\n    return e, top, b\n_T0 = _tm.perf_counter()\n_loop()\n_emit('race', 1000 * (_tm.perf_counter() - _T0), _ms)",
+      checks: [{ t: "nosrc", re: "(^|\\n)[^#\\n]*(\\b(for|while|map)\\b|(^|[^.\\w])(sum|max)\\()", msg: "No loops, and none of Python's own sum() and max(). An array has methods: p.sum(), p.max()." },
+        { t: "var", name: "energy", values: [1057397.5764477449, 52404.691149278806, 219.55513502507122, 1581737.3358720979] },
+        { t: "var", name: "peak", values: [66.67654634843242, 66.6496719280127, 65.76392607608784, 66.53392083098763] },
+        { t: "var", name: "busy", values: [30473, 385, 13, 15244], why: "Count the samples at which the power is more than peak / 2." }],
+      hint: "p = v * i multiplies the arrays element by element. Then p.sum() * dt and p.max(). p > peak / 2 is an array of True and False, and True counts as 1: take its sum()." },
+
+    { id: "4-2", world: 4, lesson: 16, title: "Hum hunter", kind: "scope", show: "", cap: "the first 200 samples",
+      brief: "Something hums on the mountain, and it drowns the signal. <code>x</code> is an array of samples, taken <code>fs</code> times a second. One sine wave in it, the hum, is stronger than anything else. Find its frequency, <code>hum</code>, in Hz, with an FFT; do not mistake the mean of the signal (frequency 0) for it. Then make <code>clean</code>, the same signal <b>without</b> the hum: set that one value of the spectrum to 0, and go back with <code>np.fft.irfft</code>. The number of samples may be odd, so tell <code>irfft</code> how many you want.",
+      variants: [{"plant": "(400, 50, 1.2, [(3, 0.6), (9, 0.3)], 1.0, 8000)"}, {"plant": "(1000, 7, 0.9, [(20, 0.5)], 2.0, 48000)"}, {"plant": "(401, 33, 1.5, [(2, 0.4), (5, 0.2)], 1.0, 1203)"}, {"plant": "(240, 119, 1.0, [(1, 0.8)], 0.0, 960)"}],
+      start: "import numpy as np\n# x and fs are already set.\n",
+      par: 8, post: "import numpy as _np\n_n, _b, _a, _s, _o, _f = plant\ndel plant\nfs = _f\n_t = 2 * _np.pi * _np.arange(_n) / _n\n_good = _o + sum(_q * _np.sin(_k * _t) for _k, _q in _s)\nx = _good + _a * _np.sin(_b * _t + 0.5)\n_emit('scope', 'x', [round(float(_y), 3) for _y in x[:200]])",
+      after: "def _q2():\n    c = globals().get('clean')\n    if c is None: return 'missing: make an array called clean'\n    try: c = _np.asarray(c, dtype=complex)\n    except Exception: return 'not an array of numbers'\n    if c.shape != _good.shape: return f'an array of shape {c.shape} instead of {_good.shape}'\n    if _np.abs(c.imag).max() > 1e-9: return 'full of complex numbers'\n    _emit('scope', 'clean', [round(float(y), 3) for y in c.real[:200]])\n    d = _np.abs(c.real - _good).max()\n    return 'clean' if d < 1e-6 else f'wrong by up to {d:.3g}'\nquality = _q2()\n_x = globals().get('hum')\nif isinstance(_x, (_np.generic, _np.ndarray)) and _x.size == 1: hum = _x.item()",
+      checks: [{ t: "var", name: "hum", values: [1000.0, 336.0, 99.0, 476.0], why: "That is the frequency of the strongest sine wave, in Hz." },
+        { t: "var", name: "quality", values: ["clean"], why: "This is how your array clean compares with the signal without the hum." }],
+      hint: "X = np.fft.rfft(x). k = np.argmax(np.abs(X[1:])) + 1 skips frequency 0. hum = np.fft.rfftfreq(len(x), 1 / fs)[k]. Then X[k] = 0 and clean = np.fft.irfft(X, len(x))." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel

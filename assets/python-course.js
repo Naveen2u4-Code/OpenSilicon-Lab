@@ -84,7 +84,7 @@ window.PYCOURSE = {
       id: "adv", title: "Advanced Python for engineers", world: 4,
       blurb: "Numbers, matrices and data analysis, Python on real hardware, tested and fast code, verification with Python, and a final project.",
       lessons: [
-        { n: 16, title: "NumPy, SciPy and Matplotlib", page: null,
+        { n: 16, title: "NumPy, SciPy and Matplotlib", page: "python/p16-numpy-scipy-matplotlib.html",
           topics: ["Arrays, dtypes and random matrices", "Matrix add, subtract, multiply (@)", "Solving linear equations: inv() and solve()", "Vectorising a loop", "Plotting waveforms and data read from a file", "Histograms", "Curve fitting with polyfit", "scipy.stats: do two data sets have the same mean?", "FFT of a sampled signal"],
           lab: "Solve the node voltages of a resistor network with matrices; fit a line through measured delay against load; plot an ngspice transient and measure its rise time",
           arcade: "Vector Sprint: replace slow loops with array maths" },

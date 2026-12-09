@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P16 · NumPy, SciPy and Matplotlib · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P16 of Python for chip engineers: NumPy arrays, masks, broadcasting, vectorising loops, matrices and linear equations, Matplotlib plots and histograms, curve fitting, t-tests with scipy.stats and the FFT. Runnable code with plots in the browser, an array explorer, a lab on circuits and waveforms, and Arcade levels 4-1 and 4-2.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p16-numpy-scipy-matplotlib.html" class="active">P16</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P16 NumPy, SciPy and Matplotlib</div>
+      <h1>P16 · NumPy, SciPy and Matplotlib</h1>
+      <p class="lede">Engineers work with numbers by the thousand: waveforms, measurements, matrices. Three packages make Python good at it. <b>NumPy</b> has arrays, which are fast and need no loops. <b>Matplotlib</b> draws plots. <b>SciPy</b> has the mathematics: fitting, statistics and much else. In this lesson you solve a circuit, draw a waveform, fit a line through measurements, and find the frequencies in a signal.</p>
+      <div class="tagline">
+        <span>Phase 4 · Advanced</span><span>17 runnable examples</span><span>Plots in the browser</span><span>Array explorer</span><span>Lab with a checker</span><span>Arcade levels 4-1 and 4-2</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#arrays">Arrays</a></li>
+          <li><a href="#pick">Picking and adding up</a></li>
+          <li><a href="#vec">Vectorising a loop</a></li>
+          <li><a href="#linalg">Matrices and equations</a></li>
+          <li><a href="#plot">Plotting</a></li>
+          <li><a href="#fit">Data from files, and curve fitting</a></li>
+          <li><a href="#stats">Do two sets of data differ?</a></li>
+          <li><a href="#fft">The FFT</a></li>
+          <li><a href="#lab">Lab: circuits and waveforms</a></li>
+          <li><a href="#arcade">Arcade: Silicon Summit</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="arrays">
+          <h2>1. Arrays</h2>
+          <p>A simulator writes 100 000 voltages. In a list, each is a separate Python object, and adding two lists of them takes a loop. A NumPy <b>array</b> keeps the numbers side by side in memory, all of one type, and works on all of them at once, in fast compiled code.</p>
+          <p>By custom, NumPy is imported as <code>np</code>. (The first time you run a box in this lesson, the browser fetches NumPy. That takes a few seconds.)</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+v = np.array([1.0, 2.0, 3.3, 5.0])      # volts
+r = np.array([100, 220, 330, 1000])     # ohms
+
+print(v * 2)
+print(v / r)            # element by element
+print(v + r[0])
+print(v.mean(), v.max())</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;[2, 4] and [2 4]&quot;, &quot;[1, 2, 1, 2] and [2 4]&quot;, &quot;[1, 2, 1, 2] and [1 2 1 2]&quot;]" data-answer="1" data-q="Predict first: the first is a list, the second an array."><textarea>import numpy as np
+
+print([1, 2] * 2, "and", np.array([1, 2]) * 2)</textarea></div>
+          <h3>Making arrays</h3>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+print(np.zeros(4))
+print(np.ones((2, 3)))              # 2 rows, 3 columns
+print(np.arange(0, 1, 0.25))        # start, stop (left out), step
+print(np.linspace(0, 1, 5))         # start, stop (included), how many
+
+rng = np.random.default_rng(16)     # a source of random numbers; 16 is the seed
+print(rng.integers(0, 10, (2, 5)))  # a random matrix of whole numbers from 0 to 9
+print(rng.normal(1.8, 0.02, 3))     # three supplies: mean 1.8, standard deviation 0.02</textarea></div>
+          <p>Give the generator a seed, and it produces the same numbers each time, so that you can repeat an experiment. Leave the seed out, and they are different each time.</p>
+          <h3>Shape and dtype</h3>
+          <p>Every array has a <b>shape</b>, a tuple with its size in each direction, and a <b>dtype</b>, the type of its numbers: usually <code>float64</code> or <code>int64</code>. (In this browser, whole numbers are <code>int32</code>, because Python runs here as a 32-bit program.)</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+m = np.array([[1, 2, 3], [4, 5, 6]])
+print(m.shape, m.dtype, m.size)
+print(m.reshape(3, 2))          # the same six numbers in another shape
+print((m / 2).dtype)
+
+code = np.array([250, 5], dtype=np.uint8)     # 8 bits, no sign
+print(code + np.array([10, 10], dtype=np.uint8))</textarea></div>
+          <div class="callout warn"><b>250 + 10 is 4?</b> Python's own integers grow as they need to. NumPy's have a fixed number of bits and wrap round, like a register, with no warning. Use a small dtype only if you mean it. And an array of integers stays one: <code>a[0] = 2.7</code> stores a 2.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pick">
+          <h2>2. Picking and adding up</h2>
+          <p>Slices work as they do with lists (P06), but in two directions: <code>A[row, column]</code>. Better still, you can pick with a <b>mask</b>, an array of <code>True</code> and <code>False</code>:</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+delay = np.array([41, 55, 38, 62, 47, 58])      # ps
+slow = delay &gt; 50
+print(slow)
+print(delay[slow])              # those for which the mask is True
+print(slow.sum(), "are slow")   # True counts as 1
+print(np.flatnonzero(slow))     # where they are
+print(np.where(slow, 50, delay))     # 50 where slow, otherwise delay
+print(delay[(delay &gt; 40) &amp; (delay &lt; 60)])</textarea></div>
+          <p>To combine masks, write <code>&amp;</code> (and), <code>|</code> (or) and <code>~</code> (not), with brackets round each comparison. The words <code>and</code> and <code>or</code> do not work on arrays: try it, and read the error.</p>
+          <h3>Try it on a matrix</h3>
+          <p>Press the buttons, then type expressions of your own. <code>A</code> has 4 rows and 6 columns, <code>r</code> is a row of 6, and <code>c</code> is a column of 4.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Array explorer</h3><span class="live">LIVE</span></div>
+            <div class="py-arr"></div>
+          </div>
+          <ul><li><b>axis</b> is the direction that <b>disappears</b>. <code>A.sum(axis=0)</code> adds up the rows, and leaves one number for each column.</li><li><b>Broadcasting:</b> when the shapes differ, NumPy compares them from the right. Two sizes agree if they are equal or if one of them is 1, and that one is then repeated. So (4, 6) goes with (6,) and with (4, 1), but not with (4,), which is why <code>A + A[:, 0]</code> fails.</li></ul>
+          <div class="callout warn"><b>A slice is a window, not a copy.</b> After <code>part = a[2:5]</code>, the assignment <code>part[0] = 99</code> changes <code>a</code> too. (With lists it does not.) Write <code>a[2:5].copy()</code> if you want a copy.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="vec">
+          <h2>3. Vectorising a loop</h2>
+          <p>To <b>vectorise</b> a loop is to rewrite it as operations on whole arrays. Here is the energy of a supply pulse, both ways:</p>
+          <div class="pyc" data-title="main.py"><textarea>import time
+import numpy as np
+
+t = np.linspace(0, 1e-6, 200_000)
+i = 0.01 * np.exp(-t / 2e-7)          # a current that dies away; np.exp works on arrays
+
+start = time.perf_counter()
+total = 0
+for k in range(len(i)):
+    total += 1.8 * i[k]
+loop = time.perf_counter() - start
+
+start = time.perf_counter()
+total2 = (1.8 * i).sum()
+array = time.perf_counter() - start
+
+dt = t[1] - t[0]
+print(f"{total * dt:.4e} J and {total2 * dt:.4e} J")
+print(f"loop {loop * 1000:.1f} ms, array {array * 1000:.2f} ms: {loop / array:.0f} times as fast")</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Instead of a loop that...</th><th>write</th></tr>
+            <tr><td>calculates each element</td><td><code>y = 2 * x + 1</code>, <code>np.sin(x)</code></td></tr>
+            <tr><td>adds up, or finds the largest</td><td><code>x.sum()</code>, <code>x.max()</code>; <code>x.argmax()</code> says <b>where</b> it is</td></tr>
+            <tr><td>counts, or filters</td><td><code>(x &gt; 5).sum()</code>, <code>x[x &gt; 5]</code></td></tr>
+            <tr><td>has an <code>if</code> in it</td><td><code>np.where(x &gt; 5, a, b)</code></td></tr>
+            <tr><td>compares neighbours</td><td><code>x[1:] - x[:-1]</code>, which is also <code>np.diff(x)</code></td></tr>
+            <tr><td>keeps a running total</td><td><code>np.cumsum(x)</code></td></tr>
+          </table></div>
+          <p>The line about neighbours is worth a closer look, since it finds the edges of a clock. <code>x[:-1]</code> is every sample but the last, and <code>x[1:]</code> is every sample but the first, so the pair is "now" and "next":</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+clk = np.array([0, 0, 1, 1, 0, 0, 1, 1, 1, 0])
+now, later = clk[:-1], clk[1:]
+print("rises after samples", np.flatnonzero((now == 0) &amp; (later == 1)))
+print("falls after samples", np.flatnonzero((now == 1) &amp; (later == 0)))</textarea></div>
+          <p>Not every loop can be vectorised. If each step needs the result of the one before, as in a filter with feedback, a loop may be the honest answer. P20 shows how to make that fast too.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="linalg">
+          <h2>4. Matrices and equations</h2>
+          <p>In P06 you added and multiplied matrices with nested loops. Now each takes one character. Mind which: <code>*</code> multiplies element by element, and <code>@</code> is the <b>matrix product</b>.</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+A = np.array([[1, 2], [3, 4]])
+B = np.array([[0, 1], [1, 0]])
+print(A + B, A - B, A * B, A @ B, A.T, sep="\n\n")</textarea></div>
+          <h3>Solving equations</h3>
+          <p>Most of circuit simulation is linear equations: SPICE solves a set of them at every time step. Take this network:</p>
+<pre class="mini">  1 mA --&gt; (1) ---[ 1k ]--- (2)
+            |                |
+          [ 2k ]           [ 3k ]
+            |                |
+           gnd              gnd</pre>
+          <p>Kirchhoff's current law says that the currents out of each node add up to what is pushed in. In milliamperes, volts and kilohms:</p>
+<pre class="mini">node 1:   v1/2 + (v1 - v2)/1 = 1      so     1.5 v1 - 1     v2 = 1
+node 2:   v2/3 + (v2 - v1)/1 = 0            -1   v1 + 1.333 v2 = 0</pre>
+          <p>The numbers on the left make a matrix <code>G</code>, of <b>conductances</b>; those on the right make a vector <code>I</code>. We want <code>v</code> such that <code>G @ v</code> equals <code>I</code>:</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+
+G = np.array([[1/2 + 1/1, -1/1],
+              [-1/1,      1/3 + 1/1]])
+I = np.array([1.0, 0.0])
+
+v = np.linalg.solve(G, I)
+print("voltages:", v)
+print("check:   ", G @ v)
+print("the same:", np.linalg.inv(G) @ I)</textarea></div>
+          <p>Use <code>solve</code> rather than <code>inv</code>: it is faster, and more exact for big matrices. If the equations have no single answer (say, a node that is connected to nothing), you get a <code>LinAlgError: Singular matrix</code>.</p>
+          <p>Notice the pattern in <code>G</code>: on the diagonal, the sum of the conductances at that node; elsewhere, minus the conductance between the two. So a program can build <code>G</code> from a list of resistors, which you will do in the lab.</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;True True&quot;, &quot;False True&quot;, &quot;False False&quot;]" data-answer="1" data-q="Predict first: floats are not exact (P02)."><textarea>import numpy as np
+
+print(0.1 + 0.2 == 0.3, np.allclose(0.1 + 0.2, 0.3))</textarea></div>
+          <p>Compare arrays of floats with <code>np.allclose</code>, and not with <code>==</code>.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="plot">
+          <h2>5. Plotting with Matplotlib</h2>
+          <p>Ask for a figure and its axes, draw on the axes, and label them:</p>
+          <div class="pyc" data-title="main.py"><textarea>import matplotlib.pyplot as plt
+import numpy as np
+
+t = np.linspace(0, 5, 200)                 # ns
+out = 1.8 * (1 - np.exp(-t / 0.8))
+
+fig, ax = plt.subplots(figsize=(7, 3.5), layout="constrained")
+ax.plot(t, np.where(t &gt; 0, 1.8, 0), "--", label="in")
+ax.plot(t, out, label="out")
+ax.axhline(0.9, color="grey", linewidth=0.7)
+ax.set(xlabel="time (ns)", ylabel="voltage (V)", title="RC step response")
+ax.legend()
+plt.show()</textarea></div>
+          <p><code>layout="constrained"</code> makes room for the labels. <p>In your own scripts, <code>plt.show()</code> opens a window, and <code>fig.savefig("step.png", dpi=150)</code> writes a file. Save <b>before</b> you show. On a server without a screen, only save.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Call</th><th>For</th></tr>
+            <tr><td><code>ax.plot(x, y)</code></td><td>a line: waveforms, sweeps</td></tr>
+            <tr><td><code>ax.plot(x, y, "o")</code>, <code>ax.scatter(x, y)</code></td><td>dots: measurements</td></tr>
+            <tr><td><code>ax.step(x, y, where="post")</code></td><td>digital signals</td></tr>
+            <tr><td><code>ax.bar(names, values)</code></td><td>one bar for each thing</td></tr>
+            <tr><td><code>ax.hist(x, bins=30)</code></td><td>a histogram: how values are spread</td></tr>
+            <tr><td><code>ax.semilogx</code>, <code>ax.semilogy</code>, <code>ax.loglog</code></td><td>logarithmic axes: gain against frequency, leakage</td></tr>
+            <tr><td><code>ax.imshow(A)</code></td><td>a matrix as colours: a wafer map</td></tr>
+            <tr><td><code>plt.subplots(2, 1, sharex=True)</code></td><td>two plots, one above the other, with one time axis</td></tr>
+          </table></div>
+          <h3>Histograms</h3>
+          <p>In P04 you drew a histogram with rows of asterisks. Here are the threshold voltages of 2000 transistors:</p>
+          <div class="pyc" data-title="main.py"><textarea>import matplotlib.pyplot as plt
+import numpy as np
+
+rng = np.random.default_rng(1)
+vth = rng.normal(0.45, 0.015, 2000)
+
+fig, ax = plt.subplots(figsize=(7, 3.2), layout="constrained")
+ax.hist(vth * 1000, bins=40)
+ax.axvline(vth.mean() * 1000, color="black")
+ax.set(xlabel="threshold voltage (mV)", ylabel="transistors",
+       title=f"mean {vth.mean() * 1000:.1f} mV, standard deviation {vth.std() * 1000:.1f} mV")
+plt.show()</textarea></div>
+          <p>Try <code>bins=5</code> and <code>bins=500</code>. Too few hide the shape, and too many show only chance.</p>
+          <div class="callout tip"><b>Three rules for a plot.</b> Both axes have a name and a unit. Two or more lines have a legend. And never give one plot two different y axes: draw two plots.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fit">
+          <h2>6. Data from files, and curve fitting</h2>
+          <p><code>np.loadtxt</code> reads a table of numbers. <code>skiprows=1</code> skips the heading, <code>delimiter=","</code> is for CSV, and <code>unpack=True</code> gives one array for each column. The file below is real: the delay of an inverter with eight different loads, simulated with ngspice.</p>
+          <p><code>np.polyfit(x, y, 1)</code> then finds the straight line that comes closest to the points, in the sense of least squares:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;delays.csv&quot;: &quot;load_fF,tphl_ps,tplh_ps\n5,13.78,16.93\n10,18.61,22.73\n20,25.33,31.17\n30,30.81,39.26\n40,36.19,47.31\n60,46.92,63.37\n80,57.60,79.41\n100,68.28,95.45\n&quot;}"><textarea>import matplotlib.pyplot as plt
+import numpy as np
+
+load, fall, rise = np.loadtxt("delays.csv", delimiter=",", skiprows=1, unpack=True)
+
+slope, base = np.polyfit(load, rise, 1)
+print(f"delay = {slope:.3f} ps/fF x load + {base:.1f} ps")
+print("errors (ps):", np.round(rise - (slope * load + base), 1))
+
+fig, ax = plt.subplots(figsize=(7, 3.5), layout="constrained")
+ax.plot(load, rise, "o", label="ngspice")
+ax.plot(load, slope * load + base, label="straight line")
+ax.set(xlabel="load (fF)", ylabel="rising delay (ps)")
+ax.legend()
+plt.show()</textarea></div>
+          <p>That slope is the "drive resistance" of a cell, in a sense: 1 ps per fF is 1 kΩ. Look at the errors, too. They are not random: negative at both ends, and positive in between. The points lie on a gentle curve. So a straight line is not quite the truth, and that is why a Liberty file (P14) holds tables instead.</p>
+          <p>The last argument is the degree: 2 fits a parabola. <b>Do not be tempted by 7.</b> A polynomial of degree 7 goes through all 8 points exactly, and does as it likes between and beyond them. For a curve that is not a polynomial, there is <code>scipy.optimize.curve_fit</code>:</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+from scipy.optimize import curve_fit
+
+def charge(t, vdd, tau):
+    return vdd * (1 - np.exp(-t / tau))
+
+rng = np.random.default_rng(3)
+t = np.linspace(0, 10, 50)
+measured = charge(t, 1.8, 2.5) + rng.normal(0, 0.03, 50)      # with noise
+
+(vdd, tau), cov = curve_fit(charge, t, measured, p0=[1, 1])   # p0: where to begin
+print(f"vdd = {vdd:.3f} V, tau = {tau:.3f} ns, give or take {np.sqrt(cov[1, 1]):.3f}")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="stats">
+          <h2>7. Do two sets of data differ?</h2>
+          <p>Ten chips from the old process have a mean delay of 50.4 ps, and ten from the new one 49.1 ps. Is the new process faster, or were those ten chips lucky? <code>scipy.stats</code> can tell you how likely luck is:</p>
+          <div class="pyc" data-title="main.py"><textarea>import numpy as np
+from scipy import stats
+
+old = np.array([50.1, 52.3, 49.0, 51.2, 48.8, 50.9, 53.0, 49.5, 50.2, 49.0])
+new = np.array([49.2, 48.1, 50.3, 47.9, 49.8, 48.5, 51.0, 48.2, 49.6, 48.4])
+
+print(f"means {old.mean():.2f} and {new.mean():.2f}")
+result = stats.ttest_ind(old, new, equal_var=False)
+print(f"p = {result.pvalue:.3f}")</textarea></div>
+          <p>The <b>p-value</b> answers this question: "<b>if</b> the two processes had the same mean, how often would samples like these differ by at least so much?" Here, about 3 times in 100. By custom, less than 0.05 counts as evidence of a real difference. (<code>equal_var=False</code> is Welch's version of the test, which does not assume that both sets are equally spread.)</p>
+          <ul><li>A small p does not mean a <b>big</b> difference. With a million chips, 0.01 ps is "significant", and useless.</li><li>A large p does not prove that the means are equal. Perhaps you measured too few chips.</li><li>Test 20 things for which there is no difference at all, and one will probably have p &lt; 0.05. Decide what to test <b>before</b> you look.</li></ul>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;never&quot;, &quot;about 50 times&quot;, &quot;about 500 times&quot;]" data-answer="1" data-q="Predict first: both sets come from the same source, and we do this 1000 times. How often is p less than 0.05?"><textarea>import numpy as np
+from scipy import stats
+
+rng = np.random.default_rng(9)
+a = rng.normal(50, 1, (1000, 10))       # 1000 experiments with 10 chips each
+b = rng.normal(50, 1, (1000, 10))
+p = stats.ttest_ind(a, b, axis=1, equal_var=False).pvalue
+print((p &lt; 0.05).sum())</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="fft">
+          <h2>8. The FFT: which frequencies are in it?</h2>
+          <p>Any sampled signal is a sum of sine waves. The <b>fast Fourier transform</b> finds out which. Designers of data converters look at little else.</p>
+          <div class="pyc" data-title="main.py"><textarea>import matplotlib.pyplot as plt
+import numpy as np
+
+fs = 1000                        # samples a second
+t = np.arange(500) / fs          # half a second
+rng = np.random.default_rng(5)
+x = 1.0 * np.sin(2 * np.pi * 50 * t) + 0.4 * np.sin(2 * np.pi * 120 * t) + rng.normal(0, 0.5, 500)
+
+size = np.abs(np.fft.rfft(x)) * 2 / len(x)      # amplitudes
+f = np.fft.rfftfreq(len(x), 1 / fs)             # their frequencies
+
+fig, (a, b) = plt.subplots(2, 1, figsize=(7, 5.5))
+a.plot(t[:100], x[:100])
+a.set(xlabel="time (s)", ylabel="signal (V)")
+b.plot(f, size)
+b.set(xlabel="frequency (Hz)", ylabel="amplitude (V)")
+fig.tight_layout()
+plt.show()
+print("strongest:", f[np.argmax(size)], "Hz")</textarea></div>
+          <p>You would hardly find two sines in the upper plot. In the lower one they stand there, at 50 and 120 Hz, with their amplitudes.</p>
+          <ul><li><code>rfft</code> gives complex numbers; <code>np.abs</code> gives their size. The factor <code>2 / len(x)</code> turns that into an amplitude.</li><li>The first value belongs to frequency 0: it is the mean of the signal (there, the factor is <code>1 / len(x)</code>).</li><li>Frequencies go up to <b>fs / 2</b>, the Nyquist frequency. Anything faster shows up in the wrong place, which is called <b>aliasing</b>. Change the 120 to 880 and look.</li><li>The steps between frequencies are <code>fs / len(x)</code>, here 2 Hz. Try a sine of 51 Hz: it falls between two steps, and leaks into the neighbours.</li></ul>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>9. Lab: circuits and waveforms</h2>
+          <p>In part 1 you write a small circuit solver, for any network of resistors. Part 2 is a set of measurements on real data: a transient that ngspice simulated, and the inverter delays from section 6. The last file, <code>plots.py</code>, is finished; it draws what your functions work out.</p>
+          <p>You need NumPy, SciPy and Matplotlib, in a virtual environment (P15). You do not need ngspice, because its results are included.</p>
+          <p><b>Files</b> (<a href="../labs/p16/p16_lab.zip" download>download as a zip</a>, which has <code>inverter.dat</code> too):</p>
+          <div class="tabs" data-group="p16lab" role="tablist"><button type="button" data-tab="t0" role="tab">network.py</button><button type="button" data-tab="t1" role="tab">waves.py</button><button type="button" data-tab="t2" role="tab">plots.py</button><button type="button" data-tab="t3" role="tab">inverter.spice</button><button type="button" data-tab="t4" role="tab">delays.csv</button><button type="button" data-tab="t5" role="tab">check_p16.py</button></div>
+<div class="tabpanel" data-group="p16lab" data-tab="t0"><pre data-copy>"""network: the node voltages of a resistor network, by solving linear equations. P16 lab, part 1.
+
+A network has nodes 0, 1, ... n. Node 0 is ground. A resistor is a tuple (node, node, ohms).
+Check:  python3 check_p16.py
+"""
+import numpy as np
+
+
+def conductance(n, resistors):
+    """The conductance matrix, an array of n + 1 rows and n + 1 columns. Begin with zeros. A resistor of r ohms between
+    nodes a and b adds 1/r at [a, a] and at [b, b], and takes away 1/r at [a, b] and at [b, a]. Two resistors may join
+    the same two nodes."""
+    return np.zeros((n + 1, n + 1))   # TODO: a loop over the resistors is fine here
+
+
+def solve(n, resistors, currents):
+    """The node voltages, an array of n + 1 numbers, of which the first is 0. currents is a dictionary: currents[2] is the
+    current, in amperes, that a source pushes into node 2. (Ground takes care of itself: leave its row and column out
+    of the equations.)"""
+    return np.zeros(n + 1)   # TODO: np.linalg.solve with G[1:, 1:] and I[1:]
+
+
+def resistance(n, resistors, a, b):
+    """The resistance of the whole network between nodes a and b, as a float. Push 1 A into a, take 1 A out of b, and
+    look at the voltage between them. Either may be ground."""
+    return 0.0   # TODO
+
+
+def power(resistors, v):
+    """An array with the power, in watts, that each resistor turns into heat when the node voltages are v. No loop:
+    make an array of the resistors, and take its columns. (Indices must be integers: use .astype(int).)"""
+    return np.zeros(len(resistors))   # TODO</pre></div>
+<div class="tabpanel" data-group="p16lab" data-tab="t1"><pre data-copy>"""waves: measurements on waveforms and data, without loops. P16 lab, part 2.
+
+inverter.dat is what ngspice wrote for inverter.spice; delays.csv is the delay of the same inverter with eight loads.
+Check:  python3 check_p16.py
+"""
+import numpy as np
+from scipy import stats
+
+
+def load(path):
+    """Read a file that ngspice wrote with wrdata. The first line has the names of the columns: skip it. Return one
+    array for each column, so that you can write:   t, vin, vout = load("inverter.dat")"""
+    return np.zeros((3, 2))   # TODO: np.loadtxt
+
+
+def crossings(t, v, level, rising=True):
+    """An array of the times at which v crosses a level on the way up (or on the way down, if rising is False).
+
+    v goes up through the level between samples k and k + 1 if v[k] &lt; level and v[k + 1] &gt;= level. (On the way down, it
+    is the other way about: v[k] &gt;= level and v[k + 1] &lt; level.) The crossing itself lies between those two samples:
+    work out where a straight line from one to the other passes the level. No loop."""
+    return np.array([])   # TODO: compare v[:-1] with v[1:]; np.flatnonzero(mask) gives the places where a mask is True
+
+
+def rise_time(t, v, vdd):
+    """The time from the first upward crossing of 10 % of vdd to the first upward crossing of 90 % after it, as a float."""
+    return 0.0   # TODO
+
+
+def delay_fit(load, delay):
+    """Fit a straight line, delay = slope * load + base, and return (slope, base) as floats."""
+    return 0.0, 0.0   # TODO: np.polyfit
+
+
+def main_tone(x, fs):
+    """The frequency and the amplitude of the strongest sine wave in the samples x, taken fs times a second. Ignore the
+    mean (the first value that rfft gives). A sine of amplitude A gives A * len(x) / 2 in the spectrum."""
+    return 0.0, 0.0   # TODO: np.fft.rfft, np.fft.rfftfreq and np.argmax
+
+
+def differ(a, b, alpha=0.05):
+    """True if the means of two sets of measurements differ by more than chance would explain: if the p-value of Welch's
+    t-test (ttest_ind with equal_var=False) is less than alpha. Return a bool."""
+    return False   # TODO</pre></div>
+<div class="tabpanel" data-group="p16lab" data-tab="t2"><pre data-copy>"""plots: draws what waves.py and network.py work out, in plots.png. Finished: nothing to change."""
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")           # draw into a file; no window is needed
+import matplotlib.pyplot as plt
+import numpy as np
+
+from network import resistance, solve
+from waves import crossings, delay_fit, load, rise_time
+
+HERE = Path(__file__).resolve().parent
+DATA = HERE if (HERE / "inverter.dat").exists() else HERE.parent       # the solution folder has no data of its own
+VDD = 1.8
+
+t, vin, vout = load(DATA / "inverter.dat")
+cap, tphl, tplh = np.loadtxt(DATA / "delays.csv", delimiter=",", skiprows=1, unpack=True)
+
+fall = crossings(t, vout, VDD / 2, rising=False)[0] - crossings(t, vin, VDD / 2)[0]
+rise = crossings(t, vout, VDD / 2)[0] - crossings(t, vin, VDD / 2, rising=False)[0]
+print(f"inverter: tpHL {fall * 1e12:.2f} ps, tpLH {rise * 1e12:.2f} ps, rise time {rise_time(t, vout, VDD) * 1e12:.2f} ps")
+
+fig, (a, b) = plt.subplots(1, 2, figsize=(11, 4))
+a.plot(t * 1e12, vin, "--", label="in")
+a.plot(t * 1e12, vout, label="out")
+a.axhline(VDD / 2, color="grey", linewidth=0.7)
+a.set(xlabel="time (ps)", ylabel="voltage (V)", title="Inverter, 40 fF load")
+a.legend()
+
+for name, delay in (("tpHL", tphl), ("tpLH", tplh)):
+    slope, base = delay_fit(cap, delay)
+    print(f"{name} = {slope:.3f} ps/fF x load + {base:.2f} ps")
+    dots = b.plot(cap, delay, "o", label=name)[0]
+    x = np.array([0, cap.max()])
+    b.plot(x, slope * x + base, color=dots.get_color(), linewidth=1)
+b.set(xlabel="load (fF)", ylabel="delay (ps)", title="Delay against load")
+b.legend()
+fig.tight_layout()
+fig.savefig(HERE / "plots.png", dpi=120)
+
+# an R-2R ladder: the heart of a 4-bit digital-to-analogue converter. Nodes 1 to 4, LSB to MSB; ground is 0.
+R = 10e3
+ladder = [(1, 0, 2 * R), (1, 2, R), (2, 3, R), (3, 4, R)] + [(k, 0, 2 * R) for k in (1, 2, 3, 4)]
+print(f"R-2R ladder: {resistance(4, ladder, 4, 0):.0f} ohms to ground at the output")
+for k in (4, 3, 2, 1):          # a bit that is 1 connects its 2R to VDD: the same as VDD / 2R pushed into the node
+    print(f"  bit {k - 1} alone gives {solve(4, ladder, {k: VDD / (2 * R)})[4]:.4f} V")</pre></div>
+<div class="tabpanel" data-group="p16lab" data-tab="t3"><pre data-copy>* A CMOS inverter that drives a load of 40 fF
+.model nm nmos (level=1 vto=0.45 kp=300u lambda=0.1 cgso=0.3n cgdo=0.3n tox=4n)
+.model pm pmos (level=1 vto=-0.45 kp=100u lambda=0.1 cgso=0.3n cgdo=0.3n tox=4n)
+vdd vdd 0 1.8
+vin in 0 pulse(0 1.8 0.2n 50p 50p 0.95n 2n)
+mn out in 0   0   nm w=1u l=0.18u
+mp out in vdd vdd pm w=2u l=0.18u
+cl out 0 40f
+.tran 2p 2.2n
+.control
+run
+set wr_vecnames
+set wr_singlescale
+wrdata inverter.dat v(in) v(out)
+meas tran tphl trig v(in) val=0.9 rise=1 targ v(out) val=0.9 fall=1
+meas tran tplh trig v(in) val=0.9 fall=1 targ v(out) val=0.9 rise=1
+meas tran trise trig v(out) val=0.18 rise=1 targ v(out) val=1.62 rise=1
+meas tran tfall trig v(out) val=1.62 fall=1 targ v(out) val=0.18 fall=1
+quit
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="p16lab" data-tab="t4"><pre data-copy>load_fF,tphl_ps,tplh_ps
+5,13.78,16.93
+10,18.61,22.73
+20,25.33,31.17
+30,30.81,39.26
+40,36.19,47.31
+60,46.92,63.37
+80,57.60,79.41
+100,68.28,95.45</pre></div>
+<div class="tabpanel" data-group="p16lab" data-tab="t5"><pre data-copy>#!/usr/bin/env python3
+"""P16 lab checker: compares your functions with known answers, and times the ones that should not loop.
+
+usage (in the lab folder):   python3 check_p16.py            checks your programs
+                             python3 check_p16.py solution   checks the reference solutions
+"""
+import importlib.util, subprocess, sys, tempfile, time
+from pathlib import Path
+
+try:
+    import matplotlib, numpy as np, scipy
+except ImportError as e:
+    sys.exit(f"{e}. Install what is missing:  python3 -m pip install numpy scipy matplotlib")
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+sys.dont_write_bytecode = True
+ok = fail = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail
+    try:
+        test()
+        detail = ""
+    except Wrong as e:
+        detail = str(e)
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+    return mod
+
+
+N, W = load("network"), load("waves")
+
+
+def close(got, want, what, rel=1e-9, abs_=1e-15):
+    g, w = np.asarray(got, dtype=float), np.asarray(want, dtype=float)
+    if g.shape != w.shape:
+        raise Wrong(f"{what}\nhas the shape {g.shape}\nexpected      {w.shape}")
+    if not np.allclose(g, w, rtol=rel, atol=abs_):
+        raise Wrong(f"{what}\ngave     {g}\nexpected {w}")
+
+
+def array(x, what):
+    if not isinstance(x, np.ndarray):
+        raise Wrong(f"{what} should be a NumPy array, not a {type(x).__name__}")
+
+
+rng = np.random.default_rng(16)
+
+
+# ---------------------------------------------------------------- part 1: network
+def t_cond():
+    G = N.conductance(2, [(0, 1, 2.0), (1, 2, 4.0)])
+    array(G, "conductance()")
+    close(G, [[0.5, -0.5, 0], [-0.5, 0.75, -0.25], [0, -0.25, 0.25]], "conductance(2, [(0, 1, 2.0), (1, 2, 4.0)])")
+    close(N.conductance(1, [(1, 0, 10), (0, 1, 10)]), [[0.2, -0.2], [-0.2, 0.2]], "conductance() of two resistors in parallel")
+
+
+def t_solve():
+    v = N.solve(2, [(0, 1, 100), (1, 2, 50)], {2: 0.01})
+    array(v, "solve()")
+    close(v, [0, 1.0, 1.5], "solve() for 10 mA through 50 and 100 ohms in series")
+    for _ in range(30):
+        n = int(rng.integers(2, 9))
+        rs = [(k, int(rng.integers(0, k)), float(rng.uniform(10, 1000))) for k in range(1, n + 1)]
+        rs += [(int(a), int(b), float(rng.uniform(10, 1000))) for a, b in rng.integers(0, n + 1, (n, 2)) if a != b]
+        src = {int(k): float(rng.normal()) for k in rng.integers(1, n + 1, 2)}
+        v = N.solve(n, rs, src)
+        close(v[:1], [0], "the voltage of ground")
+        for node in range(1, n + 1):
+            out = sum((v[node] - v[b if a == node else a]) / r for a, b, r in rs if node in (a, b))
+            if abs(out - src.get(node, 0)) &gt; 1e-9:
+                raise Wrong(f"resistors {rs}\nsources {src}: the currents at node {node} do not add up (Kirchhoff)")
+
+
+def t_res():
+    close(N.resistance(1, [(0, 1, 200), (1, 0, 200)], 1, 0), 100.0, "two resistors of 200 ohms in parallel")
+    tri = [(0, 1, 30), (1, 2, 30), (2, 0, 30)]
+    close(N.resistance(2, tri, 1, 2), 20.0, "a triangle of three 30 ohm resistors, between nodes 1 and 2")
+    close(N.resistance(2, tri, 0, 2), 20.0, "... and between ground and node 2")
+    cube = [(a, a ^ (1 &lt;&lt; k), 1.0) for a in range(8) for k in range(3) if a &lt; a ^ (1 &lt;&lt; k)]
+    close(N.resistance(7, cube, 0, 7), 5 / 6, "a cube of twelve 1 ohm resistors, from corner to opposite corner")
+
+
+def t_power():
+    rs = [(0, 1, 100), (1, 2, 50), (2, 2, 7)]
+    p = N.power(rs, np.array([0, 1.0, 1.5]))
+    array(p, "power()")
+    close(p, [0.01, 0.005, 0], "power() for 100 and 50 ohms at 0, 1 and 1.5 V")
+
+
+# ---------------------------------------------------------------- part 2: waves
+def t_load():
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d, "x.dat")
+        p.write_text(" time  v(a) v(b) v(c)\n 0.0e+00  1.0 2.0  3.0\n 1.0e-12 4.0 5.0 6.0 \n 2e-12 7 8 9\n")
+        got = W.load(p)
+        close(got, [[0, 1e-12, 2e-12], [1, 4, 7], [2, 5, 8], [3, 6, 9]], "load() of a file with four columns and three rows")
+    t, vin, vout = W.load(HERE / "inverter.dat")
+    close(len(t), 1120, "the number of rows in inverter.dat")
+
+
+def t_cross():
+    t = np.array([0., 1, 2, 3, 4, 5, 6])
+    v = np.array([0., 2, 2, 0, 0, 1, 0])
+    c = W.crossings(t, v, 1)
+    array(c, "crossings()")
+    close(c, [0.5, 5], f"crossings(t, v, 1) for t = {t} and v = {v}")
+    close(W.crossings(t, v, 1, rising=False), [2.5, 5], "... on the way down")
+    close(W.crossings(t, v, 5), [], "... and of the level 5, which v never reaches")
+    tt = np.array([0., 1, 4, 10])
+    close(W.crossings(tt, np.array([0., 0, 3, 9]), 1), [2.0], "crossings() when the samples are not evenly spaced: t = [0 1 4 10], v = [0 0 3 9], level 1")
+
+
+def t_fast():
+    t = np.linspace(0, 1, 2_000_000)
+    v = np.sin(2 * np.pi * 50 * t)
+    start = time.perf_counter()
+    c = W.crossings(t, v, 0.5)
+    s = time.perf_counter() - start
+    close(len(c), 50, "the number of upward crossings of a sine wave with 50 periods")
+    if s &gt; 0.5:
+        raise Wrong(f"2 million samples took {s:.1f} s: there must be a loop in crossings()")
+
+
+def t_rise():
+    t = np.linspace(0, 10, 1001)
+    close(W.rise_time(t, np.clip(t - 2, 0, 5), 5.0), 4.0, "rise_time() of a ramp from 0 to 5 V in 5 s", 1e-6)
+    v = np.interp(t, [0, 1, 2, 3, 4, 9], [5, 5, 0, 0, 5, 5])
+    close(W.rise_time(t, v, 5.0), 0.8, "rise_time() of a signal that begins high, falls, and rises again in 1 s", 1e-6)
+    v = np.interp(t, [0, 1, 2, 3, 4, 8, 9], [0, 0, 3, 2, 5, 5, 0])
+    close(W.rise_time(t, v, 5.0), 8 / 3, "rise_time() of a signal that hesitates on the way up", 1e-6)
+    tt, vin, vout = W.load(HERE / "inverter.dat")
+    close(W.rise_time(tt, vout, 1.8), 7.990484e-11, "the rise time of the inverter (ngspice measured it too)", 2e-3)
+
+
+def t_fit():
+    x = np.array([0., 10, 20, 50])
+    close(W.delay_fit(x, 1.5 * x + 7), (1.5, 7), "delay_fit() of points on the line 1.5 x + 7", 1e-6)
+    d = np.loadtxt(HERE / "delays.csv", delimiter=",", skiprows=1)
+    A = np.column_stack([d[:, 0], np.ones(len(d))])
+    close(W.delay_fit(d[:, 0], d[:, 1]), np.linalg.lstsq(A, d[:, 1], rcond=None)[0], "delay_fit() of the tpHL in delays.csv", 1e-6)
+
+
+def t_tone():
+    t = np.arange(1000) / 8000
+    x = 5 + 0.7 * np.sin(2 * np.pi * 440 * t + 1) + 0.2 * np.sin(2 * np.pi * 1600 * t)
+    close(W.main_tone(x, 8000), (440, 0.7), "main_tone() of 5 + a sine of 440 Hz and amplitude 0.7 + a weaker one", 1e-6)
+    t = np.arange(2048) / 1e6
+    close(W.main_tone(1e-3 * np.cos(2 * np.pi * 125e3 * t), 1e6), (125e3, 1e-3), "main_tone() of 1 mV at 125 kHz, sampled at 1 MHz", 1e-6)
+
+
+def t_differ():
+    a, b = rng.normal(10, 1, 50), rng.normal(12, 1, 50)
+    for got, want, what in [(W.differ(a, b), True, "for means of 10 and 12"), (W.differ(a, a + 0.01), False, "for means that differ by 0.01"), (W.differ(a, a + 0.5, alpha=1e-9), False, "for a difference of 0.5, with alpha = 1e-9")]:
+        if got is not want:
+            raise Wrong(f"differ() {what}\ngave     {got!r}\nexpected {want!r}")
+    few, many = np.array([-4., 2, 8, 14]), np.linspace(-0.1, 0.1, 400)      # Student's test says True, Welch's says False
+    if W.differ(few, many) is not False:
+        raise Wrong("differ() is wrong for sets of different size and spread: use equal_var=False")
+
+
+def t_plots():
+    p = subprocess.run([sys.executable, "-B", "plots.py"], cwd=FOLDER, capture_output=True, text=True, timeout=180)
+    if p.returncode:
+        raise Wrong((p.stderr.strip().splitlines() or ["plots.py stopped"])[-1])
+    for s in ("R-2R ladder: 10000 ohms", "bit 3 alone gives 0.9000 V", "tpHL 36.19 ps"):
+        if s not in p.stdout:
+            raise Wrong(f"plots.py should say {s!r}")
+
+
+check("conductance", t_cond)
+check("solve", t_solve)
+check("resistance", t_res)
+check("power", t_power)
+check("load", t_load)
+check("crossings", t_cross)
+check("crossings: 2 million samples", t_fast)
+check("rise_time", t_rise)
+check("delay_fit", t_fit)
+check("main_tone", t_tone)
+check("differ", t_differ)
+check("plots.py runs", t_plots)
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p16s1" data-key="p16-s1"><label for="p16s1">Install the packages and run the checker</label></div>
+          <div class="step-body">
+<pre data-copy>cd p16
+python3 -m venv .venv
+source .venv/bin/activate
+pip install numpy scipy matplotlib
+python3 check_p16.py</pre>
+<pre class="mini">FAIL  conductance
+...
+0 passed, 12 failed</pre></div>
+          <div class="step"><input type="checkbox" id="p16s2" data-key="p16-s2"><label for="p16s2">Write network.py</label></div>
+          <div class="step-body"><p>Each resistor touches four places of the matrix. Work out the matrix of section 4 by hand first, and compare. In <code>power()</code>, <code>v[a]</code> with an <b>array</b> <code>a</code> of node numbers gives an array of voltages, one for each resistor. That is the trick that saves the loop.</p></div>
+          <div class="step"><input type="checkbox" id="p16s3" data-key="p16-s3"><label for="p16s3">Write waves.py</label></div>
+          <div class="step-body"><p>The hard one is <code>crossings()</code>. Find the places first, with "now" and "later" as in section 3. Then, for all of those places <code>k</code> at once, a straight line from <code>(t[k], v[k])</code> to <code>(t[k+1], v[k+1])</code>: how far along it is the level? ngspice's samples are not evenly spaced, so use the times, and do not count samples.</p></div>
+          <div class="step"><input type="checkbox" id="p16s4" data-key="p16-s4"><label for="p16s4">Draw the plots</label></div>
+          <div class="step-body">
+<pre data-copy>python3 check_p16.py
+python3 plots.py</pre>
+<pre class="mini">inverter: tpHL 36.19 ps, tpLH 47.31 ps, rise time 79.90 ps
+tpHL = 0.559 ps/fF x load + 13.08 ps
+tpLH = 0.816 ps/fF x load + 14.28 ps
+R-2R ladder: 10000 ohms to ground at the output
+  bit 3 alone gives 0.9000 V
+  bit 2 alone gives 0.4500 V
+  bit 1 alone gives 0.2250 V
+  bit 0 alone gives 0.1125 V</pre>
+          <p>For comparison, ngspice's own <code>meas</code> commands gave 36.19 ps, 47.31 ps and 79.90 ps. And this is <code>plots.png</code>:</p>
+          <p><img src="../labs/p16/plots_expected.png" alt="Left: the inverter's input and output against time. Right: its two delays against load, with a straight line through each." style="max-width:100%;height:auto" loading="lazy"></p>
+          <details><summary>Reference solutions (after you have tried)</summary><pre>"""network: the node voltages of a resistor network, by solving linear equations. P16 lab, reference solution."""
+import numpy as np
+
+
+def conductance(n, resistors):
+    G = np.zeros((n + 1, n + 1))
+    for a, b, r in resistors:
+        G[a, a] += 1 / r
+        G[b, b] += 1 / r
+        G[a, b] -= 1 / r
+        G[b, a] -= 1 / r
+    return G
+
+
+def solve(n, resistors, currents):
+    I = np.zeros(n + 1)
+    for node, amps in currents.items():
+        I[node] = amps
+    v = np.zeros(n + 1)
+    v[1:] = np.linalg.solve(conductance(n, resistors)[1:, 1:], I[1:])
+    return v
+
+
+def resistance(n, resistors, a, b):
+    v = solve(n, resistors, {a: 1.0, b: -1.0})
+    return float(v[a] - v[b])
+
+
+def power(resistors, v):
+    r = np.array(resistors)
+    a, b = r[:, 0].astype(int), r[:, 1].astype(int)
+    return (v[a] - v[b]) ** 2 / r[:, 2]</pre><pre>"""waves: measurements on waveforms and data, without loops. P16 lab, reference solution."""
+import numpy as np
+from scipy import stats
+
+
+def load(path):
+    return np.loadtxt(path, skiprows=1, unpack=True)
+
+
+def crossings(t, v, level, rising=True):
+    below = v &lt; level
+    if rising:
+        k = np.flatnonzero(below[:-1] &amp; ~below[1:])
+    else:
+        k = np.flatnonzero(~below[:-1] &amp; below[1:])
+    return t[k] + (level - v[k]) / (v[k + 1] - v[k]) * (t[k + 1] - t[k])
+
+
+def rise_time(t, v, vdd):
+    start = crossings(t, v, 0.1 * vdd)[0]
+    end = crossings(t, v, 0.9 * vdd)
+    return float(end[end &gt; start][0] - start)
+
+
+def delay_fit(load, delay):
+    slope, base = np.polyfit(load, delay, 1)
+    return float(slope), float(base)
+
+
+def main_tone(x, fs):
+    size = np.abs(np.fft.rfft(x)) * 2 / len(x)
+    f = np.fft.rfftfreq(len(x), 1 / fs)
+    k = np.argmax(size[1:]) + 1
+    return float(f[k]), float(size[k])
+
+
+def differ(a, b, alpha=0.05):
+    return bool(stats.ttest_ind(a, b, equal_var=False).pvalue &lt; alpha)</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>network.py</code> and <code>waves.py</code>, a screenshot of the checker with 12 passed, and your <code>plots.png</code>.</li><li>A power grid: 10 nodes by 10, with 0.1 Ω between neighbours. The four corners are ground. Each of the other nodes draws 1 mA. Use <code>solve()</code> to find the IR drop at each node, and show it as a picture with <code>imshow</code>. How large is the worst drop, and where? (Ground must be node 0, so join the four corners into one.)</li><li>Make every resistor of the R-2R ladder wrong by a random amount, with a standard deviation of 1 %. Do this 1000 times, and draw a histogram of the output for the code 1000. How exact must the resistors be, for the error to be less than half the output of the lowest bit, 99.7 % of the time?</li><li>Plot the errors of the straight-line fit in <code>delays.csv</code>. Then fit only the loads of 30 fF and more. Why is that better? (Compare the delay with the 50 ps that the input takes to rise.)</li><li>If you have ngspice: change the width of the PMOS in <code>inverter.spice</code> until the two delays are equal, and submit the plot.</li><li>Clear Arcade levels 4-1 and 4-2, and submit a screenshot.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>10. Arcade: Silicon Summit</h2>
+          <p>The last world opens. Its first two levels need NumPy.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=4-1" style="border-top-color:#be185d"><div class="py-card-top"><span class="py-num" style="color:#be185d">Level 4-1</span><span class="py-badge">Play</span></div><h4>Vector Sprint</h4><p class="py-line">race a loop, with array maths</p></a><a class="panel py-card" href="arcade.html?level=4-2" style="border-top-color:#be185d"><div class="py-card-top"><span class="py-num" style="color:#be185d">Level 4-2</span><span class="py-badge">Play</span></div><h4>Hum hunter</h4><p class="py-line">find a frequency, and take it out</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=4-1">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>11. Check yourself</h2>
+          <details><summary>1. What are <code>[1, 2] + [3, 4]</code> and <code>np.array([1, 2]) + np.array([3, 4])</code>?</summary><p><code>[1, 2, 3, 4]</code> and <code>[4 6]</code>: lists are joined, arrays are added.</p></details>
+          <details><summary>2. How do <code>np.arange(0, 1, 0.1)</code> and <code>np.linspace(0, 1, 11)</code> differ?</summary><p>You give the first a step, and it leaves out the end. You give the second the number of points, and it includes the end.</p></details>
+          <details><summary>3. Why give <code>default_rng</code> a seed?</summary><p>To get the same random numbers each time, so that a result can be repeated.</p></details>
+          <details><summary>4. What is <code>np.array([1, 2, 3]).dtype</code>, and what happens when you assign 2.7 to an element?</summary><p><code>int64</code> (<code>int32</code> in the browser); a 2 is stored.</p></details>
+          <details><summary>5. <code>A</code> has shape (4, 6). What is the shape of <code>A.sum(axis=0)</code>?</summary><p>(6,). Axis 0, the rows, disappears.</p></details>
+          <details><summary>6. How do you count the elements of <code>x</code> between 2 and 5?</summary><p><code>((x &gt; 2) &amp; (x &lt; 5)).sum()</code></p></details>
+          <details><summary>7. Can arrays of shapes (3, 4) and (3,) be added? And (3, 4) and (3, 1)?</summary><p>The first pair cannot: from the right, 4 and 3 differ. The second pair can.</p></details>
+          <details><summary>8. <code>b = a[:3]; b[0] = 9</code>. What has happened to <code>a</code>?</summary><p>Its first element is 9 too: a slice of an array is a window on it.</p></details>
+          <details><summary>9. What is the difference between <code>A * B</code> and <code>A @ B</code>?</summary><p>Element by element, and the matrix product.</p></details>
+          <details><summary>10. Why <code>np.linalg.solve(G, I)</code>, and not <code>inv(G) @ I</code>?</summary><p>It is faster, and more exact.</p></details>
+          <details><summary>11. What does <code>np.polyfit(x, y, 1)</code> return?</summary><p>The slope and the intercept of the straight line that fits best, in that order.</p></details>
+          <details><summary>12. Why not fit a polynomial of degree 7 to 8 points?</summary><p>It passes through all of them, noise and all, and means nothing between and beyond them.</p></details>
+          <details><summary>13. A t-test gives p = 0.01. What does that mean?</summary><p>If the means were really equal, samples that differ by so much would turn up once in 100 times.</p></details>
+          <details><summary>14. You sample at 1 MHz. What is the highest frequency in the FFT?</summary><p>500 kHz, half the sampling rate.</p></details>
+          <details><summary>15. The FFT's largest value is at 0 Hz. What is it?</summary><p>The mean (the DC part) of the signal. Leave it out when you look for the strongest sine.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p15-command-line-tools.html"><small>← Previous</small>P15 · Command-line tools and environments</a>
+            <a class="panel" href="index.html#p17" style="text-align:right"><small>Next →</small>P17 · Data analysis with pandas (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P16 · NumPy, SciPy and Matplotlib · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/arrx.js"></script>
+</body>
+</html>

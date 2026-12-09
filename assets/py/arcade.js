@@ -852,6 +852,41 @@
     return b;
   }
 
+  // World 4, P16: the learner's array maths against a loop that does the same; both times are measured
+  function RaceBoard(host) {
+    var b = {}, res, lanes;
+    b.draw = function (lv) {
+      host.innerHTML = '<div class="pa-race">' + ["a loop", "you"].map(function (n) { return '<div class="pa-lane"><b>' + n + '</b><div><i></i></div><span></span></div>'; }).join("") + "</div>" +
+        '<div class="pa-diecap"><span>' + (lv.cap || "") + '</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres"); lanes = host.querySelectorAll(".pa-lane");
+    };
+    b.reset = function () { res.textContent = ""; [].forEach.call(lanes, function (l) { l.querySelector("i").style.width = 0; l.querySelector("span").textContent = ""; }); };
+    b.apply = function (ev) {
+      if (ev[0] !== "race") return;
+      var top = Math.max(ev[1], ev[2], 0.001);
+      [ev[1], ev[2]].forEach(function (ms, k) { lanes[k].querySelector("i").style.width = Math.max(0.5, 100 * ms / top) + "%"; lanes[k].querySelector("span").textContent = ms.toFixed(ms < 10 ? 1 : 0) + " ms"; });
+      if (ev[2] < ev[1]) { var x = ev[1] / Math.max(ev[2], 0.1); res.textContent = x.toFixed(x < 10 ? 1 : 0) + " times as fast"; }
+    };
+    return b;
+  }
+  // World 4, P16: a signal before and after the learner's program
+  function ScopeBoard(host) {
+    var b = {}, res;
+    b.draw = function (lv) {
+      host.innerHTML = '<div class="pa-scope">' + [["x", "what the probe sees"], ["clean", "what you made of it"]].map(function (n) { return '<div><small><b>' + n[0] + "</b>: " + n[1] + '</small><svg viewBox="0 0 400 90" width="100%" role="img" aria-label="' + n[1] + '"><polyline class="' + n[0] + '" points=""/></svg></div>'; }).join("") + "</div>" +
+        '<div class="pa-diecap"><span>' + (lv.cap || "") + '</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; [].forEach.call(host.querySelectorAll("polyline"), function (p) { p.setAttribute("points", ""); }); };
+    b.apply = function (ev) {
+      if (ev[0] === "var" && ev[1] === "quality") { res.textContent = ev[2] === "clean" ? "clean" : "not clean yet"; res.className = "pa-dieres " + (ev[2] === "clean" ? "ok" : "bad"); }
+      if (ev[0] !== "scope") return;
+      var y = ev[2], n = Math.max(1, y.length - 1);
+      host.querySelector("polyline." + ev[1]).setAttribute("points", y.map(function (v, k) { return (400 * k / n).toFixed(1) + "," + (90 - 90 * (Math.max(-2, Math.min(4, v)) + 2) / 6).toFixed(1); }).join(" "));
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -948,7 +983,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard, deck: DeckBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard, deck: DeckBoard, race: RaceBoard, scope: ScopeBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
