@@ -74,7 +74,7 @@ window.PYCOURSE = {
           topics: ["re.search, match, findall", "Groups and named groups", "Greedy and lazy", "Compiling patterns", "Parsing a timing report", "When a parser beats a regex"],
           lab: "Extract worst slack and failing paths from an OpenSTA report; list a Verilog module's ports",
           arcade: "Pattern Hunter: catch every match, and nothing else" },
-        { n: 15, title: "Command-line tools and environments", page: null,
+        { n: 15, title: "Command-line tools and environments", page: "python/p15-command-line-tools.html",
           topics: ["argparse", "subprocess: running other tools", "logging", "Virtual environments and pip", "Project layout", "Packaging a script"],
           lab: "A regression runner that runs Icarus on every test and prints a pass/fail table; a file organiser that sorts a folder by file type",
           arcade: "Automation Factory: chain tools into one command (world boss)" }

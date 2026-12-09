@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P15 · Command-line tools and environments · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P15 of Python for chip engineers: command-line programs, argparse, exit codes, subprocess, logging, virtual environments and pip, project layout and packaging. Runnable code with a command line, an environment explorer, a lab that builds a regression runner and a file organiser, and Arcade levels 3-10 to 3-12.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p15-command-line-tools.html" class="active">P15</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P15 Command-line tools and environments</div>
+      <h1>P15 · Command-line tools and environments</h1>
+      <p class="lede">A script that only you can run, by editing the third line first, is a note to yourself. A <b>tool</b> has a command line, says what went wrong, can be installed with one command, and can be run by another program at three in the morning. In this lesson your scripts become tools. You will also learn to run <b>other</b> tools from Python, which is how every regression, flow and build on a chip project works.</p>
+      <div class="tagline">
+        <span>Phase 3 · Writing real programs</span><span>8 runnable examples</span><span>Command lines to try</span><span>Environment explorer</span><span>Lab with a checker</span><span>Arcade levels 3-10 to 3-12</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#cli">Programs on the command line</a></li>
+          <li><a href="#argparse">argparse</a></li>
+          <li><a href="#sub">Running other programs</a></li>
+          <li><a href="#log">Logging</a></li>
+          <li><a href="#env">Virtual environments</a></li>
+          <li><a href="#proj">Projects and packages</a></li>
+          <li><a href="#lab">Lab: two real tools</a></li>
+          <li><a href="#arcade">Arcade: the top of the tower</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="cli">
+          <h2>1. Programs on the command line</h2>
+          <p>Every tool in chip design, from Icarus to OpenROAD, can be run by typing a line of text. There is a reason for that. A window with buttons needs a person to press them; a command can be run by <b>another program</b>, at night, a thousand times. In this lesson your own scripts become commands of that kind.</p>
+          <p>Four things connect a command with the world:</p>
+          <div class="table-scroll"><table>
+            <tr><th></th><th>In Python</th><th>What it is for</th></tr>
+            <tr><td><b>arguments</b></td><td><code>sys.argv</code></td><td>the words after the program's name</td></tr>
+            <tr><td><b>standard output</b></td><td><code>print(x)</code></td><td>the result</td></tr>
+            <tr><td><b>standard error</b></td><td><code>print(x, file=sys.stderr)</code></td><td>messages for the person: warnings, progress, errors</td></tr>
+            <tr><td><b>exit code</b></td><td><code>sys.exit(n)</code></td><td>0 if all went well, any other number if not</td></tr>
+          </table></div>
+          <p>You met <code>sys.argv</code> in P11. In this lesson many code boxes have a <b>command line</b> under the program. Change it and press Enter, or press one of the buttons:</p>
+          <div class="pyc" data-title="scale.py" data-argv="1.2 1000" data-cmds="[&quot;1.2 1000&quot;, &quot;1.2&quot;, &quot;1.2 lots&quot;]"><textarea>import sys
+
+print("arguments:", sys.argv)
+if len(sys.argv) != 3:
+    print("usage: scale.py NUMBER FACTOR", file=sys.stderr)
+    sys.exit(2)
+print(float(sys.argv[1]) * float(sys.argv[2]))</textarea></div>
+          <ul><li>The first argument, <code>sys.argv[0]</code>, is the program itself.</li><li>Arguments are always <b>strings</b>.</li><li>A program that ends normally has exit code 0. One that stops with an exception has 1. By custom, 2 means that the command line was wrong.</li></ul>
+          <p>Nobody looks at exit codes, except other programs, and they look at nothing else. <code>make</code> stops when a command gives anything but 0; so does a CI server (P19). In the shell, <code>echo $?</code> shows the last one, <code>a &amp;&amp; b</code> runs <code>b</code> only if <code>a</code> gave 0, and <code>prog &gt; out.txt</code> sends the standard output to a file while errors still reach the screen.</p>
+          <div class="callout warn"><b>A script that prints "ERROR" and exits with 0 has reported success.</b> Regressions have been green for months because of it.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="argparse">
+          <h2>2. argparse</h2>
+          <p>Reading <code>sys.argv</code> by hand soon becomes tiresome: options in any order, numbers to convert, a help text to write. The module <code>argparse</code> does it all. You <b>describe</b> the arguments, and it does the rest:</p>
+          <div class="pyc" data-title="sim.py" data-argv="fifo -n 5" data-cmds="[&quot;fifo -n 5&quot;, &quot;fifo&quot;, &quot;--seed 7 --wave uart&quot;, &quot;-h&quot;, &quot;fifo -n many&quot;, &quot;-n 5&quot;, &quot;fifo --sed 3&quot;]"><textarea>import argparse
+
+parser = argparse.ArgumentParser(description="Run a simulation.")
+parser.add_argument("test", help="the name of the test")
+parser.add_argument("-n", "--runs", type=int, default=1, help="how many times (default: 1)")
+parser.add_argument("--seed", type=int, help="seed for the random numbers")
+parser.add_argument("--wave", action="store_true", help="keep the waveform")
+args = parser.parse_args()
+
+print(args)
+for i in range(args.runs):
+    print("run", i + 1, "of", args.test)</textarea></div>
+          <p>Press all the buttons. You wrote no code for <code>-h</code>, for the usage line, or for <code>-n many</code>.</p>
+          <ul><li>A name <b>without</b> a hyphen is a <b>positional</b> argument: it must be given, and its place says which it is.</li><li>A name <b>with</b> hyphens is an <b>option</b>, which may be left out. Usually there is a short form, <code>-n</code>, and a long one, <code>--runs</code>. The long one gives the attribute its name: <code>args.runs</code>. (A hyphen inside it becomes an underscore: <code>--dry-run</code> is <code>args.dry_run</code>.)</li></ul>
+          <div class="table-scroll"><table>
+            <tr><th>In add_argument</th><th>Means</th></tr>
+            <tr><td><code>type=int</code></td><td>convert it; also <code>float</code>, <code>Path</code>, or any function of yours that takes a string</td></tr>
+            <tr><td><code>default=5</code></td><td>the value if it is left out (otherwise <code>None</code>)</td></tr>
+            <tr><td><code>action="store_true"</code></td><td>a flag: takes no value; <code>True</code> if it is there, otherwise <code>False</code></td></tr>
+            <tr><td><code>choices=["fast", "full"]</code></td><td>nothing else is accepted</td></tr>
+            <tr><td><code>required=True</code></td><td>an option that must be given</td></tr>
+            <tr><td><code>nargs="+"</code>, <code>"*"</code>, <code>"?"</code></td><td>one or more values, as a list; any number; one or none</td></tr>
+            <tr><td><code>help="..."</code></td><td>a line for <code>-h</code>; write one for every argument</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;Namespace(wave=False)&quot;, &quot;Namespace(wave=True)&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: type=bool looks as if it should work." data-argv="--wave False"><textarea>import argparse
+
+p = argparse.ArgumentParser()
+p.add_argument("--wave", type=bool)
+print(p.parse_args())</textarea></div>
+          <p><code>bool("False")</code> is <code>True</code>, like that of any string that is not empty. For yes or no, use <code>action="store_true"</code>.</p>
+          <h3>A main() that can be tested</h3>
+          <p>Give every script this shape. <code>parse_args(None)</code> reads the real command line, but a test can call <code>main(["12", "--hex"])</code> instead. And <code>main()</code> <b>returns</b> the exit code:</p>
+          <div class="pyc" data-title="bits.py" data-argv="200" data-cmds="[&quot;200&quot;, &quot;200 --hex&quot;, &quot;300&quot;]"><textarea>import argparse
+import sys
+
+def to_bits(n):                      # the work: knows nothing of the command line
+    return f"{n:08b}"
+
+def main(argv=None):                 # the command line: knows nothing of the work
+    p = argparse.ArgumentParser(description="Show a byte in binary.")
+    p.add_argument("number", type=int)
+    p.add_argument("--hex", action="store_true", help="in hexadecimal as well")
+    args = p.parse_args(argv)
+    if not 0 &lt;= args.number &lt;= 255:
+        p.error("the number must be from 0 to 255")      # message, usage, exit code 2
+    print(to_bits(args.number))
+    if args.hex:
+        print(f"{args.number:#04x}")
+    return 0
+
+if __name__ == "__main__":           # not when it is imported (P11)
+    sys.exit(main())</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="sub">
+          <h2>3. Running other programs: subprocess</h2>
+          <p><code>subprocess.run()</code> starts a program, waits until it has finished, and tells you how it went. You give it the command as a <b>list</b>, one string for each word:</p>
+<pre data-copy>import subprocess
+
+p = subprocess.run(["iverilog", "-o", "fifo.vvp", "tb_fifo.v", "fifo.v"], capture_output=True, text=True)
+print(p.returncode)      # the exit code
+print(p.stdout)          # what it printed
+print(p.stderr)          # its error messages</pre>
+          <p>A browser may not start programs, so here we pretend: in the next boxes, <code>subprocess.run</code> can run a Python script from the folder shown. What you learn is the same for any program.</p>
+          <div class="pyc" data-title="main.py" data-proc="" data-files="{&quot;tool.py&quot;: &quot;import sys\nname = sys.argv[1]\nprint(&#x27;checking&#x27;, name)\nif name == &#x27;bad.v&#x27;:\n    print(&#x27;line 7: syntax error&#x27;, file=sys.stderr)\n    sys.exit(3)\nprint(&#x27;no errors&#x27;)\n&quot;}"><textarea>import subprocess
+
+for name in ["good.v", "bad.v"]:
+    p = subprocess.run(["python3", "tool.py", name], capture_output=True, text=True)
+    print(name, "gave", p.returncode)
+    print("  stdout:", repr(p.stdout))
+    print("  stderr:", repr(p.stderr))</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Argument</th><th>Effect</th></tr>
+            <tr><td><code>capture_output=True</code></td><td>the output goes to <code>p.stdout</code> and <code>p.stderr</code>, and not to the screen</td></tr>
+            <tr><td><code>text=True</code></td><td>as strings; otherwise you get bytes</td></tr>
+            <tr><td><code>timeout=60</code></td><td>kill it after 60 seconds, and raise <code>subprocess.TimeoutExpired</code></td></tr>
+            <tr><td><code>check=True</code></td><td>raise <code>subprocess.CalledProcessError</code> unless the exit code is 0</td></tr>
+            <tr><td><code>cwd="build"</code></td><td>run it in that folder</td></tr>
+            <tr><td><code>stdin=subprocess.DEVNULL</code></td><td>nothing to read: a program that asks a question gets no answer, instead of waiting for ever</td></tr>
+          </table></div>
+          <h3>Three things that can go wrong</h3>
+          <div class="pyc" data-title="main.py" data-proc="" data-files="{&quot;good.py&quot;: &quot;print(&#x27;fine&#x27;)\n&quot;, &quot;fails.py&quot;: &quot;import sys\nsys.exit(&#x27;cannot read the netlist&#x27;)\n&quot;, &quot;hangs.py&quot;: &quot;import time\nwhile True:\n    time.sleep(0.05)\n&quot;}"><textarea>import subprocess
+
+def attempt(*command):
+    try:
+        p = subprocess.run(command, capture_output=True, text=True, timeout=1)
+    except FileNotFoundError:                  # there is no such program
+        return "not installed?"
+    except subprocess.TimeoutExpired:          # it did not finish
+        return "killed after 1 s"
+    if p.returncode != 0:                      # it finished, and is not happy
+        return "failed: " + p.stderr.strip()
+    return "ok: " + p.stdout.strip()
+
+print(attempt("python3", "good.py"))
+print(attempt("python3", "fails.py"))
+print(attempt("python3", "hangs.py"))
+print(attempt("iverilgo", "-V"))</textarea></div>
+          <p>The first is an exception, and so is the second. But a command that <b>fails</b> raises nothing unless you say <code>check=True</code>:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;An error&quot;, &quot;finished&quot;, &quot;Nothing is printed&quot;]" data-answer="1" data-q="Predict first: the tool exits with code 1." data-proc="" data-files="{&quot;tool.py&quot;: &quot;import sys\nsys.exit(1)\n&quot;}"><textarea>import subprocess
+
+subprocess.run(["python3", "tool.py"])
+print("finished")</textarea></div>
+          <p>So always do one of the two: test <code>p.returncode</code>, or pass <code>check=True</code>. And even 0 is not the whole truth. Icarus's simulator <code>vvp</code> returns 0 when a testbench prints FAIL, since as far as it is concerned the simulation ran perfectly well. You have to read the output too.</p>
+          <div class="callout warn"><b>A list, not a string.</b> You will see <code>shell=True</code>, and <code>os.system("rm " + name)</code>. They hand the whole text to a shell, which understands <code>;</code>, <code>*</code> and <code>&gt;</code>. A file called <code>x.v; rm -rf ~</code> would then be your last. With a list, an argument stays one argument, spaces and all.</div>
+          <h3>Files and folders</h3>
+          <p>You do not need a program for copying files. <code>pathlib</code> (P11) finds them, and <code>shutil</code> moves them:</p>
+          <div class="table-scroll"><table>
+            <tr><th></th><th></th></tr>
+            <tr><td><code>Path("logs").mkdir(parents=True, exist_ok=True)</code></td><td>make a folder, and those above it; do not mind if it exists</td></tr>
+            <tr><td><code>shutil.copy(a, b)</code>, <code>shutil.move(a, b)</code></td><td>copy a file; move or rename a file or folder</td></tr>
+            <tr><td><code>shutil.copytree(a, b)</code>, <code>shutil.rmtree(a)</code></td><td>copy a whole folder; <b>delete</b> a whole folder, with no question asked</td></tr>
+            <tr><td><code>shutil.which("iverilog")</code></td><td>where a program is, or <code>None</code> if it is not installed</td></tr>
+            <tr><td><code>tempfile.TemporaryDirectory()</code></td><td>a context manager (P13): a folder that disappears at the end of the block</td></tr>
+          </table></div>
+          <p>Moving files can destroy them: on Linux and macOS, <code>shutil.move</code> onto an existing file <b>replaces</b> it. A good tool first shows what it would do, and does it only if you say so. The lab's file organiser works like that.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="log">
+          <h2>4. Logging</h2>
+          <p>While you write a program, you put in <code>print("got here")</code>. Then you take it out again, and a week later you need it. The module <code>logging</code> lets such messages stay. Each has a <b>level</b>, and when the program starts you say from which level upward they should appear:</p>
+          <div class="pyc" data-title="flow.py" data-argv="" data-cmds="[&quot;&quot;, &quot;-v&quot;, &quot;-vv&quot;]"><textarea>import argparse
+import logging
+
+log = logging.getLogger("flow")
+
+def route(nets):
+    log.debug("%d nets to route", nets)
+    if nets &gt; 100:
+        log.warning("%d nets is a lot for one layer", nets)
+    log.info("routing done")
+    return nets * 12.5
+
+p = argparse.ArgumentParser()
+p.add_argument("-v", "--verbose", action="count", default=0, help="say more; -vv says everything")
+args = p.parse_args()
+
+levels = [logging.WARNING, logging.INFO, logging.DEBUG]
+logging.basicConfig(level=levels[min(args.verbose, 2)], format="%(levelname)s: %(message)s")
+
+print(route(40), "um of wire")
+print(route(250), "um of wire")</textarea></div>
+          <div class="table-scroll"><table>
+            <tr><th>Level</th><th>For</th></tr>
+            <tr><td><code>log.debug</code></td><td>details that interest only you, when something is wrong</td></tr>
+            <tr><td><code>log.info</code></td><td>it is working: "compiled 12 files"</td></tr>
+            <tr><td><code>log.warning</code></td><td>odd, but the program goes on. This is the lowest that is shown if you say nothing</td></tr>
+            <tr><td><code>log.error</code></td><td>something has failed</td></tr>
+            <tr><td><code>log.critical</code></td><td>the program has to stop</td></tr>
+          </table></div>
+          <p>Messages go to <b>standard error</b>, so they never get mixed up with the result. <code>basicConfig(filename="flow.log")</code> sends them to a file, and <code>format="%(asctime)s %(levelname)s %(message)s"</code> adds the time. Inside an <code>except</code>, <code>log.exception("...")</code> adds the whole traceback.</p>
+          <p>Call <code>basicConfig</code> <b>once</b>, in <code>main()</code>. Everywhere else, only <code>log = logging.getLogger("name")</code>: the program decides what is shown, and its modules do not.</p>
+          <div class="callout"><b>print or log?</b> If it is the answer, <code>print</code> it. If it is about how the answer is coming along, <code>log</code> it.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="env">
+          <h2>5. Virtual environments and pip</h2>
+          <p><code>pip install</code> fetches a package from PyPI, where there are more than half a million. Suppose that one project needs version 1.8 of a package, and another needs 2.1. A Python can hold only one of them. So give <b>each project a Python of its own</b>: a <b>virtual environment</b>, which is no more than a folder, by custom called <code>.venv</code>.</p>
+<pre data-copy>cd my_project
+python3 -m venv .venv              # make it: once
+source .venv/bin/activate          # use it: in every new terminal
+pip install numpy matplotlib       # goes into .venv, and nowhere else
+deactivate                         # stop using it</pre>
+          <p>On Windows, activate it with <code>.venv\Scripts\activate</code>. "Activating" does very little: it puts <code>.venv/bin</code> at the front of the list of folders where the shell looks for programs, so that <code>python3</code> and <code>pip</code> now mean the ones in there.</p>
+          <h3>Try it</h3>
+          <p>This terminal is a pretence, and so is the package <code>wavetool</code>, but the commands are real. Do the five tasks.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Two projects, one computer</h3><span class="live">LIVE</span></div>
+            <div class="py-env"></div>
+          </div>
+          <p class="simnote">Then: activate chipA's environment, go to chipB with <code>cd</code>, and run its <code>tool.py</code>. Why does it fail? Which folder you are <b>in</b> and which environment is <b>active</b> are two different things.</p>
+          <h3>So that others can run it too</h3>
+          <p><code>pip freeze &gt; requirements.txt</code> writes down what is installed, with the exact versions, such as <code>numpy==2.3.1</code>. A colleague makes an environment and says <code>pip install -r requirements.txt</code>. Put that file under version control. Never put <code>.venv</code> there: it is large, works only on your computer, and can be made again in a minute. (So list it in <code>.gitignore</code>.)</p>
+          <div class="callout tip"><b>"No module named numpy", but you have just installed it?</b> Then <code>pip</code> and <code>python3</code> belong to different Pythons. <code>python3 -m pip install numpy</code> always uses the right one. <code>which python3</code> shows which Python you have.</div>
+          <div class="callout warn"><b>Anybody may upload to PyPI.</b> Some people upload packages with names like those of well-known ones, misspelt, and with something nasty inside. Check the spelling before you press Enter.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="proj">
+          <h2>6. From a script to a package</h2>
+          <p>A script lives in a file. A <b>project</b> lives in a folder, and after a few of them you will be glad that they all look alike:</p>
+<pre class="mini">chip-tools/
+    README.md              what it is, how to install it, one example
+    pyproject.toml         its name, version, what it needs, its commands
+    .gitignore             .venv/  __pycache__/  *.vcd  ...
+    src/
+        chip_tools/        the package: a folder of modules
+            __init__.py    may be empty
+            regress.py
+            organise.py
+    tests/
+        test_regress.py    (lesson P19)</pre>
+          <p>A folder of modules is a <b>package</b> (P05). Other code writes <code>from chip_tools.regress import run_test</code>. <code>pyproject.toml</code> is what makes it <b>installable</b>:</p>
+<pre data-copy>[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chip-tools"
+version = "0.1.0"
+requires-python = "&gt;=3.10"
+dependencies = ["numpy"]
+
+[project.scripts]
+regress = "chip_tools.regress:main"</pre>
+          <p>The last line is the best. After <code>pip install .</code> there is a new <b>command</b>, <code>regress</code>, which calls <code>main()</code> in that module and exits with what it returns. No more <code>python3 ../../tools/regress.py</code>. While you are still working on it, use <code>pip install -e .</code> (for "editable"): then your changes take effect without installing it again.</p>
+          <p>The lab's files are so few that they stay in one folder, without <code>src</code>; its <code>pyproject.toml</code> says so in its last section.</p>
+          <h3>When is it worth it?</h3>
+          <ul><li><b>A one-off:</b> a script. No <code>argparse</code>, no package.</li><li><b>You will run it again next month:</b> <code>argparse</code>, a <code>main()</code>, a docstring.</li><li><b>Somebody else will run it:</b> a project with a README, a <code>pyproject.toml</code> and tests.</li></ul>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>7. Lab: two real tools</h2>
+          <p>In part 1 you write <code>organise</code>, which tidies a folder by sorting its files into sub-folders by type. Part 2 is <code>regress</code>, a regression runner: it compiles and simulates every Verilog test in a folder with Icarus, and prints a table. Six tests for a small counter are supplied. Some pass, one finds a real bug, one does not compile, and one never ends. In the last step you install both as commands.</p>
+          <p>The checker needs only Python. To run the real tests you need Icarus: <code>sudo apt install iverilog</code>.</p>
+          <p><b>Files</b> (<a href="../labs/p15/p15_lab.zip" download>download as a zip</a>, which has the other five tests too):</p>
+          <div class="tabs" data-group="p15lab" role="tablist"><button type="button" data-tab="t0" role="tab">organise.py</button><button type="button" data-tab="t1" role="tab">regress.py</button><button type="button" data-tab="t2" role="tab">pyproject.toml</button><button type="button" data-tab="t3" role="tab">rtl/counter.v</button><button type="button" data-tab="t4" role="tab">tests/tb_load.v</button><button type="button" data-tab="t5" role="tab">check_p15.py</button></div>
+<div class="tabpanel" data-group="p15lab" data-tab="t0"><pre data-copy>"""organise: sort the files of a folder into sub-folders by type. P15 lab, part 1.
+
+Try it:  python3 organise.py SOME_FOLDER          shows what it would do
+         python3 organise.py SOME_FOLDER --go     does it. Try it on a copy first!
+Check:   python3 check_p15.py
+"""
+import argparse
+import logging
+import shutil
+import sys
+from pathlib import Path
+
+KINDS = {
+    "verilog": [".v", ".sv", ".vh"],
+    "waves": [".vcd", ".fst"],
+    "logs": [".log", ".rpt"],
+    "documents": [".pdf", ".docx", ".txt", ".md"],
+    "pictures": [".png", ".jpg", ".jpeg", ".svg"],
+    "python": [".py", ".ipynb"],
+}
+
+log = logging.getLogger("organise")
+
+
+def kind_of(path):
+    """The name of the sub-folder for a file, from KINDS, or None if its type is not listed. Capitals do not matter:
+    kind_of("TOP.V") is "verilog"."""
+    return None   # TODO: Path(path).suffix
+
+
+def free_name(path, taken):
+    """The path itself, if there is no such file and it is not in the set taken. Otherwise the first of "name (2).v",
+    "name (3).v", ... of which that is true."""
+    return path   # TODO: path.exists(), path.stem, path.suffix and path.with_name()
+
+
+def plan(folder):
+    """Decide what to move, without moving anything. Return a list of tuples (old Path, new Path), in order of the old
+    names. Leave out sub-folders, hidden files (their names begin with a dot) and files whose type is not listed.
+    No two files may get the same new path, and no new path may exist already."""
+    return []   # TODO
+
+
+def carry_out(moves):
+    """Make the sub-folders that are needed, and move the files. Log "moved top.v" at level INFO for each."""
+    # TODO: shutil.move
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="organise", description="Sort the files of a folder into sub-folders by type.")
+    p.add_argument("folder", type=Path, help="the folder to tidy")
+    # TODO: the flags --go, and -v or --verbose (which shows the log messages of level INFO)
+    args = p.parse_args(argv)
+    if not args.folder.is_dir():
+        p.error(f"{args.folder} is not a folder")      # prints the usage and this message, and exits with code 2
+    # TODO: with --go, move the files and print "3 files moved". Without it, move nothing: print a line such as
+    #       top.v -&gt; verilog/top.v     for each, and then     3 files would be moved; add --go to do it
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+<div class="tabpanel" data-group="p15lab" data-tab="t1"><pre data-copy>"""regress: compile and run every Verilog test, and say which ones pass. P15 lab, part 2.
+
+Try it:  python3 regress.py
+Check:   python3 check_p15.py
+"""
+import argparse
+import json
+import logging
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import NamedTuple
+
+COMPILER = ["iverilog", "-g2012"]     # then:  -o PROGRAM  TEST  SOURCE ...
+SIMULATOR = ["vvp", "-n"]             # then:  PROGRAM       (-n: stop at $stop, do not wait for the keyboard)
+
+log = logging.getLogger("regress")
+
+
+class Result(NamedTuple):
+    """What became of one test. Finished."""
+    name: str           # such as "tb_count"
+    status: str         # PASS, FAIL, COMPILE, CRASH or TIMEOUT
+    seconds: float
+    detail: str         # one line that says why, or "" if it passed
+
+
+def find_tests(folder, pattern="*"):
+    """A sorted list of the Paths of the files tb_PATTERN.v in a folder."""
+    return []   # TODO: Path.glob
+
+
+def run(command, timeout):
+    """Run a command, a list of words, and return subprocess.run()'s result, with the output captured as text. Give it
+    an empty standard input (stdin=subprocess.DEVNULL), and log the command at level DEBUG."""
+    # TODO
+
+
+def first_line(text):
+    """The first line of a text that is not blank, stripped, or "" if there is none. Finished."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[0] if lines else ""
+
+
+def verdict(test, sources, timeout):
+    """Compile a test with the design's source files, run it, and return a tuple (status, detail).
+
+    COMPILE   the compiler's return code is not 0          detail: the first line of its standard error
+    TIMEOUT   either step takes longer than timeout        detail: "stopped after 5 s" (the timeout)
+    CRASH     the simulator's return code is not 0         detail: the first line of its standard error
+    FAIL      a line of its output starts with FAIL        detail: that line
+    FAIL      there is no line that is exactly PASS        detail: "it never printed PASS"
+    PASS      none of these                                detail: ""
+
+    (Strip each line of the output before you look at it.)"""
+    with tempfile.TemporaryDirectory() as folder:       # deleted at the end of the block, with all that is in it
+        program = Path(folder) / "test.vvp"             # let the compiler put its result here
+        return "CRASH", "verdict() is not written yet"   # TODO
+
+
+def run_test(test, sources, timeout=5):
+    """Run one test and return its Result, with the time taken. Finished."""
+    start = time.perf_counter()
+    status, detail = verdict(test, sources, timeout)
+    return Result(Path(test).stem, status, time.perf_counter() - start, detail)
+
+
+def table(results):
+    """The results as a text, a line for each and one for the total. Finished."""
+    width = max((len(r.name) for r in results), default=0)
+    rows = [f"{r.name:&lt;{width}}  {r.status:&lt;7}  {r.detail}".rstrip() for r in results]
+    passed = sum(r.status == "PASS" for r in results)
+    return "\n".join(rows + [f"{passed} of {len(results)} passed"])
+
+
+def build_parser():
+    """The parser for the command line:
+
+        pattern             may be left out; "*" if it is
+        --tests FOLDER      "tests" if it is left out
+        --rtl FOLDER        "rtl"
+        -t, --timeout S     a float; 5
+        --json FILE         None
+        -v, --verbose       a flag
+    """
+    p = argparse.ArgumentParser(prog="regress", description="Compile and run every Verilog test.")
+    # TODO: six add_argument() calls, each with a help text. For the first, use nargs="?".
+    return p
+
+
+def main(argv=None):
+    """Run the tests, print the table, and return the exit code: 0 if every test passed, 1 if not, 2 if no test was
+    found or a program could not be started (FileNotFoundError). For code 2, log an error and print no table.
+
+    With --verbose, show log messages of level DEBUG and above; otherwise WARNING and above.
+    With --json, also write a JSON list with a dictionary for each result (a NamedTuple has the method _asdict())."""
+    args = build_parser().parse_args(argv)
+    return 2   # TODO
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div>
+<div class="tabpanel" data-group="p15lab" data-tab="t2"><pre data-copy>[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chip-tools"
+version = "0.1.0"
+description = "A regression runner and a file organiser"
+requires-python = "&gt;=3.10"
+dependencies = []
+
+[project.scripts]
+regress = "regress:main"
+organise = "organise:main"
+
+[tool.setuptools]
+py-modules = ["regress", "organise"]</pre></div>
+<div class="tabpanel" data-group="p15lab" data-tab="t3"><pre data-copy>// A 4-bit counter. clear comes before load, and load before enable. (That is the specification.)
+module counter (
+    input            clk, clear, load, enable,
+    input      [3:0] d,
+    output reg [3:0] q
+);
+    always @(posedge clk)
+        if (clear)       q &lt;= 0;
+        else if (enable) q &lt;= q + 1;
+        else if (load)   q &lt;= d;
+endmodule</pre></div>
+<div class="tabpanel" data-group="p15lab" data-tab="t4"><pre data-copy>// load comes before enable
+module tb_load;
+    reg clk = 0, clear = 1, load = 0, enable = 0;
+    reg [3:0] d = 0;
+    wire [3:0] q;
+    counter dut (.clk(clk), .clear(clear), .load(load), .enable(enable), .d(d), .q(q));
+    always #5 clk = ~clk;
+
+    initial begin
+        @(negedge clk);
+        clear = 0;  load = 1;  enable = 1;  d = 9;
+        @(negedge clk);
+        if (q === 9) $display("PASS"); else $display("FAIL: loaded 9, q is %0d", q);
+        $finish;
+    end
+endmodule</pre></div>
+<div class="tabpanel" data-group="p15lab" data-tab="t5"><pre data-copy>#!/usr/bin/env python3
+"""P15 lab checker: runs your two programs on folders and tests of its own, in a temporary folder.
+
+usage (in the lab folder):   python3 check_p15.py            checks your programs
+                             python3 check_p15.py solution   checks the reference solutions
+
+It does not need Icarus: a small Python program plays the part of the compiler and the simulator. The last check, with
+the real Icarus, is skipped if Icarus is not installed.
+"""
+import contextlib, importlib.util, io, json, logging, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+sys.dont_write_bytecode = True
+ok = fail = skipped = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+class Skip(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail, skipped
+    detail = ""
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            test(Path(d))
+    except Skip as e:
+        skipped += 1
+        print(f"SKIP  {name}: {e}")
+        return
+    except Wrong as e:
+        detail = str(e)
+    except SystemExit as e:
+        detail = f"it stopped with exit code {e.code}"
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+    return mod
+
+
+O, R = load("organise"), load("regress")
+
+
+def same(got, want, what):
+    if got != want:
+        raise Wrong(f"{what}\ngave     {got!r}\nexpected {want!r}")
+
+
+def call(main, *argv):
+    """Run a main(), and return (exit code, what it printed, what it wrote to standard error)."""
+    for h in logging.root.handlers[:]:
+        logging.root.removeHandler(h)
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main([str(a) for a in argv])
+        except SystemExit as e:
+            code = e.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def fill(folder, *names):
+    for n in names:
+        p = folder / n
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(n)
+
+
+def files(folder):
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+
+
+# ---------------------------------------------------------------- part 1: organise
+def t_kind(d):
+    for n, want in [("top.v", "verilog"), ("TOP.V", "verilog"), ("a.b.Vcd", "waves"), ("notes.md", "documents"), ("x.zip", None), ("Makefile", None), ("v", None)]:
+        same(O.kind_of(n), want, f"kind_of({n!r})")
+
+
+def t_free(d):
+    fill(d, "a.v", "a (2).v", "b.tar.gz")
+    same(O.free_name(d / "new.v", set()).name, "new.v", "free_name() for new.v, which does not exist")
+    same(O.free_name(d / "a.v", set()).name, "a (3).v", "free_name() for a.v, when a.v and a (2).v exist")
+    same(O.free_name(d / "a.v", {d / "a (3).v"}).name, "a (4).v", "... and a (3).v is in taken")
+
+
+def t_plan(d):
+    fill(d, "top.v", "run.log", "photo.JPG", ".hidden.v", "data.bin", "sub/inner.v", "odd.v/x")
+    names = [(a.name, b.relative_to(d).as_posix()) for a, b in O.plan(d)]
+    same(names, [("photo.JPG", "pictures/photo.JPG"), ("run.log", "logs/run.log"), ("top.v", "verilog/top.v")], "plan() of a folder with top.v, run.log, photo.JPG, .hidden.v, data.bin and two sub-folders, sub and odd.v")
+    same(len(files(d)), 7, "the number of files left in the folder after plan(), which must not move anything, and make no folders")
+    same((d / "verilog").exists(), False, "whether plan() has made the folder verilog")
+
+
+def t_clash(d):
+    fill(d, "a.v", "verilog/a.v", "verilog/b.v", "b (2).v", "b.v")
+    moves = [(a.name, b.name) for a, b in O.plan(d)]
+    same(sorted(moves), [("a.v", "a (2).v"), ("b (2).v", "b (2).v"), ("b.v", "b (3).v")], "plan() for a.v, b (2).v and b.v, when verilog/a.v and verilog/b.v exist")
+
+
+def t_dry(d):
+    fill(d, "top.v", "run.log")
+    code, out, err = call(O.main, d)
+    same(out.splitlines(), ["run.log -&gt; logs/run.log", "top.v -&gt; verilog/top.v", "2 files would be moved; add --go to do it"], "what organise FOLDER printed")
+    same((code, files(d)), (0, ["run.log", "top.v"]), "its exit code, and the files: nothing may move without --go")
+
+
+def t_go(d):
+    fill(d, "top.v", "run.log", "verilog/top.v", "keep.bin")
+    (d / "top.v").write_text("new")
+    code, out, err = call(O.main, d, "--go")
+    same((code, out.split()), (0, "2 files moved".split()), "the exit code and output of organise FOLDER --go")
+    same(files(d), ["keep.bin", "logs/run.log", "verilog/top (2).v", "verilog/top.v"], "the files afterwards")
+    same(((d / "verilog/top.v").read_text(), (d / "verilog/top (2).v").read_text()), ("verilog/top.v", "new"), "what is in verilog/top.v and verilog/top (2).v")
+    same(call(O.main, d, "--go")[1].split(), "0 files moved".split(), "the output of a second organise FOLDER --go")
+
+
+def t_org_cli(d):
+    code, out, err = call(O.main, d / "missing")
+    same(code, 2, "the exit code for a folder that does not exist")
+    fill(d, "top.v")
+    p = subprocess.run([sys.executable, "-B", FOLDER / "organise.py", d, "--go", "-v"], capture_output=True, text=True)
+    same((p.returncode, "moved top.v" in p.stderr, "moved top.v" in p.stdout), (0, True, False), "organise.py FOLDER --go -v: its exit code, and whether 'moved top.v' is in its standard error and in its standard output")
+
+
+# ---------------------------------------------------------------- part 2: regress
+FAKE = r'''
+import sys, time
+if sys.argv[1] == "compile":               # compile -o PROGRAM TEST SOURCE...
+    out, test = sys.argv[3], sys.argv[4]
+    text = open(test).read()
+    if "SLOWCOMPILE" in text: time.sleep(20)
+    if "SYNTAX" in text: sys.exit("\n  " + test.replace(chr(92), "/").split("/")[-1] + ":3: syntax error\nI give up.")
+    open(out, "w").write(text)
+    if not sys.argv[5:]: sys.exit("no source files")
+else:                                      # simulate PROGRAM
+    if sys.stdin.read(): print("who is typing?")
+    exec(open(sys.argv[2]).read().replace("//", "#"))
+'''
+
+
+def lab(d, **tests):
+    """A folder with tests, a design and tools that only pretend."""
+    (d / "tool.py").write_text(FAKE)
+    R.COMPILER[:] = [sys.executable, str(d / "tool.py"), "compile"]
+    R.SIMULATOR[:] = [sys.executable, str(d / "tool.py"), "simulate"]
+    (d / "tests").mkdir()
+    (d / "rtl").mkdir()
+    (d / "rtl" / "x.v").write_text("")
+    for name, text in tests.items():
+        (d / "tests" / f"{name}.v").write_text(text)
+    return d / "tests", [d / "rtl" / "x.v"]
+
+
+def t_find(d):
+    t, _ = lab(d, tb_b="", tb_a="", helper="", tb_fifo_full="", tb_fifo_empty="")
+    (t / "tb_notes.md").write_text("")
+    same([p.name for p in R.find_tests(t)], ["tb_a.v", "tb_b.v", "tb_fifo_empty.v", "tb_fifo_full.v"], "find_tests(folder)")
+    same([p.name for p in R.find_tests(str(t), "fifo*")], ["tb_fifo_empty.v", "tb_fifo_full.v"], "find_tests(folder, 'fifo*')")
+
+
+def verdicts(d, cases, timeout=5):
+    t, src = lab(d, **{k: v[0] for k, v in cases.items()})
+    for k, (text, want) in cases.items():
+        same(R.verdict(t / f"{k}.v", src, timeout), want, f"verdict() of a test that {k[3:].replace('_', ' ')}")
+
+
+def t_pass(d):
+    verdicts(d, {
+        "tb_passes": ('print("PASS")', ("PASS", "")),
+        "tb_passes_after_other_lines": ('print("VCD info: x\\n  PASS  ")', ("PASS", "")),
+        "tb_fails": ('print("FAIL: q is 3")', ("FAIL", "FAIL: q is 3")),
+        "tb_passes_and_then_fails": ('print("PASS\\n  FAIL late ")', ("FAIL", "FAIL late")),
+        "tb_prints_nothing": ("", ("FAIL", "it never printed PASS")),
+        "tb_prints_PASSWORD": ('print("PASSWORD ok")', ("FAIL", "it never printed PASS")),
+        "tb_prints_PASS_to_standard_error_only": ('print("PASS", file=sys.stderr)', ("FAIL", "it never printed PASS")),
+    })
+
+
+def t_crash(d):
+    verdicts(d, {
+        "tb_does_not_compile": ("SYNTAX", ("COMPILE", "tb_does_not_compile.v:3: syntax error")),
+        "tb_crashes": ('print("PASS"); sys.exit("\\n bad vector \\nmore")', ("CRASH", "bad vector")),
+        "tb_crashes_silently": ('print("PASS"); sys.exit(3)', ("CRASH", "")),
+    })
+
+
+def t_timeout(d):
+    start = time.perf_counter()
+    verdicts(d, {
+        "tb_hangs": ('time.sleep(20)', ("TIMEOUT", "stopped after 1 s")),
+        "tb_takes_too_long_to_compile": ("SLOWCOMPILE", ("TIMEOUT", "stopped after 1 s")),
+    }, timeout=1)
+    if time.perf_counter() - start &gt; 8:
+        raise Wrong("the tests that hang were not stopped in time: pass timeout= to subprocess.run()")
+
+
+def t_parser(d):
+    p = R.build_parser()
+    for argv, want in [
+        ([], dict(pattern="*", tests="tests", rtl="rtl", timeout=5, json=None, verbose=False)),
+        (["fifo*", "-t", "0.5", "-v"], dict(pattern="fifo*", tests="tests", rtl="rtl", timeout=0.5, json=None, verbose=True)),
+        (["--json", "r.json", "--tests", "a", "--rtl=b", "--timeout", "9", "--verbose"], dict(pattern="*", tests="a", rtl="b", timeout=9, json="r.json", verbose=True)),
+    ]:
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                got = vars(p.parse_args(argv))
+            except SystemExit:
+                raise Wrong(f"the parser refused {argv}")
+        same(got, want, f"the arguments for the command line {argv}")
+    with contextlib.redirect_stderr(io.StringIO()):
+        try:
+            p.parse_args(["-t", "soon"])
+        except SystemExit:
+            return
+    raise Wrong("the parser accepted -t soon: give --timeout type=float")
+
+
+def t_main(d):
+    t, _ = lab(d, tb_one='print("PASS")', tb_two='print("PASS")', tb_bad='print("FAIL: x")')
+    base = ["--tests", t, "--rtl", d / "rtl"]
+    code, out, err = call(R.main, *base)
+    same((code, out.splitlines()), (1, ["tb_bad  FAIL     FAIL: x", "tb_one  PASS", "tb_two  PASS", "2 of 3 passed"]), "the exit code and output of regress with one test that fails")
+    code, out, err = call(R.main, "o*", *base)
+    same((code, out.splitlines()), (0, ["tb_one  PASS", "1 of 1 passed"]), "the exit code and output of regress 'o*'")
+
+
+def t_main_bad(d):
+    t, _ = lab(d, tb_one='print("PASS")')
+    base = ["--tests", t, "--rtl", d / "rtl"]
+    same(call(R.main, *base)[0], 0, "the exit code when the only test passes, for comparison")
+    code, out, err = call(R.main, "zzz", *base)
+    same((code, out), (2, ""), "the exit code and standard output when no test matches")
+    if not err.strip():
+        raise Wrong("when no test matches, log an error: nothing came on standard error")
+    R.COMPILER[:] = ["no-such-program-p15"]
+    code, out, err = call(R.main, *base)
+    same((code, out), (2, ""), "the exit code and standard output when the compiler is not installed")
+
+
+def t_json(d):
+    t, _ = lab(d, tb_one='print("PASS")', tb_bad='print("FAIL: x")')
+    call(R.main, "--tests", t, "--rtl", d / "rtl", "--json", d / "r.json")
+    data = json.loads((d / "r.json").read_text())
+    same([(r["name"], r["status"], r["detail"], isinstance(r["seconds"], float)) for r in data], [("tb_bad", "FAIL", "FAIL: x", True), ("tb_one", "PASS", "", True)], "the names, states, details and whether seconds is a float, in the JSON file")
+
+
+def t_verbose(d):
+    t, _ = lab(d, tb_one='print("PASS")')
+    base = ["--tests", t, "--rtl", d / "rtl"]
+    quiet, loud = call(R.main, *base), call(R.main, "-v", *base)
+    same(quiet[2], "", "standard error without -v")
+    if "tool.py" not in loud[2]:
+        raise Wrong("with -v, the commands should be logged to standard error")
+    same(loud[1], quiet[1], "standard output with -v (the table goes there, and the log does not)")
+
+
+def t_real(d):
+    if not shutil.which("iverilog"):
+        raise Skip("Icarus (iverilog) is not installed")
+    p = subprocess.run([sys.executable, "-B", FOLDER / "regress.py", "-t", "2"], cwd=HERE, capture_output=True, text=True, timeout=60)
+    got = {line.split()[0]: line.split()[1] for line in p.stdout.splitlines() if line.startswith("tb_")}
+    same(sorted(got), ["tb_clear", "tb_count", "tb_hang", "tb_load", "tb_typo", "tb_wrap"], "the tests in the table")
+    same({k: got[k] for k in ("tb_clear", "tb_count", "tb_wrap")}, dict.fromkeys(["tb_clear", "tb_count", "tb_wrap"], "PASS"), "three tests that pass")
+
+
+check("organise: kind_of", t_kind)
+check("organise: free_name", t_free)
+check("organise: plan", t_plan)
+check("organise: files of the same name", t_clash)
+check("organise: without --go", t_dry)
+check("organise: with --go", t_go)
+check("organise: the command line", t_org_cli)
+check("regress: find_tests", t_find)
+check("regress: PASS and FAIL", t_pass)
+check("regress: COMPILE and CRASH", t_crash)
+check("regress: TIMEOUT", t_timeout)
+check("regress: the command line", t_parser)
+check("regress: exit codes 0 and 1", t_main)
+check("regress: exit code 2", t_main_bad)
+check("regress: --json", t_json)
+check("regress: --verbose", t_verbose)
+check("regress: with the real Icarus", t_real)
+
+print(f"\n{ok} passed, {fail} failed" + (f", {skipped} skipped" if skipped else ""))
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p15s1" data-key="p15-s1"><label for="p15s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p15
+python3 check_p15.py</pre>
+<pre class="mini">FAIL  organise: kind_of
+      kind_of('top.v')
+      gave     None
+      expected 'verilog'
+...
+0 passed, 17 failed</pre><p>Without Icarus it says <code>0 passed, 16 failed, 1 skipped</code>.</p></div>
+          <div class="step"><input type="checkbox" id="p15s2" data-key="p15-s2"><label for="p15s2">Write organise.py</label></div>
+          <div class="step-body"><p>The work is divided between <code>plan()</code>, which decides and touches nothing, and <code>carry_out()</code>, which does and decides nothing. That makes a trial run easy: make the plan and print it. Two files can want the same new name: one that is already in the sub-folder, or one that the plan has just given to another file. <code>taken</code> is for the second kind. <b>Try it on a copy of your Downloads folder</b>, not the folder itself.</p></div>
+          <div class="step"><input type="checkbox" id="p15s3" data-key="p15-s3"><label for="p15s3">Write regress.py</label></div>
+          <div class="step-body"><p>Begin with <code>run()</code> and <code>verdict()</code>, and call <code>verdict()</code> from the Python shell before you write <code>main()</code>. Both steps can time out, so one <code>try</code> can hold both. Look for a <code>FAIL</code> in <b>all</b> the lines before you believe a <code>PASS</code>.</p>
+<pre data-copy>python3 check_p15.py
+python3 regress.py -t 2
+echo "exit code $?"</pre>
+<pre class="mini">tb_clear  PASS
+tb_count  PASS
+tb_hang   TIMEOUT  stopped after 2.0 s
+tb_load   FAIL     FAIL: loaded 9, q is 1
+tb_typo   COMPILE  tests/tb_typo.v:11: error: Could not find variable ``enabel'' in ``tb_typo''
+tb_wrap   PASS
+3 of 6 passed
+exit code 1</pre></div>
+          <div class="step"><input type="checkbox" id="p15s4" data-key="p15-s4"><label for="p15s4">Install them as commands</label></div>
+          <div class="step-body">
+<pre data-copy>python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+regress -h
+regress 'c*' -v</pre><p>The quotes keep the shell from turning <code>c*</code> into file names. Open a new terminal, and <code>regress</code> is gone. Why? What must you do to get it back?</p><details><summary>Reference solutions (after you have tried)</summary><pre>"""organise: sort the files of a folder into sub-folders by type. P15 lab, reference solution."""
+import argparse
+import logging
+import shutil
+import sys
+from pathlib import Path
+
+KINDS = {
+    "verilog": [".v", ".sv", ".vh"],
+    "waves": [".vcd", ".fst"],
+    "logs": [".log", ".rpt"],
+    "documents": [".pdf", ".docx", ".txt", ".md"],
+    "pictures": [".png", ".jpg", ".jpeg", ".svg"],
+    "python": [".py", ".ipynb"],
+}
+
+log = logging.getLogger("organise")
+
+
+def kind_of(path):
+    for kind, suffixes in KINDS.items():
+        if Path(path).suffix.lower() in suffixes:
+            return kind
+    return None
+
+
+def free_name(path, taken):
+    new, n = path, 2
+    while new.exists() or new in taken:
+        new = path.with_name(f"{path.stem} ({n}){path.suffix}")
+        n += 1
+    return new
+
+
+def plan(folder):
+    moves, taken = [], set()
+    for path in sorted(Path(folder).iterdir()):
+        kind = kind_of(path)
+        if path.is_file() and kind and not path.name.startswith("."):
+            new = free_name(path.parent / kind / path.name, taken)
+            taken.add(new)
+            moves.append((path, new))
+    return moves
+
+
+def carry_out(moves):
+    for old, new in moves:
+        new.parent.mkdir(exist_ok=True)
+        shutil.move(old, new)
+        log.info("moved %s", old.name)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="organise", description="Sort the files of a folder into sub-folders by type.")
+    p.add_argument("folder", type=Path, help="the folder to tidy")
+    p.add_argument("--go", action="store_true", help="really move the files; without it, only show what would happen")
+    p.add_argument("-v", "--verbose", action="store_true", help="name each file as it is moved")
+    args = p.parse_args(argv)
+    if not args.folder.is_dir():
+        p.error(f"{args.folder} is not a folder")
+    logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")
+    moves = plan(args.folder)
+    if args.go:
+        carry_out(moves)
+        print(f"{len(moves)} files moved")
+    else:
+        for old, new in moves:
+            print(f"{old.name} -&gt; {new.parent.name}/{new.name}")
+        print(f"{len(moves)} files would be moved; add --go to do it")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre><pre>"""regress: compile and run every Verilog test, and say which ones pass. P15 lab, reference solution."""
+import argparse
+import json
+import logging
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import NamedTuple
+
+COMPILER = ["iverilog", "-g2012"]
+SIMULATOR = ["vvp", "-n"]
+
+log = logging.getLogger("regress")
+
+
+class Result(NamedTuple):
+    name: str
+    status: str
+    seconds: float
+    detail: str
+
+
+def find_tests(folder, pattern="*"):
+    return sorted(Path(folder).glob(f"tb_{pattern}.v"))
+
+
+def run(command, timeout):
+    log.debug("running: %s", " ".join(map(str, command)))
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+
+
+def first_line(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[0] if lines else ""
+
+
+def verdict(test, sources, timeout):
+    with tempfile.TemporaryDirectory() as folder:
+        program = Path(folder) / "test.vvp"
+        try:
+            p = run([*COMPILER, "-o", program, test, *sources], timeout)
+            if p.returncode != 0:
+                return "COMPILE", first_line(p.stderr)
+            p = run([*SIMULATOR, program], timeout)
+        except subprocess.TimeoutExpired:
+            return "TIMEOUT", f"stopped after {timeout} s"
+    if p.returncode != 0:
+        return "CRASH", first_line(p.stderr)
+    lines = [line.strip() for line in p.stdout.splitlines()]
+    for line in lines:
+        if line.startswith("FAIL"):
+            return "FAIL", line
+    if "PASS" in lines:
+        return "PASS", ""
+    return "FAIL", "it never printed PASS"
+
+
+def run_test(test, sources, timeout=5):
+    start = time.perf_counter()
+    status, detail = verdict(test, sources, timeout)
+    return Result(Path(test).stem, status, time.perf_counter() - start, detail)
+
+
+def table(results):
+    width = max((len(r.name) for r in results), default=0)
+    rows = [f"{r.name:&lt;{width}}  {r.status:&lt;7}  {r.detail}".rstrip() for r in results]
+    passed = sum(r.status == "PASS" for r in results)
+    return "\n".join(rows + [f"{passed} of {len(results)} passed"])
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="regress", description="Compile and run every Verilog test.")
+    p.add_argument("pattern", nargs="?", default="*", help="run only the tests tb_PATTERN.v")
+    p.add_argument("--tests", default="tests", metavar="FOLDER", help="where the tests are")
+    p.add_argument("--rtl", default="rtl", metavar="FOLDER", help="where the design is")
+    p.add_argument("-t", "--timeout", type=float, default=5, metavar="S", help="seconds allowed for each step")
+    p.add_argument("--json", metavar="FILE", help="write the results to FILE as well")
+    p.add_argument("-v", "--verbose", action="store_true", help="show the commands")
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING, format="%(levelname)s: %(message)s")
+    tests = find_tests(args.tests, args.pattern)
+    if not tests:
+        log.error("no tests match tb_%s.v in %s", args.pattern, args.tests)
+        return 2
+    sources = sorted(Path(args.rtl).glob("*.v"))
+    try:
+        results = [run_test(t, sources, args.timeout) for t in tests]
+    except FileNotFoundError as e:
+        log.error("cannot start a program: %s", e)
+        return 2
+    print(table(results))
+    if args.json:
+        with open(args.json, "w") as f:
+            json.dump([r._asdict() for r in results], f, indent=2)
+    return 0 if all(r.status == "PASS" for r in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>organise.py</code> and <code>regress.py</code>, and a screenshot of the checker with nothing failed.</li><li><code>tb_load</code> has found a bug. Read the specification at the top of <code>counter.v</code>, and mend the counter. Mend <code>tb_typo</code> and <code>tb_hang</code> too, and show a regression of 6 out of 6 with exit code 0.</li><li>Give <code>organise</code> an option <code>--undo</code>. With <code>--go</code> it must write down what it moved (in a JSON file), and <code>--undo</code> puts everything back.</li><li>Give <code>regress</code> an option <code>--fail-fast</code>, which stops at the first test that does not pass, and one, <code>--repeat N</code>, which runs each test N times. What should the table say about a test that passes 9 times out of 10?</li><li>A colleague's runner decides by the return code of <code>vvp</code> alone. Which of the six tests would it get wrong?</li><li>Clear Arcade levels 3-10 to 3-12, and submit a screenshot of the trophy for World 3.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>8. Arcade: the top of the tower</h2>
+          <p>The last three floors. Build the command deck, run the machine room, and then face the <b>world boss</b>, which needs everything from P11 to P15 in one program. Clear it and World 3 is yours.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=3-10" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-10</span><span class="py-badge">Play</span></div><h4>Command deck</h4><p class="py-line">a command line that refuses nonsense</p></a><a class="panel py-card" href="arcade.html?level=3-11" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-11</span><span class="py-badge">Play</span></div><h4>Machine room</h4><p class="py-line">machines that fail, crash and hang</p></a><a class="panel py-card" href="arcade.html?level=3-12" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-12</span><span class="py-badge">Boss</span></div><h4>Automation Factory</h4><p class="py-line">a whole regression, from a list of jobs to a report</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=3-10">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>1. What is in <code>sys.argv</code> after <code>python3 scale.py 1.2 5</code>?</summary><p><code>["scale.py", "1.2", "5"]</code>: strings, beginning with the program's name.</p></details>
+          <details><summary>2. What does exit code 0 mean? Who reads it?</summary><p>Success. The shell, <code>make</code>, CI servers, and any program that started yours.</p></details>
+          <details><summary>3. Why do error messages go to standard error?</summary><p>So that they still reach the screen when the standard output goes to a file or another program, and do not get mixed up with the result.</p></details>
+          <details><summary>4. What is the difference between a positional argument and an option?</summary><p>A positional argument is known by its place and must (usually) be given. An option starts with a hyphen and may be left out.</p></details>
+          <details><summary>5. How do you add a flag such as <code>--wave</code>, and why not with <code>type=bool</code>?</summary><p><code>action="store_true"</code>. <code>bool("False")</code> is <code>True</code>.</p></details>
+          <details><summary>6. Under what name do you find the value of <code>--dry-run</code>?</summary><p><code>args.dry_run</code>.</p></details>
+          <details><summary>7. Why does <code>main(argv=None)</code> take a list, and return a number?</summary><p>So that a test or another program can call it with any arguments and look at the result. <code>sys.exit(main())</code> turns the number into the exit code.</p></details>
+          <details><summary>8. What do <code>capture_output=True</code> and <code>text=True</code> do?</summary><p>The first collects the program's output in <code>p.stdout</code> and <code>p.stderr</code>; the second makes it strings instead of bytes.</p></details>
+          <details><summary>9. A program started with <code>subprocess.run</code> fails, and your script goes on regardless. What should you have done?</summary><p>Tested <code>p.returncode</code>, or passed <code>check=True</code>.</p></details>
+          <details><summary>10. Why is the command a list, and not one string with <code>shell=True</code>?</summary><p>Nothing in an argument can then be taken for a shell command, and spaces in file names do no harm.</p></details>
+          <details><summary>11. Which log levels are shown if you set none?</summary><p>WARNING, ERROR and CRITICAL.</p></details>
+          <details><summary>12. Why does each project get its own virtual environment?</summary><p>Projects may need different versions of the same package, and nothing you install can harm another project or the system.</p></details>
+          <details><summary>13. You have activated chipA's environment and go to chipB's folder. Which Python runs?</summary><p>Still chipA's. Changing folders does not change the environment.</p></details>
+          <details><summary>14. Which of these belong in version control: <code>.venv</code>, <code>requirements.txt</code>, <code>pyproject.toml</code>?</summary><p>The last two.</p></details>
+          <details><summary>15. What does <code>regress = "chip_tools.regress:main"</code> under <code>[project.scripts]</code> do?</summary><p>It makes a command <code>regress</code> when the project is installed, which calls that <code>main()</code>.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p14-regular-expressions.html"><small>← Previous</small>P14 · Regular expressions and parsing</a>
+            <a class="panel" href="index.html#p16" style="text-align:right"><small>Next →</small>P16 · NumPy, SciPy and Matplotlib (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P15 · Command-line tools and environments · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/proc.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/envx.js"></script>
+</body>
+</html>

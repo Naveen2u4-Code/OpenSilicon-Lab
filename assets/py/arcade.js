@@ -828,6 +828,30 @@
     return b;
   }
 
+  // World 3, P15: a list of commands or tests on a console, and what the learner's program made of each
+  function DeckBoard(host) {
+    var b = {}, L, names, want, res;
+    function text(x) { return Array.isArray(x) ? x.join("  ") : String(x); }
+    b.draw = function (lv, v) {
+      L = lv; names = pyjson(v[L.list]) || []; want = pyjson(expectedOf(L, L.show, Math.max(0, (L.variants || []).indexOf(v)))) || [];
+      host.innerHTML = '<div class="pa-deck">' + names.map(function (n) { return '<div class="pa-dk"><code>' + (L.prompt || "") + esc(text(n)) + "</code><span></span></div>"; }).join("") + "</div>" +
+        '<div class="pa-diecap"><span>' + (L.cap || "") + '</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () { res.textContent = ""; res.className = "pa-dieres"; [].forEach.call(host.querySelectorAll(".pa-dk"), function (d) { d.className = "pa-dk"; d.lastChild.textContent = ""; }); };
+    b.apply = function (ev) {
+      if (ev[0] === "start") { var k = names.indexOf(ev[1]); [].forEach.call(host.querySelectorAll(".pa-dk"), function (d, i) { d.classList.toggle("run", i === k); }); }
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      var got = pyjson(ev[2]);
+      [].forEach.call(host.querySelectorAll(".pa-dk"), function (d, i) {
+        var g = Array.isArray(got) ? got[i] : undefined, ok = g !== undefined && JSON.stringify(g) === JSON.stringify(want[i]);
+        d.className = "pa-dk " + (ok ? "ok" : "bad"); d.lastChild.textContent = g === undefined ? "no answer" : g;
+      });
+      res.textContent = ev[2] === expectedOf(L, L.show, 0) ? "all right" : "not right yet"; res.className = "pa-dieres " + (res.textContent === "all right" ? "ok" : "bad");
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -924,7 +948,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard, hunt: HuntBoard, deck: DeckBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();
@@ -997,7 +1021,7 @@
     }
 
     function describe(v) {
-      var ks = Object.keys(v).filter(function (k) { return k.charAt(0) !== "$"; });
+      var ks = Object.keys(v).filter(function (k) { return k.charAt(0) !== "$" && k !== "plant"; });   // plant: how the machines of 3-11 and 3-12 behave, a secret
       var g = v.$grid, die = g ? "a die " + g.w + " × " + g.h + " squares" + (g.pads.length === 1 ? " with the pad " + Math.abs(g.pads[0][0] - g.bot[0] + g.pads[0][1] - g.bot[1]) + " squares away" : " with " + g.pads.length + " pads") : "";
       return ks.map(function (k) {
         var t = String(v[k]);   // a long list (a whole wafer map) is cut short: the board shows it in full

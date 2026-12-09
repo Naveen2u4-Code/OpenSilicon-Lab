@@ -7,6 +7,9 @@
    data-stdin    shows an input box: each line is one answer typed at an input() prompt
    data-files    JSON {"name": "text"}: the files in the program's own folder when it starts (P11). They are shown under the
                  cell, and again after each run, with new and changed files marked
+   data-argv     a command line for the program (P15), in a box that the learner can change; the exit code is shown after the run.
+                 data-cmds is a JSON list of other command lines to try. Needs proc.js
+   data-proc     subprocess.run works, for Python scripts (P15). Needs proc.js
    data-predict  the learner picks what the code prints before it runs; data-answer is the right option
    PyEd.make(textarea) -> { get(), set(text), mark(line|null), focus(), onrun }  (Ctrl+Enter runs) */
 (function () {
@@ -127,6 +130,20 @@
       stdin.rows = stdin.value.split("\n").length;
       sw.appendChild(stdin); root.appendChild(sw);
     }
+    var argv = null;
+    if (root.dataset.argv != null) {
+      var aw = el("div", "pyc-argv"), al = el("label");
+      al.appendChild(el("code", null, "$ python3 " + (root.dataset.title || "main.py")));
+      argv = el("input"); argv.value = root.dataset.argv; argv.spellcheck = false; argv.setAttribute("autocapitalize", "off"); argv.setAttribute("aria-label", "the command line");
+      argv.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); run(); } });
+      al.appendChild(argv); aw.appendChild(al);
+      JSON.parse(root.dataset.cmds || "[]").forEach(function (c) {
+        var b = el("button", "pyc-cmd", c || "(nothing)"); b.type = "button";
+        b.onclick = function () { argv.value = c; run(); };
+        aw.appendChild(b);
+      });
+      root.appendChild(aw);
+    }
     var out = el("pre", "pyc-out"); out.hidden = true;
     root.appendChild(out);
     var files = root.dataset.files == null ? null : JSON.parse(root.dataset.files), fbox = null;
@@ -159,17 +176,30 @@
       root.insertBefore(pbox, head);
     }
 
+    // Python to run before the program: its files, its command line, and what a browser lacks
+    function before() {
+      var s = files ? [putFiles(files)] : [];
+      if (root.dataset.proc != null) s.push(PyProc.sub);
+      if (argv) s.push(PyProc.argv(root.dataset.title || "main.py", argv.value));
+      if (window.PyProc && /\blogging\b/.test(ed.get())) s.push(PyProc.logs);
+      return s.join("\n");
+    }
     function run() {
       if (!predicted) { pbox.classList.add("nudge"); setTimeout(function () { pbox.classList.remove("nudge"); }, 600); return; }
       runB.disabled = true;
       st.textContent = PyRT.state() === "ready" ? "running…" : "starting Python…";
-      PyRT.run(ed.get(), { stdin: stdin ? stdin.value : "", timeout: +root.dataset.timeout || 5000, file: root.dataset.title || "main.py", setup: files ? putFiles(files) : "" }).then(function (r) {
+      PyRT.run(ed.get(), { stdin: stdin ? stdin.value : "", timeout: +root.dataset.timeout || 5000, file: root.dataset.title || "main.py", setup: before() }).then(function (r) {
         runB.disabled = false;
         st.textContent = r.error ? (r.error.line ? "error on line " + r.error.line : r.error.type === "Timeout" ? "stopped" : "error") : "done in " + Math.max(1, Math.round(r.ms)) + " ms";
         st.className = "pyc-state " + (r.error ? "bad" : "ok");
         ed.mark(r.error && r.error.line);
         out.hidden = false;
         showResult(out, r);
+        if (argv && !r.timedOut) {
+          var ex = r.error ? 1 : 0;
+          (r.events || []).forEach(function (e) { if (e[0] === "exit") ex = e[1]; });
+          out.appendChild(el("span", "o-exit " + (ex ? "bad" : "ok"), (/\n$/.test(out.textContent) ? "" : "\n") + "exit code " + ex));
+        }
         if (files && !r.timedOut) PyRT.run(LIST).then(function (q) {
           var now = {};
           q.events.forEach(function (e) { if (e[0] === "file") now[e[1]] = e[2]; });
