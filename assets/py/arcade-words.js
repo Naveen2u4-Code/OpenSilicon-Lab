@@ -118,10 +118,10 @@
       show(1);
     }
     if (box) {
-      // open on a first visit to the page itself; a link to a level goes straight to the game. After that, as the student left it
+      // open until the student closes it
       var K = "pyarcade:intro", was = null;
       try { was = localStorage.getItem(K); } catch (e) { was = null; }
-      box.open = was ? was === "open" : !/[?&]level=/.test(location.search);
+      box.open = was !== "closed";
       box.addEventListener("toggle", function () { try { localStorage.setItem(K, box.open ? "open" : "closed"); } catch (e) { /* private window */ } });
       var go = q("#aw-go");
       if (go) go.onclick = function () { box.open = false; setTimeout(function () { var a = document.getElementById("arcade"); window.scrollTo(0, a.getBoundingClientRect().top + window.pageYOffset - 90); }, 30); };
