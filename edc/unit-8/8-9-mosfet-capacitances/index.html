@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>8.9 MOSFET Capacitances</title>
+  <meta name="description" content="MOSFET capacitances: gate-source, gate-drain and gate-body capacitance in cutoff, triode and saturation, overlap and junction capacitances, transit frequency and the Miller effect. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; flex-wrap: nowrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+    /* Topic 8.9 */
+    .bdg.r-cut { color: #d0d0d0; border-color: #9aa4b8; background: rgba(66,66,66,.4); }
+    .bdg.r-tri { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+    .pair { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
+    .pair > div { min-width: 0; }
+    .ptitle { margin: 0 0 6px; font-size: .85rem; font-weight: 700; color: var(--muted); text-align: center; }
+    .rnote { font-size: .8rem; color: var(--muted); margin: 8px 0 0; }
+    .ctr.wb b { white-space: normal; }
+    .use { font-size: .88rem; color: var(--muted); }
+    ul.checks { list-style: none; margin: 10px 0 0; padding: 0; font-size: .92rem; }
+    ul.checks li { position: relative; padding: 3px 0 3px 26px; }
+    ul.checks li::before { position: absolute; left: 4px; top: 3px; font-weight: 700; }
+    ul.checks li.ok::before { content: "✓"; color: #81c784; }
+    ul.checks li.no::before { content: "✗"; color: #ef9a9a; }
+    ul.checks b, ol.steps b { color: #fff; }
+    ol.steps { margin: 12px auto 0; padding-left: 24px; font-size: .92rem; max-width: 760px; }
+    ol.steps li { margin: 4px 0; }
+    ol.steps li.res { list-style: none; margin-left: -24px; margin-top: 8px; padding: 6px 10px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; }
+    .okc { color: #81c784; font-weight: 700; } .bad { color: #ef9a9a; font-weight: 700; }
+    .tblwrap { margin: 14px 0 0; overflow-x: auto; }
+    table.cmp { width: 100%; border-collapse: collapse; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; font-size: .9rem; }
+    table.cmp th, table.cmp td { padding: 8px 10px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+    table.cmp thead th { border-top: 0; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    table.cmp th[scope="row"] { color: var(--text); font-weight: 600; white-space: nowrap; }
+    @media (max-width: 520px) { table.cmp { font-size: .8rem; } table.cmp th, table.cmp td { padding: 6px 6px; } }
+    .prose sup, .formulas sup { line-height: 0; }
+    .rnote b { color: #fff; }
+    #n0 { min-height: 3.2em; font-size: .92rem; }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections">
+    <ul>
+      <li><a href="#s0">Five capacitances</a></li>
+      <li><a href="#s1">Gate capacitance</a></li>
+      <li><a href="#s2">Junction capacitance</a></li>
+      <li><a href="#s3">Speed: f<sub>T</sub></a></li>
+      <li><a href="#s4">Miller effect</a></li>
+      <li><a href="#s5">Summary</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a> / <a href="../index.html">Unit 8</a> / 8.9
+        </nav>
+        <p class="eyebrow">TOPIC 8.9</p>
+        <h1>MOSFET Capacitances</h1>
+        <p class="subtitle">The gate draws no DC current, yet it must be charged and discharged every time the transistor switches. The capacitances in this topic decide how fast that can happen</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders still update the picture.</p>
+      </header>
+
+      <!-- ================= SECTION 0 ================= -->
+      <section id="s0" aria-labelledby="h0">
+        <h2 id="h0">Where the capacitances are</h2>
+        <div class="prose">
+          <p>A capacitance appears wherever two conducting regions face each other across an insulator. A MOSFET has two kinds of insulator:</p>
+          <ul>
+            <li><strong>The gate oxide</strong> separates the gate from everything below it. This gives the <strong>GATE CAPACITANCES</strong> C<sub>gs</sub>, C<sub>gd</sub> and C<sub>gb</sub>.</li>
+            <li><strong>The depletion regions</strong> of the source–body and drain–body junctions hold no free carriers. This gives the <strong>JUNCTION CAPACITANCES</strong> C<sub>sb</sub> and C<sub>db</sub>, the transition capacitance of 2.8.</li>
+          </ul>
+          <p>The gate also extends slightly over the source and the drain, so that the channel is sure to reach both. Each <strong>overlap</strong> is a small parallel-plate capacitor that is always there, whatever the bias:</p>
+          <p class="eq">C<sub>ov</sub> = C<sub>ox</sub> W L<sub>ov</sub>&emsp;(one at each end)</p>
+          <p>The transistor on this page is the one from 8.7 and 8.8, now with a size: <strong>W = 40 µm, L = 2 µm</strong>, t<sub>ox</sub> = 34.5 nm. So C<sub>ox</sub> = ε<sub>ox</sub>/t<sub>ox</sub> = 1 fF/µm² (1 fF = 10<sup>−15</sup> F), and the gate over the channel has WLC<sub>ox</sub> = 40 × 2 × 1 = <strong>80 fF</strong>. With L<sub>ov</sub> = 0.25 µm, each overlap adds <strong>10 fF</strong>.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls" role="group" aria-label="Choose a capacitance">
+            <button class="btn" type="button" data-cap="0">C<sub>gs</sub></button>
+            <button class="btn" type="button" data-cap="1">C<sub>gd</sub></button>
+            <button class="btn" type="button" data-cap="2">C<sub>gb</sub></button>
+            <button class="btn" type="button" data-cap="3">C<sub>sb</sub></button>
+            <button class="btn" type="button" data-cap="4">C<sub>db</sub></button>
+          </div>
+          <canvas id="cv0" style="aspect-ratio:700/390" role="img" aria-label="MOSFET cross-section with five capacitors drawn on it: gate to source, gate to drain, gate to body, source to body and drain to body. The selected one is highlighted."></canvas>
+          <p class="rnote" id="n0"></p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: where the capacitances are">
+          <h3>Key points</h3>
+          <ul>
+            <li>Three gate capacitances (through the oxide) and two junction capacitances (through depletion regions).</li>
+            <li>The overlap capacitance C<sub>ov</sub> is part of C<sub>gs</sub> and C<sub>gd</sub> in every region of operation.</li>
+            <li>On-chip values are femtofarads, about a thousand times smaller than the picofarads of 2.8.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 1 ================= -->
+      <section id="s1" aria-labelledby="h1">
+        <h2 id="h1">Gate capacitance in each region</h2>
+        <div class="prose">
+          <p>The gate and the 80 fF of oxide never change. What changes is <strong>which terminal supplies the charge</strong> on the other side of the oxide:</p>
+          <ul>
+            <li><strong>Cutoff.</strong> There is no channel, so the charge comes from the body: C<sub>gb</sub>. In accumulation it is the full 80 fF; as a depletion layer forms in series (8.4), it falls. C<sub>gs</sub> and C<sub>gd</sub> are only the overlaps.</li>
+            <li><strong>Triode.</strong> A channel joins source and drain and shields the body, so C<sub>gb</sub> ≈ 0. For small V<sub>DS</sub> the two ends share the channel equally: ½WLC<sub>ox</sub> each.</li>
+            <li><strong>Saturation.</strong> The channel is pinched off at the drain, so the drain no longer controls its charge. The source takes it all, but the tapered channel holds less charge than a uniform one: integrating along it gives ⅔WLC<sub>ox</sub>.</li>
+          </ul>
+        </div>
+        <div class="tblwrap">
+          <table class="cmp">
+            <thead><tr><th scope="col">Region</th><th scope="col">C<sub>gs</sub></th><th scope="col">C<sub>gd</sub></th><th scope="col">C<sub>gb</sub></th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Cutoff</th><td>C<sub>ov</sub> = 10 fF</td><td>C<sub>ov</sub> = 10 fF</td><td>up to WLC<sub>ox</sub> = 80 fF</td></tr>
+              <tr><th scope="row">Triode (small V<sub>DS</sub>)</th><td>½WLC<sub>ox</sub> + C<sub>ov</sub> = 50 fF</td><td>½WLC<sub>ox</sub> + C<sub>ov</sub> = 50 fF</td><td>≈ 0</td></tr>
+              <tr><th scope="row">Saturation</th><td>⅔WLC<sub>ox</sub> + C<sub>ov</sub> = 63 fF</td><td>C<sub>ov</sub> = 10 fF</td><td>≈ 0</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose" style="margin-top:14px">
+          <p>Sweep V<sub>GS</sub> and follow the bar above the gate: it shows how the total is shared. Then change V<sub>DS</sub>. A larger V<sub>DS</sub> keeps the transistor in saturation for longer.</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a1g"><span>Gate voltage V<sub>GS</sub> (Play sweeps it)</span><output id="a1go" for="a1g"></output></label>
+              <input type="range" id="a1g" min="-1" max="5" step="0.01" value="-1">
+            </div>
+            <div class="slider">
+              <label for="a1d"><span>Drain voltage V<sub>DS</sub></span><output id="a1do" for="a1d"></output></label>
+              <input type="range" id="a1d" min="0" max="4" step="0.05" value="2">
+            </div>
+          </div>
+          <div class="pair">
+            <div><p class="ptitle">Who supplies the charge</p><canvas id="cv1" style="aspect-ratio:600/380" role="img" aria-label="MOSFET cross-section showing the channel: absent in cutoff, full in triode, pinched off at the drain in saturation. A bar above the gate shows the shares of gate-source, gate-drain and gate-body capacitance."></canvas></div>
+            <div><p class="ptitle"><span style="color:#4fc3f7">C<sub>gs</sub></span>, <span style="color:#ff8a65">C<sub>gd</sub></span> and <span style="color:#9fa8da">C<sub>gb</sub></span> against V<sub>GS</sub></p><canvas id="cv1b" style="aspect-ratio:600/380" role="img" aria-label="Gate-source, gate-drain and gate-body capacitance in femtofarads plotted against gate voltage from minus 1 to 5 volts."></canvas></div>
+          </div>
+          <div class="badges"><span class="glabel">Region</span><span class="bdg r-cut" id="b1">cutoff</span></div>
+          <div class="counters">
+            <div class="ctr gm">C<sub>gs</sub><b id="c1s"></b></div>
+            <div class="ctr q">C<sub>gd</sub><b id="c1d"></b></div>
+            <div class="ctr">C<sub>gb</sub><b id="c1b"></b></div>
+            <div class="ctr v">total at gate<b id="c1t"></b></div>
+          </div>
+          <p class="rnote">The curves use Meyer's model, which SPICE uses for its simplest MOSFETs. The change at V<sub>T</sub> is drawn slightly rounded, as it is in a real device.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: gate capacitance">
+          <h3>Key points</h3>
+          <ul>
+            <li>Cutoff: the body supplies the charge. Triode: source and drain share it. Saturation: the source supplies it.</li>
+            <li>In saturation C<sub>gs</sub> = ⅔WLC<sub>ox</sub> + C<sub>ov</sub>, while C<sub>gd</sub> is only the overlap.</li>
+            <li>The total is smallest just below V<sub>T</sub>, where the depletion layer is in series with the oxide.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 2 ================= -->
+      <section id="s2" aria-labelledby="h2">
+        <h2 id="h2">Junction capacitances C<sub>sb</sub> and C<sub>db</sub></h2>
+        <div class="prose">
+          <p>Source and drain each form a reverse-biased pn junction with the body. As in 2.8, a larger reverse voltage widens the depletion region and <strong>reduces</strong> the capacitance. An n<sup>+</sup> region is a box set into the body, so its junction has two parts:</p>
+          <ul>
+            <li>the <strong>bottom</strong>, proportional to the area A: C<sub>j0</sub>, in fF/µm²;</li>
+            <li>the <strong>sidewall</strong>, proportional to the perimeter P: C<sub>jsw0</sub>, in fF/µm. The side facing the channel is left out.</li>
+          </ul>
+          <p class="eq">C<sub>db</sub> = A C<sub>j0</sub> / (1 + V<sub>DB</sub>/φ<sub>0</sub>)<sup>m</sup> + P C<sub>jsw0</sub> / (1 + V<sub>DB</sub>/φ<sub>0</sub>)<sup>m<sub>sw</sub></sup></p>
+          <p><strong>Worked example.</strong> The drain is 40 µm × 5 µm: A = 200 µm², P = 40 + 5 + 5 = 50 µm. Take C<sub>j0</sub> = 0.26 fF/µm², C<sub>jsw0</sub> = 0.30 fF/µm, φ<sub>0</sub> = 0.95 V, m = ½, m<sub>sw</sub> = ⅓.</p>
+          <p class="eq">V<sub>DB</sub> = 0: C<sub>db</sub> = 200 × 0.26 + 50 × 0.30 = 52 + 15 = 67 fF</p>
+          <p class="eq">V<sub>DB</sub> = 5 V: C<sub>db</sub> = 52/2.50 + 15/1.84 = 20.8 + 8.1 = 28.9 fF</p>
+          <p>The source uses the same formula with V<sub>SB</sub>. With source tied to body, V<sub>SB</sub> = 0: C<sub>sb</sub> stays at its largest value but has no effect, because both its plates are at the same voltage. Designers keep the drain short, and neighbouring transistors often share one drain region, to reduce A.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a2v"><span>Drain-to-body voltage V<sub>DB</sub> (Play sweeps it)</span><output id="a2vo" for="a2v"></output></label>
+              <input type="range" id="a2v" min="0" max="10" step="0.02" value="0">
+            </div>
+            <div class="slider">
+              <label for="a2l"><span>Length of the drain region</span><output id="a2lo" for="a2l"></output></label>
+              <input type="range" id="a2l" min="2" max="8" step="0.5" value="5">
+            </div>
+          </div>
+          <div class="pair">
+            <div><p class="ptitle">The drain junction</p><canvas id="cv2" style="aspect-ratio:600/380" role="img" aria-label="Cross-section of the n-plus drain in the p-type body. The hatched depletion region around it widens as the reverse voltage rises; its bottom and sidewall are labelled."></canvas></div>
+            <div><p class="ptitle">C<sub>db</sub> against V<sub>DB</sub></p><canvas id="cv2b" style="aspect-ratio:600/380" role="img" aria-label="Drain-body capacitance in femtofarads against reverse voltage from 0 to 10 volts, with dashed curves for the bottom and sidewall parts. All fall as the voltage rises."></canvas></div>
+          </div>
+          <div class="counters">
+            <div class="ctr gm">bottom<b id="c2b"></b></div>
+            <div class="ctr rd">sidewall<b id="c2s"></b></div>
+            <div class="ctr v">C<sub>db</sub><b id="c2t"></b></div>
+            <div class="ctr q">depletion width<b id="c2w"></b></div>
+          </div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: junction capacitance">
+          <h3>Key points</h3>
+          <ul>
+            <li>C<sub>sb</sub> and C<sub>db</sub> are reverse-biased junction capacitances: bottom area plus sidewall perimeter.</li>
+            <li>They fall as the reverse voltage rises, fastest in the first volt.</li>
+            <li>C<sub>db</sub> loads the output: the transistor has to charge its own drain as well as the next stage.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 3 ================= -->
+      <section id="s3" aria-labelledby="h3s">
+        <h2 id="h3s">How fast is the transistor? The transit frequency f<sub>T</sub></h2>
+        <div class="prose">
+          <p>At DC the gate current is zero and the current gain is infinite. With an AC signal v<sub>gs</sub>, the capacitances do draw a gate current, and it grows with frequency. Take a transistor in saturation with its drain held at a constant voltage, so that C<sub>gs</sub> and C<sub>gd</sub> are both charged by v<sub>gs</sub>:</p>
+          <p class="eq">i<sub>g</sub> = 2πf (C<sub>gs</sub> + C<sub>gd</sub>) v<sub>gs</sub>&emsp;i<sub>d</sub> ≈ g<sub>m</sub>v<sub>gs</sub></p>
+          <p>The <strong>TRANSIT FREQUENCY</strong> f<sub>T</sub> is where the two are equal and the current gain has dropped to 1:</p>
+          <p class="eq">f<sub>T</sub> = g<sub>m</sub> / [2π(C<sub>gs</sub> + C<sub>gd</sub>)]</p>
+          <p><strong>Worked example.</strong> V<sub>OV</sub> = 1 V, so g<sub>m</sub> = 2K<sub>n</sub>V<sub>OV</sub> = 1 mS. In saturation C<sub>gs</sub> + C<sub>gd</sub> = 63.3 + 10 = 73.3 fF:</p>
+          <p class="eq">f<sub>T</sub> = 10<sup>−3</sup> / (2π × 73.3 × 10<sup>−15</sup>) = 2.17 GHz</p>
+          <p>To see what controls it, ignore the overlaps and put g<sub>m</sub> = μ<sub>n</sub>C<sub>ox</sub>(W/L)V<sub>OV</sub> and C<sub>gs</sub> = ⅔WLC<sub>ox</sub>. Both W and C<sub>ox</sub> cancel:</p>
+          <p class="eq">f<sub>T</sub> ≈ 3μ<sub>n</sub>V<sub>OV</sub> / (4πL²)</p>
+          <p>A wider transistor is <strong>not</strong> faster: it has more g<sub>m</sub> but equally more capacitance. A <strong>shorter channel</strong> is faster, as 1/L² in this simple theory. This is a main reason why chip makers keep shrinking transistors (8.12). In very short channels the electrons reach a top speed, and f<sub>T</sub> then grows only as about 1/L (8.11).</p>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a3l"><span>Channel length L (Play sweeps it)</span><output id="a3lo" for="a3l"></output></label>
+              <input type="range" id="a3l" min="0.5" max="5" step="0.01" value="2">
+            </div>
+            <div class="slider">
+              <label for="a3v"><span>Overdrive V<sub>OV</sub></span><output id="a3vo" for="a3v"></output></label>
+              <input type="range" id="a3v" min="0.2" max="3" step="0.05" value="1">
+            </div>
+            <div class="slider">
+              <label for="a3w"><span>Width W</span><output id="a3wo" for="a3w"></output></label>
+              <input type="range" id="a3w" min="10" max="100" step="1" value="40">
+            </div>
+          </div>
+          <canvas id="cv3" class="narrow" style="aspect-ratio:600/370" role="img" aria-label="Current gain against frequency on logarithmic axes: a straight line falling ten times per decade. A dot marks the transit frequency where the gain is 1. A dashed line shows the worked example."></canvas>
+          <div class="counters narrow">
+            <div class="ctr cur">g<sub>m</sub><b id="c3g"></b></div>
+            <div class="ctr gm">C<sub>gs</sub><b id="c3s"></b></div>
+            <div class="ctr q">C<sub>gd</sub><b id="c3d"></b></div>
+            <div class="ctr v">f<sub>T</sub><b id="c3f"></b></div>
+          </div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: transit frequency">
+          <h3>Key points</h3>
+          <ul>
+            <li>f<sub>T</sub> = g<sub>m</sub>/[2π(C<sub>gs</sub> + C<sub>gd</sub>)]: the frequency where the current gain falls to 1.</li>
+            <li>Shorter L and larger V<sub>OV</sub> raise f<sub>T</sub>; W makes no difference.</li>
+            <li>It has the same form as the BJT result in 7.9, with C<sub>gs</sub> for C<sub>π</sub> and C<sub>gd</sub> for C<sub>μ</sub>.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 4 ================= -->
+      <section id="s4" aria-labelledby="h4">
+        <h2 id="h4">The Miller effect: why C<sub>gd</sub> matters more than its size</h2>
+        <div class="prose">
+          <p>In most circuits the drain is not held constant. With a load resistor R<sub>D</sub>, when the gate goes <strong>up</strong> by ΔV the drain goes <strong>down</strong> by A·ΔV, where A = g<sub>m</sub>R<sub>D</sub> is the size of the gain in saturation. The voltage across C<sub>gd</sub> therefore changes by (1 + A)ΔV, and the gate must supply (1 + A) times the charge. Seen from the gate, C<sub>gd</sub> looks (1 + A) times larger. This is the <strong>MILLER EFFECT</strong>:</p>
+          <p class="eq">C<sub>in</sub> = C<sub>gs</sub> + C<sub>gd</sub>(1 + g<sub>m</sub>R<sub>D</sub>)</p>
+          <p><strong>Worked example.</strong> V<sub>DD</sub> = 5 V, R<sub>D</sub> = 10 kΩ, V<sub>GS</sub> = 1.5 V. Then g<sub>m</sub> = 2 × 0.5 × 0.5 = 0.5 mS and A = 5 (λ ignored):</p>
+          <p class="eq">C<sub>in</sub> = 63 + 10 × (1 + 5) = 123 fF</p>
+          <p>The 10 fF overlap counts as 60 fF, as much as C<sub>gs</sub>. The effect is easy to see when a steady current charges the gate. While the drain is falling, much of that current goes into C<sub>gd</sub>, so V<sub>GS</sub> rises more slowly. In a power MOSFET the gain is so high that V<sub>GS</sub> almost stops, and the gate-charge graph on its datasheet shows a flat step: the <strong>MILLER PLATEAU</strong>. Here the driver supplies 10 µA; the dashed curve is the same gate with the drain held at 5 V. A larger R<sub>D</sub> gives more gain and a flatter curve while the drain falls.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider">
+              <label for="a4r"><span>Load resistor R<sub>D</sub></span><output id="a4ro" for="a4r"></output></label>
+              <input type="range" id="a4r" min="1" max="50" step="1" value="10">
+            </div>
+          </div>
+          <div class="pair">
+            <div><p class="ptitle">Charging the gate with 10 µA</p><canvas id="cv4" style="aspect-ratio:600/400" role="img" aria-label="An NMOS transistor with load resistor to 5 volts. A 10 microampere current source charges the gate; the capacitances between gate and source and between gate and drain are drawn, with arrows showing how the current divides."></canvas></div>
+            <div><p class="ptitle">Gate and drain voltage</p><canvas id="cv4b" style="aspect-ratio:600/400" role="img" aria-label="Gate voltage rising and drain voltage falling over 60 nanoseconds. The gate voltage rises slowly while the drain is falling."></canvas></div>
+          </div>
+          <div class="badges"><span class="glabel">Region</span><span class="bdg r-cut" id="b4">cutoff</span></div>
+          <div class="counters">
+            <div class="ctr v">V<sub>GS</sub><b id="c4g"></b></div>
+            <div class="ctr gm">V<sub>DS</sub><b id="c4d"></b></div>
+            <div class="ctr cur">C<sub>in</sub> now<b id="c4c"></b></div>
+            <div class="ctr q">share going into C<sub>gd</sub><b id="c4s"></b></div>
+          </div>
+          <p class="rnote">The drain is assumed to follow the gate at once (C<sub>db</sub> ignored), and λ is set to zero.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: Miller effect">
+          <h3>Key points</h3>
+          <ul>
+            <li>C<sub>gd</sub> joins the input to an output that moves the opposite way, so it is multiplied by 1 + g<sub>m</sub>R<sub>D</sub>.</li>
+            <li>The Miller plateau is the time spent changing the voltage across C<sub>gd</sub>.</li>
+            <li>To switch a MOSFET quickly, the gate driver must deliver enough current to get through the plateau.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 5 ================= -->
+      <section id="s5" aria-labelledby="h5">
+        <h2 id="h5">Summary</h2>
+        <div class="tblwrap">
+          <table class="cmp">
+            <thead><tr><th scope="col">Capacitance</th><th scope="col">Insulator</th><th scope="col">In saturation</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">C<sub>gs</sub></th><td>gate oxide</td><td>⅔WLC<sub>ox</sub> + C<sub>ov</sub></td><td>Main load on whatever drives the gate</td></tr>
+              <tr><th scope="row">C<sub>gd</sub></th><td>gate oxide</td><td>C<sub>ov</sub></td><td>Small, but multiplied by the Miller effect</td></tr>
+              <tr><th scope="row">C<sub>gb</sub></th><td>gate oxide</td><td>≈ 0</td><td>Matters only in cutoff</td></tr>
+              <tr><th scope="row">C<sub>db</sub></th><td>depletion region</td><td>falls with V<sub>DB</sub></td><td>Loads the output</td></tr>
+              <tr><th scope="row">C<sub>sb</sub></th><td>depletion region</td><td>falls with V<sub>SB</sub></td><td>No effect if source is tied to body</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="formulas">
+          <h3>Key formulas</h3>
+          <ul>
+            <li>C<sub>ox</sub> = ε<sub>ox</sub>/t<sub>ox</sub>&emsp;C<sub>ov</sub> = C<sub>ox</sub>WL<sub>ov</sub></li>
+            <li>Triode (small V<sub>DS</sub>): C<sub>gs</sub> = C<sub>gd</sub> = ½WLC<sub>ox</sub> + C<sub>ov</sub></li>
+            <li>Saturation: C<sub>gs</sub> = ⅔WLC<sub>ox</sub> + C<sub>ov</sub>&emsp;C<sub>gd</sub> = C<sub>ov</sub></li>
+            <li>C<sub>db</sub> = AC<sub>j0</sub>/(1 + V<sub>DB</sub>/φ<sub>0</sub>)<sup>m</sup> + PC<sub>jsw0</sub>/(1 + V<sub>DB</sub>/φ<sub>0</sub>)<sup>m<sub>sw</sub></sup></li>
+            <li>f<sub>T</sub> = g<sub>m</sub>/[2π(C<sub>gs</sub> + C<sub>gd</sub>)] ≈ 3μ<sub>n</sub>V<sub>OV</sub>/(4πL²)</li>
+            <li>C<sub>in</sub> = C<sub>gs</sub> + C<sub>gd</sub>(1 + g<sub>m</sub>R<sub>D</sub>)</li>
+          </ul>
+        </div>
+        <aside class="keypoints" aria-label="Key points: summary">
+          <h3>Key points</h3>
+          <ul>
+            <li>The gate takes no steady current, but it takes charge every time it switches.</li>
+            <li>The region of operation decides which terminal shares the gate's charge.</li>
+            <li>8.10 uses the MOSFET as a switch, where these capacitances set the switching speed.</li>
+          </ul>
+        </aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../8-8-threshold-voltage/index.html"><small>← Previous</small>8.8 Threshold voltage and the body effect</a>
+        <a class="next" href="../index.html"><small>Back to →</small>Unit 8 topics</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    grid: 'rgba(255,255,255,.07)'
+  };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  const fV = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d == null ? 2 : d) + ' V';
+  const fN = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d || 0);
+  const fmA = i => (i * 1e3).toFixed(2) + ' mA';
+  const fmS = g => (g * 1e3).toFixed(2) + ' mS';
+  const fR = r => !isFinite(r) || r > 1e9 ? '∞' : r >= 1e6 ? (r / 1e6).toFixed(2) + ' MΩ' : r >= 1e3 ? (r / 1e3).toFixed(r >= 1e5 ? 0 : 1) + ' kΩ' : r.toFixed(0) + ' Ω';
+  const fMu = m => !isFinite(m) || m > 1e6 ? '∞' : m >= 100 ? m.toFixed(0) : m.toFixed(1);
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const NC = '#2e4a7d', PC = '#7d3a3a', DEP = '#3a3f4f', OX = '#b0bec5', GATE = '#78909c', CH = '#26c6da', EL = '#4fc3f7', HO = '#ff8a65', MET = '#90a4ae';
+  const VPAL = { 2: '#f06292', 3: '#4db6ac', 4: '#9fa8da', 5: '#ffb74d' };
+  function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+  let HATCH = null;
+  function hatch(c) {
+    if (!HATCH) { const p = document.createElement('canvas'); p.width = 10; p.height = 10; const g = p.getContext('2d'); g.fillStyle = DEP; g.fillRect(0, 0, 10, 10); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-2, 12); g.lineTo(12, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(8, 12); g.lineTo(12, 8); g.stroke(); HATCH = p; }
+    return c.createPattern(HATCH, 'repeat');
+  }
+  function ground(c, x, y, s) {
+    s = s || 1; line(c, x, y, x, y + 7 * s, C.wire, 2);
+    line(c, x - 10 * s, y + 7 * s, x + 10 * s, y + 7 * s, C.wire, 2); line(c, x - 6 * s, y + 11 * s, x + 6 * s, y + 11 * s, C.wire, 2); line(c, x - 2 * s, y + 15 * s, x + 2 * s, y + 15 * s, C.wire, 2);
+  }
+  function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // well with a flat top and rounded bottom corners
+  function well(c, x0, x1, y, d, r) {
+    r = Math.min(r, d, (x1 - x0) / 2);
+    c.beginPath(); c.moveTo(x0, y); c.lineTo(x0, y + d - r); c.quadraticCurveTo(x0, y + d, x0 + r, y + d); c.lineTo(x1 - r, y + d); c.quadraticCurveTo(x1, y + d, x1, y + d - r); c.lineTo(x1, y); c.closePath();
+  }
+  function notScale(c, x, y) { txt(c, 'not to scale', x, y, C.muted, 10, 600, 'left'); }
+
+  // A slider that Play sweeps back and forth; keeps its own float value so the slider step does not stall it
+  function Sweep(s, lo, hi, rate) { this.s = s; this.lo = lo; this.hi = hi; this.rate = rate; this.x = +s.value; this.dir = 1; s.addEventListener('input', () => { this.x = +s.value; }); }
+  Sweep.prototype.step = function (dt) {
+    let v = this.x + this.dir * this.rate * dt;
+    if (v >= this.hi) { v = this.hi; this.dir = -1; } else if (v <= this.lo) { v = this.lo; this.dir = 1; }
+    this.x = v; this.s.value = v;
+  };
+  Sweep.prototype.set = function (v) { this.x = v; this.s.value = v; };
+
+  /* =========================================================
+     Device: W = 40 µm, L = 2 µm, tox = 34.5 nm (Cox = 1 fF/µm²), µnCox = 50 µA/V²
+       → Kn = ½µnCox·W/L = 0.5 mA/V², VT = 1 V. WLCox = 80 fF, Lov = 0.25 µm → Cov = 10 fF.
+     Gate capacitances: Meyer model, in fF. Cutoff Cgb: oxide in series with the depletion layer
+       (γ = 0.5 √V, effective flat band −0.12 V so that VT = 1 V).
+     ========================================================= */
+  const VT0 = 1, KN = 0.5e-3, COV = 10, CG = 80, GAM = 0.5, VFB = -0.12;
+  const KS = '#4fc3f7', KD = '#ff8a65', KB = '#9fa8da', KSB = '#81c784', KDB = '#ce93d8';
+  const fF = (v, d) => v.toFixed(d == null ? 1 : d) + ' fF';
+  const bdg = (id, cls, t) => { const b = $(id); b.className = 'bdg ' + cls; b.textContent = t; };
+  function caps(vgs, vds) {
+    const ov = Math.max(0, vgs - VT0), w = ease((vgs - VT0 + 0.15) / 0.3), d = Math.max(0, ov - vds);
+    let a, b;
+    if (vds < 1e-6) a = b = 0.5;
+    else if (ov <= vds) { a = 2 / 3; b = 0; }
+    else { const s = ov + d; a = 2 / 3 * (1 - d * d / s / s); b = 2 / 3 * (1 - ov * ov / s / s); }
+    const x = vgs - VFB, dep = x <= 0 ? 1 : 1 / Math.sqrt(1 + 4 * x / GAM / GAM);
+    return { gs: COV + CG * a * w, gd: COV + CG * b * w, gb: CG * dep * (1 - w) };
+  }
+  function region(id, vgs, vds) {
+    if (vgs <= VT0) bdg(id, 'r-cut', 'cutoff'); else if (vds < vgs - VT0) bdg(id, 'r-tri', 'triode'); else bdg(id, 'r-sat', 'saturation');
+  }
+  // Capacitor symbols. capH: wires run left-right; capV: wires run up-down.
+  function capH(c, xa, xb, y, col, lw, h) { const m = (xa + xb) / 2; line(c, xa, y, m - 5, y, col, lw); line(c, m + 5, y, xb, y, col, lw); line(c, m - 5, y - h, m - 5, y + h, col, lw + 1.5); line(c, m + 5, y - h, m + 5, y + h, col, lw + 1.5); }
+  function capV(c, x, ya, yb, col, lw, h) { const m = (ya + yb) / 2; line(c, x, ya, x, m - 5, col, lw); line(c, x, m + 5, x, yb, col, lw); line(c, x - h, m - 5, x + h, m - 5, col, lw + 1.5); line(c, x - h, m + 5, x + h, m + 5, col, lw + 1.5); }
+
+  /* ---------- 0: the five capacitances ---------- */
+  (function () {
+    const cv = new Cv('cv0', 700, 390, 1.6), root = $('anim0');
+    const D = [
+      { n: 'gs', col: KS, t: '<b>C<sub>gs</sub>, gate to source:</b> the overlap (10 fF) plus, once a channel exists, the source\'s share of the channel.' },
+      { n: 'gd', col: KD, t: '<b>C<sub>gd</sub>, gate to drain:</b> the overlap (10 fF) plus, in triode, the drain\'s share of the channel.' },
+      { n: 'gb', col: KB, t: '<b>C<sub>gb</sub>, gate to body:</b> the oxide in series with the depletion layer under the gate. A channel shields it.' },
+      { n: 'sb', col: KSB, t: '<b>C<sub>sb</sub>, source to body:</b> the depletion region of the source junction.' },
+      { n: 'db', col: KDB, t: '<b>C<sub>db</sub>, drain to body:</b> the depletion region of the drain junction, wider here because the drain is at a higher voltage.' }
+    ];
+    let A = null, k = 0, t = 0, ph = 0;
+    function upd() { $('n0').innerHTML = D[k].t; segSel(root, 'cap', k); if (A) A.dirty = true; }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const y0 = 170, yb = 352, x0 = 34, x1 = 666, nd = 46, on = j => j === k;
+      c.fillStyle = PC; c.fillRect(x0, y0, x1 - x0, yb - y0);
+      c.fillStyle = hatch(c); well(c, 76, 264, y0, nd + 18, 22); c.fill(); well(c, 430, 630, y0, nd + 28, 26); c.fill(); c.fillRect(240, y0, 220, 26);
+      c.fillStyle = NC; well(c, 90, 250, y0, nd, 12); c.fill(); well(c, 450, 610, y0, nd, 12); c.fill();
+      // glow on the insulator that forms the selected capacitor
+      c.save(); c.globalAlpha = 0.35 + 0.2 * Math.sin(ph * 4); c.strokeStyle = D[k].col; c.lineWidth = 6;
+      if (k === 3) { well(c, 83, 257, y0, nd + 9, 16); c.stroke(); } else if (k === 4) { well(c, 440, 620, y0, nd + 14, 18); c.stroke(); }
+      c.restore();
+      c.fillStyle = OX; c.fillRect(225, y0 - 10, 250, 10); c.fillStyle = GATE; c.fillRect(225, y0 - 34, 250, 24);
+      if (k < 3) {
+        c.save(); c.shadowColor = D[k].col; c.shadowBlur = 12; c.fillStyle = D[k].col;
+        c.fillRect(k === 0 ? 225 : k === 1 ? 450 : 254, y0 - 10, k === 2 ? 192 : 25, 10); c.restore();
+      }
+      c.fillStyle = MET; c.fillRect(122, y0 - 6, 56, 6); c.fillRect(522, y0 - 6, 56, 6); c.fillRect(x0, yb, x1 - x0, 5);
+      line(c, 150, y0 - 6, 150, 38, C.wire, 2); line(c, 550, y0 - 6, 550, 38, C.wire, 2); line(c, 350, y0 - 34, 350, 38, C.wire, 2);
+      txt(c, 'S', 150, 22, C.text, 14, 700, 'center'); txt(c, 'G', 350, 22, C.text, 14, 700, 'center'); txt(c, 'D', 550, 22, C.text, 14, 700, 'center');
+      txt(c, 'n+', 112, y0 + 24, '#fff', 13, 700, 'center'); txt(c, 'n+', 588, y0 + 24, '#fff', 13, 700, 'center');
+      txt(c, 'p-type body', x0 + 10, yb - 12, '#fff', 11, 700); txt(c, 'B', 350, yb + 22, C.text, 14, 700, 'center'); notScale(c, x0, yb + 22);
+      const st = j => ({ col: on(j) ? D[j].col : 'rgba(230,233,239,.45)', lw: on(j) ? 3 : 1.6, h: on(j) ? 17 : 14 });
+      const lab = (j, x, y, al) => subs(c, [['C', D[j].n]], x, y, on(j) ? D[j].col : 'rgba(230,233,239,.6)', on(j) ? 16 : 13, al);
+      let s = st(0); capH(c, 150, 350, 84, s.col, s.lw, s.h); lab(0, 250, 52, 'center');
+      s = st(1); capH(c, 350, 550, 84, s.col, s.lw, s.h); lab(1, 450, 52, 'center');
+      s = st(2); capV(c, 350, y0 + 2, yb, s.col, s.lw, s.h); lab(2, 376, 258, 'left');
+      s = st(3); capV(c, 170, y0 + nd - 16, yb, s.col, s.lw, s.h); lab(3, 196, 276, 'left');
+      s = st(4); capV(c, 530, y0 + nd - 16, yb, s.col, s.lw, s.h); lab(4, 556, 276, 'left');
+      cv.wm(c);
+    }
+    A = new Anim('anim0', { reset() { k = 0; t = 0; ph = 0; upd(); }, step(dt) { ph += dt; t += dt; if (t > 2.8) { t = 0; k = (k + 1) % 5; upd(); } }, draw: draw });
+    root.querySelectorAll('[data-cap]').forEach(b => b.addEventListener('click', () => { k = +b.dataset.cap; A.setPlaying(false); upd(); }));
+  })();
+
+  /* ---------- 1: gate capacitance in each region ---------- */
+  (function () {
+    const ca = new Cv('cv1', 600, 380), cb = new Cv('cv1b', 600, 380), sG = $('a1g'), sD = $('a1d'), W = new Sweep(sG, -1, 5, 0.8);
+    let A = null;
+    function upd() {
+      const d = +sD.value, q = caps(W.x, d);
+      $('a1go').textContent = fV(W.x); $('a1do').textContent = fV(d);
+      $('c1s').textContent = fF(q.gs); $('c1d').textContent = fF(q.gd); $('c1b').textContent = fF(q.gb); $('c1t').textContent = fF(q.gs + q.gd + q.gb);
+      region('b1', W.x, d); if (A) A.dirty = true;
+    }
+    function draw() {
+      const g = W.x, d = +sD.value, q = caps(g, d), ov = g - VT0, c = ca.begin();
+      if (c) {
+        const y0 = 186, yb = 340, x0 = 24, x1 = 576, a = 190, b = 410, nd = 44;
+        c.fillStyle = PC; c.fillRect(x0, y0, x1 - x0, yb - y0);
+        const dd = g <= VFB ? 0 : 40 * Math.min(1, Math.sqrt((g - VFB) / (VT0 - VFB))), hd = 14 + 22 * Math.sqrt(d / 4);
+        c.fillStyle = hatch(c); well(c, 46, a + 8, y0, nd + 14, 20); c.fill(); well(c, b - 8, 554, y0, nd + hd, 22); c.fill(); if (dd > 1) c.fillRect(a, y0, b - a, dd);
+        if (dd <= 1) for (let k = 0; k < 11; k++) circ(c, a + 18 + k * 18.5, y0 + 7, 3.4, HO);
+        c.fillStyle = NC; well(c, 60, a, y0, nd, 12); c.fill(); well(c, b, 540, y0, nd, 12); c.fill();
+        if (ov > 0) {
+          const sat = d >= ov, xe = sat ? b - 20 - 20 * Math.min(1, (d - ov) / 3) : b, hs = 4 + 5 * ov, up = [[a - 2, y0]], dn = [];
+          for (let k = 0; k <= 24; k++) {
+            const u = k / 24, x = a - 2 + u * (xe - a + 2), ve = Math.min(d, ov), loc = Math.sqrt(Math.max(0, ov * ov - u * (ov * ov - (ov - ve) * (ov - ve))));
+            up.push([x, y0]); dn.push([x, y0 + Math.max(0.5, hs * loc / ov)]);
+          }
+          c.save(); c.shadowColor = CH; c.shadowBlur = 8; poly(c, up.concat(dn.reverse()), CH); c.restore();
+          if (sat) txt(c, 'pinched off', xe - 8, y0 + hs + 12, '#fff', 11, 700, 'right');
+        }
+        c.fillStyle = OX; c.fillRect(a - 12, y0 - 9, b - a + 24, 9); c.fillStyle = GATE; c.fillRect(a - 12, y0 - 33, b - a + 24, 24);
+        txt(c, 'gate', 300, y0 - 21, '#fff', 12, 700, 'center'); txt(c, 'source n+', 124, y0 + 22, '#fff', 12, 700, 'center'); txt(c, 'drain n+', 476, y0 + 22, '#fff', 12, 700, 'center'); txt(c, 'p-type body', x0 + 10, yb - 14, '#fff', 11, 700); notScale(c, x0, yb + 20);
+        c.fillStyle = MET; c.fillRect(96, y0 - 6, 50, 6); c.fillRect(454, y0 - 6, 50, 6);
+        // stacked share bar: 100 fF spans 440 units
+        let x = 80; const tot = q.gs + q.gd + q.gb;
+        [[q.gs, KS, 'gs'], [q.gb, KB, 'gb'], [q.gd, KD, 'gd']].forEach(z => {
+          const w = z[0] * 4.4; if (w > 0.5) { c.fillStyle = z[1]; c.fillRect(x, 66, w - 1.5, 26); }
+          if (w > 34) subs(c, [['C', z[2]]], x + w / 2, 46, z[1], 13, 'center'); x += w;
+        });
+        c.strokeStyle = C.muted; c.lineWidth = 1; c.strokeRect(80, 66, 440, 26);
+        txt(c, 'total ' + fF(tot, 0), 300, 114, C.text, 12, 700, 'center');
+        ca.wm(c);
+      }
+      const e = cb.begin();
+      if (e) {
+        const P = mkP(60, 575, 40, 306, -1, 5, 0, 100);
+        frame(e, P, ticks(-1, 5, 1), ticks(0, 100, 20), v => fN(v), v => fN(v), XG, [['C (fF)', '']]);
+        line(e, P.X(VT0), P.t, P.X(VT0), P.b, C.v, 1.4, [5, 4]); subs(e, [['V', 'T']], P.X(VT0) + 6, P.t + 10, C.v, 12, 'left');
+        const xs = VT0 + d; if (d > 0.3 && xs < 4.6) { line(e, P.X(xs), P.t, P.X(xs), P.b, C.muted, 1.2, [5, 4]); txt(e, 'triode →', P.X(xs) + 6, P.t + 10, C.muted, 11, 600); }
+        if (d > 1.4) txt(e, 'saturation', P.X(1 + d / 2) + 6, P.t + 12 + 18 * FS, C.muted, 11, 600, 'center');
+        txt(e, 'cutoff', P.X(0.5), P.t + 12 + 18 * FS, C.muted, 11, 600, 'center');
+        [['gb', KB], ['gd', KD], ['gs', KS]].forEach(z => {
+          const p = []; for (let x = -1; x <= 5.001; x += 0.02) p.push([P.X(x), P.Y(caps(x, d)[z[0]])]);
+          gline(e, p, z[1], 2.6); circ(e, P.X(g), P.Y(q[z[0]]), 5.5, z[1], '#fff', 1.4);
+        });
+        line(e, P.X(g), P.t, P.X(g), P.b, 'rgba(255,255,255,.25)', 1.2);
+        cb.wm(e);
+      }
+    }
+    A = new Anim('anim1', { reset() { sD.value = 2; W.set(RM ? 2 : -1); W.dir = 1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw });
+    sG.addEventListener('input', () => { A.setPlaying(false); upd(); }); sD.addEventListener('input', upd);
+  })();
+
+  /* ---------- 2: junction capacitance ---------- */
+  (function () {
+    const ca = new Cv('cv2', 600, 380), cb = new Cv('cv2b', 600, 380), sV = $('a2v'), sL = $('a2l'), W = new Sweep(sV, 0, 10, 1.4);
+    let A = null;
+    const bot = v => 40 * +sL.value * 0.26 / Math.sqrt(1 + v / 0.95), sw = v => (40 + 2 * +sL.value) * 0.30 / Math.cbrt(1 + v / 0.95);
+    const wd = v => 10.359 / 0.26 / 100 * Math.sqrt(1 + v / 0.95);   // µm: εs / (Cj per area); εs = 0.10359 fF/µm
+    function upd() {
+      const v = W.x;
+      $('a2vo').textContent = fV(v); $('a2lo').textContent = (+sL.value).toFixed(1) + ' µm';
+      $('c2b').textContent = fF(bot(v)); $('c2s').textContent = fF(sw(v)); $('c2t').textContent = fF(bot(v) + sw(v)); $('c2w').textContent = wd(v).toFixed(2) + ' µm';
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const v = W.x, c = ca.begin();
+      if (c) {
+        const y0 = 110, yb = 345, h = 38 * wd(v), xa = 130, xb = xa + 34 + 34 * +sL.value, nd = 78;
+        c.fillStyle = PC; c.fillRect(24, y0, 552, yb - y0);
+        c.fillStyle = hatch(c); well(c, xa - h, xb + h, y0, nd + h, 12 + h); c.fill();
+        c.fillStyle = NC; well(c, xa, xb, y0, nd, 12); c.fill();
+        const xm = (xa + xb) / 2;
+        line(c, xa + 12, y0 + nd, xb - 12, y0 + nd, KS, 4); line(c, xb, y0 + 2, xb, y0 + nd - 12, '#ffb74d', 4);
+        txt(c, 'drain n+', xm, y0 + 36, '#fff', 13, 700, 'center');
+        txt(c, 'bottom', xm, y0 + nd + h / 2 + 2, KS, 12, 700, 'center');
+        line(c, xb + 4, y0 + 36, 560 - 58 * FS, y0 + 36, '#ffb74d', 1.2, [3, 3]);
+        txt(c, 'sidewall', 568, y0 + 36, '#ffb74d', 12, 700, 'right');
+        c.fillStyle = OX; c.fillRect(24, y0 - 9, xa - 8 - 24, 9); c.fillStyle = GATE; c.fillRect(24, y0 - 33, xa - 8 - 24, 24); txt(c, 'gate', 72, y0 - 21, '#fff', 12, 700, 'center');
+        c.fillStyle = MET; c.fillRect(xm - 25, y0 - 6, 50, 6); line(c, xm, y0 - 6, xm, 58, C.wire, 2);
+        subs(c, [['V', 'DB'], [' = ' + fV(v), '']], xm, 36, C.v, 13, 'center');
+        for (let k = 0; k < 14; k++) circ(c, 44 + k * 39, yb - 36 + (k % 2) * 10, 3, HO);
+        txt(c, 'p-type body', 34, yb - 12, '#fff', 11, 700); notScale(c, 24, yb + 18);
+        ca.wm(c);
+      }
+      const e = cb.begin();
+      if (e) {
+        const P = mkP(60, 575, 40, 306, 0, 10, 0, 110), cur = f => { const a = []; for (let x = 0; x <= 10.001; x += 0.05) a.push([P.X(x), P.Y(f(x))]); return a; };
+        frame(e, P, ticks(0, 10, 2), ticks(0, 100, 20), x => fN(x), x => fN(x), [['V', 'DB'], [' (V)', '']], [['C', 'db'], [' (fF)', '']]);
+        pline(e, cur(bot), KS, 2, [6, 4]); pline(e, cur(sw), '#ffb74d', 2, [6, 4]); gline(e, cur(x => bot(x) + sw(x)), C.v, 2.8);
+        [[C.v, 'total', []], [KS, 'bottom', [6, 4]], ['#ffb74d', 'sidewall', [6, 4]]].forEach((z, k) => { const y = P.t + 14 + k * 18 * FS; line(e, 420, y, 446, y, z[0], 2.4, z[2]); txt(e, z[1], 454, y, z[0], 11, 600); });
+        line(e, P.X(v), P.Y(bot(v) + sw(v)), P.X(v), P.b, 'rgba(255,138,101,.5)', 1.3, [4, 4]); qDot(e, P.X(v), P.Y(bot(v) + sw(v)));
+        cb.wm(e);
+      }
+    }
+    A = new Anim('anim2', { reset() { sL.value = 5; W.set(0); W.dir = 1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw });
+    sV.addEventListener('input', () => { A.setPlaying(false); upd(); }); sL.addEventListener('input', upd);
+  })();
+
+  /* ---------- 3: transit frequency ---------- */
+  (function () {
+    const cv = new Cv('cv3', 600, 370), sL = $('a3l'), sV = $('a3v'), sW = $('a3w'), W = new Sweep(sL, 0.5, 5, 0.6);
+    let A = null;
+    W.dir = -1;
+    function val(L, v, w) { const gm = 50e-6 * w / L * v, gs = 2 / 3 * w * L + 0.25 * w, gd = 0.25 * w; return { gm: gm, gs: gs, gd: gd, ft: gm / (TAU * (gs + gd) * 1e-15) }; }
+    const fHz = f => f >= 1e9 ? (f / 1e9).toFixed(f >= 1e10 ? 1 : 2) + ' GHz' : (f / 1e6).toFixed(0) + ' MHz';
+    function upd() {
+      const q = val(W.x, +sV.value, +sW.value);
+      $('a3lo').textContent = W.x.toFixed(2) + ' µm'; $('a3vo').textContent = fV(+sV.value); $('a3wo').textContent = sW.value + ' µm';
+      $('c3g').textContent = fmS(q.gm); $('c3s').textContent = fF(q.gs); $('c3d').textContent = fF(q.gd); $('c3f').textContent = fHz(q.ft);
+      if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const P = mkP(64, 575, 40, 300, 7, 11, -1, 3), XN = { 7: '10 MHz', 8: '100 MHz', 9: '1 GHz', 10: '10 GHz', 11: '' }, YN = { '-1': '0.1', 0: '1', 1: '10', 2: '100', 3: '1000' };
+      frame(c, P, ticks(7, 11, 1), ticks(-1, 3, 1), v => XN[v], v => YN[v], [['frequency f', '']], [['current gain |i', 'd'], ['/i', 'g'], ['|', '']]);
+      line(c, P.l, P.Y(0), P.r, P.Y(0), 'rgba(255,255,255,.4)', 1.5); txt(c, 'gain = 1', P.l + 8, P.Y(0) + 5 + 7 * FS, C.muted, 11, 600);
+      const seg = f => { const l = Math.log10(f); return [P.X(7), P.Y(l - 7), P.X(11), P.Y(l - 11)]; };
+      const q = val(W.x, +sV.value, +sW.value), r = seg(val(2, 1, 40).ft), s = seg(q.ft), lx = P.X(Math.log10(q.ft));
+      clip(c, P); line(c, r[0], r[1], r[2], r[3], C.muted, 1.8, [6, 4]); gline(c, [[s[0], s[1]], [s[2], s[3]]], C.cur, 2.8); c.restore();
+      line(c, P.r - 200 * FS, P.t + 14, P.r - 200 * FS + 26, P.t + 14, C.muted, 1.8, [6, 4]); subs(c, [['L = 2 µm, V', 'OV'], [' = 1 V', '']], P.r - 200 * FS + 34, P.t + 14, C.muted, 11, 'left');
+      line(c, lx, P.Y(0), lx, P.b, 'rgba(255,138,101,.5)', 1.3, [4, 4]); qDot(c, lx, P.Y(0));
+      subs(c, [['f', 'T'], [' = ' + fHz(q.ft), '']], Math.min(lx + 12, P.r - 110 * FS), P.Y(0) - 18 * FS, C.q, 13, 'left');
+      cv.wm(c);
+    }
+    A = new Anim('anim3', { reset() { sV.value = 1; sW.value = 40; W.set(2); W.dir = -1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw });
+    sL.addEventListener('input', () => { A.setPlaying(false); upd(); }); [sV, sW].forEach(x => x.addEventListener('input', upd));
+  })();
+
+  /* ---------- 4: Miller effect, gate charged by a constant current ----------
+     IG·dt = Cgs·dVGS + Cgb·dVGS + Cgd·(dVGS − dVDS), VDS(VGS) from the load line (λ = 0). */
+  (function () {
+    const ca = new Cv('cv4', 600, 400), cb = new Cv('cv4b', 600, 400), sR = $('a4r'), TM = 60, N = 1200, IG = 10, VDD = 5;   // ns, µA
+    let A = null, t = 0, hold = 0, b1 = [], b0 = [];
+    function vds(g, R) {
+      const ov = g - VT0; if (ov <= 0) return VDD;
+      const s = VDD - KN * ov * ov * R; if (s >= ov) return s;
+      const k = KN * R, B = 1 + 2 * k * ov; return (B - Math.sqrt(B * B - 4 * k * VDD)) / (2 * k);   // triode: VDD − V = kR(2·ov·V − V²)
+    }
+    function cin(g, R) { const d = vds(g, R), q = caps(g, d), sl = R ? (vds(g + 1e-4, R) - vds(g - 1e-4, R)) / 2e-4 : 0, m = q.gd * (1 - sl); return { d: d, c: q.gs + q.gb + m, m: m }; }
+    function run(R) { const o = [0], h = TM / N; let g = 0; for (let k = 0; k < N; k++) { const g2 = g + IG * h / cin(g, R).c / 2; g = Math.min(VDD, g + IG * h / cin(g2, R).c); o.push(g); } return o; }   // µA·ns/fF = V
+    const now = () => b1[Math.round(t / TM * N)], Rd = () => +sR.value * 1e3;
+    function upd() {
+      const g = now(), q = cin(g, Rd()), done = g >= VDD - 1e-6;
+      $('a4ro').textContent = sR.value + ' kΩ'; $('c4g').textContent = fV(g); $('c4d').textContent = fV(q.d); $('c4c').textContent = fF(q.c, 0); $('c4s').textContent = done ? 'fully on' : (100 * q.m / q.c).toFixed(0) + '%';
+      region('b4', g, q.d); if (A) A.dirty = true;
+    }
+    function calc() { b1 = run(Rd()); b0 = run(0); upd(); }
+    function draw() {
+      const g = now(), q = cin(g, Rd()), on = g < VDD - 1e-6, c = ca.begin();
+      if (c) {
+        const xd = 400, yd = 160, yg = 230, xg = 230;
+        subs(c, [['V', 'DD'], [' = 5 V', '']], xd + 14, 28, C.v, 13, 'left'); line(c, xd - 12, 28, xd + 4, 28, C.wire, 2.5); line(c, xd - 4, 28, xd - 4, 50, C.wire, 2.4);
+        const z = [[xd - 4, 50]]; for (let k = 0; k < 6; k++) z.push([xd - 4 + (k % 2 ? -11 : 11), 56 + k * 12]); z.push([xd - 4, 124]); pline(c, z, C.wire, 2.4); subs(c, [['R', 'D'], [' = ' + sR.value + ' kΩ', '']], xd + 18, 88, C.text, 13, 'left');
+        line(c, xd - 4, 124, xd - 4, yg - 26, C.wire, 2.4); line(c, xd - 4, yg - 26, xd - 34, yg - 26, C.wire, 2.4); line(c, xd - 34, yg - 36, xd - 34, yg + 36, g > VT0 ? CH : C.wire, 5); line(c, xd - 46, yg - 28, xd - 46, yg + 28, C.wire, 3.5); line(c, xd - 34, yg + 26, xd - 4, yg + 26, C.wire, 2.4); line(c, xd - 4, yg + 26, xd - 4, 334, C.wire, 2.4); ground(c, xd - 4, 334, 1.2);
+        line(c, 90, yg, xd - 46, yg, C.wire, 2.4); circ(c, xg, yg, 4, C.wire); circ(c, xd - 4, yd, 4.5, KS);
+        subs(c, [['V', 'DS'], [' = ' + fV(q.d), '']], xd + 14, yd, KS, 13, 'left');
+        // Cgd up and over to the drain
+        line(c, xg, yg, xg, yd, KD, 2.4); capH(c, xg, xd - 4, yd, KD, 2.4, 15); subs(c, [['C', 'gd']], (xg + xd - 4) / 2, yd - 32, KD, 14, 'center');
+        // Cgs down to ground
+        capV(c, xg, yg, 334, KS, 2.4, 15); ground(c, xg, 334, 1.2); subs(c, [['C', 'gs']], xg + 24, 282, KS, 14, 'left');
+        // current source
+        line(c, 90, yg, 90, 258, C.wire, 2.4); circ(c, 90, 280, 22, null, C.wire, 2.4); arrow(c, 90, 294, 90, 266, C.cur, 2.4, 10); line(c, 90, 302, 90, 334, C.wire, 2.4); ground(c, 90, 334, 1.2); txt(c, '10 µA', 120, 300, C.cur, 12, 700, 'left');
+        subs(c, [['V', 'GS'], [' = ' + fV(g), '']], 20, yg - 24, C.v, 13, 'left');
+        if (on) { const f = q.m / q.c; arrow(c, xg - 16, yg - 6, xg - 16, yg - 6 - 14 - 40 * f, KD, 1.5 + 5 * f, 12); arrow(c, xg - 16, yg + 8, xg - 16, yg + 8 + 14 + 40 * (1 - f), KS, 1.5 + 5 * (1 - f), 12); }
+        ca.wm(c);
+      }
+      const e = cb.begin();
+      if (e) {
+        const P = mkP(60, 575, 40, 322, 0, TM, 0, 5.5), n = Math.round(t / TM * N), R = Rd();
+        frame(e, P, ticks(0, TM, 10), ticks(0, 5, 1), x => fN(x), x => fN(x), [['time (ns)', '']], [['voltage (V)', '']]);
+        const pts = (m, f) => { const a = []; for (let k = 0; k <= m; k += 4) a.push([P.X(k / N * TM), P.Y(f(k))]); return a; };
+        pline(e, pts(N, k => b0[k]), C.muted, 1.8, [6, 4]);
+        gline(e, pts(n, k => vds(b1[k], R)), KS, 2.6); gline(e, pts(n, k => b1[k]), C.v, 2.8);
+        circ(e, P.X(t), P.Y(q.d), 5.5, KS, '#fff', 1.4); qDot(e, P.X(t), P.Y(g), 6);
+        const ly = P.b - 86;
+        [[C.v, [['V', 'GS']], []], [KS, [['V', 'DS']], []], [C.muted, [['V', 'GS'], [' (drain fixed)', '']], [6, 4]]].forEach((z, k) => { const y = ly + k * 18 * FS; line(e, 350, y, 374, y, z[0], 2.2, z[2]); subs(e, z[1], 381, y, z[0], 11, 'left'); });
+        cb.wm(e);
+      }
+    }
+    A = new Anim('anim4', {
+      reset() { sR.value = 10; t = RM ? TM : 0; hold = 0; calc(); },
+      step(dt) { if (t >= TM) { hold += dt; if (hold > 2) { t = 0; hold = 0; } } else t = Math.min(TM, t + 8 * dt); upd(); },
+      draw: draw
+    });
+    sR.addEventListener('input', calc);
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
