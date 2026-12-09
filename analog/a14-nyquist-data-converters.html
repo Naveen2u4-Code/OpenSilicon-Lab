@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A14 · Nyquist data converters · OpenSilicon Lab</title>
+  <meta name="description" content="DACs (R-2R, current-steering, capacitive), SAR, flash and pipeline ADCs, INL and DNL, SNDR, ENOB and SFDR by FFT. Three live simulations and a lab in ngspice, Verilog and Python with 15 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Data converters and clocking</div>
+      <h1>A14 · Nyquist data converters</h1>
+      <p class="lede">The world is analog and computation is digital; data converters join the two. This module covers the ones that turn each sample into one code. You will see how a DAC is built from matched resistors, currents or capacitors, and what mismatch does to it. You will then use a DAC inside an ADC: the SAR converter, found in almost every microcontroller. Flash and pipeline converters follow, and last the FFT test that says how many of the promised bits really work. The lab checks 15 results against hand analysis.</p>
+      <div class="tagline"><span>3 live simulations</span><span>Lab: ngspice, Verilog, Python, 15 checks</span><span>Prerequisites: A06, A13</span><span>Leads to: A15</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#basics">Quantisation and static errors</a></li><li><a href="#dac">Digital-to-analog converters</a></li><li><a href="#sar">The SAR ADC</a></li><li><a href="#fast">Flash and pipeline ADCs</a></li><li><a href="#dynamic">Dynamic performance and the FFT</a></li><li><a href="#lab">Lab: ngspice, Verilog, Python</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+<section id="basics">
+<h2>1. Quantisation and static errors</h2>
+<div class="theory">
+<div class="panel"><h4>What Nyquist-rate means</h4><p>A converter sampling at f<sub>S</sub> can represent signals up to f<sub>S</sub>/2, the <b>Nyquist frequency</b>. Anything above it folds back (aliases), so a filter must remove it first. The converters here use most of that band: one output code for each sample, with no averaging. A15 samples far faster than necessary and trades the extra speed for resolution.</p></div>
+<div class="panel"><h4>LSB and quantisation noise</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>L</mi><mi>S</mi><mi>B</mi><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub></mrow><mrow><msup><mn>2</mn><mi>N</mi></msup></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><msub><mi>&#x003C3;</mi><mi>q</mi></msub><mo>&#x0003D;</mo><mfrac><mrow><mi>L</mi><mi>S</mi><mi>B</mi></mrow><mrow><msqrt><mrow><mn>12</mn></mrow></msqrt></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>S</mi><mi>N</mi><mi>R</mi><mo>&#x0003D;</mo><mn>6.02</mn><mi>N</mi><mo>&#x0002B;</mo><mn>1.76</mn><mtext>&#x000A0;</mtext><mrow><mi mathvariant="normal">d</mi><mi mathvariant="normal">B</mi></mrow></mrow></math></div>
+<p>An N-bit converter divides V<sub>REF</sub> into 2<sup>N</sup> steps. Rounding leaves an error spread evenly over one LSB, whose rms value is LSB/√12. Compare that with a full-scale sine and you get the SNR of a perfect converter: 6 dB per bit, so 50 dB for 8 bits and 74 dB for 12. At 1.8 V and 8 bits one LSB is 7.03 mV.</p></div>
+<div class="panel"><h4>DNL and INL</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>D</mi><mi>N</mi><msub><mi>L</mi><mi>k</mi></msub><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>V</mi><mi>k</mi></msub><mo>&#x02212;</mo><msub><mi>V</mi><mrow><mi>k</mi><mo>&#x02212;</mo><mn>1</mn></mrow></msub></mrow><mrow><mi>L</mi><mi>S</mi><mi>B</mi></mrow></mfrac><mo>&#x02212;</mo><mn>1</mn></mrow></math><math display="block" class="eq"><mrow><mi>I</mi><mi>N</mi><msub><mi>L</mi><mi>k</mi></msub><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>V</mi><mi>k</mi></msub><mo>&#x02212;</mo><msub><mi>V</mi><mn>0</mn></msub></mrow><mrow><mi>L</mi><mi>S</mi><mi>B</mi></mrow></mfrac><mo>&#x02212;</mo><mi>k</mi></mrow></math></div>
+<p>V<sub>k</sub> is the output of a DAC at code k. <b>DNL</b> is the error of one step; <b>INL</b> is the distance from a straight line. INL is the running sum of DNL. Here LSB is the average step, taken from the line through both end points, so offset and gain errors drop out first.</p></div>
+<div class="panel"><h4>What bad numbers mean</h4><ul><li>A DAC with DNL below −1 LSB is <b>non-monotonic</b>: a larger code gives a smaller output. In a control loop that can turn feedback positive.</li><li>An ADC with DNL of −1 has a <b>missing code</b>, one that never appears.</li><li>INL bends the transfer curve, which makes harmonics.</li></ul><p>For an ADC, use the code's transition voltages in place of V<sub>k</sub>. In the laboratory they come from a <b>histogram test</b>: apply a slow ramp and count how often each code occurs. A wide code occurs more often.</p></div>
+</div>
+</section>
+
+<section id="dac">
+<h2>2. Digital-to-analog converters</h2>
+<div class="theory">
+<div class="panel"><h4>R-2R ladder</h4>
+<figure class="schem wide" data-fig="a14/r2r"><img src="../assets/figs/a14/r2r.svg" width="567" height="201" alt="Four-bit R-2R ladder: a 2R resistor to ground at the left, series resistors R between four nodes, and a 2R resistor from each node to its bit input b0 to b3. The output is the right-hand node." loading="lazy"><figcaption>A 4-bit R-2R ladder. Each bit input is switched to V<sub>REF</sub> (1) or ground (0). Looking left from any node, everything beyond the next R is worth 2R.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>v</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>&#x0003D;</mo><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mspace width="0.167em" /><mfrac><mrow><mi>D</mi></mrow><mrow><msup><mn>2</mn><mi>N</mi></msup></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><msub><mi>R</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>&#x0003D;</mo><mi>R</mi></mrow></math></div>
+<p>At each node a 2R leg meets another 2R looking left. Two equal resistors halve the voltage, so every bit counts half as much as the one to its right in the figure. Only two resistor values are needed, whatever N. The lab ladder has R<sub>out</sub> = 10.0 kΩ and an LSB of 7.03 mV.</p>
+<p>The MSB leg must match all the rest together. In the lab it is made 1 % too large and the step from 127 to 128 has a DNL of −1.27 LSB: not monotonic. The limit is roughly 1/2<sup>N−1</sup>, or 0.8 % for 8 bits. The switch resistance is in series with 2R and counts as well.</p></div>
+<div class="panel"><h4>Current steering</h4>
+<figure class="schem wide" data-fig="a14/steer"><img src="../assets/figs/a14/steer.svg" width="462" height="373" alt="Current-steering cell: a current source transistor with a cascode transistor above it feeds two switch transistors driven by the bit and its complement, which steer the current to one of two load resistors connected to VDD." loading="lazy"><figcaption>One cell. The current I never stops; the bit only decides which load it flows through. Other cells connect to the same two outputs.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><mi>I</mi><mi>N</mi><msub><mi>L</mi><mrow><mi>m</mi><mi>a</mi><mi>x</mi></mrow></msub><mo>&#x02248;</mo><mfrac><mrow><msub><mi>R</mi><mi>L</mi></msub></mrow><mrow><msub><mi>r</mi><mi>o</mi></msub></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><msup><mn>2</mn><mrow><mn>2</mn><mi>N</mi></mrow></msup></mrow><mrow><mn>4</mn></mrow></mfrac><mtext>&#x000A0;</mtext><mrow><mi mathvariant="normal">L</mi><mi mathvariant="normal">S</mi><mi mathvariant="normal">B</mi></mrow></mrow></math></div>
+<p>Matched current sources are steered into one load or the other. Nothing is switched off, so it is fast: the usual choice for RF and video DACs, up to GS/s.</p>
+<p>Each source has an output resistance r<sub>o</sub>, and the more sources are on, the more of these sit in parallel with R<sub>L</sub>. That bends the curve. With r<sub>o</sub> = 500 kΩ and R<sub>L</sub> = 100 Ω the formula gives 3.3 LSB, and the lab measures 3.17 at mid-scale. Cascodes bring it down to 0.04.</p></div>
+<div class="panel"><h4>Capacitive DAC</h4><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>v</mi><mrow><mi>X</mi></mrow></msub><mo>&#x0003D;</mo><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub><mspace width="0.167em" /><mfrac><mrow><mo>&#x02211;</mo><msub><mi>b</mi><mi>k</mi></msub><mspace width="0.167em" /><msup><mn>2</mn><mi>k</mi></msup><mi>C</mi></mrow><mrow><msub><mi>C</mi><mrow><mi>t</mi><mi>o</mi><mi>t</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>C</mi><mi>P</mi></msub></mrow></mfrac></mrow></math></div>
+<p>Binary-weighted capacitors share a top plate. Switching a bottom plate from ground to V<sub>REF</sub> moves the top plate by that capacitor's share of the total. It draws no static current, and capacitors match better than anything else on a chip. A parasitic C<sub>P</sub> scales all weights alike (a gain error): 5 % of the total in the lab brings the MSB from 0.500 to 0.476.</p></div>
+<div class="panel"><h4>Split array</h4><p>An 8-bit array needs 256 unit capacitors. Split it into two 4-bit halves joined by a <b>bridge capacitor</b> of 16/15 C and only 31 units and the bridge remain. The bridge makes the lower half look like one unit C to the upper half.</p>
+<p>The price is accuracy. A bridge of exactly C makes the MSB worth 136 LSB rather than 128, and a parasitic at the lower half's top plate does similar harm. Dropping the dummy capacitor is the neat way out: then a bridge of C is exact.</p></div>
+</div><h3>Binary or thermometer?</h3><p>In a <b>binary</b> array the bits have different weights. At mid-scale 127 units switch off and 128 others switch on, so their errors do not cancel. In a <b>thermometer</b> array each code adds one unit to those already on, so it is always monotonic, but it needs 2<sup>N</sup> − 1 switches and a decoder. Real DACs are <b>segmented</b>: thermometer for the top few bits, binary for the rest.</p><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>&#x003C3;</mi><mrow><mi>D</mi><mi>N</mi><mi>L</mi></mrow></msub><mo>&#x0003D;</mo><msub><mi>&#x003C3;</mi><mi>u</mi></msub><msqrt><mrow><msup><mn>2</mn><mi>N</mi></msup><mo>&#x02212;</mo><mn>1</mn></mrow></msqrt><mtext>&#x000A0;</mtext><mrow><mo stretchy="false">&#x00028;</mo><mi mathvariant="normal">b</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">y</mi><mo stretchy="false">&#x00029;</mo></mrow></mrow></math><math display="block" class="eq"><mrow><msub><mi>&#x003C3;</mi><mrow><mi>D</mi><mi>N</mi><mi>L</mi></mrow></msub><mo>&#x0003D;</mo><msub><mi>&#x003C3;</mi><mi>u</mi></msub><mtext>&#x000A0;</mtext><mrow><mo stretchy="false">&#x00028;</mo><mi mathvariant="normal">t</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">m</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi><mo stretchy="false">&#x00029;</mo></mrow></mrow></math><math display="block" class="eq"><mrow><msub><mi>&#x003C3;</mi><mrow><mi>I</mi><mi>N</mi><mi>L</mi></mrow></msub><mo>&#x02248;</mo><mfrac><mrow><msub><mi>&#x003C3;</mi><mi>u</mi></msub></mrow><mrow><mn>2</mn></mrow></mfrac><msqrt><mrow><msup><mn>2</mn><mi>N</mi></msup></mrow></msqrt><mtext>&#x000A0;</mtext><mrow><mo stretchy="false">&#x00028;</mo><mi mathvariant="normal">b</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">h</mi><mo stretchy="false">&#x00029;</mo></mrow></mrow></math></div><p>σ<sub>u</sub> is the relative mismatch of one unit, all in LSB. For 8 bits and σ<sub>u</sub> = 2 % the binary DNL is 0.32 LSB (2000 Monte Carlo arrays give 0.317); the thermometer one is 0.02. Segmentation does not help INL: only area does, as in A06.</p><div class="panel simbox"><div class="sim-head"><h3>Simulation: INL and DNL of a mismatched DAC</h3><span class="live">LIVE</span></div><div data-sim="dacinl"></div></div><p class="simnote">Press <i>Another chip</i> a few times: the DNL spike usually sits at mid-scale. Now raise the thermometer MSBs to 3 or 4. DNL shrinks while INL keeps much the same size. Last, set the mismatch to 10 % and find a chip that is not monotonic.</p>
+</section>
+
+<section id="sar">
+<h2>3. The SAR ADC</h2>
+<div class="theory">
+<div class="panel"><h4>Binary search</h4><p><b>Successive approximation</b> weighs the input as a balance does. Try half of V<sub>REF</sub>: if the input is larger, keep that weight, otherwise remove it. Then try a quarter, an eighth, and so on. N comparisons settle N bits. The blocks are ones you have already met: a sampler and a comparator (A13), a DAC, and a few flip-flops.</p></div>
+<div class="panel"><h4>Charge redistribution</h4>
+<figure class="schem wide" data-fig="a14/capdac"><img src="../assets/figs/a14/capdac.svg" width="823" height="242" alt="Four-bit charge-redistribution SAR ADC: capacitors 8C, 4C, 2C, C and a dummy C share a top plate X; their bottom plates are switched between the input, VREF and ground; X drives a comparator whose output goes to the SAR logic, which controls the switches. A reset switch connects X to ground while sampling." loading="lazy"><figcaption>A 4-bit charge-redistribution SAR ADC. The array is sampling capacitor and DAC at once. The bottom of each capacitor can be switched to v<sub>in</sub>, V<sub>REF</sub> or ground; the dummy C only to v<sub>in</sub> or ground.</figcaption></figure><ol><li><b>Sample</b>: X is grounded and every bottom plate is at v<sub>in</sub>.</li><li><b>Hold</b>: the reset switch opens, which traps the charge at X. The bottom plates then go to ground, and X moves to −v<sub>in</sub>.</li><li><b>Convert</b>: bit by bit, bottom plates go to V<sub>REF</sub>, so X = DAC − v<sub>in</sub>. The comparator looks only at its sign.</li></ol>
+<p>A parasitic at X reduces the size of X but not its sign, so it causes no error. That suits a technology where capacitors are good and op-amps are poor: a SAR ADC has no amplifier at all.</p></div>
+<div class="panel"><h4>Timing</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>T</mi><mo>&#x02265;</mo><msub><mi>T</mi><mrow><mi>s</mi><mi>a</mi><mi>m</mi><mi>p</mi><mi>l</mi><mi>e</mi></mrow></msub><mo>&#x0002B;</mo><mi>N</mi><mspace width="0.167em" /><mo stretchy="false">&#x00028;</mo><msub><mi>t</mi><mrow><mi>D</mi><mi>A</mi><mi>C</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>t</mi><mrow><mi>c</mi><mi>o</mi><mi>m</mi><mi>p</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>t</mi><mrow><mi>l</mi><mi>o</mi><mi>g</mi><mi>i</mi><mi>c</mi></mrow></msub><mo stretchy="false">&#x00029;</mo></mrow></math><math display="block" class="eq"><mrow><msub><mi>t</mi><mrow><mi>D</mi><mi>A</mi><mi>C</mi></mrow></msub><mo>&#x0003D;</mo><mo stretchy="false">&#x00028;</mo><mi>N</mi><mo>&#x0002B;</mo><mn>1</mn><mo stretchy="false">&#x00029;</mo><mi>ln</mi><mn>2</mn><mo>&#x000B7;</mo><msub><mi>R</mi><mrow><mi>o</mi><mi>n</mi></mrow></msub><msub><mi>C</mi><mrow><mi>t</mi><mi>o</mi><mi>t</mi></mrow></msub></mrow></math></div>
+<p>The DAC must settle within half an LSB in each cycle, and the comparator must decide. An 8-bit converter with one clock to sample and eight to convert runs at f<sub>clk</sub>/9. The first decisions are usually easy and the hardest comes at an unpredictable moment, so <b>asynchronous</b> SARs let each comparison start as soon as the previous one ends.</p></div>
+<div class="panel"><h4>What limits it</h4><ul><li><b>Capacitor mismatch</b>: INL and DNL as in section 2. It repeats on every conversion, so calibration can remove it.</li><li><b>Comparator noise</b>: 0.5 LSB rms costs one bit (section 5).</li><li><b>Comparator offset</b>: a shift of every code, usually harmless.</li><li><b>One wrong decision</b> cannot be corrected by later bits, unless the weights overlap (redundancy).</li></ul></div>
+</div><h3>The controller</h3><p>The digital part is small: a mask with a single 1 that moves from MSB to LSB, and a code register. Each clock keeps or clears the bit under the mask, then tries the next. This is the lab's <code>sar_logic.v</code>; Yosys maps it to 85 cells, 26 of them flip-flops.</p><pre data-copy>// A14 lab: 8-bit SAR controller. One bit per clock, MSB first.
+//   start    sample the input and begin; ignored while busy
+//   comp     comparator: 1 when the input is at or above the DAC
+//   dac      code driven to the DAC; result is valid while done is high (one clock)
+module sar_logic (
+  input            clk, rst_n, start, comp,
+  output reg [7:0] dac, result,
+  output reg       busy, done
+);
+  reg  [7:0] mask;                               // the bit on trial
+  wire [7:0] kept = comp ? dac : (dac &amp; ~mask);  // keep it or clear it
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      dac &lt;= 0; result &lt;= 0; mask &lt;= 0; busy &lt;= 0; done &lt;= 0;
+    end else begin
+      done &lt;= 0;
+      if (!busy) begin
+        if (start) begin busy &lt;= 1; mask &lt;= 8'h80; dac &lt;= 8'h80; end
+      end else if (mask[0]) begin                // last bit decided
+        result &lt;= kept; done &lt;= 1; busy &lt;= 0; dac &lt;= 0;
+      end else begin
+        mask &lt;= mask &gt;&gt; 1;
+        dac  &lt;= kept | (mask &gt;&gt; 1);
+      end
+    end
+endmodule</pre><div class="panel simbox"><div class="sim-head"><h3>Simulation: SAR binary search</h3><span class="live">LIVE</span></div><div data-sim="sar"></div></div><p class="simnote">Press <i>Run</i> and watch the band halve. Then choose <i>2nd decision wrong</i>: the search spends its remaining steps in the wrong place. With an offset instead, every decision is wrong by the same amount, and the code merely shifts.</p>
+</section>
+
+<section id="fast">
+<h2>4. Flash and pipeline ADCs</h2>
+<div class="theory">
+<div class="panel"><h4>Flash</h4>
+<figure class="schem wide" data-fig="a14/flash"><img src="../assets/figs/a14/flash.svg" width="543" height="459" alt="Two-bit flash ADC: a string of four resistors R between VREF and ground makes three reference levels; three comparators compare the input with each and drive a thermometer-to-binary decoder." loading="lazy"><figcaption>A 2-bit flash ADC. The comparators' outputs form a thermometer code: all 1s below the input, 0s above it.</figcaption></figure><p>Compare with every level at once: 2<sup>N</sup> − 1 comparators and one clock cycle. It is the fastest architecture and also the hungriest. Each extra bit doubles the comparators, and needs each of them twice as accurate, which takes four times the area (A13). Beyond about 6 bits something else wins.</p>
+<p>A slow comparator can leave a <b>bubble</b>, a 0 among the 1s, which a simple decoder turns into a large error (a sparkle code). Decoders that look at three neighbours, or that count the 1s, avoid it.</p></div>
+<div class="panel"><h4>Pipeline</h4>
+<figure class="schem wide" data-fig="a14/pipe"><img src="../assets/figs/a14/pipe.svg" width="709" height="280" alt="One pipeline stage: the input is sampled, a coarse sub-ADC produces the digit d, a DAC converts d back, the difference is taken and amplified by two to give the residue for the next stage." loading="lazy"><figcaption>One pipeline stage. S/H, DAC, subtraction and gain are usually one switched-capacitor circuit, the multiplying DAC (MDAC).</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>V</mi><mrow><mi>r</mi><mi>e</mi><mi>s</mi></mrow></msub><mo>&#x0003D;</mo><mn>2</mn><msub><mi>V</mi><mi>i</mi></msub><mo>&#x02212;</mo><mi>d</mi><mspace width="0.167em" /><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub></mrow></math><math display="block" class="eq"><mrow><mi>d</mi><mo>&#x02208;</mo><mo stretchy="false">&#x0007B;</mo><mo>&#x02212;</mo><mn>1</mn><mo>&#x0002C;</mo><mn>0</mn><mo>&#x0002C;</mo><mo>&#x0002B;</mo><mn>1</mn><mo stretchy="false">&#x0007D;</mo></mrow></math></div>
+<p>Work as on an assembly line. Each stage finds a digit, subtracts it, doubles what is left (the <b>residue</b>) and hands it on. While stage 2 works on this sample, stage 1 already has the next, so there is one result per clock, some N/2 to N clocks late. 8 to 14 bits at tens to hundreds of MS/s.</p></div>
+<div class="panel"><h4>1.5 bits per stage</h4><p>With one bit per stage a comparator offset lets the residue go beyond the next stage's range, and that information is gone. So use <b>two</b> thresholds, at ±V<sub>REF</sub>/4, and three digits. The residue now stays in range even if a threshold is wrong by V<sub>REF</sub>/4, and adding the digits with overlap corrects the error: <b>digital error correction</b>.</p>
+<p>In the lab, 8 bits with offsets of up to 0.2 V<sub>REF</sub> give 4.0 effective bits with 1-bit stages and 8.0 with 1.5-bit stages.</p></div>
+<div class="panel"><h4>What remains hard</h4><p>Comparators may now be poor, but the gain of 2 must be exact. A stage gain of 1.96 rather than 2 leaves 6.9 of 8 bits. From A13, the gain error of a switched-capacitor doubler is about 2/A, so this is an op-amp with a gain of only 100. Precise op-amps cost power, and that is why SAR ADCs have taken over much of the pipeline's territory. <b>Time interleaving</b>, several SARs taking turns, makes up the speed.</p></div>
+</div><h3>Choosing an architecture</h3><div class="table-scroll"><table><tr><th></th><th>Flash</th><th>SAR</th><th>Pipeline</th><th>Sigma-delta (A15)</th></tr><tr><td>Clock cycles per sample</td><td>1</td><td>about N + 1</td><td>1 (with latency)</td><td>16 to 256</td></tr><tr><td>Comparators</td><td>2<sup>N</sup> − 1</td><td>1</td><td>2 per 1.5-bit stage</td><td>1 or a few</td></tr><tr><td>Typical bits</td><td>3 to 6</td><td>8 to 16</td><td>8 to 14</td><td>14 to 24</td></tr><tr><td>Typical rate</td><td>over 1 GS/s</td><td>kS/s to 100 MS/s</td><td>10 to 500 MS/s</td><td>up to a few MS/s</td></tr><tr><td>Hard part</td><td>comparator offset, power</td><td>capacitor matching</td><td>op-amp gain and speed</td><td>op-amp, digital filter</td></tr><tr><td>Used in</td><td>serial links, oscilloscopes</td><td>microcontrollers, sensors</td><td>base stations, imaging</td><td>audio, weighing scales</td></tr></table></div><p>The ranges are typical rather than limits, and they overlap.</p>
+</section>
+
+<section id="dynamic">
+<h2>5. Dynamic performance and the FFT</h2>
+<div class="theory">
+<div class="panel"><h4>SNDR, ENOB, SFDR</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>E</mi><mi>N</mi><mi>O</mi><mi>B</mi><mo>&#x0003D;</mo><mfrac><mrow><mi>S</mi><mi>N</mi><mi>D</mi><mi>R</mi><mo>&#x02212;</mo><mn>1.76</mn></mrow><mrow><mn>6.02</mn></mrow></mfrac></mrow></math></div>
+<ul><li><b>SNDR</b>: signal power over <i>everything</i> else except DC, both noise and distortion.</li><li><b>ENOB</b>: the number of bits a perfect converter would need to have that SNDR.</li><li><b>SFDR</b>: the signal over the largest single spur. It matters in radio, where a spur could hide a weak channel.</li></ul></div>
+<div class="panel"><h4>Coherent sampling</h4><div class="eqblock"><math display="block" class="eq"><mrow><mfrac><mrow><msub><mi>f</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow><mrow><msub><mi>f</mi><mi>S</mi></msub></mrow></mfrac><mo>&#x0003D;</mo><mfrac><mrow><mi>M</mi></mrow><mrow><msub><mi>N</mi><mrow><mi>F</mi><mi>F</mi><mi>T</mi></mrow></msub></mrow></mfrac></mrow></math></div>
+<p>Choose M a whole number of sine periods: the record then joins up end to end and the signal falls into one FFT bin. Make M odd and N<sub>FFT</sub> a power of two, so that no sample phase repeats. The lab uses 479 periods in 4096 samples. With 479.5 the same ideal 8-bit ADC seems to have an SNDR below 0 dB. If you cannot choose f<sub>in</sub>, apply a window.</p></div>
+<div class="panel"><h4>Noise and distortion</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>S</mi><mi>N</mi><mi>D</mi><mi>R</mi><mo>&#x0003D;</mo><mn>10</mn><msub><mi>log</mi><mrow><mn>10</mn></mrow></msub><mfrac><mrow><msup><mi>A</mi><mn>2</mn></msup><mo>&#x0002F;</mo><mn>2</mn></mrow><mrow><mi>L</mi><mi>S</mi><msup><mi>B</mi><mn>2</mn></msup><mo>&#x0002F;</mo><mn>12</mn><mo>&#x0002B;</mo><msubsup><mi>&#x003C3;</mi><mi>n</mi><mn>2</mn></msubsup></mrow></mfrac></mrow></math></div>
+<p>Random noise adds power to the quantisation noise. With σ<sub>n</sub> = 0.5 LSB the total is four times as much (1/4 + 1/12 = 1/3 against 1/12 LSB²), which is 6 dB, or one whole bit: the lab gets 44.2 dB in place of 50.0. Mismatch does the same thing on each conversion, so it appears as harmonics. One array with 2 % mismatch has 7.90 bits, and an SFDR of 62.7 dB.</p></div>
+<div class="panel"><h4>Figure of merit</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>F</mi><mi>o</mi><mi>M</mi><mo>&#x0003D;</mo><mfrac><mrow><mi>P</mi></mrow><mrow><msup><mn>2</mn><mrow><mi>E</mi><mi>N</mi><mi>O</mi><mi>B</mi></mrow></msup><mspace width="0.167em" /><msub><mi>f</mi><mi>S</mi></msub></mrow></mfrac></mrow></math></div>
+<p>Walden's figure of merit, energy per conversion step, lets you compare ADCs of different speed and resolution. Example: 100 µW at 10 MS/s with 7.5 effective bits is 100 µ / (181 × 10 M) = 55 fJ per step. Good SAR ADCs reach a few fJ or less. Quote ENOB at a high input frequency: jitter and the sampler (A13) show up only there.</p></div>
+</div><div class="panel simbox"><div class="sim-head"><h3>Simulation: FFT and ENOB</h3><span class="live">LIVE</span></div><div data-sim="enob"></div></div><p class="simnote">Start with a perfect 8-bit SAR. Add 0.5 LSB of noise: 7 bits. Set the noise back to 0 and the mismatch to 10 %: the floor stays low and spurs rise. Switch to the 1-bit pipeline, give it an offset of 0.1, then change to 1.5 bits. Finally choose <i>not coherent</i>.</p>
+</section>
+
+<section id="lab">
+<h2>6. Lab: DACs in ngspice, a SAR in Verilog, ENOB in Python</h2>
+<p><b>Goal.</b> (1) Measure three DACs in ngspice: R-2R, current-steering and capacitive. (2) Run the SAR algorithm on a real circuit, then in Verilog. (3) Model a SAR and a pipeline ADC in Python and find their ENOB by FFT. The checker compares 15 results with the formulas above.</p><p>You need ngspice, Python 3 and Icarus Verilog; Yosys is optional. No Python packages.</p><p><b>Files</b> (<a href="../labs/a14/a14_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a14/spice/r2r.spice" download><code>spice/r2r.spice</code></a>: 8-bit R-2R ladder: output resistance, LSB, an MSB error</li><li><a href="../labs/a14/spice/steer.spice" download><code>spice/steer.spice</code></a>: current-steering DAC, plain and cascoded</li><li><a href="../labs/a14/spice/capdac.spice" download><code>spice/capdac.spice</code></a>: binary and split capacitive DACs: bit weights</li><li><a href="../labs/a14/spice/sar.spice" download><code>spice/sar.spice</code></a>: the SAR algorithm in ngspice's control language</li><li><a href="../labs/a14/rtl/sar_logic.v" download><code>rtl/sar_logic.v</code></a>: SAR controller in Verilog</li><li><a href="../labs/a14/rtl/tb_sar.v" download><code>rtl/tb_sar.v</code></a>: its test bench: all 256 codes</li><li><a href="../labs/a14/scripts/adc_models.py" download><code>scripts/adc_models.py</code></a>: SAR and pipeline models, FFT, ENOB (standard library only)</li><li><a href="../labs/a14/scripts/check.py" download><code>scripts/check.py</code></a>: runs everything and compares with the hand formulas</li><li><a href="../labs/a14/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything</li></ul>
+<div class="tabs" data-group="laba14" role="tablist"><button type="button" data-tab="t0" role="tab">r2r.spice</button><button type="button" data-tab="t1" role="tab">steer.spice</button><button type="button" data-tab="t2" role="tab">capdac.spice</button><button type="button" data-tab="t3" role="tab">sar.spice</button><button type="button" data-tab="t4" role="tab">sar_logic.v</button><button type="button" data-tab="t5" role="tab">tb_sar.v</button><button type="button" data-tab="t6" role="tab">adc_models.py</button><button type="button" data-tab="t7" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba14" data-tab="t0"><pre data-copy>* A14 lab, part 1: 8-bit R-2R ladder DAC, R = 10 kohm, VREF = 1.8 V
+*   X1 ideal; X2 has its MSB leg 1 % too large; X3 has every input grounded, to measure Rout
+.subckt r2r b7 b6 b5 b4 b3 b2 b1 b0 out rm=20k
+Rt 0  n0 20k
+R0 b0 n0 20k
+RS0 n0 n1 10k
+R1 b1 n1 20k
+RS1 n1 n2 10k
+R2 b2 n2 20k
+RS2 n2 n3 10k
+R3 b3 n3 20k
+RS3 n3 n4 10k
+R4 b4 n4 20k
+RS4 n4 n5 10k
+R5 b5 n5 20k
+RS5 n5 n6 10k
+R6 b6 n6 20k
+RS6 n6 out 10k
+R7 b7 out {rm}
+.ends
+V7 b7 0 0
+V6 b6 0 0
+V5 b5 0 0
+V4 b4 0 0
+V3 b3 0 0
+V2 b2 0 0
+V1 b1 0 0
+V0 b0 0 0
+X1 b7 b6 b5 b4 b3 b2 b1 b0 o1 r2r
+X2 b7 b6 b5 b4 b3 b2 b1 b0 o2 r2r rm=20.2k
+X3 0 0 0 0 0 0 0 0 o3 r2r
+It 0 o3 1u
+
+.control
+op
+let rout = v(o3) / 1u
+echo RESULT r2r_rout $&amp;rout
+* code 1
+alter v0 = 1.8
+op
+let a = v(o1)
+echo RESULT r2r_lsb $&amp;a
+* code 127
+foreach k 0 1 2 3 4 5 6
+  alter v$k = 1.8
+end
+op
+let a = v(o2)
+echo RESULT r2r_bad127 $&amp;a
+* code 128
+foreach k 0 1 2 3 4 5 6
+  alter v$k = 0
+end
+alter v7 = 1.8
+op
+let a = v(o1)
+let b = v(o2)
+echo RESULT r2r_msb $&amp;a
+echo RESULT r2r_bad128 $&amp;b
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t1" hidden><pre data-copy>* A14 lab, part 2: 8-bit current-steering DAC, unit current 20 uA, RL = 100 ohm to VDD = 1.8 V
+*   oa: one NMOS per current source, output resistance 1/(lambda I) = 500 kohm per unit
+*   ob: the same with a cascode on every source
+*   bit k switches 2^k parallel units (the gate is at VB = 0.8 V or at 0)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0.1)
+VDD vdd 0 1.8
+RA vdd oa 100
+RB vdd ob 100
+VC vc 0 1.2
+V0 g0 0 0
+MA0 oa g0 0 0 NL W=2.2222u L=1u M=1
+MB0 c0 g0 0 0 NL W=2.2222u L=1u M=1
+MC0 ob vc c0 0 NL W=2.2222u L=1u M=1
+V1 g1 0 0
+MA1 oa g1 0 0 NL W=2.2222u L=1u M=2
+MB1 c1 g1 0 0 NL W=2.2222u L=1u M=2
+MC1 ob vc c1 0 NL W=2.2222u L=1u M=2
+V2 g2 0 0
+MA2 oa g2 0 0 NL W=2.2222u L=1u M=4
+MB2 c2 g2 0 0 NL W=2.2222u L=1u M=4
+MC2 ob vc c2 0 NL W=2.2222u L=1u M=4
+V3 g3 0 0
+MA3 oa g3 0 0 NL W=2.2222u L=1u M=8
+MB3 c3 g3 0 0 NL W=2.2222u L=1u M=8
+MC3 ob vc c3 0 NL W=2.2222u L=1u M=8
+V4 g4 0 0
+MA4 oa g4 0 0 NL W=2.2222u L=1u M=16
+MB4 c4 g4 0 0 NL W=2.2222u L=1u M=16
+MC4 ob vc c4 0 NL W=2.2222u L=1u M=16
+V5 g5 0 0
+MA5 oa g5 0 0 NL W=2.2222u L=1u M=32
+MB5 c5 g5 0 0 NL W=2.2222u L=1u M=32
+MC5 ob vc c5 0 NL W=2.2222u L=1u M=32
+V6 g6 0 0
+MA6 oa g6 0 0 NL W=2.2222u L=1u M=64
+MB6 c6 g6 0 0 NL W=2.2222u L=1u M=64
+MC6 ob vc c6 0 NL W=2.2222u L=1u M=64
+V7 g7 0 0
+MA7 oa g7 0 0 NL W=2.2222u L=1u M=128
+MB7 c7 g7 0 0 NL W=2.2222u L=1u M=128
+MC7 ob vc c7 0 NL W=2.2222u L=1u M=128
+.control
+* code 128
+alter v7 = 0.8
+op
+let a1 = 1.8 - v(oa)
+let b1 = 1.8 - v(ob)
+set a1 = "$&amp;a1"
+set b1 = "$&amp;b1"
+* code 255
+foreach k 0 1 2 3 4 5 6
+  alter v$k = 0.8
+end
+op
+let a2 = 1.8 - v(oa)
+let b2 = 1.8 - v(ob)
+* INL at code 128 in LSB, against the line through codes 0 and 255
+let ia = 255 * $a1 / a2 - 128
+let ib = 255 * $b1 / b2 - 128
+echo RESULT st_inl $&amp;ia
+echo RESULT st_inlc $&amp;ib
+echo RESULT st_fs $&amp;a2
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t2" hidden><pre data-copy>* A14 lab, part 3: 8-bit capacitive DACs, unit capacitor 2 fF, parasitic 5 % at the output
+*   the weight of a bit is the AC gain from its bottom plate to the output
+*   binary array: X1 drives bit 7, X2 drives bit 0
+*   split array (4 + 4 bits, bridge capacitor cb): X3, X4 with cb = 16/15 C; X5, X6 with cb = C
+.subckt cdac b7 b6 b5 b4 b3 b2 b1 b0 out
+C0 b0 out 2f
+C1 b1 out 4f
+C2 b2 out 8f
+C3 b3 out 16f
+C4 b4 out 32f
+C5 b5 out 64f
+C6 b6 out 128f
+C7 b7 out 256f
+CD out 0 2f
+CP out 0 25.6f
+RL out 0 1e12
+.ends
+.subckt split b7 b6 b5 b4 b3 b2 b1 b0 out cb=2.133333f
+C0 b0 x 2f
+C1 b1 x 4f
+C2 b2 x 8f
+C3 b3 x 16f
+CD x 0 2f
+CB x out {cb}
+RX x 0 1e12
+C4 b4 out 2f
+C5 b5 out 4f
+C6 b6 out 8f
+C7 b7 out 16f
+RL out 0 1e12
+.ends
+VA a 0 DC 0 AC 1
+X1 a 0 0 0 0 0 0 0 o1 cdac
+X2 0 0 0 0 0 0 0 a o2 cdac
+X3 a 0 0 0 0 0 0 0 o3 split
+X4 0 0 0 0 0 0 0 a o4 split
+X5 a 0 0 0 0 0 0 0 o5 split cb=2f
+X6 0 0 0 0 0 0 0 a o6 split cb=2f
+.control
+ac lin 1 100meg 100meg
+let w7 = mag(v(o1))
+let w0 = mag(v(o2))
+let s1 = mag(v(o3)) / mag(v(o4))
+let s2 = mag(v(o5)) / mag(v(o6))
+echo RESULT cd_w7 $&amp;w7
+echo RESULT cd_w0 $&amp;w0
+echo RESULT cd_split $&amp;s1
+echo RESULT cd_split1 $&amp;s2
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t3" hidden><pre data-copy>* A14 lab, part 4: the SAR algorithm, run by ngspice's control language on the R-2R DAC
+*   for each bit, MSB first: switch it on, solve, and keep it if the DAC is not above the input
+.subckt r2r b7 b6 b5 b4 b3 b2 b1 b0 out rm=20k
+Rt 0  n0 20k
+R0 b0 n0 20k
+RS0 n0 n1 10k
+R1 b1 n1 20k
+RS1 n1 n2 10k
+R2 b2 n2 20k
+RS2 n2 n3 10k
+R3 b3 n3 20k
+RS3 n3 n4 10k
+R4 b4 n4 20k
+RS4 n4 n5 10k
+R5 b5 n5 20k
+RS5 n5 n6 10k
+R6 b6 n6 20k
+RS6 n6 out 10k
+R7 b7 out {rm}
+.ends
+V7 b7 0 0
+V6 b6 0 0
+V5 b5 0 0
+V4 b4 0 0
+V3 b3 0 0
+V2 b2 0 0
+V1 b1 0 0
+V0 b0 0 0
+X1 b7 b6 b5 b4 b3 b2 b1 b0 o1 r2r
+.control
+foreach vin 0.1 0.6 1.234 1.79
+  foreach k 0 1 2 3 4 5 6 7
+    alter v$k = 0
+  end
+  set code = 0
+  set w = 128
+  foreach k 7 6 5 4 3 2 1 0
+    alter v$k = 1.8
+    op
+    let d = v(o1)
+    if d &lt;= $vin
+      let c = $code + $w
+      set code = "$&amp;c"
+    else
+      alter v$k = 0
+    end
+    let h = $w / 2
+    set w = "$&amp;h"
+    destroy
+  end
+  echo SAMPLE sar_$vin $code
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t4" hidden><pre data-copy>// A14 lab: 8-bit SAR controller. One bit per clock, MSB first.
+//   start    sample the input and begin; ignored while busy
+//   comp     comparator: 1 when the input is at or above the DAC
+//   dac      code driven to the DAC; result is valid while done is high (one clock)
+module sar_logic (
+  input            clk, rst_n, start, comp,
+  output reg [7:0] dac, result,
+  output reg       busy, done
+);
+  reg  [7:0] mask;                               // the bit on trial
+  wire [7:0] kept = comp ? dac : (dac &amp; ~mask);  // keep it or clear it
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      dac &lt;= 0; result &lt;= 0; mask &lt;= 0; busy &lt;= 0; done &lt;= 0;
+    end else begin
+      done &lt;= 0;
+      if (!busy) begin
+        if (start) begin busy &lt;= 1; mask &lt;= 8'h80; dac &lt;= 8'h80; end
+      end else if (mask[0]) begin                // last bit decided
+        result &lt;= kept; done &lt;= 1; busy &lt;= 0; dac &lt;= 0;
+      end else begin
+        mask &lt;= mask &gt;&gt; 1;
+        dac  &lt;= kept | (mask &gt;&gt; 1);
+      end
+    end
+endmodule</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t5" hidden><pre data-copy>// Converts a voltage in the middle of every code and checks the result and the number of clocks.
+`timescale 1ns/1ps
+module tb;
+  reg clk = 0, rst_n = 0, start = 0;
+  wire [7:0] dac, result;
+  wire busy, done;
+  real vin = 0;
+  wire comp = vin &gt;= dac / 256.0;   // ideal comparator and DAC, VREF = 1
+  integer i, n, errors = 0;
+
+  sar_logic dut (.clk(clk), .rst_n(rst_n), .start(start), .comp(comp),
+                 .dac(dac), .result(result), .busy(busy), .done(done));
+  always #5 clk = ~clk;
+
+  initial begin
+    repeat (2) @(negedge clk);
+    rst_n = 1;
+    for (i = 0; i &lt; 256; i = i + 1) begin
+      vin = (i + 0.5) / 256.0;
+      @(negedge clk) start = 1;
+      @(negedge clk) start = 0;
+      n = 0;
+      while (!done &amp;&amp; n &lt; 20) begin @(negedge clk); n = n + 1; end
+      if (result !== i || n !== 8) begin
+        errors = errors + 1;
+        $display("code %0d: got %0d after %0d clocks", i, result, n);
+      end
+    end
+    $display("RESULT rtl_good %0d", 256 - errors);
+    $finish;
+  end
+endmodule</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t6" hidden><pre data-copy>#!/usr/bin/env python3
+"""A14 lab: SAR and pipeline ADC models, and the FFT that measures them. Standard library only.
+
+  python3 scripts/adc_models.py        print SNDR, ENOB and SFDR of a few converters
+"""
+import cmath, math, random
+
+NFFT, CYC = 4096, 479     # coherent sampling: an odd number of sine periods in a power-of-two record
+
+
+def fft(x):
+    n = len(x)
+    if n == 1:
+        return [complex(x[0])]
+    e, o = fft(x[0::2]), fft(x[1::2])
+    t = [cmath.exp(-2j * math.pi * k / n) * o[k] for k in range(n // 2)]
+    return [a + b for a, b in zip(e, t)] + [a - b for a, b in zip(e, t)]
+
+
+def measure(codes):
+    """SNDR, ENOB, SFDR (dB, bits, dB) of a coherent sine record."""
+    m = sum(codes) / len(codes)
+    p = [abs(v) ** 2 for v in fft([c - m for c in codes])[:NFFT // 2]]
+    sig, rest = p[CYC], [v for k, v in enumerate(p) if k not in (0, CYC)]
+    sndr = 10 * math.log10(sig / sum(rest))
+    return sndr, (sndr - 1.76) / 6.02, 10 * math.log10(sig / max(rest))
+
+
+def sine(noise=0.0, rng=None, amp=0.499):
+    """NFFT samples between 0 and 1; noise is an rms value on the same scale."""
+    return [0.5 + amp * math.sin(2 * math.pi * CYC * k / NFFT + 0.1) + (rng.gauss(0, noise) if noise else 0)
+            for k in range(NFFT)]
+
+
+def cap_weights(bits, sigma, rng):
+    """Bit weights, LSB first, of a binary capacitor array. Each unit has a relative error sigma."""
+    c = [2 ** k + rng.gauss(0, sigma * math.sqrt(2 ** k)) for k in range(bits)]
+    total = sum(c) + 1 + rng.gauss(0, sigma)        # plus the dummy unit
+    return [v / total for v in c]
+
+
+def sar(v, w):
+    acc, code = 0.0, 0
+    for k in reversed(range(len(w))):
+        if v &gt;= acc + w[k]:
+            acc += w[k]
+            code |= 1 &lt;&lt; k
+    return code
+
+
+def pipeline(v, stages=6, offset=(), gain=2.0, onebit=False):
+    """1.5-bit stages (or plain 1-bit ones), then a 2-bit flash. v between 0 and 1; returns the output in LSB of stages + 2 bits."""
+    x, out = 2 * v - 1, 0.0
+    for i in range(stages):
+        o = offset[i] if i &lt; len(offset) else 0.0
+        d = (1 if x &gt; o else -1) if onebit else (1 if x &gt; 0.25 + o else -1 if x &lt; -0.25 + o else 0)
+        out += d / 2 ** (i + 1)
+        x = gain * x - d
+    q = -0.75 if x &lt; -0.5 else -0.25 if x &lt; 0 else 0.25 if x &lt; 0.5 else 0.75
+    return (out + q / 2 ** stages) * 2 ** (stages + 1)
+
+
+def results():
+    r, rng = {}, random.Random(14)
+    ideal = [2.0 ** k / 256 for k in range(8)]
+    r["m_enob"] = measure([sar(v, ideal) for v in sine()])[1]
+    r["m_sndr_n"] = measure([sar(v, ideal) for v in sine(0.5 / 256, rng)])[0]
+    # DNL of the middle step, 127 -&gt; 128, over 2000 capacitor arrays with 2 % unit mismatch
+    d = []
+    for _ in range(2000):
+        w = cap_weights(8, 0.02, rng)
+        d.append((w[7] - sum(w[:7])) * 256 - 1)
+    r["m_dnl"] = math.sqrt(sum(v * v for v in d) / len(d))
+    r["m_sndr_mis"], r["m_enob_mis"], r["m_sfdr_mis"] = measure([sar(v, cw) for cw in [cap_weights(8, 0.02, random.Random(3))] for v in sine()])
+    off = [0.2, -0.2, 0.15, -0.1, 0.2, -0.2]
+    r["m_pipe"] = measure([pipeline(v, offset=off) for v in sine()])[1]
+    r["m_pipe1"] = measure([pipeline(v, offset=off, onebit=True) for v in sine()])[1]
+    r["m_pipeg"] = measure([pipeline(v, gain=1.96) for v in sine()])[1]
+    return r
+
+
+if __name__ == "__main__":
+    for k, v in results().items():
+        print(f"{k:12s} {v:8.3f}")</pre></div>
+<div class="tabpanel" data-group="laba14" data-tab="t7" hidden><pre data-copy>#!/usr/bin/env python3
+"""A14 lab: run the netlists, the Verilog test bench and the Python models; compare with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Prints simulated vs hand value and the error for each check, and exits 0 only if all are inside their tolerance.
+"""
+import argparse, math, re, subprocess, sys, tempfile
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAB / "scripts"))
+import adc_models
+
+VREF, R = 1.8, 10e3
+I0, LAM, RL, VDD = 20e-6, 0.1, 100.0, 1.8       # current-steering DAC
+CU, CT, CP = 2e-15, 512e-15, 25.6e-15           # capacitive DAC: unit, total, parasitic
+
+
+def hand(s):
+    s["r2r_dnl"] = (s["r2r_bad128"] - s["r2r_bad127"]) / (VREF / 256) - 1
+    e = 0.01                                    # relative error of the MSB leg
+    a = LAM * I0 * RL                           # RL divided by the output resistance of one unit
+    ceq = lambda cb: 16 * cb / (16 + cb)        # the LSB half seen through the bridge, in units of C
+    lsb = 1 / 256
+    return {
+        "r2r_rout": (R, 0.001, "R, whatever the code (ohm)"),
+        "r2r_lsb": (VREF / 256, 0.001, "VREF / 2^8 (V)"),
+        "r2r_msb": (VREF / 2, 0.001, "VREF / 2 (V)"),
+        "r2r_dnl": (256 * (1 - (1 + e) * 127 / 128) / (2 + e) - 1, 0.005, "DNL at 128, MSB leg 1 % high (LSB)"),
+        "st_inl": (128 * (1 + 255 * a) / (1 + 128 * a) - 128, 0.01, "INL at 128 from finite output resistance (LSB)"),
+        "cd_w7": (128 * CU / (CT + CP), 0.001, "C7 / (Ctotal + Cp)"),
+        "cd_w0": (CU / (CT + CP), 0.001, "C0 / (Ctotal + Cp)"),
+        "cd_split": (8 * 16 / ceq(16 / 15), 0.001, "MSB/LSB weight, bridge 16/15 C"),
+        "cd_split1": (8 * 16 / ceq(1), 0.001, "MSB/LSB weight, bridge C"),
+        "sar_ok": (4, 0, "SAR codes equal to floor(256 vin / VREF)"),
+        "rtl_good": (256, 0, "codes right in 8 clocks, Verilog controller"),
+        "m_enob": (8, 0.01, "ENOB of an ideal 8-bit ADC"),
+        "m_sndr_n": (10 * math.log10(0.499 ** 2 / 2 / (lsb ** 2 / 12 + (lsb / 2) ** 2)), 0.01, "SNDR with 0.5 LSB rms noise (dB)"),
+        "m_dnl": (0.02 * math.sqrt(255), 0.06, "sigma of the DNL at 128 = sigma_u sqrt(2^8 - 1) (LSB)"),
+        "m_pipe": (8, 0.01, "ENOB, 1.5-bit pipeline with comparator offsets"),
+    }
+
+
+INFO = [("st_fs", "current-steering full scale (V)"), ("st_inlc", "INL with cascoded sources (LSB)"),
+        ("m_enob_mis", "ENOB of one SAR ADC with 2 % capacitor mismatch"), ("m_sfdr_mis", "its SFDR (dB)"),
+        ("m_pipe1", "ENOB of a 1-bit-per-stage pipeline, same offsets"), ("m_pipeg", "ENOB of the 1.5-bit pipeline, stage gain 1.96")]
+
+
+def parse(out):
+    res = {m.group(1): float(m.group(2)) for m in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out, re.M)}
+    smp = {m.group(1): float(m.group(2)) for m in re.finditer(r"^SAMPLE\s+(\S+)\s+(\S+)\s*$", out, re.M)}
+    return res, smp
+
+
+def rtl():
+    """None if Icarus Verilog is not installed."""
+    with tempfile.TemporaryDirectory() as d:
+        vvp = str(Path(d) / "sar.vvp")
+        try:
+            subprocess.run(["iverilog", "-g2012", "-o", vvp, "rtl/sar_logic.v", "rtl/tb_sar.v"], check=True, cwd=LAB)
+            return parse(subprocess.run(["vvp", vvp], capture_output=True, text=True).stdout)[0]
+        except FileNotFoundError:
+            return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim, smp = {}, {}
+    for n in ("r2r", "steer", "capdac", "sar"):
+        out = subprocess.run([a.ngspice, "-b", f"spice/{n}.spice"], capture_output=True, text=True, cwd=LAB).stdout
+        r, p = parse(out)
+        if not r and not p:
+            print(f"no RESULT or SAMPLE lines from {n}.spice: is ngspice installed?")
+            return 2
+        sim.update(r)
+        smp.update(p)
+    sim["sar_ok"] = sum(c == math.floor(256 * float(k[4:]) / VREF) for k, c in smp.items())
+    v = rtl()
+    if v is None:
+        print("iverilog not found: install Icarus Verilog for the rtl_good check")
+    else:
+        sim.update(v)
+    sim.update(adc_models.results())
+    exp, bad = hand(sim), 0
+    print(f"{'check':12s} {'simulated':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        if name not in sim:
+            print(f"{name:12s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(sim[name] - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:12s} {sim[name]:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass\n")
+    for name, text in INFO:
+        print(f"  {name:11s} {sim[name]:12.5g}  {text}")
+    for k, c in smp.items():
+        print(f"  {k[4:]:&gt;6s} V converts to code {c:.0f}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div><h3 style="margin-top:1.5rem">Steps</h3><div class="step"><input type="checkbox" id="s1" data-key="a14-s1"><label for="s1">Run the checks</label></div><div class="step-body"><pre data-copy>unzip a14_lab.zip -d a14 &amp;&amp; cd a14
+make check</pre>
+<pre class="mini">check           simulated         hand    error  formula
+r2r_rout            10000        10000    0.00%  R, whatever the code (ohm)
+r2r_lsb         0.0070313    0.0070313    0.00%  VREF / 2^8 (V)
+r2r_msb               0.9          0.9    0.00%  VREF / 2 (V)
+r2r_dnl           -1.2687      -1.2687    0.00%  DNL at 128, MSB leg 1 % high (LSB)
+st_inl             3.1701         3.17    0.00%  INL at 128 from finite output resistance (LSB)
+cd_w7             0.47619      0.47619    0.00%  C7 / (Ctotal + Cp)
+cd_w0           0.0037202    0.0037202    0.00%  C0 / (Ctotal + Cp)
+cd_split              128          128    0.00%  MSB/LSB weight, bridge 16/15 C
+cd_split1             136          136    0.00%  MSB/LSB weight, bridge C
+sar_ok                  4            4    0.00%  SAR codes equal to floor(256 vin / VREF)
+rtl_good              256          256    0.00%  codes right in 8 clocks, Verilog controller
+m_enob             8.0178            8    0.22%  ENOB of an ideal 8-bit ADC
+m_sndr_n           44.204       43.888    0.72%  SNDR with 0.5 LSB rms noise (dB)
+m_dnl             0.31744      0.31937    0.60%  sigma of the DNL at 128 = sigma_u sqrt(2^8 - 1) (LSB)
+m_pipe             8.0178            8    0.22%  ENOB, 1.5-bit pipeline with comparator offsets
+15 of 15 checks pass
+
+  st_fs            0.57259  current-steering full scale (V)
+  st_inlc         0.042064  INL with cascoded sources (LSB)
+  m_enob_mis        7.9047  ENOB of one SAR ADC with 2 % capacitor mismatch
+  m_sfdr_mis        62.662  its SFDR (dB)
+  m_pipe1           4.0361  ENOB of a 1-bit-per-stage pipeline, same offsets
+  m_pipeg           6.8918  ENOB of the 1.5-bit pipeline, stage gain 1.96
+     0.1 V converts to code 14
+     0.6 V converts to code 85
+   1.234 V converts to code 175
+    1.79 V converts to code 254</pre><p>The lines under the summary are for information. An ideal model measures 8.02 bits rather than 8 because its sine misses full scale by a hair and its rounding errors are not perfectly uniform.</p></div>
+<div class="step"><input type="checkbox" id="s2" data-key="a14-s2"><label for="s2">Match the ladder</label></div><div class="step-body"><p>In <code>r2r.spice</code> set <code>rm=20.1k</code> (0.5 % error) and <code>e = 0.005</code> in <code>check.py</code>. The DNL improves from −1.27 to −0.64 LSB, so the DAC is monotonic again.</p></div>
+<div class="step"><input type="checkbox" id="s3" data-key="a14-s3"><label for="s3">Drop the dummy</label></div><div class="step-body"><p>In <code>capdac.spice</code> delete the line <code>CD x 0 2f</code> of the <code>split</code> subcircuit. The bridge of C (<code>cd_split1</code>) now gives exactly 128, and the bridge of 16/15 C gives 120.5. Both checks fail, because their formulas include the dummy. Put it back afterwards.</p></div>
+<div class="step"><input type="checkbox" id="s4" data-key="a14-s4"><label for="s4">Run and synthesise the controller</label></div><div class="step-body"><p><code>make rtl</code> converts all 256 codes. If Yosys is installed, <code>make synth</code> lists the cells: 26 flip-flops and 59 gates. To take it to layout, use <code>sar_logic.v</code> in the OpenLane flow of the digital track.</p></div>
+<div class="step"><input type="checkbox" id="s5" data-key="a14-s5"><label for="s5">Spoil the ADC models</label></div><div class="step-body"><p>Run <code>python3 scripts/adc_models.py</code>, then edit <code>results()</code>. Raise the mismatch of the <code>m_sndr_mis</code> line from 0.02 to 0.1: ENOB falls from 7.90 to 6.83. Set the pipeline's offsets to <code>[0.3, -0.3] * 3</code>, beyond V<sub>REF</sub>/4: its 8.02 bits become 6.33.</p></div><h3 style="margin-top:1.5rem">Tasks to submit</h3><ol><li>Sweep all 256 codes of the R-2R DAC with 0.5 % random resistor errors, and plot INL and DNL.</li><li>Find the unit mismatch σ<sub>u</sub> at which 99 % of binary 10-bit capacitor arrays keep |DNL| at mid-scale below 0.5 LSB. Check your formula with <code>cap_weights</code>.</li><li>Add comparator noise to <code>sar()</code>, drawn afresh for each decision. Is the ENOB the same as with equal noise at the input? Explain.</li><li>Change the weights of the SAR model to 128, 64, 32, 16, 16, 8, 4, 2, 1 (nine decisions, one repeated). Force a wrong fourth decision and show that the converter can recover from some of them.</li><li>Extend <code>sar_logic.v</code> with a parameter for the number of bits. Verify it for 6 and 10 bits.</li><li>Join the A13 comparator and bootstrapped switch to the capacitive DAC and convert one input in a transistor-level transient. Report the energy per conversion.</li></ol>
+</section>
+
+<section id="quiz" class="quiz">
+<h2>7. Check yourself</h2>
+<details><summary>1. What is the LSB of a 10-bit ADC with V<sub>REF</sub> = 1.024 V, and the ideal SNR?</summary><p>1.024 V / 1024 = 1 mV; 6.02 × 10 + 1.76 = 62 dB.</p></details>
+<details><summary>2. A 2-bit DAC gives 0, 0.9, 2.1 and 3.0 V. Find DNL and INL.</summary><p>The average step is 1 V. DNL: −0.1, +0.2, −0.1. INL at codes 0 to 3: 0, −0.1, +0.1, 0.</p></details>
+<details><summary>3. A DAC has a DNL of −1.3 LSB at one code. What does its output do there?</summary><p>It falls by 0.3 LSB when the code rises: non-monotonic.</p></details>
+<details><summary>4. Why is the mid-scale step the worst of a binary-weighted DAC?</summary><p>All lower weights switch off and the MSB switches on. No unit is shared, so the errors of all 2<sup>N</sup> − 1 units add.</p></details>
+<details><summary>5. What does thermometer coding improve, and what does it leave alone?</summary><p>It improves DNL and guarantees monotonicity. INL depends on the matching of the units and stays the same.</p></details>
+<details><summary>6. An 8-bit SAR with V<sub>REF</sub> = 1.8 V samples 0.6 V. Which are the first three bits?</summary><p>0.6 &lt; 0.9: 0. 0.6 ≥ 0.45: 1. 0.6 &lt; 0.675: 0. The final code is 85 = 01010101.</p></details>
+<details><summary>7. Why does a parasitic capacitor at the top plate not spoil a charge-redistribution SAR?</summary><p>It scales the top-plate voltage, but the comparator uses only the sign. It does make comparator noise more important.</p></details>
+<details><summary>8. A SAR ADC's comparator has an offset of 3 LSB. Does its ENOB suffer?</summary><p>Hardly: the offset is the same in every comparison, so all codes shift by 3. Only the ends of the range clip.</p></details>
+<details><summary>9. How many comparators does a 6-bit flash need, and a 7-bit one?</summary><p>63 and 127.</p></details>
+<details><summary>10. Why do 1.5-bit pipeline stages tolerate comparator offset?</summary><p>The thresholds at ±V<sub>REF</sub>/4 leave V<sub>REF</sub>/4 of spare range in the residue. The residue does not overload, so later stages measure the error and the digital sum removes it.</p></details>
+<details><summary>11. An ADC measures an SNDR of 56 dB. What is its ENOB?</summary><p>(56 − 1.76)/6.02 = 9.0 bits.</p></details>
+<details><summary>12. Why must the test sine make a whole number of cycles in the record?</summary><p>The FFT treats the record as repeating. A jump where the ends meet spreads the signal's power into other bins, which then count as noise.</p></details>
+<details><summary>13. In an ADC's spectrum, how do you tell noise from mismatch?</summary><p>Noise raises the floor evenly. Mismatch repeats with the signal, so it appears as harmonics (spurs).</p></details>
+<details><summary>14. What are the FoM and the ENOB of an ADC with 43.9 dB SNDR, 20 MS/s and 200 µW?</summary><p>ENOB = 7.0. FoM = 200 µ/(128 × 20 M) = 78 fJ per step.</p></details>
+</section>
+
+<section>
+          <div class="pager">
+            <a class="panel" href="a13-comparators-switched-capacitors.html"><small>← Previous</small>A13 · Comparators and switched capacitors</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A15 · Oversampling converters (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A14 · Nyquist data converters · Lab verified with ngspice 42, Icarus Verilog and Python (15 checks).</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a14/dacinl.js"></script>
+  <script src="../assets/sims/a14/sar.js"></script>
+  <script src="../assets/sims/a14/enob.js"></script>
+</body>
+</html>

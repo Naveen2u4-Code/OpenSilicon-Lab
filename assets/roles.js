@@ -185,8 +185,8 @@ window.ROLES = {
             ["Noise analysis", "y", "{A08}: thermal, flicker and input-referred noise"],
             ["Comparators: StrongARM latch, offset, kickback", "y", "{A13}: decision time, Monte Carlo offset, kickback"],
             ["Sampling, kT/C noise, bootstrapped switches", "y", "{A13}: NMOS vs bootstrapped sample-and-hold, FFT"],
-            ["DAC and Nyquist ADC architectures: SAR, flash, pipeline", "n", "{A14}: 8-bit capacitive DAC, SAR logic; project A6 · 8-bit SAR ADC"],
-            ["INL, DNL, SNDR, ENOB, SFDR and FFT testing in Python", "n", "{A14}: FFT-based ENOB in Python"],
+            ["DAC and Nyquist ADC architectures: SAR, flash, pipeline", "y", "{A14}: 8-bit capacitive DAC, SAR logic; project A6 · 8-bit SAR ADC"],
+            ["INL, DNL, SNDR, ENOB, SFDR and FFT testing in Python", "y", "{A14}: FFT-based ENOB in Python"],
             ["Sigma-delta modulators and decimation", "n", "{A15}; project A7"]
           ]
         },

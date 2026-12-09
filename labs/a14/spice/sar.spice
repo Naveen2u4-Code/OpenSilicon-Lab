@@ -1,0 +1,54 @@
+* A14 lab, part 4: the SAR algorithm, run by ngspice's control language on the R-2R DAC
+*   for each bit, MSB first: switch it on, solve, and keep it if the DAC is not above the input
+.subckt r2r b7 b6 b5 b4 b3 b2 b1 b0 out rm=20k
+Rt 0  n0 20k
+R0 b0 n0 20k
+RS0 n0 n1 10k
+R1 b1 n1 20k
+RS1 n1 n2 10k
+R2 b2 n2 20k
+RS2 n2 n3 10k
+R3 b3 n3 20k
+RS3 n3 n4 10k
+R4 b4 n4 20k
+RS4 n4 n5 10k
+R5 b5 n5 20k
+RS5 n5 n6 10k
+R6 b6 n6 20k
+RS6 n6 out 10k
+R7 b7 out {rm}
+.ends
+V7 b7 0 0
+V6 b6 0 0
+V5 b5 0 0
+V4 b4 0 0
+V3 b3 0 0
+V2 b2 0 0
+V1 b1 0 0
+V0 b0 0 0
+X1 b7 b6 b5 b4 b3 b2 b1 b0 o1 r2r
+.control
+foreach vin 0.1 0.6 1.234 1.79
+  foreach k 0 1 2 3 4 5 6 7
+    alter v$k = 0
+  end
+  set code = 0
+  set w = 128
+  foreach k 7 6 5 4 3 2 1 0
+    alter v$k = 1.8
+    op
+    let d = v(o1)
+    if d <= $vin
+      let c = $code + $w
+      set code = "$&c"
+    else
+      alter v$k = 0
+    end
+    let h = $w / 2
+    set w = "$&h"
+    destroy
+  end
+  echo SAMPLE sar_$vin $code
+end
+.endc
+.end

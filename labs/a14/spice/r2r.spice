@@ -1,0 +1,61 @@
+* A14 lab, part 1: 8-bit R-2R ladder DAC, R = 10 kohm, VREF = 1.8 V
+*   X1 ideal; X2 has its MSB leg 1 % too large; X3 has every input grounded, to measure Rout
+.subckt r2r b7 b6 b5 b4 b3 b2 b1 b0 out rm=20k
+Rt 0  n0 20k
+R0 b0 n0 20k
+RS0 n0 n1 10k
+R1 b1 n1 20k
+RS1 n1 n2 10k
+R2 b2 n2 20k
+RS2 n2 n3 10k
+R3 b3 n3 20k
+RS3 n3 n4 10k
+R4 b4 n4 20k
+RS4 n4 n5 10k
+R5 b5 n5 20k
+RS5 n5 n6 10k
+R6 b6 n6 20k
+RS6 n6 out 10k
+R7 b7 out {rm}
+.ends
+V7 b7 0 0
+V6 b6 0 0
+V5 b5 0 0
+V4 b4 0 0
+V3 b3 0 0
+V2 b2 0 0
+V1 b1 0 0
+V0 b0 0 0
+X1 b7 b6 b5 b4 b3 b2 b1 b0 o1 r2r
+X2 b7 b6 b5 b4 b3 b2 b1 b0 o2 r2r rm=20.2k
+X3 0 0 0 0 0 0 0 0 o3 r2r
+It 0 o3 1u
+
+.control
+op
+let rout = v(o3) / 1u
+echo RESULT r2r_rout $&rout
+* code 1
+alter v0 = 1.8
+op
+let a = v(o1)
+echo RESULT r2r_lsb $&a
+* code 127
+foreach k 0 1 2 3 4 5 6
+  alter v$k = 1.8
+end
+op
+let a = v(o2)
+echo RESULT r2r_bad127 $&a
+* code 128
+foreach k 0 1 2 3 4 5 6
+  alter v$k = 0
+end
+alter v7 = 1.8
+op
+let a = v(o1)
+let b = v(o2)
+echo RESULT r2r_msb $&a
+echo RESULT r2r_bad128 $&b
+.endc
+.end

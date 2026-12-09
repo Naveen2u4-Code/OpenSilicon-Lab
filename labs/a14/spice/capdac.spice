@@ -1,0 +1,50 @@
+* A14 lab, part 3: 8-bit capacitive DACs, unit capacitor 2 fF, parasitic 5 % at the output
+*   the weight of a bit is the AC gain from its bottom plate to the output
+*   binary array: X1 drives bit 7, X2 drives bit 0
+*   split array (4 + 4 bits, bridge capacitor cb): X3, X4 with cb = 16/15 C; X5, X6 with cb = C
+.subckt cdac b7 b6 b5 b4 b3 b2 b1 b0 out
+C0 b0 out 2f
+C1 b1 out 4f
+C2 b2 out 8f
+C3 b3 out 16f
+C4 b4 out 32f
+C5 b5 out 64f
+C6 b6 out 128f
+C7 b7 out 256f
+CD out 0 2f
+CP out 0 25.6f
+RL out 0 1e12
+.ends
+.subckt split b7 b6 b5 b4 b3 b2 b1 b0 out cb=2.133333f
+C0 b0 x 2f
+C1 b1 x 4f
+C2 b2 x 8f
+C3 b3 x 16f
+CD x 0 2f
+CB x out {cb}
+RX x 0 1e12
+C4 b4 out 2f
+C5 b5 out 4f
+C6 b6 out 8f
+C7 b7 out 16f
+RL out 0 1e12
+.ends
+VA a 0 DC 0 AC 1
+X1 a 0 0 0 0 0 0 0 o1 cdac
+X2 0 0 0 0 0 0 0 a o2 cdac
+X3 a 0 0 0 0 0 0 0 o3 split
+X4 0 0 0 0 0 0 0 a o4 split
+X5 a 0 0 0 0 0 0 0 o5 split cb=2f
+X6 0 0 0 0 0 0 0 a o6 split cb=2f
+.control
+ac lin 1 100meg 100meg
+let w7 = mag(v(o1))
+let w0 = mag(v(o2))
+let s1 = mag(v(o3)) / mag(v(o4))
+let s2 = mag(v(o5)) / mag(v(o6))
+echo RESULT cd_w7 $&w7
+echo RESULT cd_w0 $&w0
+echo RESULT cd_split $&s1
+echo RESULT cd_split1 $&s2
+.endc
+.end
