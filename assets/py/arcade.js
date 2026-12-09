@@ -993,6 +993,7 @@
       $(".pa-wname").textContent = "World " + w.n + " · " + w.name;
       $(".pa-title").textContent = "Level " + L.id + ": " + L.title + (L.mode === "bug" ? "  (Bug Hunt)" : "");
       $(".pa-brief").innerHTML = L.brief;
+      if (window.ArcadeWords) ArcadeWords.hint($(".pa-brief"), L);   // pictures of the chip words in it
       ed.set(r.code != null ? r.code : (L.start || ""));
       ed.mark(null);
       $(".pa-hinttext").hidden = !r.hint; $(".pa-hinttext").textContent = L.hint;
