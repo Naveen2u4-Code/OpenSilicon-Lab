@@ -1,0 +1,41 @@
+* A16 lab, part 2: charge-pump PLL, fref = 10 MHz, N = 16, so fout = 160 MHz
+*   PFD: two D flip-flops and an AND gate (XSPICE digital). Charge pump 20 uA.
+*   Loop filter R = 10k in series with C1 = 50p, C2 = 2.5p across both.
+*   VCO: the line through part 1's points at 1.0 and 1.1 V, f = 107.5 MHz + 450 MHz/V (vc - 1 V).
+*   Its phase, divided by N, is integrated on a capacitor: 1 V on Cph = one cycle of the divided clock.
+*   At 30 us the reference steps from 10 MHz to 10.5 MHz.
+.param icp=20u r=10k c1=50p c2=2.5p n=16 kvco=450e6 f1=107.5e6 fref=10e6 df=0.5e6 tstep=30u
+* ---- VCO and divider
+Bph 0 ph I = 1n * ({f1} + {kvco} * (v(vc) - 1.0)) / {n}
+Cph ph 0 1n IC=0
+Bdiv diva 0 V = 0.9 + 0.9 * tanh(20 * sin(2 * pi * v(ph)))
+* ---- reference
+Bref refa 0 V = 0.9 + 0.9 * tanh(20 * sin(2 * pi * ({fref} * time + (time > {tstep} ? {df} * (time - {tstep}) : 0))))
+* ---- phase-frequency detector
+.model adc1 adc_bridge(in_low=0.9 in_high=0.9)
+.model dac1 dac_bridge(out_low=0 out_high=1 t_rise=50p t_fall=50p)
+.model dff1 d_dff(clk_delay=50p set_delay=50p reset_delay=50p rise_delay=50p fall_delay=50p)
+.model and1 d_and(rise_delay=100p fall_delay=100p)
+.model one1 d_pullup
+.model zero1 d_pulldown
+Aone one one1
+Azero zero zero1
+Aad [refa diva] [ref div] adc1
+Aup one ref zero rst up upb dff1
+Adn one div zero rst dn dnb dff1
+Arst [up dn] rst and1
+Ada [up dn] [upa dna] dac1
+* ---- charge pump and loop filter
+Bcp 0 vc I = {icp} * (v(upa) - v(dna))
+R1 vc vz {r}
+C1 vz 0 {c1} IC=1.0
+C2 vc 0 {c2} IC=1.0
+.control
+save v(ph) v(vc) v(vz)
+tran 10n 60u 0 0.2n uic
+meas tran vcfin avg v(vc) from=55u to=60u
+echo RESULT pll_vc $&vcfin
+linearize v(ph) v(vz)
+wrdata pll_phase.txt v(ph) v(vz)
+.endc
+.end

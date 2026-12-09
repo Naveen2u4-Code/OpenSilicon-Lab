@@ -1,0 +1,44 @@
+* A16 lab, part 1: five-stage current-starved ring VCO, VDD = 1.8 V, CL = 50 fF per stage
+*   Each stage is an inverter (MP, MN) between two current sources (MPS, MNS). The control voltage
+*   sets the NMOS current; a mirror copies it to the PMOS side. Hand estimate: f = I / (N CL VDD)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model PL PMOS(LEVEL=1 KP=100u VTO=-0.5 LAMBDA=0)
+.param cl=50f
+* ---- one stage. vbn = control voltage, vbp = mirrored PMOS bias
+.subckt stage in out vbn vbp vdd
+MPS sp  vbp vdd vdd PL W=4u  L=1u
+MP  out in  sp  vdd PL W=20u L=0.5u
+MN  out in  sn  0   NL W=10u L=0.5u
+MNS sn  vbn 0   0   NL W=2u  L=1u
+CL  out 0 {cl}
+.ends
+* ---- bias: the same current through a diode-connected PMOS gives vbp
+MB1 vbp vbn 0   0   NL W=2u L=1u
+MB2 vbp vbp vb vdd PL W=4u L=1u
+VIB vdd vb 0
+VDD vdd 0 1.8
+VC  vbn 0 1.0
+X1 n1 n2 vbn vbp vdd stage
+X2 n2 n3 vbn vbp vdd stage
+X3 n3 n4 vbn vbp vdd stage
+X4 n4 n5 vbn vbp vdd stage
+X5 n5 n1 vbn vbp vdd stage
+.ic v(n1)=0 v(n2)=1.8 v(n3)=0 v(n4)=1.8 v(n5)=0
+.control
+let k = 0
+while k < 5
+  let vc = 0.9 + 0.1 * k
+  alter VC dc = vc
+  tran 10p 400n uic
+  meas tran tp1 when v(n1)=0.9 rise=5
+  meas tran tp2 when v(n1)=0.9 rise=15
+  let fr = 10 / (tp2 - tp1)
+  echo RESULT vco_f_$&k $&fr
+  if k = 1
+    let ib = i(VIB)[length(i(VIB)) - 1]
+    echo RESULT vco_i10 $&ib
+  end
+  let k = k + 1
+end
+.endc
+.end

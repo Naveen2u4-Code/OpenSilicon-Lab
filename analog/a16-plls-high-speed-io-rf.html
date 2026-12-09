@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <title>A16 · PLLs, high-speed I/O and RF · OpenSilicon Lab</title>
+  <meta name="description" content="Ring and LC VCOs, phase noise and jitter, PFD, charge pump and loop filter, PLL dynamics, serial links with CTLE, eye diagrams and CDR, LNA basics, spiral inductors, transmission lines and EM simulation. Three live simulations and a lab in ngspice and Python with 15 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Data converters and clocking</div>
+      <h1>A16 · PLLs, high-speed I/O and RF</h1>
+      <p class="lede">Every fast chip needs a clean clock and a way to move bits off the die. This module builds both from parts you know: a ring of starved inverters becomes a VCO, and a phase detector, a charge pump and an RC filter lock it to a reference. The same feedback idea, run in the receiver, recovers the clock from data that has been smeared by a lossy cable and repaired by an equaliser. The module ends with the passive parts that RF circuits are made of: spiral inductors, transmission lines and the EM solvers that characterise them. The lab checks 15 results against hand analysis.</p>
+      <div class="tagline"><span>3 live simulations</span><span>Lab: ngspice, Python, 15 checks</span><span>Prerequisites: A09, A13, A15</span><span>Leads to: A17</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#vco">Voltage-controlled oscillators</a></li><li><a href="#noise">Phase noise and jitter</a></li><li><a href="#pll">Phase detector, charge pump and loop filter</a></li><li><a href="#dynamics">PLL dynamics</a></li><li><a href="#serdes">Serial links</a></li><li><a href="#rf">The receiver's front end</a></li><li><a href="#passives">On-chip inductors, transmission lines and EM simulation</a></li><li><a href="#lab">Lab: a VCO, a PLL, a link and an inductor</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+<section id="vco">
+<h2>1. Voltage-controlled oscillators</h2>
+<div class="theory">
+<div class="panel"><h4>What a VCO must do</h4><p>A VCO turns a control voltage into a frequency. Its <b>gain</b> K<sub>VCO</sub>, in Hz/V, is the slope of that curve. A PLL needs it to cover the wanted frequency over process and temperature, to be fairly linear, and to have low <b>phase noise</b>: its edges should arrive when they are due. Two kinds dominate on chips: rings of inverters and LC tanks.</p></div>
+<div class="panel"><h4>Ring oscillators</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>f</mi><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn><mi>N</mi><msub><mi>t</mi><mi>d</mi></msub></mrow></mfrac></mrow></math></div><p>An odd number N of inverters in a loop has no stable state. Each edge travels round the ring twice per period, once rising and once falling, so the period is 2N stage delays. Rings are small, cover a wide range and give several phases for free: N stages give 2N evenly spaced edges. Their phase noise is poor, because each stage adds noise and nothing filters it.</p></div>
+<div class="panel"><h4>The current-starved ring</h4>
+<figure class="schem wide" data-fig="a16/starved"><img src="../assets/figs/a16/starved.svg" width="363" height="363" alt="One current-starved inverter stage: from VDD, a PMOS current source MPS with gate bias vbp, the inverter PMOS MP and NMOS MN whose gates form the input, and an NMOS current source MNS whose gate is the control voltage vc. The output node between MP and MN drives the load capacitance CL to ground." loading="lazy"><figcaption>One stage of the lab's ring. M<sub>PS</sub> and M<sub>NS</sub> limit the current that charges and discharges C<sub>L</sub>; v<sub>c</sub> sets it and a mirror makes v<sub>bp</sub>.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>t</mi><mi>d</mi></msub><mo>&#x02248;</mo><mfrac><mrow><msub><mi>C</mi><mi>L</mi></msub><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub></mrow><mrow><mn>2</mn><mi>I</mi></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>f</mi><mo>&#x02248;</mo><mfrac><mrow><mi>I</mi></mrow><mrow><mi>N</mi><msub><mi>C</mi><mi>L</mi></msub><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub></mrow></mfrac></mrow></math></div><p>Put a current source above and below each inverter. A stage now charges its load with a fixed current I to the switching point, about V<sub>DD</sub>/2. The frequency follows I, and v<sub>c</sub> sets I. In the lab five stages with 50 fF and 50 µA give 111 MHz by this formula; ngspice finds 107.5 MHz.</p></div>
+<div class="panel"><h4>K<sub>VCO</sub> of the lab's ring</h4><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>K</mi><mrow><mi>V</mi><mi>C</mi><mi>O</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><mi>d</mi><mi>f</mi></mrow><mrow><mi>d</mi><msub><mi>v</mi><mi>c</mi></msub></mrow></mfrac><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>N</mi><msub><mi>C</mi><mi>L</mi></msub><msub><mi>V</mi><mrow><mi>D</mi><mi>D</mi></mrow></msub></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><mi>d</mi><mi>I</mi></mrow><mrow><mi>d</mi><msub><mi>v</mi><mi>c</mi></msub></mrow></mfrac></mrow></math></div><p>With a square-law transistor I = ½k(v<sub>c</sub> − V<sub>T</sub>)², so K<sub>VCO</sub> rises with v<sub>c</sub>. From 1.0 to 1.1 V hand analysis gives 489 MHz/V and ngspice 450 MHz/V. At 1.3 V the ring gives 241 MHz, not the 284 of the formula: the inverters' own delay starts to count. The full sweep runs from 68 MHz at 0.9 V to 241 MHz at 1.3 V.</p></div>
+<div class="panel"><h4>LC oscillators</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>f</mi><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn><mi>&#x003C0;</mi><msqrt><mrow><mi>L</mi><mi>C</mi></mrow></msqrt></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><msub><mi>g</mi><mi>m</mi></msub><mo>&#x02265;</mo><mfrac><mrow><mn>2</mn></mrow><mrow><msub><mi>R</mi><mi>p</mi></msub></mrow></mfrac></mrow></math></div><p>A cross-coupled pair of transistors is a negative resistance −2/g<sub>m</sub>. Across a tank of L and C it cancels the tank's loss, its parallel resistance R<sub>p</sub>, and the tank rings at its resonance. A varactor, a MOS capacitor whose value depends on its voltage, does the tuning. The range is narrow, typically 10 to 20 %, and the inductor is large. But the tank filters noise, and LC VCOs are 20 to 30 dB quieter than rings.</p></div>
+</div>
+<div class="table-scroll"><table><tr><th></th><th>Ring</th><th>LC</th></tr><tr><td>Area</td><td>a few inverters</td><td>an inductor of 100 to 300 µm</td></tr><tr><td>Tuning range</td><td>wide, more than 2×</td><td>10 to 20 %</td></tr><tr><td>Phase noise (FoM)</td><td>about −160 dB</td><td>about −185 to −195 dB</td></tr><tr><td>Phases</td><td>2N</td><td>2, or 4 with a quadrature pair</td></tr><tr><td>Typical use</td><td>clock multipliers, digital chips, CDRs</td><td>radio, SerDes above 10 Gb/s</td></tr></table></div>
+<p>FoM is defined in the next section: lower is better.</p>
+</section>
+
+<section id="noise">
+<h2>2. Phase noise and jitter</h2>
+<div class="theory">
+<div class="panel"><h4>Two views of the same error</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>v</mi><mo stretchy="false">&#x00028;</mo><mi>t</mi><mo stretchy="false">&#x00029;</mo><mo>&#x0003D;</mo><mi>A</mi><mi>cos</mi><mrow><mo stretchy="true" fence="true" form="prefix">&#x00028;</mo><mn>2</mn><mi>&#x003C0;</mi><msub><mi>f</mi><mn>0</mn></msub><mi>t</mi><mo>&#x0002B;</mo><mi>&#x003C6;</mi><mo stretchy="false">&#x00028;</mo><mi>t</mi><mo stretchy="false">&#x00029;</mo><mo stretchy="true" fence="true" form="postfix">&#x00029;</mo></mrow></mrow></math></div><p>A real oscillator's phase φ(t) wanders. In the frequency domain this spreads the carrier into skirts; <b>phase noise</b> L(Δf) is the power in 1 Hz at offset Δf, relative to the carrier, in dBc/Hz. In the time domain the edges move; <b>jitter</b> is the spread of their times.</p></div>
+<div class="panel"><h4>Leeson's model</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>&#x02112;</mi><mo stretchy="false">&#x00028;</mo><mi>&#x00394;</mi><mi>f</mi><mo stretchy="false">&#x00029;</mo><mo>&#x0003D;</mo><mn>10</mn><msub><mi>log</mi><mrow><mn>10</mn></mrow></msub><mrow><mo stretchy="true" fence="true" form="prefix">[</mo><mfrac><mrow><mn>2</mn><mi>F</mi><mi>k</mi><mi>T</mi></mrow><mrow><msub><mi>P</mi><mi>s</mi></msub></mrow></mfrac><mspace width="0.167em" /><mi>a</mi><mspace width="0.167em" /><mi>b</mi><mo stretchy="true" fence="true" form="postfix">]</mo></mrow></mrow></math><math display="block" class="eq"><mrow><mi>a</mi><mo>&#x0003D;</mo><mn>1</mn><mo>&#x0002B;</mo><msup><mrow><mo stretchy="true" fence="true" form="prefix">&#x00028;</mo><mfrac><mrow><msub><mi>f</mi><mn>0</mn></msub></mrow><mrow><mn>2</mn><mi>Q</mi><mspace width="0.167em" /><mi>&#x00394;</mi><mi>f</mi></mrow></mfrac><mo stretchy="true" fence="true" form="postfix">&#x00029;</mo></mrow><mn>2</mn></msup></mrow></math><math display="block" class="eq"><mrow><mi>b</mi><mo>&#x0003D;</mo><mn>1</mn><mo>&#x0002B;</mo><mfrac><mrow><msub><mi>f</mi><mi>c</mi></msub></mrow><mrow><mi>&#x00394;</mi><mi>f</mi></mrow></mfrac></mrow></math></div><p>The factors a and b shape the curve. Far from the carrier there is a flat floor, set by the signal power P<sub>s</sub> and the noise factor F. Inside f<sub>0</sub>/2Q the resonator lets noise accumulate and L falls 20 dB per decade. Below the flicker corner f<sub>c</sub> it falls 30 dB per decade. A high Q and a large swing are the cures.</p></div>
+<div class="panel"><h4>From phase noise to jitter</h4><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>&#x003C3;</mi><mi>t</mi></msub><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn><mi>&#x003C0;</mi><msub><mi>f</mi><mn>0</mn></msub></mrow></mfrac><msqrt><mrow><mn>2</mn><msubsup><mo>&#x0222B;</mo><mrow><msub><mi>f</mi><mn>1</mn></msub></mrow><mrow><msub><mi>f</mi><mn>2</mn></msub></mrow></msubsup><msup><mn>10</mn><mrow><mi>&#x02112;</mi><mo stretchy="false">&#x00028;</mo><mi>f</mi><mo stretchy="false">&#x00029;</mo><mo>&#x0002F;</mo><mn>10</mn></mrow></msup><mspace width="0.167em" /><mi>d</mi><mi>f</mi></mrow></msqrt></mrow></math></div><p>Integrate the phase noise over the band that matters to the user, convert to radians rms, then divide by 2πf<sub>0</sub>. Example: a flat −120 dBc/Hz from 10 kHz to 100 MHz at 2.4 GHz is 14 mrad, or 0.94 ps rms.</p></div>
+<div class="panel"><h4>Figure of merit</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>F</mi><mi>o</mi><mi>M</mi><mo>&#x0003D;</mo><mi>&#x02112;</mi><mo stretchy="false">&#x00028;</mo><mi>&#x00394;</mi><mi>f</mi><mo stretchy="false">&#x00029;</mo><mo>&#x02212;</mo><mn>20</mn><msub><mi>log</mi><mrow><mn>10</mn></mrow></msub><mfrac><mrow><msub><mi>f</mi><mn>0</mn></msub></mrow><mrow><mi>&#x00394;</mi><mi>f</mi></mrow></mfrac><mo>&#x0002B;</mo><mn>10</mn><msub><mi>log</mi><mrow><mn>10</mn></mrow></msub><mfrac><mrow><mi>P</mi></mrow><mrow><mn>1</mn><mspace width="0.167em" /><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">W</mi></mrow></mrow></mfrac></mrow></math></div><p>Doubling the power of an oscillator lowers its phase noise by at most 3 dB. FoM removes that, and the frequency, so that designs can be compared. It ranks oscillator types far better than any single number.</p></div>
+<div class="panel"><h4>Kinds of jitter</h4><p><b>Random</b> jitter is Gaussian and unbounded: you quote it as rms and multiply by about 14 for a bit error ratio of 10<sup>−12</sup>. <b>Deterministic</b> jitter is bounded: ISI from the channel, duty-cycle distortion, crosstalk, supply ripple. Link budgets add the deterministic part linearly and the random parts as squares.</p></div>
+</div>
+</section>
+
+<section id="pll">
+<h2>3. Phase detector, charge pump and loop filter</h2>
+<div class="theory">
+<div class="panel"><h4>The loop</h4>
+<figure class="schem wide" data-fig="a16/pllblock"><img src="../assets/figs/a16/pllblock.svg" width="721" height="211" alt="Charge-pump PLL: the reference and the divided output enter the phase-frequency detector, whose UP and DN outputs drive the charge pump; the charge pump feeds the loop filter, whose voltage vc controls the VCO. The VCO output is the PLL output and also goes through a divide-by-N back to the detector." loading="lazy"><figcaption>A charge-pump PLL. In lock the divided output has the same frequency and phase as the reference, so f<sub>out</sub> = N f<sub>ref</sub>.</figcaption></figure><p>A PLL compares the phase of the divided VCO output with a clean reference and steers the VCO until they agree. It then runs at exactly N times the reference, with the reference's long-term accuracy and, near the carrier, its low noise. The divider sets the frequency: change N and the PLL moves to another channel.</p></div>
+<div class="panel"><h4>Phase-frequency detector</h4>
+<figure class="schem wide" data-fig="a16/pfd"><img src="../assets/figs/a16/pfd.svg" width="372" height="238" alt="Phase-frequency detector: two D flip-flops with their D inputs tied high. The reference clocks the upper one, whose output is UP; the divided clock clocks the lower one, whose output is DN. An AND gate of UP and DN resets both flip-flops." loading="lazy"><figcaption>Two flip-flops and an AND gate. Whichever edge comes first sets its output; the second edge sets the other, and the AND gate clears both a moment later.</figcaption></figure><p>Whichever input has its rising edge first sets its flip-flop: the reference sets UP, the divided clock sets DN. The second edge sets the other, and the AND gate resets both. The width of the UP or DN pulse is the phase error.</p><p>If one input is faster, the other cannot catch up: the PFD keeps saying UP, or DN, until the frequencies agree. That is what <b>frequency</b> detection means, and it is why a PFD loop always locks. A plain XOR detector cannot do this.</p></div>
+<div class="panel"><h4>Dead zone</h4><p>When the two edges almost coincide, the UP and DN pulses would be too short for the charge pump to switch on. Small phase errors then go uncorrected and the output jitters. The AND gate's delay fixes this: both pulses always last at least that long, about 100 ps in the lab's model.</p></div>
+<div class="panel"><h4>Charge pump and loop filter</h4>
+<figure class="schem wide" data-fig="a16/chargepump"><img src="../assets/figs/a16/chargepump.svg" width="389" height="381" alt="Charge pump and loop filter: a current source ICP from VDD through a switch closed by UP charges node vc; a second switch closed by DN and a current source ICP to ground discharge it. From vc, a resistor R in series with C1 goes to ground, and a small capacitor C2 goes from vc to ground." loading="lazy"><figcaption>UP pushes I<sub>CP</sub> into the filter, DN pulls it out. R in series with C<sub>1</sub> makes the stabilising zero; C<sub>2</sub> smooths the pulses that R would put on v<sub>c</sub>.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><msub><mover><mrow><mi>i</mi></mrow><mo stretchy="true">&#x000AF;</mo></mover><mrow><mi>C</mi><mi>P</mi></mrow></msub><mo>&#x0003D;</mo><msub><mi>I</mi><mrow><mi>C</mi><mi>P</mi></mrow></msub><mspace width="0.167em" /><mfrac><mrow><msub><mi>&#x003B8;</mi><mi>e</mi></msub></mrow><mrow><mn>2</mn><mi>&#x003C0;</mi></mrow></mfrac></mrow></math></div><p>UP pushes I<sub>CP</sub> into the filter and DN pulls it out, so the average current is proportional to the phase error θ<sub>e</sub>. C<sub>1</sub> integrates it: a constant phase error makes the frequency ramp. Two integrators in the loop, this one and the VCO, which turns frequency into phase, would oscillate. R adds a zero that steadies the loop. C<sub>2</sub>, typically C<sub>1</sub>/10 to C<sub>1</sub>/20, smooths the steps that the current pulses make across R.</p></div>
+<div class="panel"><h4>Mismatch and spurs</h4><p>If the UP current differs from the DN current, the loop settles where the extra charge of the longer pulse cancels it: a static phase offset. Each reference cycle still kicks the control voltage, which frequency-modulates the VCO and produces <b>reference spurs</b> at f<sub>out</sub> ± f<sub>ref</sub>. Matched current sources and a small reset delay keep them low.</p></div>
+</div>
+</section>
+
+<section id="dynamics">
+<h2>4. PLL dynamics</h2>
+<div class="theory">
+<div class="panel"><h4>Natural frequency and damping</h4><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>&#x003C9;</mi><mi>n</mi></msub><mo>&#x0003D;</mo><msqrt><mrow><mfrac><mrow><msub><mi>I</mi><mrow><mi>C</mi><mi>P</mi></mrow></msub><msub><mi>K</mi><mrow><mi>V</mi><mi>C</mi><mi>O</mi></mrow></msub></mrow><mrow><mi>N</mi><msub><mi>C</mi><mn>1</mn></msub></mrow></mfrac></mrow></msqrt></mrow></math><math display="block" class="eq"><mrow><mi>&#x003B6;</mi><mo>&#x0003D;</mo><mfrac><mrow><mi>R</mi><msub><mi>C</mi><mn>1</mn></msub><msub><mi>&#x003C9;</mi><mi>n</mi></msub></mrow><mrow><mn>2</mn></mrow></mfrac></mrow></math></div><p>Leave out C<sub>2</sub> and the loop is a standard second-order system. Here K<sub>VCO</sub> is in Hz/V; with rad/s per volt a factor 2π divides out. The lab's loop has I<sub>CP</sub> = 20 µA, K<sub>VCO</sub> = 450 MHz/V, N = 16, C<sub>1</sub> = 50 pF and R = 10 kΩ: ω<sub>n</sub>/2π = 534 kHz and ζ = 0.84.</p></div>
+<div class="panel"><h4>Step response</h4><div class="eqblock"><math display="block" class="eq"><mrow><mfrac><mrow><mi>&#x00394;</mi><msub><mi>f</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo stretchy="false">&#x00028;</mo><mi>s</mi><mo stretchy="false">&#x00029;</mo></mrow><mrow><mi>N</mi><mspace width="0.167em" /><mi>&#x00394;</mi><msub><mi>f</mi><mrow><mi>r</mi><mi>e</mi><mi>f</mi></mrow></msub><mo stretchy="false">&#x00028;</mo><mi>s</mi><mo stretchy="false">&#x00029;</mo></mrow></mfrac><mo>&#x0003D;</mo><mfrac><mrow><mn>2</mn><mi>&#x003B6;</mi><msub><mi>&#x003C9;</mi><mi>n</mi></msub><mi>s</mi><mo>&#x0002B;</mo><msubsup><mi>&#x003C9;</mi><mi>n</mi><mn>2</mn></msubsup></mrow><mrow><msup><mi>s</mi><mn>2</mn></msup><mo>&#x0002B;</mo><mn>2</mn><mi>&#x003B6;</mi><msub><mi>&#x003C9;</mi><mi>n</mi></msub><mi>s</mi><mo>&#x0002B;</mo><msubsup><mi>&#x003C9;</mi><mi>n</mi><mn>2</mn></msubsup></mrow></mfrac></mrow></math></div><p>The zero makes the loop overshoot even when ζ is near 1. For ζ = 0.84 the formula gives 17 %. With C<sub>2</sub> in the model it is 19.5 %, and ngspice finds 20.7 % after a 5 % reference step. Settling takes a few times 1/ζω<sub>n</sub>.</p></div>
+<div class="panel"><h4>Bandwidth and phase margin</h4><p>The open-loop gain crosses 1 at 897 kHz with a phase margin of 63°. A rule of thumb keeps the bandwidth below f<sub>ref</sub>/10. The PFD samples the phase only once per reference period: as the bandwidth approaches f<sub>ref</sub> the continuous-time model fails, and beyond a limit that Gardner derived the loop becomes unstable. The lab's loop, at f<sub>ref</sub>/11, sits near that edge.</p></div>
+<div class="panel"><h4>Acquisition</h4><p>The lab's VCO starts at 107.5 MHz and must reach 160 MHz, a third higher. The PFD's frequency detection pulls it in; the loop is within 1 % from 1.3 µs on. A loop without frequency detection could not lock from that far.</p></div>
+</div>
+<div class="panel simbox"><div class="sim-head"><h3>Simulation: PLL lock transient</h3><span class="live">LIVE</span></div><div data-sim="plllock"></div></div><p class="simnote">The lab's loop is the default. Drop R to 3 kΩ: ζ falls to 0.25 and the step overshoots by half. Then push the charge pump to 200 µA: ω<sub>n</sub> approaches f<sub>ref</sub> and the loop misbehaves. Change N to retune.</p>
+<div class="theory">
+<div class="panel"><h4>Who sets the noise</h4><p>The loop treats its two noise sources differently. Reference noise, together with that of the PFD, charge pump and divider, is multiplied by N, which adds 20 log N dB, then <b>low-pass</b> filtered by the loop. VCO noise is <b>high-pass</b> filtered: the loop corrects slow drift but cannot follow fast wander. So the best bandwidth is about where the two curves cross.</p></div>
+<div class="panel"><h4>Fractional-N</h4><p>N need not be an integer. Switch between 16 and 17 in the right proportion and the average is 16.25. Done naively, the pattern makes spurs. A sigma-delta modulator (A15) chooses N instead: the error is pushed to high frequencies, where the loop filter removes it. Phones and radios synthesise their channels this way.</p></div>
+</div>
+<div class="panel simbox"><div class="sim-head"><h3>Simulation: phase noise and jitter of the PLL</h3><span class="live">LIVE</span></div><div data-sim="pnoise"></div></div><p class="simnote">Slide the loop bandwidth from 10 kHz to 5 MHz and watch the rms jitter: it is lowest near the crossing. Raise N to 200: the in-band noise rises by 6 dB for each doubling. Choose ζ = 0.4 to see the peak.</p>
+</section>
+
+<section id="serdes">
+<h2>5. Serial links</h2>
+<div class="theory">
+<div class="panel"><h4>Anatomy of a link</h4>
+<figure class="schem wide" data-fig="a16/link"><img src="../assets/figs/a16/link.svg" width="719" height="222" alt="Serial link: on the transmitter, a serializer and a driver with feed-forward equalisation; then the channel of package, board traces and connectors; on the receiver, a CTLE, a sampler with decision feedback, the clock and data recovery loop that sets the sampling clock, and a deserializer. A PLL makes the transmit clock." loading="lazy"><figcaption>A serial link. The PLL makes the transmit clock; the receiver extracts its own clock from the data.</figcaption></figure><p>A serial link replaces a wide, slow parallel bus with a few very fast differential pairs. The transmitter serialises the words, and its driver may pre-distort the signal with a feed-forward equaliser (FFE). The receiver equalises what the channel did, samples each bit and recovers a clock from the data itself, so no clock needs to travel with it.</p></div>
+<div class="panel"><h4>The channel</h4><div class="eqblock"><math display="block" class="eq"><mrow><mo stretchy="false">&#x0007C;</mo><mi>H</mi><mo stretchy="false">&#x00028;</mo><mi>f</mi><mo stretchy="false">&#x00029;</mo><mo stretchy="false">&#x0007C;</mo><mo>&#x0003D;</mo><msup><mi>e</mi><mrow><mo>&#x02212;</mo><mi>k</mi><msqrt><mrow><mi>f</mi><mo>&#x0002F;</mo><msub><mi>f</mi><mn>0</mn></msub></mrow></msqrt></mrow></msup></mrow></math></div><p>Copper loses more at high frequency: the skin effect makes the loss in dB grow with √f, and losses in the board's dielectric grow with f. A single bit comes out as a pulse smeared over many bit times. Its value at the sampling instant is the <b>main cursor</b> h<sub>0</sub>; its values one, two and more bits later are <b>post-cursors</b> h<sub>1</sub>, h<sub>2</sub>, … They add to later bits as <b>inter-symbol interference</b> (ISI).</p><p>The lab's channel loses 12 dB at 2.5 GHz, the Nyquist frequency of 5 Gb/s. Its main cursor is 0.45 of the sent amplitude and the first post-cursor 0.14.</p></div>
+<div class="panel"><h4>The eye diagram</h4><div class="eqblock"><math display="block" class="eq"><mrow><mtext>eye</mtext><mo>&#x0003D;</mo><mn>2</mn><mrow><mo stretchy="true" fence="true" form="prefix">&#x00028;</mo><msub><mi>h</mi><mn>0</mn></msub><mo>&#x02212;</mo><msub><mo>&#x02211;</mo><mrow><mi>k</mi><mo>&#x02260;</mo><mn>0</mn></mrow></msub><mo stretchy="false">&#x0007C;</mo><msub><mi>h</mi><mi>k</mi></msub><mo stretchy="false">&#x0007C;</mo><mo stretchy="true" fence="true" form="postfix">&#x00029;</mo></mrow></mrow></math></div><p>Draw two bit times of the received waveform, one on top of the other, for a long random pattern. The open area in the middle is the <b>eye</b>. Its height is the noise margin and its width the timing margin. The worst case comes from the pattern that turns every cursor against you; this <b>peak distortion analysis</b> gives the formula. For the lab's channel it is negative: some pattern will cause an error even without noise.</p></div>
+<div class="panel"><h4>The CTLE</h4>
+<figure class="schem wide" data-fig="a16/ctle"><img src="../assets/figs/a16/ctle.svg" width="504" height="343" alt="CTLE: a differential pair M1 and M2 with drain resistors RD to VDD and load capacitors CL; each source has its own tail current source to ground, and the two sources are joined by a resistor RS in parallel with a capacitor CS." loading="lazy"><figcaption>The CTLE: a differential pair whose source degeneration R<sub>S</sub> is bypassed by C<sub>S</sub> at high frequency. The gain rises from g<sub>m</sub>R<sub>D</sub>/(1 + g<sub>m</sub>R<sub>S</sub>/2) to g<sub>m</sub>R<sub>D</sub>.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><mi>H</mi><mo stretchy="false">&#x00028;</mo><mi>s</mi><mo stretchy="false">&#x00029;</mo><mo>&#x0003D;</mo><mi>A</mi><mspace width="0.167em" /><mfrac><mrow><mn>1</mn><mo>&#x0002B;</mo><mi>s</mi><msub><mi>&#x003C4;</mi><mi>z</mi></msub></mrow><mrow><mo stretchy="false">&#x00028;</mo><mn>1</mn><mo>&#x0002B;</mo><mi>s</mi><msub><mi>&#x003C4;</mi><mi>p</mi></msub><mo stretchy="false">&#x00029;</mo><mo stretchy="false">&#x00028;</mo><mn>1</mn><mo>&#x0002B;</mo><mi>s</mi><msub><mi>&#x003C4;</mi><mi>o</mi></msub><mo stretchy="false">&#x00029;</mo></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>A</mi><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>D</mi></msub></mrow><mrow><mn>1</mn><mo>&#x0002B;</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>S</mi></msub><mo>&#x0002F;</mo><mn>2</mn></mrow></mfrac><mo>&#x0002C;</mo><mspace width="1em" /><msub><mi>&#x003C4;</mi><mi>z</mi></msub><mo>&#x0003D;</mo><msub><mi>R</mi><mi>S</mi></msub><msub><mi>C</mi><mi>S</mi></msub></mrow></math><math display="block" class="eq"><mrow><msub><mi>&#x003C4;</mi><mi>p</mi></msub><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>&#x003C4;</mi><mi>z</mi></msub></mrow><mrow><mn>1</mn><mo>&#x0002B;</mo><msub><mi>g</mi><mi>m</mi></msub><msub><mi>R</mi><mi>S</mi></msub><mo>&#x0002F;</mo><mn>2</mn></mrow></mfrac><mo>&#x0002C;</mo><mspace width="1em" /><msub><mi>&#x003C4;</mi><mi>o</mi></msub><mo>&#x0003D;</mo><msub><mi>R</mi><mi>D</mi></msub><msub><mi>C</mi><mi>L</mi></msub></mrow></math></div><p>A continuous-time linear equaliser undoes the channel's slope with a slope of its own. Degenerate a differential pair with R<sub>S</sub> and bypass it with C<sub>S</sub>. At low frequency R<sub>S</sub> cuts the gain; above the zero at 1/(2πR<sub>S</sub>C<sub>S</sub>) C<sub>S</sub> removes the degeneration. The peaking is 1 + g<sub>m</sub>R<sub>S</sub>/2, 11 dB in the lab, but the load pole R<sub>D</sub>C<sub>L</sub> keeps only 5.8 dB of it, at 3.47 GHz. With the CTLE the post-cursor falls from 0.14 to 0.03 and the worst-case eye opens to 46 % of the cursor.</p></div>
+<div class="panel"><h4>FFE and DFE</h4><p>An <b>FFE</b> is a short FIR filter in the transmitter: send a bit with a small negative copy one bit later, and the first post-cursor cancels. A <b>DFE</b> sits in the receiver: once a bit has been decided, subtract h<sub>1</sub> times it from the next. It removes ISI without amplifying noise, because it works on clean decisions, but an error can propagate. Links above 10 Gb/s use all three: FFE, CTLE and DFE.</p></div>
+<div class="panel"><h4>Clock and data recovery</h4><p>The receiver samples each bit in its middle and each transition at its edge. In a <b>bang-bang</b> (Alexander) phase detector, if the edge sample equals the bit before it the clock is late; if it equals the bit after it, early. A digital loop with a proportional path and an integral path turns early and late into phase steps. The integral path learns the frequency offset between the two ends: in the lab's model, data 200 ppm fast is tracked within 0.007 UI rms.</p></div>
+<div class="panel"><h4>Coding and test patterns</h4><p>A CDR needs transitions, and AC coupling needs a balanced number of ones and zeros. <b>8b/10b</b> coding guarantees both, but the line must run 25 % faster than the data; <b>64b/66b</b> and <b>128b/130b</b> scramble the data instead and cost 3 % and 1.6 % more line rate. Links are tested with pseudo-random binary sequences: PRBS7 repeats after 127 bits, PRBS31 after 2<sup>31</sup> − 1. A short pattern can hide the worst case of a channel with long tails.</p></div>
+</div>
+<div class="panel simbox"><div class="sim-head"><h3>Simulation: eye diagram and CTLE</h3><span class="live">LIVE</span></div><div data-sim="eye"></div></div><p class="simnote">Start without the equaliser: at 12 dB the PRBS7 eye is open, but the worst case is shut. Switch the CTLE on. Then raise the loss to 18 dB and tune the peaking and zero for the widest eye. Too much peaking makes the first post-cursor negative.</p>
+<h3>Some PHYs and their numbers</h3>
+<div class="table-scroll"><table><tr><th>Standard</th><th>Rate per lane</th><th>Line code</th><th>Notes</th></tr><tr><td>PCIe 1.0 / 2.0</td><td>2.5 / 5 GT/s</td><td>8b/10b</td><td>embedded clock, reference clock shared</td></tr><tr><td>PCIe 3.0 / 4.0 / 5.0</td><td>8 / 16 / 32 GT/s</td><td>128b/130b</td><td>TX FFE, RX CTLE + DFE</td></tr><tr><td>PCIe 6.0</td><td>64 GT/s</td><td>PAM4, FLIT with FEC</td><td>4 levels: 2 bits per symbol</td></tr><tr><td>USB 3.2 Gen 1 / Gen 2</td><td>5 / 10 Gb/s</td><td>8b/10b / 128b/132b</td><td></td></tr><tr><td>10GBASE-R Ethernet</td><td>10.3125 Gb/s</td><td>64b/66b</td><td>SFP+ optics or backplane</td></tr><tr><td>100GBASE-KR4</td><td>4 × 25.78125 Gb/s</td><td>64b/66b, RS-FEC</td><td>backplane, 4 lanes</td></tr><tr><td>MIPI D-PHY</td><td>a few Gb/s</td><td>none</td><td>forwarded clock, low-power mode for idle</td></tr><tr><td>MIPI C-PHY</td><td>symbols on 3-wire trios</td><td>3-phase, about 2.28 bits per symbol</td><td>clock embedded in the symbols</td></tr></table></div>
+<p>A PHY (physical layer) is the analog part of such a link plus its coding. Above about 50 Gb/s per lane, links use 4-level signalling (PAM4) or turn to ADC-based receivers with digital equalisers.</p>
+</section>
+
+<section id="rf">
+<h2>6. The receiver's front end</h2>
+<div class="theory">
+<div class="panel"><h4>Analog front end</h4><p>Between the antenna, sensor or cable and the ADC sits the <b>analog front end</b> (AFE): matching, a low-noise amplifier, filters, often a mixer and a variable-gain amplifier. Its noise sets the weakest signal the system can detect and its linearity the strongest one it can stand. The <a href='../rf.html'>RF design page</a> has calculators for cascades, IIP3 and link budgets.</p></div>
+<div class="panel"><h4>Noise in a cascade</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>F</mi><mo>&#x0003D;</mo><msub><mi>F</mi><mn>1</mn></msub><mo>&#x0002B;</mo><mfrac><mrow><msub><mi>F</mi><mn>2</mn></msub><mo>&#x02212;</mo><mn>1</mn></mrow><mrow><msub><mi>G</mi><mn>1</mn></msub></mrow></mfrac><mo>&#x0002B;</mo><mfrac><mrow><msub><mi>F</mi><mn>3</mn></msub><mo>&#x02212;</mo><mn>1</mn></mrow><mrow><msub><mi>G</mi><mn>1</mn></msub><msub><mi>G</mi><mn>2</mn></msub></mrow></mfrac><mo>&#x0002B;</mo><mo>&#x022EF;</mo></mrow></math></div><p>Friis's formula: the noise of each stage is divided by the gain before it. So the first stage, the LNA, sets the noise figure of the receiver. It needs enough gain, 15 to 20 dB, to hide what follows, and a noise figure as low as possible, often 1 to 3 dB.</p></div>
+<div class="panel"><h4>The inductively degenerated LNA</h4><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>Z</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mo>&#x0003D;</mo><mi>s</mi><mo stretchy="false">&#x00028;</mo><msub><mi>L</mi><mi>g</mi></msub><mo>&#x0002B;</mo><msub><mi>L</mi><mi>s</mi></msub><mo stretchy="false">&#x00029;</mo><mo>&#x0002B;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>s</mi><msub><mi>C</mi><mrow><mi>g</mi><mi>s</mi></mrow></msub></mrow></mfrac><mo>&#x0002B;</mo><mfrac><mrow><msub><mi>g</mi><mi>m</mi></msub><msub><mi>L</mi><mi>s</mi></msub></mrow><mrow><msub><mi>C</mi><mrow><mi>g</mi><mi>s</mi></mrow></msub></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mrow><mi mathvariant="normal">R</mi><mi mathvariant="normal">e</mi></mrow><mspace width="0.167em" /><msub><mi>Z</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mo>&#x0003D;</mo><msub><mi>&#x003C9;</mi><mi>T</mi></msub><msub><mi>L</mi><mi>s</mi></msub></mrow></math></div><p>A common-source transistor with an inductor L<sub>s</sub> in its source has a <i>noiseless</i> real input resistance ω<sub>T</sub>L<sub>s</sub>. Choose L<sub>s</sub> for 50 Ω, and L<sub>g</sub> so that the inductors resonate with C<sub>gs</sub> at the carrier. Example: ω<sub>T</sub> = 2π × 50 GHz needs only L<sub>s</sub> = 0.16 nH. A resistor would match too, but it adds 3 dB of noise at least.</p></div>
+<div class="panel"><h4>Why matching</h4><p>The cable or antenna and its filters are designed for 50 Ω. A mismatch reflects part of the signal, and the filters before the LNA then do not respond as designed. S<sub>11</sub>, the reflection measured at the input, should be below −10 dB over the band.</p></div>
+</div>
+</section>
+
+<section id="passives">
+<h2>7. On-chip inductors, transmission lines and EM simulation</h2>
+<div class="theory">
+<div class="panel"><h4>Spiral inductors</h4>
+<figure class="schem wide" data-fig="a16/spiral"><img src="../assets/figs/a16/spiral.svg" width="395" height="340" alt="Top view of the lab&#x27;s square spiral inductor: four turns from the outer terminal inwards, 200 micrometres outside and 108 inside, with the inner end brought out on a lower metal underpass drawn dashed." loading="lazy"><figcaption>The lab's spiral: 4 turns, 10 µm wide with 2 µm gaps, 200 µm outside, 3 µm thick aluminium. The inner end leaves on an underpass in a lower metal (dashed).</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><mi>L</mi><mo>&#x02248;</mo><mfrac><mrow><mn>2.34</mn><mspace width="0.167em" /><msub><mi>&#x003BC;</mi><mn>0</mn></msub><msup><mi>n</mi><mn>2</mn></msup><msub><mi>d</mi><mrow><mi>a</mi><mi>v</mi><mi>g</mi></mrow></msub></mrow><mrow><mn>1</mn><mo>&#x0002B;</mo><mn>2.75</mn><mspace width="0.167em" /><mi>&#x003C1;</mi></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><msub><mi>d</mi><mrow><mi>a</mi><mi>v</mi><mi>g</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>d</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>d</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow><mrow><mn>2</mn></mrow></mfrac><mo>&#x0002C;</mo><mspace width="1em" /><mi>&#x003C1;</mi><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>d</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>&#x02212;</mo><msub><mi>d</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow><mrow><msub><mi>d</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>&#x0002B;</mo><msub><mi>d</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub></mrow></mfrac></mrow></math></div><p>On a chip an inductor is a spiral in the thickest top metal. The <b>modified Wheeler formula</b> (Mohan, 1999) estimates its inductance from the turns n and the outer and inner sizes. For the lab's spiral it gives 3.98 nH, and the current-sheet formula 3.93 nH. The PEEC solver finds 3.76 nH.</p></div>
+<div class="panel"><h4>Q and its enemies</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>Q</mi><mo>&#x0003D;</mo><mfrac><mrow><mi>&#x003C9;</mi><mi>L</mi></mrow><mrow><mi>R</mi></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mi>&#x003B4;</mi><mo>&#x0003D;</mo><msqrt><mrow><mfrac><mrow><mi>&#x003C1;</mi></mrow><mrow><mi>&#x003C0;</mi><mi>f</mi><msub><mi>&#x003BC;</mi><mn>0</mn></msub></mrow></mfrac></mrow></msqrt></mrow></math></div><p>A good inductor stores much and loses little. <b>Metal resistance</b>: the lab's spiral has 2.29 Ω at DC. <b>Skin and proximity effect</b>: at 2.4 GHz current in aluminium stays within δ = 1.7 µm of the surface and crowds to the inner edges of the turns, so R rises to 3.08 Ω. <b>Substrate</b>: the spiral's field induces currents in the silicon below, and its capacitance to the substrate wastes energy. On-chip Q is typically 10 to 20. The metal-only Q of the lab, 18 at 2.4 GHz and 31 at 5 GHz, is an upper bound.</p><p>Remedies: thick top metal, a few turns of wide track, a hollow centre (the inner turns add little L and much R), a patterned ground shield, a high-resistivity substrate.</p></div>
+<div class="panel"><h4>Self-resonance</h4><p>The capacitance between turns and to the substrate resonates with L. Above that self-resonant frequency the spiral behaves as a capacitor. Use it at no more than half that frequency.</p></div>
+<div class="panel"><h4>When a wire is a transmission line</h4><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>Z</mi><mn>0</mn></msub><mo>&#x0003D;</mo><msqrt><mrow><mfrac><mrow><msup><mi>L</mi><mi>&#x02032;</mi></msup></mrow><mrow><msup><mi>C</mi><mi>&#x02032;</mi></msup></mrow></mfrac></mrow></msqrt><mo>&#x0002C;</mo><mspace width="1em" /><mi>v</mi><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><msqrt><mrow><msup><mi>L</mi><mi>&#x02032;</mi></msup><msup><mi>C</mi><mi>&#x02032;</mi></msup></mrow></msqrt></mrow></mfrac></mrow></math></div><p>A wire becomes a <b>transmission line</b> when it is longer than about a tenth of a wavelength. L' and C' are its inductance and capacitance per metre. A line ended in its own Z<sub>0</sub> reflects nothing; otherwise part of each edge comes back. At 5 GHz in oxide (ε<sub>r</sub> ≈ 4) a wavelength is 30 mm, so on chip only long clock and RF routes count, but package and board traces always do.</p></div>
+<div class="panel"><h4>S-parameters</h4><div class="eqblock"><math display="block" class="eq"><mrow><mo>&#x0005B;</mo><mtable><mtr><mtd><msub><mi>b</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><msub><mi>b</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>&#x0005D;</mo><mo>&#x0003D;</mo><mo>&#x0005B;</mo><mtable><mtr><mtd><msub><mi>S</mi><mrow><mn>11</mn></mrow></msub></mtd><mtd><msub><mi>S</mi><mrow><mn>12</mn></mrow></msub></mtd></mtr><mtr><mtd><msub><mi>S</mi><mrow><mn>21</mn></mrow></msub></mtd><mtd><msub><mi>S</mi><mrow><mn>22</mn></mrow></msub></mtd></mtr></mtable><mo>&#x0005D;</mo><mo>&#x0005B;</mo><mtable><mtr><mtd><msub><mi>a</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><msub><mi>a</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>&#x0005D;</mo></mrow></math></div><p>At high frequency you cannot measure open- or short-circuit parameters: a short at the end of a cable is not a short at the instrument. Instead, measure waves: a<sub>i</sub> goes into port i, b<sub>i</sub> comes out, all in a 50 Ω system. S<sub>11</sub> is the input reflection, S<sub>21</sub> the transmission. An EM solver or a network analyser gives a <i>Touchstone</i> file (.s2p) that circuit simulators such as Qucs-S and ngspice can use.</p></div>
+<div class="panel"><h4>EM simulation</h4><p><b>FastHenry</b> solves for L and R by PEEC: it cuts the conductors into filaments and solves their partial inductances, as the lab's <code>spiral.py</code> does, quasi-statically and without substrate. <b>openEMS</b> solves Maxwell's equations in time on a 3-D grid (FDTD) and gives S-parameters, substrate loss and self-resonance included. Open PDKs such as <b>IHP SG13G2</b> describe their metal stack for it: thick aluminium top metals, 3 µm and 2 µm, and SiGe HBTs for RF. From an .s2p file, fit an equivalent circuit (series L and R, oxide and substrate branches) for use in ngspice.</p></div>
+</div>
+</section>
+
+<section id="lab">
+<h2>8. Lab: a VCO, a PLL, a link and an inductor</h2>
+<p><b>Goal.</b> (1) Measure a current-starved ring VCO's tuning curve. (2) Lock a charge-pump PLL and compare its step response with the linear model. (3) Measure a CTLE's frequency response. (4) Send PRBS data through a lossy channel, with and without the CTLE, and recover its clock. (5) Compute a spiral inductor's L, R and Q by PEEC. The checker compares 15 results with hand analysis.</p><p>You need ngspice (with XSPICE, as in the Ubuntu package) and Python 3, with no extra packages. The transistors are square-law models without capacitances, so hand formulas apply.</p><p>The checked inductor results come from <code>spiral.py</code>, a PEEC solver that works like FastHenry. FastHenry and openEMS themselves were not run for this page, and task 6 asks you to do that.</p><p><b>Files</b> (<a href="../labs/a16/a16_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a16/spice/vco.spice" download><code>spice/vco.spice</code></a>: five-stage current-starved ring, swept from 0.9 to 1.3 V</li><li><a href="../labs/a16/spice/pll.spice" download><code>spice/pll.spice</code></a>: charge-pump PLL: XSPICE PFD, charge pump, loop filter, behavioural VCO</li><li><a href="../labs/a16/spice/ctle.spice" download><code>spice/ctle.spice</code></a>: CTLE: AC response</li><li><a href="../labs/a16/scripts/pll_models.py" download><code>scripts/pll_models.py</code></a>: linear model of the loop: ω<sub>n</sub>, ζ, bandwidth, step response</li><li><a href="../labs/a16/scripts/serdes.py" download><code>scripts/serdes.py</code></a>: channel, CTLE, eye, PRBS and a bang-bang CDR</li><li><a href="../labs/a16/scripts/spiral.py" download><code>scripts/spiral.py</code></a>: PEEC solver for the spiral's L, R and Q</li><li><a href="../labs/a16/scripts/check.py" download><code>scripts/check.py</code></a>: runs everything and compares with the hand formulas</li><li><a href="../labs/a16/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything</li></ul>
+<div class="tabs" data-group="laba16" role="tablist"><button type="button" data-tab="t0" role="tab">vco.spice</button><button type="button" data-tab="t1" role="tab">pll.spice</button><button type="button" data-tab="t2" role="tab">ctle.spice</button><button type="button" data-tab="t3" role="tab">pll_models.py</button><button type="button" data-tab="t4" role="tab">serdes.py</button><button type="button" data-tab="t5" role="tab">spiral.py</button><button type="button" data-tab="t6" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba16" data-tab="t0"><pre data-copy>* A16 lab, part 1: five-stage current-starved ring VCO, VDD = 1.8 V, CL = 50 fF per stage
+*   Each stage is an inverter (MP, MN) between two current sources (MPS, MNS). The control voltage
+*   sets the NMOS current; a mirror copies it to the PMOS side. Hand estimate: f = I / (N CL VDD)
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+.model PL PMOS(LEVEL=1 KP=100u VTO=-0.5 LAMBDA=0)
+.param cl=50f
+* ---- one stage. vbn = control voltage, vbp = mirrored PMOS bias
+.subckt stage in out vbn vbp vdd
+MPS sp  vbp vdd vdd PL W=4u  L=1u
+MP  out in  sp  vdd PL W=20u L=0.5u
+MN  out in  sn  0   NL W=10u L=0.5u
+MNS sn  vbn 0   0   NL W=2u  L=1u
+CL  out 0 {cl}
+.ends
+* ---- bias: the same current through a diode-connected PMOS gives vbp
+MB1 vbp vbn 0   0   NL W=2u L=1u
+MB2 vbp vbp vb vdd PL W=4u L=1u
+VIB vdd vb 0
+VDD vdd 0 1.8
+VC  vbn 0 1.0
+X1 n1 n2 vbn vbp vdd stage
+X2 n2 n3 vbn vbp vdd stage
+X3 n3 n4 vbn vbp vdd stage
+X4 n4 n5 vbn vbp vdd stage
+X5 n5 n1 vbn vbp vdd stage
+.ic v(n1)=0 v(n2)=1.8 v(n3)=0 v(n4)=1.8 v(n5)=0
+.control
+let k = 0
+while k &lt; 5
+  let vc = 0.9 + 0.1 * k
+  alter VC dc = vc
+  tran 10p 400n uic
+  meas tran tp1 when v(n1)=0.9 rise=5
+  meas tran tp2 when v(n1)=0.9 rise=15
+  let fr = 10 / (tp2 - tp1)
+  echo RESULT vco_f_$&amp;k $&amp;fr
+  if k = 1
+    let ib = i(VIB)[length(i(VIB)) - 1]
+    echo RESULT vco_i10 $&amp;ib
+  end
+  let k = k + 1
+end
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba16" data-tab="t1" hidden><pre data-copy>* A16 lab, part 2: charge-pump PLL, fref = 10 MHz, N = 16, so fout = 160 MHz
+*   PFD: two D flip-flops and an AND gate (XSPICE digital). Charge pump 20 uA.
+*   Loop filter R = 10k in series with C1 = 50p, C2 = 2.5p across both.
+*   VCO: the line through part 1's points at 1.0 and 1.1 V, f = 107.5 MHz + 450 MHz/V (vc - 1 V).
+*   Its phase, divided by N, is integrated on a capacitor: 1 V on Cph = one cycle of the divided clock.
+*   At 30 us the reference steps from 10 MHz to 10.5 MHz.
+.param icp=20u r=10k c1=50p c2=2.5p n=16 kvco=450e6 f1=107.5e6 fref=10e6 df=0.5e6 tstep=30u
+* ---- VCO and divider
+Bph 0 ph I = 1n * ({f1} + {kvco} * (v(vc) - 1.0)) / {n}
+Cph ph 0 1n IC=0
+Bdiv diva 0 V = 0.9 + 0.9 * tanh(20 * sin(2 * pi * v(ph)))
+* ---- reference
+Bref refa 0 V = 0.9 + 0.9 * tanh(20 * sin(2 * pi * ({fref} * time + (time &gt; {tstep} ? {df} * (time - {tstep}) : 0))))
+* ---- phase-frequency detector
+.model adc1 adc_bridge(in_low=0.9 in_high=0.9)
+.model dac1 dac_bridge(out_low=0 out_high=1 t_rise=50p t_fall=50p)
+.model dff1 d_dff(clk_delay=50p set_delay=50p reset_delay=50p rise_delay=50p fall_delay=50p)
+.model and1 d_and(rise_delay=100p fall_delay=100p)
+.model one1 d_pullup
+.model zero1 d_pulldown
+Aone one one1
+Azero zero zero1
+Aad [refa diva] [ref div] adc1
+Aup one ref zero rst up upb dff1
+Adn one div zero rst dn dnb dff1
+Arst [up dn] rst and1
+Ada [up dn] [upa dna] dac1
+* ---- charge pump and loop filter
+Bcp 0 vc I = {icp} * (v(upa) - v(dna))
+R1 vc vz {r}
+C1 vz 0 {c1} IC=1.0
+C2 vc 0 {c2} IC=1.0
+.control
+save v(ph) v(vc) v(vz)
+tran 10n 60u 0 0.2n uic
+meas tran vcfin avg v(vc) from=55u to=60u
+echo RESULT pll_vc $&amp;vcfin
+linearize v(ph) v(vz)
+wrdata pll_phase.txt v(ph) v(vz)
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba16" data-tab="t2" hidden><pre data-copy>* A16 lab, part 3: CTLE, a differential pair with RC source degeneration
+*   Two tail sources of 200 uA. RS = 4k and CS = 40f between the sources, RD = 2k loads, CL = 20 fF.
+*   At low frequency RS cuts the gain; above 1/(2 pi RS CS) CS shorts it out and the full gm RD returns.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+VDD vdd 0 1.8
+VCM cm 0 1.2
+VIP inp cm DC 0 AC 0.5
+VIN inn cm DC 0 AC -0.5
+M1 outn inp s1 0 NL W=20u L=1u
+M2 outp inn s2 0 NL W=20u L=1u
+RS s1 s2 4k
+CS s1 s2 40f
+I1 s1 0 200u
+I2 s2 0 200u
+RD1 vdd outn 2k
+RD2 vdd outp 2k
+CL1 outn 0 20f
+CL2 outp 0 20f
+.control
+op
+let gm = @m1[gm]
+echo RESULT ctle_gm $&amp;gm
+ac dec 200 1e6 100e9
+let h = mag(v(outp) - v(outn))
+let hdb = db(h)
+meas ac dc find hdb at=1e6
+meas ac pk max hdb
+meas ac fpk when hdb=pk
+let gpk = pk - dc
+echo RESULT ctle_dc $&amp;dc
+echo RESULT ctle_peak $&amp;gpk
+echo RESULT ctle_fpk $&amp;fpk
+wrdata ctle_ac.txt hdb
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba16" data-tab="t3" hidden><pre data-copy>#!/usr/bin/env python3
+"""A16 lab: linear model of the charge-pump PLL of spice/pll.spice. Standard library only.
+
+  python3 scripts/pll_models.py        natural frequency, damping, bandwidth, phase margin and the step response
+"""
+import cmath, math
+
+# the loop of pll.spice
+ICP, R, C1, C2, N, KVCO, FREF = 20e-6, 10e3, 50e-12, 2.5e-12, 16, 450e6, 10e6
+
+
+def wn_zeta(icp=ICP, r=R, c1=C1, n=N, kvco=KVCO):
+    """Second-order theory, C2 left out. kvco in Hz/V, so Icp/(2 pi) * 2 pi Kvco = Icp Kvco."""
+    wn = math.sqrt(icp * kvco / (n * c1))
+    return wn, r * c1 * wn / 2
+
+
+def open_loop(f, icp=ICP, r=R, c1=C1, c2=C2, n=N, kvco=KVCO):
+    """Loop gain: charge pump Icp/(2 pi) A/rad, filter impedance, VCO 2 pi Kvco / s, divider 1/N."""
+    s = 2j * math.pi * f
+    z = (1 + s * r * c1) / (s * (c1 + c2) * (1 + s * r * c1 * c2 / (c1 + c2)))
+    return icp / (2 * math.pi) * z * 2 * math.pi * kvco / s / n
+
+
+def crossover(**kw):
+    """Unity-gain frequency of the loop (Hz) and the phase margin there (degrees), by bisection on a log scale."""
+    lo, hi = 1e3, 1e9
+    for _ in range(100):
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if abs(open_loop(mid, **kw)) &gt; 1 else (lo, mid)
+    return lo, 180 + math.degrees(cmath.phase(open_loop(lo, **kw)))
+
+
+def step2(zeta, wn, tend=10e-6, dt=1e-10):
+    """Output-frequency step response of the second-order loop, (2 zeta wn s + wn^2) / (s^2 + 2 zeta wn s + wn^2)."""
+    x1 = x2 = 0.0
+    out = []
+    for _ in range(int(tend / dt)):
+        x1, x2 = x1 + x2 * dt, x2 + (1 - wn * wn * x1 - 2 * zeta * wn * x2) * dt
+        out.append(wn * wn * x1 + 2 * zeta * wn * x2)
+    return out
+
+
+def step3(df=0.5e6, tend=15e-6, dt=1e-10, icp=ICP, r=R, c1=C1, c2=C2, n=N, kvco=KVCO):
+    """The same loop with C2, in the phase domain, after a reference step of df. Returns the output frequency change
+    divided by N df, averaged over each reference period as the lab averages the ngspice phase."""
+    th = vc = vz = t = 0.0
+    out, acc, per = [], 0.0, round(1 / FREF / dt)
+    for k in range(int(tend / dt)):
+        t += dt
+        ic = icp * (df * t - th / n)                     # phase error in cycles; Icp / (2 pi) per radian
+        vc, vz = vc + (ic - (vc - vz) / r) / c2 * dt, vz + (vc - vz) / r / c1 * dt
+        th += kvco * vc * dt                             # output phase in cycles
+        acc += kvco * vc / n / df
+        if (k + 1) % per == 0:
+            out.append(acc / per)
+            acc = 0.0
+    return out
+
+
+def results():
+    wn, z = wn_zeta()
+    fc, pm = crossover()
+    s2 = step2(z, wn)
+    return {"pll_wn": wn, "pll_zeta": z, "pll_os2": 100 * (max(s2) - 1), "pll_os3": 100 * (max(step3()) - 1),
+            "pll_fc": fc, "pll_pm": pm}
+
+
+if __name__ == "__main__":
+    r = results()
+    print(f"natural frequency  {r['pll_wn'] / 2 / math.pi / 1e3:8.1f} kHz   damping {r['pll_zeta']:.3f}")
+    print(f"loop bandwidth     {r['pll_fc'] / 1e3:8.1f} kHz   phase margin {r['pll_pm']:.1f} degrees")
+    print(f"overshoot after a frequency step: {r['pll_os2']:.1f} % without C2, {r['pll_os3']:.1f} % with it")
+    print(f"control voltage in lock at {N * FREF / 1e6:g} MHz: {1 + (N * FREF - 107.5e6) / KVCO:.4f} V")</pre></div>
+<div class="tabpanel" data-group="laba16" data-tab="t4" hidden><pre data-copy>#!/usr/bin/env python3
+"""A16 lab: a 5 Gb/s serial link in Python. Standard library only.
+
+  channel   skin-effect line, H(s) = exp(-k sqrt(s / w0)): its step response is erfc(k / (2 sqrt(w0 t)))
+  CTLE      the transfer function of spice/ctle.spice, A (1 + s tz) / ((1 + s tp)(1 + s to))
+  eye       cursors of the pulse response; worst-case eye by peak distortion analysis and by a PRBS15 pattern
+  CDR       bang-bang (Alexander) clock recovery with a proportional and an integral path
+
+  python3 scripts/serdes.py              eye with and without the CTLE, and the CDR's frequency tracking
+  python3 scripts/serdes.py --loss 18    a longer channel (loss at the Nyquist frequency, dB)
+"""
+import argparse, math, random
+
+UI = 200e-12                     # 5 Gb/s
+OS = 32                          # samples per UI
+SPAN = 64                        # length of the pulse response, in UI
+
+
+def prbs(order, n=None):
+    """PRBS7 (x^7 + x^6 + 1) or PRBS15 (x^15 + x^14 + 1) as 0/1, one full period unless n is given."""
+    taps = {7: (7, 6), 15: (15, 14)}[order]
+    state, out = (1 &lt;&lt; order) - 1, []
+    for _ in range(n or (1 &lt;&lt; order) - 1):
+        b = ((state &gt;&gt; (taps[0] - 1)) ^ (state &gt;&gt; (taps[1] - 1))) &amp; 1
+        state = ((state &lt;&lt; 1) | b) &amp; ((1 &lt;&lt; order) - 1)
+        out.append(b)
+    return out
+
+
+def period(bits):
+    """Smallest p with bits[i] == bits[i + p] for the whole sequence repeated twice."""
+    seq = bits + bits
+    return next(p for p in range(1, len(bits) + 1) if all(seq[i] == seq[i + p] for i in range(len(bits))))
+
+
+def channel_k(loss_db, fnyq=1 / (2 * UI), f0=1e9):
+    """k for a loss of loss_db at fnyq. |H| = exp(-k sqrt(w / w0) cos 45 degrees)."""
+    return loss_db / 20 * math.log(10) / (math.sqrt(fnyq / f0) * math.cos(math.pi / 4))
+
+
+def pulse(loss_db, f0=1e9):
+    """Response to one UI of +1, sampled OS times per UI: step(t) - step(t - UI)."""
+    k, w0 = channel_k(loss_db), 2 * math.pi * f0
+    dt = UI / OS
+    step = [0.0] + [math.erfc(k / (2 * math.sqrt(w0 * i * dt))) for i in range(1, SPAN * OS + OS)]
+    return [step[i] - (step[i - OS] if i &gt;= OS else 0.0) for i in range(SPAN * OS)]
+
+
+CTLE = dict(gm=1.2649e-3, rs=4e3, cs=40e-15, rd=2e3, cl=20e-15)    # the values of spice/ctle.spice
+
+
+def ctle(x, gm, rs, cs, rd, cl):
+    """Filter a waveform sampled at UI / OS by A (1 + s tz) / ((1 + s tp)(1 + s to)), bilinear transform."""
+    a, tz = gm * rd / (1 + gm * rs / 2), rs * cs
+    tp, to, T = tz / (1 + gm * rs / 2), rd * cl, UI / OS
+
+    def first(x, num, den):
+        b0, b1 = 1 + 2 * num / T, 1 - 2 * num / T
+        a0, a1 = 1 + 2 * den / T, 1 - 2 * den / T
+        y, xp, yp = [], 0.0, 0.0
+        for v in x:
+            yp = (b0 * v + b1 * xp - a1 * yp) / a0
+            xp = v
+            y.append(yp)
+        return y
+    return [a * v for v in first(first(x, tz, tp), 0.0, to)]
+
+
+def cursors(p):
+    """Sample the pulse response once per UI at the phase of its peak: h[0] is the main cursor."""
+    m = max(range(len(p)), key=p.__getitem__)
+    first = m % OS
+    h = p[first::OS]
+    return h, h.index(max(h)), first
+
+
+def eye_pda(h, c):
+    """Worst-case vertical eye for +/-1 symbols: 2 (h0 - sum of |ISI|)."""
+    return 2 * (h[c] - sum(abs(v) for i, v in enumerate(h) if i != c))
+
+
+def eye_pattern(p, phase, bits):
+    """Vertical eye opening at one sampling phase for a bit pattern sent through the pulse response p."""
+    h = p[phase::OS]
+    sym = [2 * b - 1 for b in bits]
+    n, lo1, hi0 = len(sym), 1e9, -1e9
+    for i in range(n):
+        y = sum(sym[(i - j) % n] * hj for j, hj in enumerate(h))
+        if sym[(i - h.index(max(h))) % n] &gt; 0:
+            lo1 = min(lo1, y)
+        else:
+            hi0 = max(hi0, y)
+    return lo1 - hi0
+
+
+def eye_width(p, bits):
+    """Fraction of the UI over which the PRBS7 eye is open."""
+    opened = [ph for ph in range(OS) if eye_pattern(p, ph, bits) &gt; 0]
+    return len(opened) / OS if opened else 0.0
+
+
+def cdr(ppm, n=40000, kp=4e-3, ki=2e-6, jitter=0.02, seed=16):
+    """Bang-bang CDR on PRBS7 data whose clock is ppm away from ours. Returns the frequency it learned (ppm), and
+    the rms and largest phase error in the second half (UI)."""
+    rng = random.Random(seed)
+    bits = prbs(7)
+    th_in = ph = integ = 0.0
+    learned, err = [], []
+    for i in range(n):
+        th_in += ppm * 1e-6                              # the incoming edges drift by ppm of a UI each UI
+        if bits[i % 127] != bits[(i - 1) % 127]:          # an edge: the phase detector says early or late
+            e = 1.0 if th_in + rng.gauss(0, jitter) &gt; ph else -1.0
+            integ += ki * e                              # integral path: learns the frequency (UI per UI)
+            ph += kp * e                                 # proportional path: a fixed phase step
+        ph += integ
+        if i &gt; n // 2:
+            learned.append(integ)
+            err.append(th_in - ph)
+    return sum(learned) / len(learned) * 1e6, math.sqrt(sum(e * e for e in err) / len(err)), max(abs(e) for e in err)
+
+
+def results(loss=12.0):
+    r = {}
+    r["prbs7_period"] = period(prbs(7))
+    p = pulse(loss)
+    q = ctle(p, **CTLE)
+    for tag, pr in (("raw", p), ("ctle", q)):
+        h, c, ph = cursors(pr)
+        r[f"eye_{tag}"] = eye_pda(h, c) / (2 * h[c])           # as a fraction of the main cursor
+        r[f"h0_{tag}"], r[f"h1_{tag}"] = h[c], h[c + 1]
+        r[f"eyew_{tag}"] = eye_width(pr, prbs(7))
+        r[f"pda_{tag}"], r[f"prbs_{tag}"] = eye_pda(h, c), eye_pattern(pr, ph, prbs(15))
+    r["cdr_ppm"], r["cdr_rms"], r["cdr_pk"] = cdr(200)
+    return r
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--loss", type=float, default=12.0, help="channel loss at 2.5 GHz (dB)")
+    a = ap.parse_args()
+    r = results(a.loss)
+    print(f"PRBS7 repeats after {r['prbs7_period']} bits")
+    for tag, name in (("raw", "no equaliser"), ("ctle", "with the CTLE")):
+        print(f"{name:14s} main cursor {r['h0_' + tag]:.3f}, first post-cursor {r['h1_' + tag]:.3f}, "
+              f"eye height {100 * r['eye_' + tag]:5.1f} % of the cursor, eye width {r['eyew_' + tag]:.2f} UI")
+        print(f"{'':14s} worst case by peak distortion {r['pda_' + tag]:.4f}, by PRBS15 {r['prbs_' + tag]:.4f}")
+    print(f"CDR at +200 ppm: learned {r['cdr_ppm']:.1f} ppm, phase error {r['cdr_rms']:.3f} UI rms, {r['cdr_pk']:.3f} UI peak")</pre></div>
+<div class="tabpanel" data-group="laba16" data-tab="t5" hidden><pre data-copy>#!/usr/bin/env python3
+"""A16 lab: inductance and resistance of a square spiral by PEEC, the method inside FastHenry. Standard library only.
+
+Every straight piece of the spiral is cut into parallel filaments across its width and thickness. Each filament
+has a resistance and a partial self-inductance; every pair of parallel filaments has a partial mutual inductance
+(Grover's formula; perpendicular ones have none). The filaments of one piece share its voltage drop, the pieces
+carry the same current, and a complex linear solve gives Z = R + j w L. At high frequency the current crowds into
+the filaments nearest the edges and surfaces: skin and proximity effect. Not modelled: the substrate, the
+capacitance between turns and to ground, and the underpass that brings the inner end out.
+
+  python3 scripts/spiral.py                  L, R and Q of the lab's spiral from DC to 10 GHz
+  python3 scripts/spiral.py --n 3 --w 8      another spiral (see --help)
+"""
+import argparse, cmath, math
+
+MU0 = 4e-7 * math.pi
+
+
+def segments(n, dout, w, s):
+    """Centre lines of a square spiral with n turns, from the outer corner inwards: (start, direction, length)."""
+    p, big = w + s, dout - w
+    out, x, y = [], w / 2, w / 2
+    dirs = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+    for j in range(4 * n):
+        ln = big if j == 0 else big - p * ((j - 1) // 2)
+        d = dirs[j % 4]
+        out.append(((x, y), d, ln))
+        x, y = x + d[0] * ln, y + d[1] * ln
+    return out
+
+
+def g(u, d):
+    return u * math.asinh(u / d) - math.hypot(u, d)
+
+
+def mutual(a1, b1, a2, b2, d):
+    """Partial mutual inductance of two parallel filaments, spans [a1, b1] and [a2, b2] along their axis, d apart."""
+    return MU0 / (4 * math.pi) * (g(b1 - a2, d) - g(b1 - b2, d) - g(a1 - a2, d) + g(a1 - b2, d))
+
+
+def self_l(ln, w, t):
+    """Partial self-inductance of a rectangular bar (Ruehli's approximation)."""
+    return MU0 * ln / (2 * math.pi) * (math.log(2 * ln / (w + t)) + 0.5 + 0.2235 * (w + t) / ln)
+
+
+def filaments(segs, w, t, nw, nt):
+    """One record per filament: segment index, axis (0 = x, 1 = y), sign, span along the axis, cross-section position."""
+    out = []
+    for k, ((x, y), d, ln) in enumerate(segs):
+        ax = 0 if d[0] else 1
+        sg = d[ax]
+        a = (x, y)[ax]
+        span = (min(a, a + sg * ln), max(a, a + sg * ln))
+        c = (y, x)[ax]                                  # coordinate across the width
+        for i in range(nw):
+            for m in range(nt):
+                out.append((k, ax, sg, span, c - w / 2 + (i + 0.5) * w / nw, (m + 0.5) * t / nt))
+    return out
+
+
+def solve(a, b):
+    """Gaussian elimination with partial pivoting: a x = b for a list of right-hand sides b (columns)."""
+    n, m = len(a), len(b[0])
+    a = [row[:] + brow[:] for row, brow in zip(a, b)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda r: abs(a[r][c]))
+        a[c], a[piv] = a[piv], a[c]
+        inv = 1 / a[c][c]
+        rc = a[c]
+        for r in range(c + 1, n):
+            f = a[r][c] * inv
+            if f:
+                rr = a[r]
+                for j in range(c, n + m):
+                    rr[j] -= f * rc[j]
+    x = [[0j] * m for _ in range(n)]
+    for r in range(n - 1, -1, -1):
+        for j in range(m):
+            x[r][j] = (a[r][n + j] - sum(a[r][k] * x[k][j] for k in range(r + 1, n))) / a[r][r]
+    return x
+
+
+class Spiral:
+    def __init__(self, n=4, dout=200e-6, w=10e-6, s=2e-6, t=3e-6, rho=2.8e-8, nw=7, nt=3):
+        self.n, self.dout, self.w, self.s, self.t, self.rho = n, dout, w, s, t, rho
+        self.segs = segments(n, dout, w, s)
+        self.fil = filaments(self.segs, w, t, nw, nt)
+        fw, ft = w / nw, t / nt
+        nf = len(self.fil)
+        self.R = [rho * (f[3][1] - f[3][0]) / (fw * ft) for f in self.fil]
+        L = [[0.0] * nf for _ in range(nf)]
+        for i, fi in enumerate(self.fil):
+            L[i][i] = self_l(fi[3][1] - fi[3][0], fw, ft)
+            for j in range(i + 1, nf):
+                fj = self.fil[j]
+                if fi[1] != fj[1]:
+                    continue
+                d = math.hypot(fi[4] - fj[4], fi[5] - fj[5])
+                L[i][j] = L[j][i] = fi[2] * fj[2] * mutual(*fi[3], *fj[3], d)
+        self.L = L
+
+    def length(self):
+        return sum(sg[2] for sg in self.segs)
+
+    def din(self):
+        return self.dout - 2 * (self.n * self.w + (self.n - 1) * self.s)
+
+    def z(self, f):
+        """Impedance from end to end at frequency f (Hz): R + j w L of the whole spiral."""
+        nf, ns = len(self.fil), len(self.segs)
+        w = 2 * math.pi * f
+        zf = [[complex(self.R[i] if i == j else 0, w * self.L[i][j]) for j in range(nf)] for i in range(nf)]
+        if f == 0:                                       # DC: only resistances; inductance from the current split
+            zf = [[complex(self.R[i] if i == j else 0, 0) for j in range(nf)] for i in range(nf)]
+        b = [[1.0 if self.fil[i][0] == k else 0.0 for k in range(ns)] for i in range(nf)]
+        y = solve(zf, b)                                 # filament currents for 1 V across each segment
+        ys = [[sum(y[i][k] for i in range(nf) if self.fil[i][0] == m) for k in range(ns)] for m in range(ns)]
+        v = solve(ys, [[1.0] for _ in range(ns)])        # segment voltages for 1 A through every segment
+        z = sum(v[k][0] for k in range(ns))
+        if f == 0:                                       # add the inductance of the DC current distribution
+            i = [sum(y[r][k] * v[k][0] for k in range(ns)).real for r in range(nf)]
+            z += 1j * sum(i[a] * self.L[a][b] * i[b] for a in range(nf) for b in range(nf))
+        return z
+
+
+def wheeler(n, dout, din):
+    """Modified Wheeler formula, square spiral (Mohan et al., 1999)."""
+    davg, r = (dout + din) / 2, (dout - din) / (dout + din)
+    return 2.34 * MU0 * n * n * davg / (1 + 2.75 * r)
+
+
+def current_sheet(n, dout, din):
+    """Current-sheet formula, square spiral (Mohan et al., 1999)."""
+    davg, r = (dout + din) / 2, (dout - din) / (dout + din)
+    return MU0 * n * n * davg * 1.27 / 2 * (math.log(2.07 / r) + 0.18 * r + 0.13 * r * r)
+
+
+def results():
+    sp = Spiral()
+    r = {}
+    z0 = sp.z(0)
+    r["em_rdc"], r["em_ldc"] = z0.real, z0.imag
+    for f, tag in ((1e9, "1g"), (2.4e9, "2g4"), (5e9, "5g"), (10e9, "10g")):
+        z = sp.z(f)
+        r[f"em_r{tag}"], r[f"em_l{tag}"], r[f"em_q{tag}"] = z.real, z.imag / (2 * math.pi * f), z.imag / z.real
+    r["em_len"], r["em_din"] = sp.length(), sp.din()
+    return r
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=4, help="turns")
+    ap.add_argument("--dout", type=float, default=200, help="outer size (um)")
+    ap.add_argument("--w", type=float, default=10, help="width (um)")
+    ap.add_argument("--s", type=float, default=2, help="spacing (um)")
+    ap.add_argument("--t", type=float, default=3, help="thickness (um)")
+    a = ap.parse_args()
+    sp = Spiral(a.n, a.dout * 1e-6, a.w * 1e-6, a.s * 1e-6, a.t * 1e-6)
+    print(f"{a.n} turns, {a.dout:g} um outside, {sp.din() * 1e6:.0f} um inside, {len(sp.fil)} filaments, "
+          f"{sp.length() * 1e6:.0f} um of track")
+    print(f"modified Wheeler {wheeler(sp.n, sp.dout, sp.din()) * 1e9:.3f} nH, "
+          f"current sheet {current_sheet(sp.n, sp.dout, sp.din()) * 1e9:.3f} nH")
+    print(f"{'f (GHz)':&gt;8s} {'R (ohm)':&gt;9s} {'L (nH)':&gt;8s} {'Q':&gt;6s}")
+    for f in (0, 0.5e9, 1e9, 2.4e9, 5e9, 10e9):
+        z = sp.z(f)
+        l = z.imag if f == 0 else z.imag / (2 * math.pi * f)
+        q = "" if f == 0 else f"{z.imag / z.real:6.2f}"
+        print(f"{f / 1e9:8.2f} {z.real:9.3f} {l * 1e9:8.3f} {q}")</pre></div>
+<div class="tabpanel" data-group="laba16" data-tab="t6" hidden><pre data-copy>#!/usr/bin/env python3
+"""A16 lab: run the netlists and the Python models; compare with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH]
+
+Prints simulated vs hand value and the error for each check, and exits 0 only if all are inside their tolerance.
+"""
+import argparse, cmath, math, re, subprocess, sys
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAB / "scripts"))
+import pll_models as pm, serdes as sd, spiral as sp
+
+N_ST, CL, VDD, KN = 5, 50e-15, 1.8, 200e-6 * 2      # ring: stages, load, supply, KP W/L of the starving NMOS
+
+
+def parse(out):
+    return {k.group(1): float(k.group(2)) for k in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out, re.M)}
+
+
+def spice(ngspice, name):
+    run = subprocess.run([ngspice, "-b", f"spice/{name}.spice"], capture_output=True, text=True, cwd=LAB)
+    res = parse(run.stdout)
+    if not res:
+        sys.exit(f"no results from {name}.spice: is ngspice installed?")
+    return res
+
+
+def pll_wave():
+    """Output frequency in each 100 ns reference period, from the divided phase that pll.spice writes."""
+    f = LAB / "pll_phase.txt"
+    rows = [line.split() for line in f.read_text().splitlines()]
+    f.unlink()
+    t, ph = [float(r[0]) for r in rows], [float(r[1]) for r in rows]
+    k = round(1 / pm.FREF / (t[1] - t[0]))
+    return [(t[i], pm.N * (ph[i] - ph[i - k]) * pm.FREF) for i in range(k, len(t), k)]
+
+
+def ctle_hand():
+    gm, rs, cs, rd, cl = (sd.CTLE[k] for k in ("gm", "rs", "cs", "rd", "cl"))
+
+    def db(f):
+        s = 2j * math.pi * f
+        return 20 * math.log10(abs(gm * rd * (1 + s * rs * cs) / (1 + gm * rs / 2 + s * rs * cs) / (1 + s * rd * cl)))
+    fs = [10 ** (6 + i / 2000) for i in range(10001)]
+    g = [db(f) for f in fs]
+    i = max(range(len(g)), key=g.__getitem__)
+    return math.sqrt(2 * 200e-6 * 20 * 200e-6), db(1e6), g[i] - db(1e6), fs[i]
+
+
+def channel_loss():
+    """Loss at 2.5 GHz from the pulse response itself: its spectrum over that of an undistorted pulse."""
+    p, dt, f = sd.pulse(12.0), sd.UI / sd.OS, 1 / (2 * sd.UI)
+    got = abs(sum(v * cmath.exp(-2j * math.pi * f * i * dt) for i, v in enumerate(p)))
+    ref = abs(sum(cmath.exp(-2j * math.pi * f * i * dt) for i in range(sd.OS)))
+    return -20 * math.log10(got / ref)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    a = ap.parse_args()
+    sim = {}
+    v = spice(a.ngspice, "vco")
+    sim["vco_f"] = v["vco_f_1"]
+    sim["vco_kvco"] = (v["vco_f_2"] - v["vco_f_1"]) / 0.1
+    sim.update({k: x for k, x in v.items() if k.startswith("vco_")})
+    sim.update(spice(a.ngspice, "pll"))
+    w = pll_wave()
+    sim["pll_f"] = sum(f for t, f in w if t &gt; 55e-6) / sum(1 for t, f in w if t &gt; 55e-6)
+    after = [f for t, f in w if t &gt; 30e-6]
+    sim["pll_os"] = 100 * (max(after) - 168e6) / 8e6
+    sim["pll_lock"] = max(t for t, f in w if t &lt; 30e-6 and abs(f - 160e6) &gt; 1.6e6)
+    sim.update(spice(a.ngspice, "ctle"))
+    (LAB / "ctle_ac.txt").unlink(missing_ok=True)
+    sim.update(pm.results())
+    sim.update(sd.results())
+    sim["ch_loss"] = channel_loss()
+    sim.update(sp.results())
+
+    gm, cdc, cpk, cfpk = ctle_hand()
+    spiral = sp.Spiral()
+    exp = {
+        "vco_f": (sim["vco_i10"] / (N_ST * CL * VDD), 0.05, "ring at 1.0 V: f = I / (N CL VDD) (Hz)"),
+        "vco_kvco": (KN / 2 * (0.6 ** 2 - 0.5 ** 2) / 0.1 / (N_ST * CL * VDD), 0.10, "its slope from 1.0 to 1.1 V (Hz/V)"),
+        "pll_vc": (1 + (168e6 - 107.5e6) / 450e6, 0.005, "PLL in lock at 168 MHz: control voltage (V)"),
+        "pll_f": (168e6, 0.001, "output frequency = N fref (Hz)"),
+        "pll_os": (sim["pll_os3"], 0.10, "overshoot after the reference step, linear model (%)"),
+        "ctle_gm": (gm, 0.005, "gm of the input pair, sqrt(2 KP W/L I) (S)"),
+        "ctle_dc": (cdc, 0.01, "CTLE gain at DC, gm RD / (1 + gm RS / 2) (dB)"),
+        "ctle_peak": (cpk, 0.01, "peaking above DC gain (dB)"),
+        "ctle_fpk": (cfpk, 0.02, "frequency of the peak (Hz)"),
+        "prbs7_period": (127, 0, "PRBS7 repeats after 2^7 - 1 bits"),
+        "ch_loss": (12.0, 0.01, "channel loss at 2.5 GHz from its pulse response (dB)"),
+        "cdr_ppm": (200.0, 0.02, "frequency the CDR learns for data 200 ppm fast (ppm)"),
+        "em_rdc": (spiral.rho * sim["em_len"] / (spiral.w * spiral.t), 0.001, "spiral DC resistance, rho l / (w t) (ohm)"),
+        "em_ldc": (sp.wheeler(spiral.n, spiral.dout, spiral.din()), 0.08, "spiral L, modified Wheeler formula (H)"),
+        "em_ldc2": (sp.current_sheet(spiral.n, spiral.dout, spiral.din()), 0.08, "spiral L, current-sheet formula (H)"),
+    }
+    sim["em_ldc2"] = sim["em_ldc"]
+    bad = 0
+    print(f"{'check':12s} {'simulated':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        if name not in sim:
+            print(f"{name:12s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(sim[name] - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:12s} {sim[name]:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass\n")
+    info = [("vco_f_0", "ring frequency at 0.9 V (Hz)"), ("vco_f_4", "at 1.3 V (Hz)"),
+            ("pll_lock", "PLL within 1 % of 160 MHz from (s)"), ("pll_os2", "overshoot, second-order formula (%)"),
+            ("pll_fc", "loop bandwidth (Hz)"), ("pll_pm", "phase margin (degrees)"),
+            ("eye_raw", "worst-case eye / main cursor, no equaliser"), ("eye_ctle", "the same with the CTLE"),
+            ("eyew_raw", "PRBS7 eye width, no equaliser (UI)"), ("eyew_ctle", "with the CTLE (UI)"),
+            ("cdr_rms", "CDR phase error (UI rms)"), ("em_l2g4", "spiral L at 2.4 GHz (H)"),
+            ("em_r2g4", "spiral R at 2.4 GHz (ohm)"), ("em_q2g4", "Q at 2.4 GHz, metal loss only"), ("em_q5g", "Q at 5 GHz")]
+    for name, text in info:
+        if name in sim:
+            print(f"  {name:10s} {sim[name]:10.4g}  {text}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div><h3 style="margin-top:1.5rem">Steps</h3><div class="step"><input type="checkbox" id="s1" data-key="a16-s1"><label for="s1">Run the checks</label></div><div class="step-body"><pre data-copy>unzip a16_lab.zip -d a16 &amp;&amp; cd a16
+make check</pre>
+<pre class="mini">check           simulated         hand    error  formula
+vco_f          1.0755e+08   1.1111e+08    3.21%  ring at 1.0 V: f = I / (N CL VDD) (Hz)
+vco_kvco        4.502e+08   4.8889e+08    7.91%  its slope from 1.0 to 1.1 V (Hz/V)
+pll_vc             1.1344       1.1344    0.00%  PLL in lock at 168 MHz: control voltage (V)
+pll_f            1.68e+08     1.68e+08    0.00%  output frequency = N fref (Hz)
+pll_os             20.654        19.54    5.70%  overshoot after the reference step, linear model (%)
+ctle_gm         0.0012649    0.0012649    0.00%  gm of the input pair, sqrt(2 KP W/L I) (S)
+ctle_dc           -2.8933      -2.8933    0.00%  CTLE gain at DC, gm RD / (1 + gm RS / 2) (dB)
+ctle_peak          5.7797       5.7797    0.00%  peaking above DC gain (dB)
+ctle_fpk       3.4673e+09   3.4634e+09    0.11%  frequency of the peak (Hz)
+prbs7_period          127          127    0.00%  PRBS7 repeats after 2^7 - 1 bits
+ch_loss            12.005           12    0.04%  channel loss at 2.5 GHz from its pulse response (dB)
+cdr_ppm            199.95          200    0.02%  frequency the CDR learns for data 200 ppm fast (ppm)
+em_rdc             2.2885       2.2885    0.00%  spiral DC resistance, rho l / (w t) (ohm)
+em_ldc         3.7591e-09   3.9779e-09    5.50%  spiral L, modified Wheeler formula (H)
+em_ldc2        3.7591e-09   3.9348e-09    4.46%  spiral L, current-sheet formula (H)
+15 of 15 checks pass
+
+  vco_f_0      6.84e+07  ring frequency at 0.9 V (Hz)
+  vco_f_4     2.411e+08  at 1.3 V (Hz)
+  pll_lock      1.3e-06  PLL within 1 % of 160 MHz from (s)
+  pll_os2         16.98  overshoot, second-order formula (%)
+  pll_fc      8.967e+05  loop bandwidth (Hz)
+  pll_pm          62.82  phase margin (degrees)
+  eye_raw      -0.05891  worst-case eye / main cursor, no equaliser
+  eye_ctle       0.4603  the same with the CTLE
+  eyew_raw       0.4375  PRBS7 eye width, no equaliser (UI)
+  eyew_ctle       0.875  with the CTLE (UI)
+  cdr_rms       0.00727  CDR phase error (UI rms)
+  em_l2g4     3.693e-09  spiral L at 2.4 GHz (H)
+  em_r2g4         3.082  spiral R at 2.4 GHz (ohm)
+  em_q2g4         18.07  Q at 2.4 GHz, metal loss only
+  em_q5g          31.21  Q at 5 GHz</pre><p>The lines under the summary are for information. <code>vco_f</code> uses the bias current that ngspice reports, 50 µA, so the check tests the frequency formula alone.</p></div><div class="step"><input type="checkbox" id="s2" data-key="a16-s2"><label for="s2">Look at the ring</label></div><div class="step-body"><p>Run <code>make vco</code>. When it stops at the prompt, type <code>plot v(n1) v(n2) v(n3) xlimit 100n 120n</code>. It shows the last run, at 1.3 V. Each node is the previous one inverted and delayed. The edges are slow ramps: the starved current, not the inverter, sets them.</p></div><div class="step"><input type="checkbox" id="s3" data-key="a16-s3"><label for="s3">Lower the damping</label></div><div class="step-body"><p>In <code>pll.spice</code> change <code>r=10k</code> to <code>r=3k</code>, and in <code>pll_models.py</code> change <code>R</code> from <code>10e3</code> to <code>3e3</code>. Now ζ = 0.25 and the phase margin 26°. The overshoot is 51.8 % in ngspice and 52.8 % in the model, and the loop is within 1 % of 160 MHz only from 4.1 µs. Restore both.</p></div><div class="step"><input type="checkbox" id="s4" data-key="a16-s4"><label for="s4">Halve the CTLE's load</label></div><div class="step-body"><p>In <code>ctle.spice</code> set both <code>CL</code> to <code>10f</code>, and in <code>serdes.py</code> set <code>cl=10e-15</code>. The output pole doubles; the peaking grows to 7.9 dB at 5.07 GHz, and the worst-case eye to 50 % of the cursor. A CTLE's peaking is limited by its own bandwidth.</p></div><div class="step"><input type="checkbox" id="s5" data-key="a16-s5"><label for="s5">Lengthen the channel</label></div><div class="step-body"><p>Run <code>python3 scripts/serdes.py --loss 18</code>. Even with the CTLE the worst case is shut, −32 % of the cursor, though PRBS7 still shows an eye 0.47 UI wide. This is where a DFE becomes necessary.</p></div><div class="step"><input type="checkbox" id="s6" data-key="a16-s6"><label for="s6">Change the spiral</label></div><div class="step-body"><p>Run <code>python3 scripts/spiral.py --n 3</code>. Three turns give 2.67 nH (Wheeler: 2.81) and Q = 16.3 at 2.4 GHz. Try <code>--w 8 --s 5</code> to see how spacing changes L.</p></div><h3 style="margin-top:1.5rem">Tasks to submit</h3><ol><li>From <code>vco.spice</code>, measure the ring's supply current at each control voltage. Show that the energy per cycle is close to N C<sub>L</sub> V<sub>DD</sub><sup>2</sup>.</li>
+<li>Build an LC VCO in ngspice: a cross-coupled NMOS pair, the 3.76 nH spiral as L in series with its 3.1 Ω, and a capacitor that depends on voltage as varactor. Report its tuning range and K<sub>VCO</sub>.</li>
+<li>Make the charge pump's DN current 5 % smaller than its UP current in <code>pll.spice</code>. Measure the static phase offset and the ripple on v<sub>c</sub> in lock.</li>
+<li>Add a one-tap DFE to <code>serdes.py</code> and find the largest channel loss for which the worst-case eye stays open, with and without it.</li>
+<li>Add sinusoidal jitter to the data in the CDR model. For several jitter frequencies, find the amplitude at which the phase error exceeds 0.5 UI, and plot this jitter tolerance.</li>
+<li>Draw the spiral in KLayout on the top metal of IHP SG13G2 and simulate it with openEMS. Compare L and Q at 2.4 GHz with <code>spiral.py</code> and explain the difference.</li></ol>
+</section>
+
+<section id="quiz" class="quiz">
+<h2>9. Check yourself</h2>
+<details><summary>1. A ring of 7 inverters has a stage delay of 50 ps. What is its frequency?</summary><p>1 / (2 × 7 × 50 ps) = 1.43 GHz.</p></details>
+<details><summary>2. Why must a single-ended ring have an odd number of stages?</summary><p>With an even number the ring has a stable state: alternate nodes high and low. An odd ring has none, so it must oscillate. Differential rings can use an even number by crossing one pair of wires.</p></details>
+<details><summary>3. A current-starved ring runs at 100 MHz with 40 µA. What does it do at 60 µA, if f is proportional to I?</summary><p>150 MHz.</p></details>
+<details><summary>4. Why does an LC VCO have lower phase noise than a ring?</summary><p>Its tank has a high Q and filters noise away from the carrier; a ring has no resonator, so each stage's noise accumulates freely.</p></details>
+<details><summary>5. What does a PFD do that an XOR phase detector does not?</summary><p>It detects frequency: when one input is faster it keeps one output active until the frequencies match, so the loop always locks.</p></details>
+<details><summary>6. Why does a charge-pump PLL need the resistor R?</summary><p>The filter capacitor and the VCO are two integrators: alone they give a loop that oscillates. R adds a zero, which supplies phase margin.</p></details>
+<details><summary>7. I<sub>CP</sub> doubles. What happens to ω<sub>n</sub> and ζ?</summary><p>Both rise by √2, because ω<sub>n</sub> ∝ √I<sub>CP</sub> and ζ ∝ ω<sub>n</sub>.</p></details>
+<details><summary>8. A PLL multiplies a reference by 100. How much does its in-band phase noise rise above the reference's?</summary><p>20 log 100 = 40 dB.</p></details>
+<details><summary>9. Should the loop bandwidth be wide or narrow if the VCO is noisy and the reference clean?</summary><p>Wide: the loop then suppresses the VCO's noise over a larger range, and the clean reference sets the output there. Stay below f<sub>ref</sub>/10.</p></details>
+<details><summary>10. A channel has h<sub>0</sub> = 0.5, h<sub>1</sub> = 0.2, h<sub>2</sub> = 0.1, h<sub>−1</sub> = 0.05. What is the worst-case eye height for ±1 V symbols?</summary><p>2 × (0.5 − 0.35) = 0.3 V.</p></details>
+<details><summary>11. Why does a CTLE amplify noise and a DFE not?</summary><p>The CTLE boosts all high frequencies, noise included. The DFE subtracts a correction computed from decided bits, which carry no noise.</p></details>
+<details><summary>12. What does 128b/130b coding cost, compared with 8b/10b?</summary><p>2 extra bits per 128, so the line runs 1.6 % faster than the data, against 25 % for 8b/10b. It relies on a scrambler, not the code, for transitions.</p></details>
+<details><summary>13. Why is the real part of an inductively degenerated LNA's input impedance noiseless?</summary><p>It is not a resistor: it is g<sub>m</sub>L<sub>s</sub>/C<sub>gs</sub>, the transistor's feedback through L<sub>s</sub> turning current into an input voltage.</p></details>
+<details><summary>14. What is the skin depth in aluminium (ρ = 2.8 × 10<sup>−8</sup> Ω m) at 10 GHz?</summary><p>√(2.8 × 10<sup>−8</sup> / (π × 10<sup>10</sup> × 4π × 10<sup>−7</sup>)) = 0.84 µm.</p></details>
+<details><summary>15. Why are the innermost turns of a spiral often left out?</summary><p>They are short, so they add little inductance, but they carry the same current and the field there is strongest: they add much resistance and so lower Q.</p></details>
+<details><summary>16. Why use S-parameters instead of Z-parameters at 10 GHz?</summary><p>Opens and shorts cannot be made at the device at high frequency, and active devices may oscillate when opened or shorted. Waves in a 50 Ω system can be measured with matched loads.</p></details>
+</section>
+
+<section>
+          <div class="pager">
+            <a class="panel" href="a15-oversampling-converters.html"><small>← Previous</small>A15 · Oversampling converters</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A17 · Analog layout I (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A16 · PLLs, high-speed I/O and RF · Lab verified with ngspice 42 and Python (15 checks).</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a16/pll.js"></script>
+  <script src="../assets/sims/a16/pnoise.js"></script>
+  <script src="../assets/sims/a16/eye.js"></script>
+</body>
+</html>

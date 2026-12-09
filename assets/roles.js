@@ -199,12 +199,12 @@ window.ROLES = {
             ["High-frequency device models, fT", "y", "{A08}"],
             ["Noise analysis", "y", "{A08}"],
             ["Feedback loop dynamics and stability", "y", "{A09}: the same phase-margin analysis sets PLL loop stability"],
-            ["Ring and LC VCOs, phase noise", "n", "{A16}: ring VCO tuning curve"],
-            ["PLL: PFD, charge pump, loop filter, lock", "n", "{A16}; project A8 · charge-pump PLL with ring VCO"],
-            ["SerDes: CTLE, CDR, eye diagrams, jitter", "n", "{A16}: CTLE frequency response; project A10"],
-            ["PHY standards: PCIe, USB, Ethernet, MIPI", "n", "{A16}; digital side of PCIe and Ethernet in {D14}"],
-            ["RF front ends: LNA basics", "n", "{A16}; project A9 · 2.4 GHz LNA and LC VCO on IHP SG13G2"],
-            ["Electromagnetic simulation of inductors and lines", "n", "{A16}: spiral inductor L and Q with openEMS / FastHenry"]
+            ["Ring and LC VCOs, phase noise", "y", "{A16}: ring VCO tuning curve, phase noise and jitter"],
+            ["PLL: PFD, charge pump, loop filter, lock", "y", "{A16}: charge-pump PLL lock and step response in ngspice; project A8 · charge-pump PLL with ring VCO"],
+            ["SerDes: CTLE, CDR, eye diagrams, jitter", "y", "{A16}: CTLE frequency response, eye diagram and bang-bang CDR; project A10"],
+            ["PHY standards: PCIe, USB, Ethernet, MIPI", "y", "{A16}; digital side of PCIe and Ethernet in {D14}"],
+            ["RF front ends: LNA basics", "y", "{A16}; project A9 · 2.4 GHz LNA and LC VCO on IHP SG13G2"],
+            ["Electromagnetic simulation of inductors and lines", "y", "{A16}: spiral inductor L, R and Q by PEEC, the method of FastHenry; openEMS as a lab task"]
           ]
         },
         {

@@ -1,0 +1,35 @@
+* A16 lab, part 3: CTLE, a differential pair with RC source degeneration
+*   Two tail sources of 200 uA. RS = 4k and CS = 40f between the sources, RD = 2k loads, CL = 20 fF.
+*   At low frequency RS cuts the gain; above 1/(2 pi RS CS) CS shorts it out and the full gm RD returns.
+.model NL NMOS(LEVEL=1 KP=200u VTO=0.5 LAMBDA=0)
+VDD vdd 0 1.8
+VCM cm 0 1.2
+VIP inp cm DC 0 AC 0.5
+VIN inn cm DC 0 AC -0.5
+M1 outn inp s1 0 NL W=20u L=1u
+M2 outp inn s2 0 NL W=20u L=1u
+RS s1 s2 4k
+CS s1 s2 40f
+I1 s1 0 200u
+I2 s2 0 200u
+RD1 vdd outn 2k
+RD2 vdd outp 2k
+CL1 outn 0 20f
+CL2 outp 0 20f
+.control
+op
+let gm = @m1[gm]
+echo RESULT ctle_gm $&gm
+ac dec 200 1e6 100e9
+let h = mag(v(outp) - v(outn))
+let hdb = db(h)
+meas ac dc find hdb at=1e6
+meas ac pk max hdb
+meas ac fpk when hdb=pk
+let gpk = pk - dc
+echo RESULT ctle_dc $&dc
+echo RESULT ctle_peak $&gpk
+echo RESULT ctle_fpk $&fpk
+wrdata ctle_ac.txt hdb
+.endc
+.end
