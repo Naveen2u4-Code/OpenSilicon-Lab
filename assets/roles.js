@@ -187,7 +187,7 @@ window.ROLES = {
             ["Sampling, kT/C noise, bootstrapped switches", "y", "{A13}: NMOS vs bootstrapped sample-and-hold, FFT"],
             ["DAC and Nyquist ADC architectures: SAR, flash, pipeline", "y", "{A14}: 8-bit capacitive DAC, SAR logic; project A6 · 8-bit SAR ADC"],
             ["INL, DNL, SNDR, ENOB, SFDR and FFT testing in Python", "y", "{A14}: FFT-based ENOB in Python"],
-            ["Sigma-delta modulators and decimation", "n", "{A15}; project A7"]
+            ["Sigma-delta modulators and decimation", "y", "{A15}; project A7"]
           ]
         },
         {
@@ -310,7 +310,7 @@ window.ROLES = {
             ["Receiver and transmitter architectures", "p", "{R5}"],
             ["Frequency planning: images, spurs, LO leakage", "p", "{R4} (mixers), {R5} (architectures)"],
             ["Phase noise and PLL synthesisers", "n", "{A16}: VCOs, phase noise, charge-pump PLL; project A8"],
-            ["Data converters in the radio: ADC SNR and ENOB", "n", "{A14}, {A15}"],
+            ["Data converters in the radio: ADC SNR and ENOB", "y", "{A14}, {A15}"],
             ["Digital communication: modulation, EVM, BER", "g", "Not in the syllabus yet; SDR receiver project in {R10}"],
             ["System modelling in Python (MATLAB in industry)", "p", "Python in {D02}; scikit-rf in {R6}; the cascade model in {R5}"],
             ["Standards: 3GPP NR, Wi-Fi, BLE, GNSS, radar", "g", "{R5} overview only"],

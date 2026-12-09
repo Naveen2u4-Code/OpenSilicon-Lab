@@ -1,0 +1,36 @@
+* A15 lab, part 1: first-order sigma-delta modulator, switched capacitors, VREF = 1 V
+*   x[n+1] = x[n] + u - v[n],  v[n] = +1 or -1.  DC input 0.3 V: the average of v must be 0.3
+.model SW SW(VT=0.9 VH=0.1 RON=1k ROFF=1e12)
+* ---- one stage: phi1 samples "in" on Cs, phi2 moves Cs(in - dac) onto Cf; op-amp gain 1000
+.subckt stage in dac p1 p2 out cs=1p cf=2p
+S1 in  l  p1 0 SW
+S2 r   0  p1 0 SW
+S3 dac l  p2 0 SW
+S4 r   n  p2 0 SW
+Cs l r {cs}
+Cf n out {cf} IC=0
+Cn n 0 10f IC=0
+E1 out 0 0 n 1000
+.ends
+* ---- 1-bit quantiser and DAC: tracks the integrator in phi1, holds its decision through phi2
+.subckt quant x p1 v
+S1 x h p1 0 SW
+Ch h 0 0.1p IC=0
+B1 b 0 V = v(h) >= 0 ? 1 : -1
+R1 b v 100
+C1 v 0 1p
+.ends
+* ---- two non-overlapping phases, fs = 1 MHz. At whole microseconds phi2 is on and v is stable
+V1 p1 0 PULSE(0 1.8 50n  2n 2n 400n 1u)
+V2 p2 0 PULSE(0 1.8 550n 2n 2n 480n 1u)
+Vu u 0 0.3
+X1 u v p1 p2 x stage cs=1p cf=1p
+Xq x p1 v quant
+.control
+tran 1u 240u 0 20n uic
+linearize v(v)
+wrdata sdm1_bits.txt v(v)
+let k = length(v(v))
+echo RESULT d1_len $&k
+.endc
+.end

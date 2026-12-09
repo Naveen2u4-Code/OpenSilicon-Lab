@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A15 · Oversampling converters · OpenSilicon Lab</title>
+  <meta name="description" content="Oversampling, noise shaping, first- and second-order sigma-delta modulators, switched-capacitor circuits and their limits, CIC decimation. Three live simulations and a lab in ngspice, Verilog and Python with 12 checks.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="analog">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-analog" class="active">Analog VLSI</a>
+        <a href="../edc/index.html">EDC</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-analog">Analog VLSI</a> › Data converters and clocking</div>
+      <h1>A15 · Oversampling converters</h1>
+      <p class="lede">How do you get 16 accurate bits from parts that match to 8? Sample much faster than necessary, use a quantiser as crude as a single bit, and wrap a feedback loop around it. The loop pushes the error up to frequencies that nobody needs, and a digital filter takes it away. This module explains the idea, builds a second-order sigma-delta modulator from the switched-capacitor circuits of A13, and turns its bits into words. The lab checks 12 results against hand analysis.</p>
+      <div class="tagline"><span>3 live simulations</span><span>Lab: ngspice, Verilog, Python, 12 checks</span><span>Prerequisites: A13, A14</span><span>Leads to: A16</span></div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol><li><a href="#oversampling">Why sample faster than necessary?</a></li><li><a href="#shaping">Noise shaping</a></li><li><a href="#modulators">Sigma-delta modulators</a></li><li><a href="#circuits">What limits the real circuit</a></li><li><a href="#decimation">Decimation</a></li><li><a href="#lab">Lab: ngspice, Verilog, Python</a></li><li><a href="#quiz">Check yourself</a></li></ol>
+      </aside>
+
+      <article class="doc">
+<section id="oversampling">
+<h2>1. Why sample faster than necessary?</h2>
+<div class="theory">
+<div class="panel"><h4>Oversampling spreads the noise</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>O</mi><mi>S</mi><mi>R</mi><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>f</mi><mi>S</mi></msub></mrow><mrow><mn>2</mn><msub><mi>f</mi><mi>B</mi></msub></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">e</mi><mtext>&#x000A0;</mtext><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mtext>&#x000A0;</mtext><mi mathvariant="normal">b</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi></mrow><mo>&#x0003D;</mo><mfrac><mrow><msup><mi>&#x00394;</mi><mn>2</mn></msup></mrow><mrow><mn>12</mn></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>O</mi><mi>S</mi><mi>R</mi></mrow></mfrac></mrow></math></div>
+<p>The quantisation noise power Δ²/12 (A14) does not depend on f<sub>S</sub>. Sample faster and the same power spreads over a wider band. A digital filter then keeps only the band you want, 0 to f<sub>B</sub>, and its share of the noise is 1/OSR. OSR is the <b>oversampling ratio</b>.</p></div>
+<div class="panel"><h4>It is not enough on its own</h4><p>Doubling OSR halves the noise: 3 dB, or <b>half a bit</b>. The lab measures 12.0 dB for an OSR of 16. To get from 8 to 16 bits this way you would need an OSR of 4<sup>8</sup> = 65 536. And it works only if the error is random; that of a coarse quantiser follows the signal instead, unless you add a little noise (<b>dither</b>).</p></div>
+<div class="panel"><h4>The easier anti-alias filter</h4><p>A Nyquist converter needs an analog filter that passes f<sub>B</sub> and blocks frequencies just above it. With OSR = 64 only what lies near f<sub>S</sub> = 128 f<sub>B</sub> can alias into the band, and a single RC often suffices. The sharp filter is digital, where precision is cheap.</p></div>
+<div class="panel"><h4>The exchange</h4><p>Sigma-delta converters trade <b>speed and digital logic</b>, which get better with every process generation, for <b>analog accuracy</b>, which does not. A 1-bit loop needs no matched components to reach 16 bits. That is why audio and measurement ADCs are built this way.</p></div>
+</div>
+</section>
+
+<section id="shaping">
+<h2>2. Noise shaping</h2>
+<div class="theory">
+<div class="panel"><h4>Put the quantiser in a loop</h4>
+<figure class="schem wide" data-fig="a15/sd1"><img src="../assets/figs/a15/sd1.svg" width="618" height="246" alt="First-order sigma-delta modulator: the input u minus the fed-back output v goes to an integrator, then to a one-bit quantiser clocked at fs, whose output v returns through a one-bit DAC." loading="lazy"><figcaption>First-order sigma-delta modulator. The integrator adds up the difference between input and output.</figcaption></figure><p>Subtract the output from the input, integrate the difference, quantise the integral. If the output has been too high, the integral falls until the quantiser says −1. The loop forces the <i>average</i> output to equal the input: with u = 0.3 the lab's bits are 65 % ones, which averages to 0.3.</p>
+<p>The name fits: <b>delta</b> for the difference, <b>sigma</b> for the sum.</p></div>
+<div class="panel"><h4>What the loop does to noise</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>V</mi><mo>&#x0003D;</mo><msup><mi>z</mi><mrow><mo>&#x02212;</mo><mn>1</mn></mrow></msup><mi>U</mi><mo>&#x0002B;</mo><mo stretchy="false">&#x00028;</mo><mn>1</mn><mo>&#x02212;</mo><msup><mi>z</mi><mrow><mo>&#x02212;</mo><mn>1</mn></mrow></msup><mo stretchy="false">&#x00029;</mo><mi>E</mi></mrow></math><math display="block" class="eq"><mrow><mo stretchy="false">&#x0007C;</mo><mi>N</mi><mi>T</mi><mi>F</mi><mo stretchy="false">&#x0007C;</mo><mo>&#x0003D;</mo><mn>2</mn><mrow><mo stretchy="true" fence="true" form="prefix">&#x0007C;</mo><mi>sin</mi><mfrac><mrow><mi>&#x003C0;</mi><mi>f</mi></mrow><mrow><msub><mi>f</mi><mi>S</mi></msub></mrow></mfrac><mo stretchy="true" fence="true" form="postfix">&#x0007C;</mo></mrow></mrow></math></div>
+<p>Model the quantiser as adding an error E. From x[n+1] = x[n] + u[n] − v[n] and v = x + e, the signal passes with only a delay. The error appears as the difference of neighbouring values, e[n] − e[n−1]. Slow errors cancel; fast ones do not. The <b>noise transfer function</b> is a high-pass filter: zero at DC, 2 at f<sub>S</sub>/2.</p></div>
+<div class="panel"><h4>How much is gained</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>S</mi><mi>N</mi><mi>R</mi><mo>&#x0003D;</mo><mn>10</mn><msub><mi>log</mi><mrow><mn>10</mn></mrow></msub><mfrac><mrow><msup><mi>A</mi><mn>2</mn></msup><mo>&#x0002F;</mo><mn>2</mn></mrow><mrow><mfrac><mrow><msup><mi>&#x00394;</mi><mn>2</mn></msup></mrow><mrow><mn>12</mn></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><msup><mi>&#x003C0;</mi><mrow><mn>2</mn><mi>L</mi></mrow></msup></mrow><mrow><mo stretchy="false">&#x00028;</mo><mn>2</mn><mi>L</mi><mo>&#x0002B;</mo><mn>1</mn><mo stretchy="false">&#x00029;</mo><mspace width="0.167em" /><mi>O</mi><mi>S</mi><msup><mi>R</mi><mrow><mn>2</mn><mi>L</mi><mo>&#x0002B;</mo><mn>1</mn></mrow></msup></mrow></mfrac></mrow></mfrac></mrow></math></div>
+<p>Each integrator gives another zero at DC: a loop of order L has NTF = (1 − z<sup>−1</sup>)<sup>L</sup>. Each doubling of OSR now gains 6L + 3 dB: <b>9 dB</b> for first order and <b>15 dB</b> (2½ bits) for second order. The lab measures 9.0 and 15.3. Here Δ is the quantiser's step: 2V<sub>REF</sub> for one bit.</p></div>
+<div class="panel"><h4>Noise is moved, not removed</h4><p>The total noise goes up: (1 − z<sup>−1</sup>)E has twice the power of E, and second order has six times. But almost all of it lies at high frequencies, and the digital filter takes it out. Without that filter the bit stream of a 1-bit modulator is nearly all noise.</p></div>
+</div><h3>Ideal SNR of a 1-bit modulator</h3><div class="table-scroll"><table><tr><th>OSR</th><th>32</th><th>64</th><th>128</th><th>256</th></tr><tr><td>No shaping (L = 0)</td><td>16.8 dB</td><td>19.8 dB</td><td>22.8 dB</td><td>25.8 dB</td></tr><tr><td>First order</td><td>41.7 dB</td><td>50.8 dB</td><td>59.8 dB</td><td>68.8 dB</td></tr><tr><td>Second order</td><td>64.1 dB</td><td>79.2 dB</td><td>94.2 dB</td><td>109.3 dB</td></tr><tr><td>Second order, A = 0.5, theory</td><td>58.1 dB</td><td>73.2 dB</td><td>88.2 dB</td><td>103.3 dB</td></tr><tr><td>Second order, A = 0.5, simulated</td><td>55.0 dB</td><td>69.7 dB</td><td>86.8 dB</td><td>98.9 dB</td></tr></table></div><p>The first three rows are for a full-scale sine, A = V<sub>REF</sub>. The theory assumes that E is white, which a 1-bit quantiser's error is not, so a real one falls a few dB short. With 16 levels, theory and simulation agree within about 1 dB.</p><div class="panel simbox"><div class="sim-head"><h3>Simulation: bit stream and running average</h3><span class="live">LIVE</span></div><div data-sim="bitstream"></div></div><p class="simnote">Set the input to 0.5 and count: three ones, one minus-one, repeating. Try 0.01: the pattern now takes 200 clocks to repeat, and you need a long average to see it. Switch to a sine and change the averaging length. Then push the input beyond 1.</p>
+</section>
+
+<section id="modulators">
+<h2>3. Sigma-delta modulators</h2>
+<div class="theory">
+<div class="panel"><h4>Second order</h4>
+<figure class="schem wide" data-fig="a15/sd2"><img src="../assets/figs/a15/sd2.svg" width="767" height="164" alt="Second-order sigma-delta modulator: two integrators in cascade, each with a gain of one half, then a quantiser; the output v is subtracted at the input of both integrators." loading="lazy"><figcaption>Second-order modulator with two delaying integrators of gain ½. The output is subtracted at both.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo stretchy="false">[</mo><mi>n</mi><mo>&#x0002B;</mo><mn>1</mn><mo stretchy="false">]</mo><mo>&#x0003D;</mo><msub><mi>x</mi><mn>1</mn></msub><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo>&#x0002B;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac><mo stretchy="false">&#x00028;</mo><mi>u</mi><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo>&#x02212;</mo><mi>v</mi><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo stretchy="false">&#x00029;</mo></mrow></math><math display="block" class="eq"><mrow><msub><mi>x</mi><mn>2</mn></msub><mo stretchy="false">[</mo><mi>n</mi><mo>&#x0002B;</mo><mn>1</mn><mo stretchy="false">]</mo><mo>&#x0003D;</mo><msub><mi>x</mi><mn>2</mn></msub><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo>&#x0002B;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac><mo stretchy="false">&#x00028;</mo><msub><mi>x</mi><mn>1</mn></msub><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo>&#x02212;</mo><mi>v</mi><mo stretchy="false">[</mo><mi>n</mi><mo stretchy="false">]</mo><mo stretchy="false">&#x00029;</mo></mrow></math></div>
+<p>This classic loop is the lab's main circuit. The gains of ½ keep the integrators' swings small; the quantiser looks only at the sign of x<sub>2</sub>, so scaling x<sub>2</sub> changes nothing. In the lab a 0.5 V sine makes x<sub>1</sub> swing to 1.3 V and x<sub>2</sub> to 0.96 V for V<sub>REF</sub> = 1 V. A real design lowers V<sub>REF</sub>, or the gain of the first stage, to fit the supply.</p></div>
+<div class="panel"><h4>The switched-capacitor stage</h4>
+<figure class="schem wide" data-fig="a15/scstage"><img src="../assets/figs/a15/scstage.svg" width="644" height="280" alt="Switched-capacitor sigma-delta stage: on phi1 the capacitor CS samples the input with its right plate grounded; on phi2 its left plate is switched to the DAC output plus or minus VREF and its right plate to the inverting input of an op-amp with feedback capacitor CF." loading="lazy"><figcaption>The A13 integrator with one change: in φ<sub>2</sub> the left plate goes to ±V<sub>REF</sub> instead of ground. That subtracts v, so C<sub>S</sub> is sampler, DAC and subtractor at once.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><mi>&#x00394;</mi><msub><mi>v</mi><mrow><mi>o</mi><mi>u</mi><mi>t</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><msub><mi>C</mi><mi>S</mi></msub></mrow><mrow><msub><mi>C</mi><mi>F</mi></msub></mrow></mfrac><mo stretchy="false">&#x00028;</mo><msub><mi>v</mi><mrow><mi>i</mi><mi>n</mi></mrow></msub><mo>&#x02212;</mo><mi>v</mi><mo stretchy="false">&#x00029;</mo></mrow></math></div>
+<p>Because v is +V<sub>REF</sub> or −V<sub>REF</sub>, the DAC is just two switches. C<sub>F</sub> = 2C<sub>S</sub> gives the gain of ½. The quantiser is the StrongARM of A13: it decides after φ<sub>2</sub>, when x<sub>2</sub> has settled, and holds its decision through the next one.</p></div>
+<div class="panel"><h4>Stability and overload</h4><p>A first-order loop is stable for any |u| below V<sub>REF</sub>. Higher orders are not always: the quantiser's gain depends on the signal, and large inputs let the integrators run away. Second order is safe in practice up to about 0.8 V<sub>REF</sub>. In ngspice the SNDR drops from 68 dB at 0.5 to 61 dB at 0.9. From third order on, designers reduce the NTF's high-frequency gain to about 1.5 and reset the integrators when they overload.</p></div>
+<div class="panel"><h4>Idle tones</h4><p>With a constant input the bits fall into a repeating pattern. Its frequency can be in the band: u = 0.01 gives a tone near f<sub>S</sub>/200, audible in an audio ADC even when its power is tiny. Second-order loops are much less prone than first-order ones; dither inside the loop removes the rest.</p></div>
+<div class="panel"><h4>More bits, or more stages</h4><p><b>Multi-bit</b>: a 4-bit quantiser gains 24 dB and improves stability. But its DAC adds its own error at the input, where no loop can shape it, so it must be as linear as the whole converter. <b>Dynamic element matching</b> shuffles the units so that mismatch turns into shaped noise.</p>
+<p><b>MASH</b>: digitise the first loop's error with a second loop and subtract it digitally. High order with no stability problem, but the analog gain must match the digital filter, so op-amps need more gain.</p></div>
+<div class="panel"><h4>Continuous time</h4><p>Replace switched capacitors by active RC or Gm-C integrators. The op-amps can be slower, and the loop filter itself rejects aliases, since sampling happens only at the quantiser. The prices are sensitivity to clock jitter in the DAC pulses and RC products that must be tuned. Common in radio receivers.</p></div>
+</div><div class="panel simbox"><div class="sim-head"><h3>Simulation: noise-shaped spectrum</h3><span class="live">LIVE</span></div><div data-sim="sdspectrum"></div></div><p class="simnote">The shaded band is what you keep. Move OSR from 64 to 32: SNDR falls by some 15 dB. Choose <i>1st order</i> to see a shallower slope, then <i>no feedback</i>. Back at second order, lower the op-amp gain to 10 and look at the left end.</p>
+</section>
+
+<section id="circuits">
+<h2>4. What limits the real circuit</h2>
+<div class="theory">
+<div class="panel"><h4>Thermal noise</h4><div class="eqblock"><math display="block" class="eq"><mrow><mover><mrow><msubsup><mi>v</mi><mi>n</mi><mn>2</mn></msubsup></mrow><mo accent="true">&#x02015;</mo></mover><mo>&#x02248;</mo><mfrac><mrow><mn>2</mn><mi>k</mi><mi>T</mi></mrow><mrow><msub><mi>C</mi><mi>S</mi></msub><mspace width="0.167em" /><mi>O</mi><mi>S</mi><mi>R</mi></mrow></mfrac></mrow></math></div>
+<p>The first stage samples kT/C noise in both phases, and it enters at the input, unshaped. Oversampling does spread it, so C<sub>S</sub> is OSR times smaller than in a Nyquist ADC. Example: 1 pF and OSR 64 give 11 µV rms, 90 dB below a 0.5 V sine. In a good high-resolution design thermal noise, not quantisation, sets the SNR. Later stages see their noise divided by the gain of the earlier ones and can be small.</p></div>
+<div class="panel"><h4>Op-amp gain</h4><div class="eqblock"><math display="block" class="eq"><mrow><mi>p</mi><mo>&#x02248;</mo><mn>1</mn><mo>&#x02212;</mo><mfrac><mrow><msub><mi>C</mi><mi>S</mi></msub></mrow><mrow><msub><mi>C</mi><mi>F</mi></msub></mrow></mfrac><mo>&#x000B7;</mo><mfrac><mrow><mn>1</mn></mrow><mrow><msub><mi>A</mi><mn>0</mn></msub></mrow></mfrac></mrow></math><math display="block" class="eq"><mrow><msub><mi>u</mi><mrow><mi>d</mi><mi>e</mi><mi>a</mi><mi>d</mi></mrow></msub><mo>&#x0003D;</mo><mfrac><mrow><mn>1</mn><mo>&#x02212;</mo><mi>p</mi></mrow><mrow><mn>1</mn><mo>&#x0002B;</mo><mi>p</mi></mrow></mfrac><msub><mi>V</mi><mrow><mi>R</mi><mi>E</mi><mi>F</mi></mrow></msub></mrow></math></div>
+<p>Finite gain A<sub>0</sub> makes the integrator leak: it keeps only a fraction p of its charge each clock. The NTF's zero moves off DC, so noise is no longer fully suppressed there. A gain about equal to OSR is enough, much less than the 80 dB of a pipeline: in the lab a gain of 30 costs nothing measurable at OSR 64.</p>
+<p>In a first-order loop a leak also makes a <b>dead zone</b>: inputs smaller than u<sub>dead</sub> all read as zero. With A<sub>0</sub> = 50 that is 10 mV for 1 V. Second order hides it.</p></div>
+<div class="panel"><h4>Capacitor errors</h4><p>A wrong C<sub>S</sub>/C<sub>F</sub> changes the loop's gain, and the loop corrects. Making both integrator gains 10 % too high costs 0.2 dB in the lab. Compare the pipeline of A14, where 2 % cost more than a bit. This tolerance is the reason to choose sigma-delta.</p></div>
+<div class="panel"><h4>What must be good</h4><p>Errors that enter <b>at the input</b> are not shaped: the first integrator's noise, offset and settling; the DAC; the reference; jitter of the sampling clock. Errors <b>after</b> the first integrator are divided by its large in-band gain. So spend the power in the first stage. A 1-bit DAC has two levels, and two points always lie on a line: it is linear by construction.</p></div>
+</div>
+</section>
+
+<section id="decimation">
+<h2>5. Decimation</h2>
+<div class="theory">
+<div class="panel"><h4>From bits to words</h4><p>The modulator gives 1-bit samples at f<sub>S</sub>; the user wants, say, 16-bit words at 2f<sub>B</sub>. <b>Decimation</b> does two jobs: filter out everything above f<sub>B</sub>, then keep one sample in OSR. The filter comes first, because dropping samples folds all the high-frequency noise onto the signal.</p></div>
+<div class="panel"><h4>The sinc filter</h4><div class="eqblock"><math display="block" class="eq"><mrow><mo stretchy="false">&#x0007C;</mo><mi>H</mi><mo stretchy="false">&#x00028;</mo><mi>f</mi><mo stretchy="false">&#x00029;</mo><mo stretchy="false">&#x0007C;</mo><mo>&#x0003D;</mo><msup><mrow><mo stretchy="true" fence="true" form="prefix">&#x0007C;</mo><mfrac><mrow><mi>sin</mi><mo stretchy="false">&#x00028;</mo><mi>&#x003C0;</mi><mi>f</mi><mi>R</mi><mo stretchy="false">&#x00029;</mo></mrow><mrow><mi>R</mi><mi>sin</mi><mo stretchy="false">&#x00028;</mo><mi>&#x003C0;</mi><mi>f</mi><mo stretchy="false">&#x00029;</mo></mrow></mfrac><mo stretchy="true" fence="true" form="postfix">&#x0007C;</mo></mrow><mi>K</mi></msup></mrow></math></div>
+<p>The simplest filter averages R samples. Its zeros fall at multiples of f<sub>S</sub>/R, exactly the frequencies that alias to DC. (f is in units of f<sub>S</sub>.) One average is not enough: use <b>K = L + 1</b> in cascade, so sinc³ for a second-order modulator.</p></div>
+<div class="panel"><h4>The CIC filter</h4>
+<figure class="schem wide" data-fig="a15/cic"><img src="../assets/figs/a15/cic.svg" width="824" height="107" alt="Third-order CIC decimator: three accumulators at the fast clock, a block keeping one sample in R, and three differentiators at the slow clock." loading="lazy"><figcaption>A third-order CIC filter: three integrators at f<sub>S</sub>, then keep one sample in R, then three differentiators. Only adders and registers.</figcaption></figure><div class="eqblock"><math display="block" class="eq"><mrow><mi>W</mi><mo>&#x0003D;</mo><mi>K</mi><msub><mi>log</mi><mn>2</mn></msub><mi>R</mi><mo>&#x0002B;</mo><mn>2</mn></mrow></math></div>
+<p>A running average is an accumulator followed by a difference. Do all the sums first, decimate, then all the differences: no multipliers and no stored coefficients. The accumulators overflow all the time, which does no harm in two's complement as long as the final answer fits in W bits. With R = 64 and K = 3 that is 20 bits, and a constant 1 gives 64³ = 262 144. The lab's Verilog is 1008 cells, 147 of them flip-flops.</p></div>
+<div class="panel"><h4>In stages</h4><p>A sinc³ droops by 11.8 dB at f<sub>B</sub> if it does all the decimation. So let it stop at 4 times the final rate, where the droop is only 0.7 dB and the worst alias is 51 dB down. FIR filters do the last 4×, sharply, and correct the droop. Example, audio: f<sub>S</sub> = 3.072 MHz, OSR = 64. A sinc³ with R = 16 gives 192 kHz; two half-band filters bring it to 48 kS/s.</p></div>
+</div><h3>The filter in Verilog</h3><p>The lab's <code>cic3.v</code>:</p><pre data-copy>// A15 lab: third-order CIC (sinc^3) decimation filter for a 1-bit sigma-delta stream. No multipliers.
+//   bit_in   modulator output: 1 means +1, 0 means -1
+//   out      one word every R clocks, when valid is high; full scale is +/- R^3
+module cic3 #(
+  parameter R = 64,                              // decimation ratio
+  parameter W = 2 + 3 * $clog2(R)                // enough bits for +/- R^3: no overflow at the output
+) (
+  input                     clk, rst_n, bit_in,
+  output reg signed [W-1:0] out,
+  output reg                valid
+);
+  wire signed [W-1:0] x = bit_in ? 1 : -1;
+  reg  signed [W-1:0] i1, i2, i3;                // integrators, at the fast clock
+  reg  signed [W-1:0] d1, d2, d3;                // delays of the differentiators, once every R clocks
+  reg  [$clog2(R)-1:0] cnt;
+  wire signed [W-1:0] c1 = i3 - d1, c2 = c1 - d2, c3 = c2 - d3;
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      i1 &lt;= 0; i2 &lt;= 0; i3 &lt;= 0; d1 &lt;= 0; d2 &lt;= 0; d3 &lt;= 0; cnt &lt;= 0; out &lt;= 0; valid &lt;= 0;
+    end else begin
+      i1 &lt;= i1 + x;  i2 &lt;= i2 + i1;  i3 &lt;= i3 + i2;     // these may wrap round: harmless in two's complement
+      cnt &lt;= cnt + 1'b1;
+      valid &lt;= (cnt == R - 1);
+      if (cnt == R - 1) begin
+        d1 &lt;= i3;  d2 &lt;= c1;  d3 &lt;= c2;  out &lt;= c3;
+      end
+    end
+endmodule</pre><div class="panel simbox"><div class="sim-head"><h3>Simulation: decimation filter</h3><span class="live">LIVE</span></div><div data-sim="decimator"></div></div><p class="simnote">It starts with a good design. Lower the filter order to 2, then 1: noise from the amber bands folds in. Restore 3 and set <i>oversampling left</i> to 1: now the band edge droops and the aliases come close.</p><h3>Nyquist or sigma-delta?</h3><div class="table-scroll"><table><tr><th></th><th>SAR (A14)</th><th>Sigma-delta</th></tr><tr><td>Best at</td><td>8 to 16 bits, any single sample</td><td>14 to 24 bits, continuous signals</td></tr><tr><td>Matching needed</td><td>to the full resolution</td><td>little (1-bit)</td></tr><tr><td>Anti-alias filter</td><td>sharp, analog</td><td>simple RC</td></tr><tr><td>Delay</td><td>one conversion</td><td>tens of output samples or fewer, from the filter</td></tr><tr><td>Switching between inputs</td><td>immediate</td><td>wait for the filter to refill</td></tr></table></div>
+</section>
+
+<section id="lab">
+<h2>6. Lab: a second-order sigma-delta ADC</h2>
+<p><b>Goal.</b> (1) Simulate first- and second-order switched-capacitor modulators in ngspice. (2) Find the SNDR of the bit stream by a windowed FFT. (3) Test a decimation filter in Verilog. (4) Use Python models to confirm the noise-shaping formulas. The checker compares 12 results.</p><p>You need ngspice, Python 3 and Icarus Verilog; Yosys is optional. No Python packages. The netlists use ideal switches and a gain-of-1000 op-amp, so thermal noise and settling do not appear.</p><p><b>Files</b> (<a href="../labs/a15/a15_lab.zip" download>download all as a zip</a>):</p><ul><li><a href="../labs/a15/spice/sdm1.spice" download><code>spice/sdm1.spice</code></a>: first-order modulator, DC input</li><li><a href="../labs/a15/spice/sdm2.spice" download><code>spice/sdm2.spice</code></a>: second-order modulator, 8192 clocks of a sine</li><li><a href="../labs/a15/rtl/cic3.v" download><code>rtl/cic3.v</code></a>: sinc³ CIC decimation filter in Verilog</li><li><a href="../labs/a15/rtl/tb_cic.v" download><code>rtl/tb_cic.v</code></a>: its test bench</li><li><a href="../labs/a15/scripts/sdm_models.py" download><code>scripts/sdm_models.py</code></a>: modulator models, windowed FFT, filter (standard library only)</li><li><a href="../labs/a15/scripts/check.py" download><code>scripts/check.py</code></a>: runs everything and compares with the hand formulas</li><li><a href="../labs/a15/Makefile" download><code>Makefile</code></a>: <code>make check</code> runs everything</li></ul>
+<div class="tabs" data-group="laba15" role="tablist"><button type="button" data-tab="t0" role="tab">sdm1.spice</button><button type="button" data-tab="t1" role="tab">sdm2.spice</button><button type="button" data-tab="t2" role="tab">cic3.v</button><button type="button" data-tab="t3" role="tab">tb_cic.v</button><button type="button" data-tab="t4" role="tab">sdm_models.py</button><button type="button" data-tab="t5" role="tab">check.py</button></div>
+<div class="tabpanel" data-group="laba15" data-tab="t0"><pre data-copy>* A15 lab, part 1: first-order sigma-delta modulator, switched capacitors, VREF = 1 V
+*   x[n+1] = x[n] + u - v[n],  v[n] = +1 or -1.  DC input 0.3 V: the average of v must be 0.3
+.model SW SW(VT=0.9 VH=0.1 RON=1k ROFF=1e12)
+* ---- one stage: phi1 samples "in" on Cs, phi2 moves Cs(in - dac) onto Cf; op-amp gain 1000
+.subckt stage in dac p1 p2 out cs=1p cf=2p
+S1 in  l  p1 0 SW
+S2 r   0  p1 0 SW
+S3 dac l  p2 0 SW
+S4 r   n  p2 0 SW
+Cs l r {cs}
+Cf n out {cf} IC=0
+Cn n 0 10f IC=0
+E1 out 0 0 n 1000
+.ends
+* ---- 1-bit quantiser and DAC: tracks the integrator in phi1, holds its decision through phi2
+.subckt quant x p1 v
+S1 x h p1 0 SW
+Ch h 0 0.1p IC=0
+B1 b 0 V = v(h) &gt;= 0 ? 1 : -1
+R1 b v 100
+C1 v 0 1p
+.ends
+* ---- two non-overlapping phases, fs = 1 MHz. At whole microseconds phi2 is on and v is stable
+V1 p1 0 PULSE(0 1.8 50n  2n 2n 400n 1u)
+V2 p2 0 PULSE(0 1.8 550n 2n 2n 480n 1u)
+Vu u 0 0.3
+X1 u v p1 p2 x stage cs=1p cf=1p
+Xq x p1 v quant
+.control
+tran 1u 240u 0 20n uic
+linearize v(v)
+wrdata sdm1_bits.txt v(v)
+let k = length(v(v))
+echo RESULT d1_len $&amp;k
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba15" data-tab="t1" hidden><pre data-copy>* A15 lab, part 2: second-order sigma-delta modulator, switched capacitors, VREF = 1 V
+*   x1[n+1] = x1[n] + (u - v)/2,  x2[n+1] = x2[n] + (x1 - v)/2,  v = sign(x2)
+*   input: 0.5 V sine, 13 periods in 8192 clocks. The bits go to sdm2_bits.txt, one per microsecond
+.model SW SW(VT=0.9 VH=0.1 RON=1k ROFF=1e12)
+* ---- one stage: phi1 samples "in" on Cs, phi2 moves Cs(in - dac) onto Cf; op-amp gain 1000
+.subckt stage in dac p1 p2 out cs=1p cf=2p
+S1 in  l  p1 0 SW
+S2 r   0  p1 0 SW
+S3 dac l  p2 0 SW
+S4 r   n  p2 0 SW
+Cs l r {cs}
+Cf n out {cf} IC=0
+Cn n 0 10f IC=0
+E1 out 0 0 n 1000
+.ends
+* ---- 1-bit quantiser and DAC: tracks the integrator in phi1, holds its decision through phi2
+.subckt quant x p1 v
+S1 x h p1 0 SW
+Ch h 0 0.1p IC=0
+B1 b 0 V = v(h) &gt;= 0 ? 1 : -1
+R1 b v 100
+C1 v 0 1p
+.ends
+* ---- two non-overlapping phases, fs = 1 MHz. At whole microseconds phi2 is on and v is stable
+V1 p1 0 PULSE(0 1.8 50n  2n 2n 400n 1u)
+V2 p2 0 PULSE(0 1.8 550n 2n 2n 480n 1u)
+Vu u 0 SIN(0 0.5 1586.9140625)
+X1 u  v p1 p2 x1 stage cs=1p cf=2p
+X2 x1 v p1 p2 x2 stage cs=1p cf=2p
+Xq x2 p1 v quant
+.control
+save v(v) v(x1) v(x2)
+tran 1u 8300u 0 40n uic
+meas tran x1max max v(x1)
+meas tran x2max max v(x2)
+echo RESULT d2_x1 $&amp;x1max
+echo RESULT d2_x2 $&amp;x2max
+linearize v(v)
+wrdata sdm2_bits.txt v(v)
+.endc
+.end</pre></div>
+<div class="tabpanel" data-group="laba15" data-tab="t2" hidden><pre data-copy>// A15 lab: third-order CIC (sinc^3) decimation filter for a 1-bit sigma-delta stream. No multipliers.
+//   bit_in   modulator output: 1 means +1, 0 means -1
+//   out      one word every R clocks, when valid is high; full scale is +/- R^3
+module cic3 #(
+  parameter R = 64,                              // decimation ratio
+  parameter W = 2 + 3 * $clog2(R)                // enough bits for +/- R^3: no overflow at the output
+) (
+  input                     clk, rst_n, bit_in,
+  output reg signed [W-1:0] out,
+  output reg                valid
+);
+  wire signed [W-1:0] x = bit_in ? 1 : -1;
+  reg  signed [W-1:0] i1, i2, i3;                // integrators, at the fast clock
+  reg  signed [W-1:0] d1, d2, d3;                // delays of the differentiators, once every R clocks
+  reg  [$clog2(R)-1:0] cnt;
+  wire signed [W-1:0] c1 = i3 - d1, c2 = c1 - d2, c3 = c2 - d3;
+
+  always @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      i1 &lt;= 0; i2 &lt;= 0; i3 &lt;= 0; d1 &lt;= 0; d2 &lt;= 0; d3 &lt;= 0; cnt &lt;= 0; out &lt;= 0; valid &lt;= 0;
+    end else begin
+      i1 &lt;= i1 + x;  i2 &lt;= i2 + i1;  i3 &lt;= i3 + i2;     // these may wrap round: harmless in two's complement
+      cnt &lt;= cnt + 1'b1;
+      valid &lt;= (cnt == R - 1);
+      if (cnt == R - 1) begin
+        d1 &lt;= i3;  d2 &lt;= c1;  d3 &lt;= c2;  out &lt;= c3;
+      end
+    end
+endmodule</pre></div>
+<div class="tabpanel" data-group="laba15" data-tab="t3" hidden><pre data-copy>// Feeds the filter (1) all ones, (2) a first-order modulator's bits for u = 0.3, long enough for i3 to wrap round.
+`timescale 1ns/1ps
+module tb;
+  reg clk = 0, rst_n = 0;
+  integer acc = 0, n, words, sum;
+  reg dc = 1;
+  wire bit_in = dc ? 1'b1 : (acc &gt;= 0);
+  wire signed [19:0] out;
+  wire valid;
+  cic3 #(.R(64)) dut (.clk(clk), .rst_n(rst_n), .bit_in(bit_in), .out(out), .valid(valid));
+  always #5 clk = ~clk;
+  // first-order modulator in integers: 1.0 = 1000
+  always @(posedge clk) if (rst_n &amp;&amp; !dc) acc &lt;= acc + 300 - (acc &gt;= 0 ? 1000 : -1000);
+
+  initial begin
+    repeat (2) @(negedge clk);
+    rst_n = 1;
+    repeat (64 * 100) @(negedge clk);
+    $display("RESULT cic_dc %0d", out);
+    dc = 0; words = 0; sum = 0;
+    for (n = 0; n &lt; 64 * 210; n = n + 1) begin
+      @(negedge clk);
+      if (valid) begin words = words + 1; if (words &gt; 10) sum = sum + out; end
+    end
+    $display("RESULT cic_mean %0f", sum / 200.0 / 262144.0);
+    $finish;
+  end
+endmodule</pre></div>
+<div class="tabpanel" data-group="laba15" data-tab="t4" hidden><pre data-copy>#!/usr/bin/env python3
+"""A15 lab: sigma-delta modulator models, the windowed FFT that measures them, and a CIC filter. Standard library only.
+
+  python3 scripts/sdm_models.py        print the SNDR of several modulators
+"""
+import cmath, math, random
+
+N, CYC = 32768, 13
+
+
+def fft(x):
+    n = len(x)
+    if n == 1:
+        return [complex(x[0])]
+    e, o = fft(x[0::2]), fft(x[1::2])
+    t = [cmath.exp(-2j * math.pi * k / n) * o[k] for k in range(n // 2)]
+    return [a + b for a, b in zip(e, t)] + [a - b for a, b in zip(e, t)]
+
+
+def spectrum(v):
+    """Power spectrum with a Hann window: the bits do not repeat after the record, and a window
+    keeps the large high-frequency noise from leaking into the signal band."""
+    n = len(v)
+    return [abs(z) ** 2 for z in fft([a * (0.5 - 0.5 * math.cos(2 * math.pi * k / n)) for k, a in enumerate(v)])[:n // 2]]
+
+
+def sndr(v, osr, cyc=CYC):
+    """SNDR in the band 0 .. fs/(2 OSR), in dB. The window spreads DC and the signal over a few bins."""
+    p = spectrum(v)
+    band = range(3, min(len(p), len(v) // (2 * osr) + 1))
+    sig = sum(p[k] for k in band if abs(k - cyc) &lt;= 2)
+    return 10 * math.log10(sig / sum(p[k] for k in band if abs(k - cyc) &gt; 2))
+
+
+def sine(amp, n=N, cyc=CYC):
+    return [amp * math.sin(2 * math.pi * cyc * k / n) for k in range(n)]
+
+
+def quantise(x, levels):
+    """levels = 2: the sign. Otherwise `levels` equally spaced values from -1 to +1."""
+    if levels == 2:
+        return 1.0 if x &gt;= 0 else -1.0
+    q = 2 / (levels - 1)
+    return max(-1.0, min(1.0, (math.floor((x + 1) / q + 0.5)) * q - 1))
+
+
+def mod1(u, levels=2, p=1.0):
+    """First order. p &lt; 1: the integrator leaks, 1 - p = 1/(op-amp gain)."""
+    x, out = 0.0, []
+    for s in u:
+        v = quantise(x, levels)
+        out.append(v)
+        x = p * x + s - v
+    return out
+
+
+def mod2(u, levels=2, g=1.0, p=1.0):
+    """Second order, two delaying half-gain integrators. g scales both gains (capacitor errors). The factor
+    of 4 in front of a multi-bit quantiser restores the loop gain; a sign function does not need it."""
+    a = b = 0.0
+    out = []
+    for s in u:
+        v = quantise(4 * b, levels)
+        out.append(v)
+        a, b = p * a + 0.5 * g * (s - v), p * b + 0.5 * g * (a - v)
+    return out
+
+
+def ideal_snr(levels, osr, order, amp):
+    """Signal over in-band quantisation noise when the noise is white before shaping."""
+    q2 = (2 / (levels - 1)) ** 2 / 12
+    shaped = math.pi ** (2 * order) / ((2 * order + 1) * osr ** (2 * order + 1))
+    return 10 * math.log10(amp ** 2 / 2 / (q2 * shaped))
+
+
+def dead_zone(gain):
+    """Largest DC input that a leaky first-order modulator reports as exactly zero on average."""
+    p, lo, hi = 1 - 1 / gain, 0.0, 0.5
+    for _ in range(20):
+        mid = (lo + hi) / 2
+        v = mod1([mid] * 6000, p=p)
+        lo, hi = (mid, hi) if abs(sum(v[2000:])) &lt; 3 else (lo, mid)
+    return lo
+
+
+def cic_gain(f, r, order=3):
+    """Gain of a sinc^order filter at f (in units of fs), from its impulse response."""
+    h = [1.0]
+    for _ in range(order):
+        h = [sum(h[max(0, k - r + 1):k + 1]) / r for k in range(len(h) + r - 1)]
+    return abs(sum(a * cmath.exp(-2j * math.pi * f * k) for k, a in enumerate(h)))
+
+
+def decimate(v, r, order=3):
+    """sinc^order filter, then keep one sample in r. The result has unity gain at DC."""
+    for _ in range(order):
+        acc, c = 0.0, [0.0]
+        for a in v:
+            acc += a
+            c.append(acc)
+        v = [(c[k + 1] - c[max(0, k - r + 1)]) / r for k in range(len(v))]
+    return v[::r]
+
+
+def results():
+    r = {}
+    # plain oversampling: 64 levels, no feedback. Random dither of one step makes the error white
+    rng = random.Random(15)
+    flat = [quantise(s + (rng.random() - 0.5) * 2 / 63, 64) for s in sine(0.95, cyc=479)]
+    r["m_os"] = sndr(flat, 16, 479) - sndr(flat, 1, 479)
+    u = sine(0.7)
+    v1, v2 = mod1(u, 16), mod2(u, 16)
+    r["m_lin1"], r["m_lin2"] = sndr(v1, 64), sndr(v2, 64)
+    b1, b2 = mod1(sine(0.5)), mod2(sine(0.5))
+    r["m_slope2"] = (sndr(v2, 128) - sndr(v2, 16)) / 3
+    r["m_slope1"] = (sndr(v1, 128) - sndr(v1, 16)) / 3
+    r["m_b1"], r["m_b2"], r["m_b2_32"] = sndr(b1, 64), sndr(b2, 64), sndr(b2, 32)
+    r["m_gain"] = sndr(mod2(sine(0.5), g=1.1), 64)
+    r["m_leak"] = sndr(mod2(sine(0.5), p=1 - 0.5 / 1000), 64)
+    r["m_leak50"] = sndr(mod2(sine(0.5), p=1 - 0.5 / 50), 64)
+    d = decimate(mod2(sine(0.5) + sine(0.5)), 16)
+    r["m_dec"] = sndr(d[len(d) // 2:], 4)             # second half: steady state
+    r["m_dead"] = dead_zone(50)
+    r["m_cic"] = 20 * math.log10(cic_gain(1 / 128, 64))
+    return r
+
+
+if __name__ == "__main__":
+    for k, v in results().items():
+        print(f"{k:10s} {v:9.3f}")</pre></div>
+<div class="tabpanel" data-group="laba15" data-tab="t5" hidden><pre data-copy>#!/usr/bin/env python3
+"""A15 lab: run the netlists, the Verilog test bench and the Python models; compare with hand analysis.
+
+  python3 scripts/check.py [--ngspice PATH] [--quick]
+
+Prints simulated vs hand value and the error for each check, and exits 0 only if all are inside their tolerance.
+"""
+import argparse, math, re, subprocess, sys, tempfile
+from pathlib import Path
+
+LAB = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(LAB / "scripts"))
+import sdm_models as m
+
+NBITS, SKIP = 8192, 100          # record of sdm2.spice; the first clocks are start-up
+
+
+def hand(quick):
+    sinc = math.sin(math.pi * 64 / 128) / (64 * math.sin(math.pi / 128))
+    exp = {"d1_mean": (0.3, 0.01, "average of the 1-bit stream = DC input (V)")}
+    if not quick:
+        exp["d2_amp"] = (0.5, 0.01, "signal in the bit stream = input amplitude (V)")
+        exp["d2_sndr"] = (m.sndr(m.mod2(m.sine(0.5, NBITS)), 64), 0.05, "SNDR at OSR 64, from the difference equations (dB)")
+    exp.update({
+        "cic_dc": (64 ** 3, 0, "Verilog sinc^3 filter, all ones: R^3"),
+        "cic_mean": (0.3, 0.005, "bits of a first-order modulator through it"),
+        "m_cic": (60 * math.log10(sinc), 0.001, "sinc^3 gain at fs/128 (dB)"),
+        "m_os": (10 * math.log10(16), 0.05, "plain oversampling by 16: 3 dB per octave (dB)"),
+        "m_slope1": (30 * math.log10(2), 0.06, "first order: SNR per octave of OSR (dB)"),
+        "m_slope2": (50 * math.log10(2), 0.06, "second order: SNR per octave of OSR (dB)"),
+        "m_lin1": (m.ideal_snr(16, 64, 1, 0.7), 0.03, "SNR, first order, 16 levels, OSR 64 (dB)"),
+        "m_lin2": (m.ideal_snr(16, 64, 2, 0.7), 0.03, "SNR, second order, 16 levels, OSR 64 (dB)"),
+        "m_dead": ((1 - 0.98) / (1 + 0.98), 0.03, "dead zone (1-p)/(1+p), op-amp gain 50"),
+    })
+    return exp
+
+
+INFO = [("d2_x1", "largest output of the first integrator (V)"), ("d2_x2", "of the second (V)"),
+        ("m_b1", "SNDR, first order, 1 bit, OSR 64, 0.5 V sine (dB)"), ("m_b2", "SNDR, second order, 1 bit, OSR 64 (dB)"),
+        ("m_b2_32", "the same, OSR 32 (dB)"), ("m_dec", "SNDR after the sinc^3 filter, OSR 64 (dB)"),
+        ("m_gain", "both integrator gains 10 % high (dB)"), ("m_leak", "op-amp gain 1000 (dB)"), ("m_leak50", "op-amp gain 50 (dB)")]
+
+
+def parse(out):
+    return {k.group(1): float(k.group(2)) for k in re.finditer(r"^RESULT\s+(\S+)\s+(\S+)\s*$", out, re.M)}
+
+
+def spice(ngspice, name):
+    """RESULT values and the bit stream, which the netlist writes to a file."""
+    f = LAB / f"{name}_bits.txt"
+    f.unlink(missing_ok=True)
+    res = parse(subprocess.run([ngspice, "-b", f"spice/{name}.spice"], capture_output=True, text=True, cwd=LAB).stdout)
+    if not f.exists():
+        sys.exit(f"no bits from {name}.spice: is ngspice installed?")
+    bits = [1.0 if float(line.split()[1]) &gt; 0 else -1.0 for line in f.read_text().splitlines()]
+    f.unlink()
+    return res, bits
+
+
+def rtl():
+    """None if Icarus Verilog is not installed."""
+    with tempfile.TemporaryDirectory() as d:
+        vvp = str(Path(d) / "cic.vvp")
+        try:
+            subprocess.run(["iverilog", "-g2012", "-o", vvp, "rtl/cic3.v", "rtl/tb_cic.v"], check=True, cwd=LAB)
+            return parse(subprocess.run(["vvp", vvp], capture_output=True, text=True).stdout)
+        except FileNotFoundError:
+            return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ngspice", default="ngspice")
+    ap.add_argument("--quick", action="store_true", help="skip sdm2.spice")
+    a = ap.parse_args()
+    sim, bits = spice(a.ngspice, "sdm1")
+    sim["d1_mean"] = sum(bits[20:220]) / 200
+    if not a.quick:
+        r, bits = spice(a.ngspice, "sdm2")
+        sim.update(r)
+        bits = bits[SKIP:SKIP + NBITS]
+        sim["d2_sndr"] = m.sndr(bits, 64)
+        sim["d2_amp"] = math.sqrt(4 * sum(m.spectrum(bits)[m.CYC - 2:m.CYC + 3]) / (0.375 * NBITS ** 2))
+    v = rtl()
+    if v is None:
+        print("iverilog not found: install Icarus Verilog for the cic_dc and cic_mean checks")
+    else:
+        sim.update(v)
+    sim.update(m.results())
+    exp, bad = hand(a.quick), 0
+    print(f"{'check':10s} {'simulated':&gt;12s} {'hand':&gt;12s} {'error':&gt;8s}  formula")
+    for name, (h, tol, text) in exp.items():
+        if name not in sim:
+            print(f"{name:10s} {'missing':&gt;12s}")
+            bad += 1
+            continue
+        err = abs(sim[name] - h) / abs(h)
+        ok = err &lt;= tol
+        bad += not ok
+        print(f"{name:10s} {sim[name]:12.5g} {h:12.5g} {100 * err:7.2f}%  {text}{'' if ok else '   &lt;-- FAIL'}")
+    print(f"{len(exp) - bad} of {len(exp)} checks pass\n")
+    for name, text in INFO:
+        if name in sim:
+            print(f"  {name:9s} {sim[name]:10.4g}  {text}")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())</pre></div><h3 style="margin-top:1.5rem">Steps</h3><div class="step"><input type="checkbox" id="s1" data-key="a15-s1"><label for="s1">Run the checks</label></div><div class="step-body"><pre data-copy>unzip a15_lab.zip -d a15 &amp;&amp; cd a15
+make check</pre>
+<pre class="mini">check         simulated         hand    error  formula
+d1_mean             0.3          0.3    0.00%  average of the 1-bit stream = DC input (V)
+d2_amp          0.49954          0.5    0.09%  signal in the bit stream = input amplitude (V)
+d2_sndr          68.484       70.414    2.74%  SNDR at OSR 64, from the difference equations (dB)
+cic_dc       2.6214e+05   2.6214e+05    0.00%  Verilog sinc^3 filter, all ones: R^3
+cic_mean            0.3          0.3    0.00%  bits of a first-order modulator through it
+m_cic           -11.765      -11.765    0.00%  sinc^3 gain at fs/128 (dB)
+m_os             11.951       12.041    0.75%  plain oversampling by 16: 3 dB per octave (dB)
+m_slope1         8.9539       9.0309    0.85%  first order: SNR per octave of OSR (dB)
+m_slope2         15.272       15.051    1.47%  second order: SNR per octave of OSR (dB)
+m_lin1           72.306       71.198    1.56%  SNR, first order, 16 levels, OSR 64 (dB)
+m_lin2           100.09       99.597    0.49%  SNR, second order, 16 levels, OSR 64 (dB)
+m_dead         0.010101     0.010101    0.00%  dead zone (1-p)/(1+p), op-amp gain 50
+12 of 12 checks pass
+
+  d2_x1          1.329  largest output of the first integrator (V)
+  d2_x2         0.9582  of the second (V)
+  m_b1           46.19  SNDR, first order, 1 bit, OSR 64, 0.5 V sine (dB)
+  m_b2           69.75  SNDR, second order, 1 bit, OSR 64 (dB)
+  m_b2_32        54.96  the same, OSR 32 (dB)
+  m_dec          70.34  SNDR after the sinc^3 filter, OSR 64 (dB)
+  m_gain         69.57  both integrator gains 10 % high (dB)
+  m_leak         70.57  op-amp gain 1000 (dB)
+  m_leak50       69.92  op-amp gain 50 (dB)</pre><p>The lines under the summary are for information. The circuit and the model in <code>d2_sndr</code> produce different bits after a while, because a tiny difference is enough to change a decision, but their noise is nearly the same.</p></div>
+<div class="step"><input type="checkbox" id="s2" data-key="a15-s2"><label for="s2">Look at the waveforms</label></div><div class="step-body"><p>Run <code>make sdm1</code>. When it stops at the ngspice prompt, type <code>setplot tran1</code>, then <code>plot v(x) v(v) xlimit 0 20u</code>. At each clock x climbs by 0.3 − (−1) = 1.3 V or falls by 0.7 V.</p></div>
+<div class="step"><input type="checkbox" id="s3" data-key="a15-s3"><label for="s3">Change the amplitude</label></div><div class="step-body"><p>In <code>sdm2.spice</code> change <code>SIN(0 0.5</code> to 0.25, then 0.9. <code>d2_sndr</code> becomes 65.9 and 61.4 dB. (The <code>d2_amp</code> check fails, as it expects 0.5.) At 0.9 the second integrator reaches 2.0 V: overload begins.</p></div>
+<div class="step"><input type="checkbox" id="s4" data-key="a15-s4"><label for="s4">Use a poor op-amp and poor capacitors</label></div><div class="step-body"><p>Restore 0.5. Set the op-amp gain on the <code>E1</code> line from 1000 to 30: 69.3 dB. Restore it and set both <code>cf=2p</code> of X1 and X2 to 2.4p: 70.6 dB. Neither does any harm; a change of 1 or 2 dB is the chance of one record.</p></div>
+<div class="step"><input type="checkbox" id="s5" data-key="a15-s5"><label for="s5">Synthesise the filter</label></div><div class="step-body"><p><code>make rtl</code> tests it and <code>make synth</code> counts its cells. Set <code>R</code> to 16 in <code>cic3.v</code> and count again: W falls from 20 to 14 bits.</p></div><h3 style="margin-top:1.5rem">Tasks to submit</h3><ol><li>Plot SNDR against input amplitude from −60 dB to 0 dB for the second-order model. Mark the dynamic range and the peak.</li><li>Add kT/C noise to <code>mod2</code> and find the C<sub>S</sub> at which it equals the quantisation noise, for OSR 64 and for 256.</li><li>Write a MASH 1-1 model: two first-order loops and v = z<sup>−1</sup>v<sub>1</sub> + (1 − z<sup>−1</sup>)v<sub>2</sub>, the second loop fed with the first one's error. Compare its SNDR with <code>mod2</code>, then give the first integrator a gain of 50.</li><li>Replace the ideal op-amp in <code>sdm2.spice</code> by the transistor op-amp of A10 and report the SNDR and the power.</li><li>Replace the quantiser by the StrongARM of A13.</li><li>Feed the bits of <code>sdm2.spice</code> to the Verilog filter with R = 16 and measure the SNDR of its output. Why is it not lower than that of the bits?</li></ol>
+</section>
+
+<section id="quiz" class="quiz">
+<h2>7. Check yourself</h2>
+<details><summary>1. A 20 kHz signal is sampled at 5.12 MHz. What is the OSR?</summary><p>5.12 M / (2 × 20 k) = 128.</p></details>
+<details><summary>2. How many bits does plain oversampling by 64 add?</summary><p>Six octaves at half a bit: 3 bits.</p></details>
+<details><summary>3. Why does the average of a sigma-delta bit stream equal the input?</summary><p>The integrator sums u − v. If the averages differed, it would grow without limit; the quantiser always pushes it back.</p></details>
+<details><summary>4. With V<sub>REF</sub> = 1 V, u = 0.5 V. What fraction of the bits is +1?</summary><p>The mean is 2d − 1 = 0.5, so d = 75 %.</p></details>
+<details><summary>5. Derive the noise transfer function of the first-order loop.</summary><p>x[n+1] = x[n] + u[n] − v[n] with x = v − e: v[n+1] − e[n+1] = u[n] − e[n]. So V = z<sup>−1</sup>U + (1 − z<sup>−1</sup>)E.</p></details>
+<details><summary>6. What SNR does doubling OSR gain in a third-order modulator?</summary><p>6 × 3 + 3 = 21 dB.</p></details>
+<details><summary>7. Is the total quantisation noise of a sigma-delta modulator lower than without the loop?</summary><p>No, higher. It is moved out of the band, and the filter removes it there.</p></details>
+<details><summary>8. Why is a 1-bit DAC always linear?</summary><p>It has only two levels, and two points define a straight line. Errors in them change only offset and gain.</p></details>
+<details><summary>9. Which op-amp in a second-order modulator deserves the most power?</summary><p>The first. Its noise and settling errors enter at the input; the second's are divided by the first integrator's gain.</p></details>
+<details><summary>10. What kT/C noise does C<sub>S</sub> = 4 pF give in the band at OSR 64?</summary><p>√(2 × 4.14 × 10<sup>−21</sup> / (4 × 10<sup>−12</sup> × 64)) = 5.7 µV rms.</p></details>
+<details><summary>11. Why must you filter before dropping samples?</summary><p>Dropping samples aliases. The large shaped noise at high frequencies would fold onto the signal.</p></details>
+<details><summary>12. Which sinc order suits a first-order modulator, and a second-order one?</summary><p>sinc² and sinc³: one more than the modulator's order.</p></details>
+<details><summary>13. How wide are the registers of a third-order CIC filter with R = 32?</summary><p>3 × 5 + 2 = 17 bits.</p></details>
+<details><summary>14. Would you use a sigma-delta ADC to read 16 sensors in turn through one multiplexer?</summary><p>Only if it can be slow: after each switch the filter must refill before its output is valid. A SAR converts each input at once.</p></details>
+</section>
+
+<section>
+          <div class="pager">
+            <a class="panel" href="a14-nyquist-data-converters.html"><small>← Previous</small>A14 · Nyquist data converters</a>
+            <a class="panel" href="../index.html#track-analog" style="text-align:right"><small>Next →</small>A16 · PLLs, high-speed I/O and RF (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">A15 · Oversampling converters · Lab verified with ngspice 42, Icarus Verilog and Python (12 checks).</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/plot.js"></script>
+  <script src="../assets/sims/a15/bitstream.js"></script>
+  <script src="../assets/sims/a15/spectrum.js"></script>
+  <script src="../assets/sims/a15/decimator.js"></script>
+</body>
+</html>

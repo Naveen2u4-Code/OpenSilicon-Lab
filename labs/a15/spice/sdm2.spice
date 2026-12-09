@@ -1,0 +1,41 @@
+* A15 lab, part 2: second-order sigma-delta modulator, switched capacitors, VREF = 1 V
+*   x1[n+1] = x1[n] + (u - v)/2,  x2[n+1] = x2[n] + (x1 - v)/2,  v = sign(x2)
+*   input: 0.5 V sine, 13 periods in 8192 clocks. The bits go to sdm2_bits.txt, one per microsecond
+.model SW SW(VT=0.9 VH=0.1 RON=1k ROFF=1e12)
+* ---- one stage: phi1 samples "in" on Cs, phi2 moves Cs(in - dac) onto Cf; op-amp gain 1000
+.subckt stage in dac p1 p2 out cs=1p cf=2p
+S1 in  l  p1 0 SW
+S2 r   0  p1 0 SW
+S3 dac l  p2 0 SW
+S4 r   n  p2 0 SW
+Cs l r {cs}
+Cf n out {cf} IC=0
+Cn n 0 10f IC=0
+E1 out 0 0 n 1000
+.ends
+* ---- 1-bit quantiser and DAC: tracks the integrator in phi1, holds its decision through phi2
+.subckt quant x p1 v
+S1 x h p1 0 SW
+Ch h 0 0.1p IC=0
+B1 b 0 V = v(h) >= 0 ? 1 : -1
+R1 b v 100
+C1 v 0 1p
+.ends
+* ---- two non-overlapping phases, fs = 1 MHz. At whole microseconds phi2 is on and v is stable
+V1 p1 0 PULSE(0 1.8 50n  2n 2n 400n 1u)
+V2 p2 0 PULSE(0 1.8 550n 2n 2n 480n 1u)
+Vu u 0 SIN(0 0.5 1586.9140625)
+X1 u  v p1 p2 x1 stage cs=1p cf=2p
+X2 x1 v p1 p2 x2 stage cs=1p cf=2p
+Xq x2 p1 v quant
+.control
+save v(v) v(x1) v(x2)
+tran 1u 8300u 0 40n uic
+meas tran x1max max v(x1)
+meas tran x2max max v(x2)
+echo RESULT d2_x1 $&x1max
+echo RESULT d2_x2 $&x2max
+linearize v(v)
+wrdata sdm2_bits.txt v(v)
+.endc
+.end
