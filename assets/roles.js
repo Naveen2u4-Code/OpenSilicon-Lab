@@ -44,16 +44,16 @@ window.ROLES = {
             ["Self-checking testbenches and waveform debug", "y", "Every lab from {D01} to {D07} uses a self-checking testbench, GTKWave and log checks"],
             ["Reference-model comparison", "y", "{D07}: the RISC-V core's register trace is compared with QEMU after every instruction"],
             ["Regressions and log analysis in Python", "y", "{D02}: Python regression runner and log parser"],
-            ["Verification plan, layered testbench, scoreboard", "n", "{D10}: generator, driver, monitor, scoreboard; layered testbench for the FIFO"],
-            ["SystemVerilog OOP, constrained-random, functional coverage", "n", "{D11}: classes, mailboxes, constraints, covergroups"],
-            ["SystemVerilog assertions (SVA)", "n", "{D11} (SVA), {D14} (formal proofs with SymbiYosys)"],
-            ["UVM: agents, sequences, factory, config_db, TLM", "n", "{D12}: UVM agent for UART (pyuvm, and SV-UVM on EDA Playground)"],
+            ["Verification plan, layered testbench, scoreboard", "y", "{D10}: generator, driver, monitor, scoreboard; layered testbench for the FIFO"],
+            ["SystemVerilog OOP, constrained-random, functional coverage", "y", "{D11}: classes, mailboxes, constraints, covergroups"],
+            ["SystemVerilog assertions (SVA)", "p", "{D11} (SVA), {D14} (formal proofs with SymbiYosys)"],
+            ["UVM: agents, sequences, factory, config_db, TLM", "y", "{D12}: UVM environment for a UART in pyuvm and SystemVerilog UVM (Verilator): agents, virtual sequences, factory overrides, bug matrix"],
             ["UVM RAL and protocol VIP (AXI, APB)", "n", "{D13}: register model, AXI4-Lite and APB agents, coverage closure"],
             ["Formal verification", "n", "{D14}: SymbiYosys proofs and cover properties on the FIFO"],
             ["Protocols: Ethernet, PCIe, USB", "n", "{D14}: Ethernet MAC frame CRC checker, PCIe TLP/DLLP, USB, CXL"],
             ["Gate-level simulation with SDF", "n", "{D15}: GLS in Icarus"],
             ["C for SoC tests", "p", "{D07} compiles C programs with riscv-gcc and runs them on the core; boot code in {D09}"],
-            ["Python verification with cocotb", "p", "{D02} introduces cocotb; cocotb environments in {F10}"]
+            ["Python verification with cocotb", "y", "{D02} introduces cocotb; {D10}: a layered cocotb testbench; {D12}: UVM in Python with pyuvm; cocotb environments in {F10}"]
           ]
         },
         {
