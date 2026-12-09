@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>8.11 Short-Channel Effects and Leakage</title>
+  <meta name="description" content="Short-channel effects and leakage in MOSFETs: threshold roll-off, DIBL, velocity saturation, subthreshold current, gate tunnelling, GIDL, punch-through and hot carriers. An interactive lesson.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1420;
+      --panel: #1a2132;
+      --panel-hover: #212a3f;
+      --border: #2a3448;
+      --text: #e6e9ef;
+      --muted: #9aa4b8;
+      --electron: #4fc3f7;
+      --hole: #ff8a65;
+      --energy: #ffd54f;
+      --success: #81c784;
+      --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+      --max: 960px;
+      --radius: 12px;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: var(--font); font-size: 16px; line-height: 1.65;
+      overflow-x: hidden; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    a { color: var(--electron); }
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+
+    /* Sticky mini-nav */
+    .toc {
+      position: sticky; top: 0; z-index: 10; background: rgba(15, 20, 32, .95);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(6px);
+    }
+    .toc ul { display: flex; gap: 4px; list-style: none; margin: 0 auto; padding: 8px 16px; max-width: var(--max); overflow-x: auto; scrollbar-width: none; }
+    .toc ul::-webkit-scrollbar { display: none; }
+    .toc a {
+      display: block; white-space: nowrap; text-decoration: none; color: var(--muted);
+      font-size: 0.85rem; font-weight: 500; padding: 6px 10px; border-radius: 999px;
+    }
+    .toc a:hover { color: var(--text); background: var(--panel); }
+    .toc a.active { color: var(--bg); background: var(--electron); }
+
+    main { flex: 1; padding: 24px 0 48px; }
+    .crumbs { font-size: 0.875rem; color: var(--muted); margin: 0 0 16px; }
+    .crumbs a { color: var(--muted); }
+    .crumbs a:hover { color: var(--electron); }
+    .eyebrow { font-family: var(--mono); font-size: 0.8rem; color: var(--electron); letter-spacing: .04em; margin: 0; }
+    h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); line-height: 1.2; margin: 4px 0 6px; }
+    .subtitle { color: var(--muted); margin: 0 0 8px; }
+    section { scroll-margin-top: 64px; padding-top: 28px; }
+    h2 { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.25; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .prose { font-size: 17px; line-height: 1.7; max-width: 70ch; }
+    .prose p, .prose ul, .prose ol { margin: 0 0 14px; }
+    .prose ul, .prose ol { padding-left: 22px; }
+    .prose li { margin: 4px 0; }
+    .prose strong { color: #fff; }
+    .prose p.eq { text-align: center; font-family: var(--mono); font-size: 16px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+    hr.sep { border: 0; border-top: 1px solid var(--border); margin: 40px 0 0; }
+    .rm-note { font-size: 0.78rem; color: var(--muted); margin: 0 0 8px; }
+
+    /* Buttons & controls */
+    .btn {
+      font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--text);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 12px; cursor: pointer; min-height: 38px;
+    }
+    .btn:hover:not(:disabled) { background: var(--panel-hover); border-color: var(--electron); }
+    .btn:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--electron); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255,213,79,.14); border-color: var(--energy); color: var(--energy); }
+    .seg { display: inline-flex; gap: 0; flex-wrap: nowrap; }
+    .seg .btn { border-radius: 0; padding: 7px 10px; }
+    .seg .btn:first-child { border-radius: 8px 0 0 8px; }
+    .seg .btn:last-child { border-radius: 0 8px 8px 0; }
+    .seg .btn + .btn { margin-left: -1px; }
+    .glabel { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+
+    figure.anim {
+      margin: 18px 0 0; background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; min-width: 0;
+    }
+    .ctrls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+    .slider { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+    .slider label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--muted); }
+    .slider output { font-family: var(--mono); color: var(--energy); white-space: nowrap; }
+    .slider[hidden] { display: none; }
+    input[type="range"] { width: 100%; accent-color: var(--energy); margin: 4px 0 0; }
+    canvas { display: block; width: 100%; border-radius: 8px; background: #141b2b; }
+    canvas.drag { cursor: crosshair; touch-action: none; }
+    .narrow { max-width: 760px; margin-left: auto; margin-right: auto; }
+    .inset { margin-top: 10px; }
+
+    .counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px auto 0; }
+    .ctr {
+      flex: 1 1 100px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.78rem; color: var(--muted); min-width: 0;
+    }
+    .ctr b { display: block; font-family: var(--mono); font-size: 1.02rem; font-weight: 500; white-space: nowrap; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+    .ctr.v b { color: var(--energy); } .ctr.q b { color: var(--hole); } .ctr.cur b { color: var(--success); }
+    .ctr.gm b { color: #4fc3f7; } .ctr.rd b { color: #ffb74d; } .ctr.mu b { color: #81c784; }
+    .ctr.rd.ohm b { color: #4fc3f7; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px auto 0; }
+    .bdg { font-size: 0.82rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 1.5px solid; white-space: normal; }
+    .bdg.r-ohm { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+
+    .keypoints {
+      margin-top: 16px; padding: 14px 16px; border-radius: var(--radius);
+      background: rgba(129,199,132,.07); border: 1px solid rgba(129,199,132,.35);
+    }
+    .keypoints h3 { color: var(--success); font-size: 0.95rem; text-transform: uppercase; letter-spacing: .05em; }
+    .keypoints ul { margin: 0; padding-left: 20px; }
+    .keypoints li { margin: 4px 0; }
+
+    .formulas { margin: 14px 0 0; background: #141b2b; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .formulas h3 { color: var(--energy); font-size: .9rem; text-transform: uppercase; letter-spacing: .05em; }
+    .formulas ul { margin: 0; padding-left: 20px; font-family: var(--mono); font-size: .9rem; }
+    .formulas li { margin: 4px 0; overflow-wrap: anywhere; }
+
+    .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+    .pager a {
+      display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; text-decoration: none; color: var(--text); min-width: 0;
+    }
+    .pager a:hover { border-color: var(--electron); }
+    .pager small { display: block; color: var(--muted); font-size: 0.75rem; }
+    .pager .next { text-align: right; }
+    .site-foot { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; text-align: center; padding: 18px 16px; }
+
+    /* Justified paragraphs on desktop; phones stay left-aligned to avoid wide word gaps. */
+    @media (min-width: 768px) {
+      .prose p, .prose li, .keypoints li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+      .prose p.eq { text-align: center; }
+    }
+    /* Topic 8.11 */
+    .bdg.r-cut { color: #d0d0d0; border-color: #9aa4b8; background: rgba(66,66,66,.4); }
+    .bdg.r-tri { color: #4fc3f7; border-color: #4fc3f7; background: rgba(2,119,189,.2); }
+    .bdg.r-sat { color: #66bb6a; border-color: #66bb6a; background: rgba(27,94,32,.35); }
+    .pair { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
+    .pair > div { min-width: 0; }
+    .ptitle { margin: 0 0 6px; font-size: .85rem; font-weight: 700; color: var(--muted); text-align: center; }
+    .rnote { font-size: .8rem; color: var(--muted); margin: 8px 0 0; }
+    .ctr.wb b { white-space: normal; }
+    .use { font-size: .88rem; color: var(--muted); }
+    ul.checks { list-style: none; margin: 10px 0 0; padding: 0; font-size: .92rem; }
+    ul.checks li { position: relative; padding: 3px 0 3px 26px; }
+    ul.checks li::before { position: absolute; left: 4px; top: 3px; font-weight: 700; }
+    ul.checks li.ok::before { content: "✓"; color: #81c784; }
+    ul.checks li.no::before { content: "✗"; color: #ef9a9a; }
+    ul.checks b, ol.steps b { color: #fff; }
+    ol.steps { margin: 12px auto 0; padding-left: 24px; font-size: .92rem; max-width: 760px; }
+    ol.steps li { margin: 4px 0; }
+    ol.steps li.res { list-style: none; margin-left: -24px; margin-top: 8px; padding: 6px 10px; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; }
+    .okc { color: #81c784; font-weight: 700; } .bad { color: #ef9a9a; font-weight: 700; }
+    .tblwrap { margin: 14px 0 0; overflow-x: auto; }
+    table.cmp { width: 100%; border-collapse: collapse; background: #141b2b; border: 1px solid var(--border); border-radius: 8px; font-size: .9rem; }
+    table.cmp th, table.cmp td { padding: 8px 10px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+    table.cmp thead th { border-top: 0; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    table.cmp th[scope="row"] { color: var(--text); font-weight: 600; white-space: nowrap; }
+    @media (max-width: 520px) { table.cmp { font-size: .8rem; } table.cmp th, table.cmp td { padding: 6px 6px; } }
+    .prose sup, .formulas sup { line-height: 0; }
+    .rnote b { color: #fff; }
+    #n0 { min-height: 3.2em; font-size: .92rem; }
+  </style>
+</head>
+<body>
+
+  <nav class="toc" aria-label="Sections">
+    <ul>
+      <li><a href="#s0">V<sub>T</sub> roll-off</a></li>
+      <li><a href="#s1">DIBL</a></li>
+      <li><a href="#s2">Velocity saturation</a></li>
+      <li><a href="#s3">Subthreshold leakage</a></li>
+      <li><a href="#s4">Other leakage</a></li>
+      <li><a href="#s5">Summary</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <div class="wrap">
+      <header>
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="../../index.html">Home</a> / <a href="../index.html">Unit 8</a> / 8.11
+        </nav>
+        <p class="eyebrow">TOPIC 8.11</p>
+        <h1>Short-Channel Effects and Leakage</h1>
+        <p class="subtitle">What goes wrong when the drain comes too close to the source: a threshold that moves, a current that stops following the square law, and a switch that never fully turns off</p>
+        <p class="rm-note" id="rmNote" hidden>Your device asks for reduced motion, so every animation starts paused. Press Play on any animation to run it. Sliders still update the picture.</p>
+      </header>
+
+      <!-- ================= SECTION 0 ================= -->
+      <section id="s0" aria-labelledby="h0">
+        <h2 id="h0">Threshold roll-off: the gate loses some control</h2>
+        <div class="prose">
+          <p>So far the channel has been long, and the gate alone controlled the silicon under it. But the source and drain junctions have depletion regions of their own, and these reach sideways under the gate. In a long transistor they cover a tiny part of the channel. In a <strong>SHORT-CHANNEL</strong> transistor they cover most of it.</p>
+          <p>The ions they cover are balanced by charge in the source and drain, so the gate has <strong>less depletion charge to support</strong>. This is called <strong>charge sharing</strong>. From 8.8, less depletion charge means a lower threshold: as L shrinks, V<sub>T</sub> falls. This is <strong>V<sub>T</sub> ROLL-OFF</strong>.</p>
+          <p>The effect grows roughly as e<sup>−L/2ℓ</sup>. The <strong>scale length</strong> ℓ says how far the drain's influence reaches. It depends on the oxide thickness and the depletion depth W<sub>d</sub>:</p>
+          <p class="eq">ℓ ≈ √( (ε<sub>s</sub>/ε<sub>ox</sub>) t<sub>ox</sub> W<sub>d</sub> )</p>
+          <p>A thinner oxide or a shallower depletion region gives a smaller ℓ, so the gate keeps control down to a shorter L. The transistor should be at least about 5ℓ long. The example here has a 0.45 V long-channel threshold and, with t<sub>ox</sub> = 2 nm, ℓ = 17 nm.</p>
+        </div>
+        <figure class="anim" id="anim0">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a0l"><span>Channel length L (Play sweeps it)</span><output id="a0lo" for="a0l"></output></label>
+              <input type="range" id="a0l" min="40" max="300" step="1" value="300">
+            </div>
+            <div class="slider">
+              <label for="a0t"><span>Oxide thickness t<sub>ox</sub></span><output id="a0to" for="a0t"></output></label>
+              <input type="range" id="a0t" min="1" max="4" step="0.1" value="2">
+            </div>
+          </div>
+          <div class="pair">
+            <div><p class="ptitle">Who supports the ions</p><canvas id="cv0" style="aspect-ratio:600/380" role="img" aria-label="MOSFET cross-section that shortens as L falls. Ions near source and drain belong to those junctions; the rest, in the middle, belong to the gate."></canvas></div>
+            <div><p class="ptitle">V<sub>T</sub> against L</p><canvas id="cv0b" style="aspect-ratio:600/380" role="img" aria-label="Threshold voltage against channel length from 40 to 300 nanometres, for low and high drain voltage. Both fall at short length, the high drain voltage curve more."></canvas></div>
+          </div>
+          <div class="counters">
+            <div class="ctr gm">scale length ℓ<b id="c0s"></b></div>
+            <div class="ctr">L/ℓ<b id="c0r"></b></div>
+            <div class="ctr v">V<sub>T</sub> at V<sub>DS</sub> = 0.05 V<b id="c0v"></b></div>
+            <div class="ctr q">V<sub>T</sub> at V<sub>DS</sub> = 1 V<b id="c0w"></b></div>
+          </div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: threshold roll-off">
+          <h3>Key points</h3>
+          <ul>
+            <li>Source and drain support part of the channel's depletion charge, so V<sub>T</sub> falls as L shrinks.</li>
+            <li>The fall is exponential: gentle at first, then very steep.</li>
+            <li>Small variations in L then cause large variations in V<sub>T</sub> from one transistor to the next.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 1 ================= -->
+      <section id="s1" aria-labelledby="h1">
+        <h2 id="h1">Drain-induced barrier lowering (DIBL)</h2>
+        <div class="prose">
+          <p>An NMOS is off because an <strong>energy barrier</strong> in the channel keeps the source's electrons from crossing to the drain. The gate is supposed to set its height. In a long channel, the drain voltage pulls down only the drain end, and the top of the barrier stays where it was.</p>
+          <p>In a short channel the drain's field reaches the top of the barrier and pulls it down too. This is <strong>DRAIN-INDUCED BARRIER LOWERING</strong>. More electrons get over, exactly as if V<sub>T</sub> had been reduced. It is measured in millivolts of V<sub>T</sub> per volt of V<sub>DS</sub>:</p>
+          <p class="eq">DIBL = [V<sub>T</sub>(low V<sub>DS</sub>) − V<sub>T</sub>(high V<sub>DS</sub>)] / ΔV<sub>DS</sub></p>
+          <p><strong>Worked example.</strong> At L = 80 nm, V<sub>T</sub> = 0.325 V at V<sub>DS</sub> = 0.05 V, and 0.238 V at V<sub>DS</sub> = 1 V:</p>
+          <p class="eq">DIBL = (0.325 − 0.238) / 0.95 = 0.092 V/V ≈ 92 mV/V</p>
+          <p>Under 100 mV/V is usually acceptable. In the extreme, the source and drain depletion regions meet below the surface, and current flows there out of the gate's control: <strong>PUNCH-THROUGH</strong>.</p>
+        </div>
+        <figure class="anim" id="anim1">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a1d"><span>Drain voltage V<sub>DS</sub> (Play sweeps it)</span><output id="a1do" for="a1d"></output></label>
+              <input type="range" id="a1d" min="0" max="1" step="0.01" value="0">
+            </div>
+            <div class="slider">
+              <label for="a1l"><span>Channel length L</span><output id="a1lo" for="a1l"></output></label>
+              <input type="range" id="a1l" min="40" max="300" step="5" value="80">
+            </div>
+          </div>
+          <canvas id="cv1" class="narrow" style="aspect-ratio:600/390" role="img" aria-label="Electron energy along the channel from source to drain with the gate at 0 volts. As the drain voltage rises the drain side drops, and in a short channel the top of the barrier drops too. A dashed curve shows the barrier at zero drain voltage."></canvas>
+          <div class="counters narrow">
+            <div class="ctr v">barrier height<b id="c1b"></b></div>
+            <div class="ctr q">lowered by V<sub>DS</sub><b id="c1d"></b></div>
+            <div class="ctr gm">V<sub>T</sub><b id="c1t"></b></div>
+            <div class="ctr cur">off current, against V<sub>DS</sub> = 0.05 V<b id="c1i"></b></div>
+          </div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: DIBL">
+          <h3>Key points</h3>
+          <ul>
+            <li>In a short channel the drain helps to lower the source barrier, so V<sub>T</sub> falls as V<sub>DS</sub> rises.</li>
+            <li>DIBL increases the off current and makes the saturation lines slope upwards.</li>
+            <li>In a long channel the top of the barrier does not move.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 2 ================= -->
+      <section id="s2" aria-labelledby="h2">
+        <h2 id="h2">Velocity saturation: the end of the square law</h2>
+        <div class="prose">
+          <p>The equations of 8.7 assume that electrons drift at v = μE, however strong the field. In reality they collide more often as they speed up, and reach a limit, v<sub>sat</sub> ≈ 10<sup>7</sup> cm/s in silicon. One volt across 2 µm is far below that limit; one volt across 80 nm is well beyond it. The <strong>critical field</strong> that divides the two cases is</p>
+          <p class="eq">E<sub>c</sub> = 2v<sub>sat</sub>/μ<sub>n</sub> = 5 V/µm&emsp;(for μ<sub>n</sub> = 400 cm²/V·s)</p>
+          <p>The current saturates when the electrons reach v<sub>sat</sub>, <em>before</em> pinch-off. Both V<sub>DS(sat)</sub> and the current shrink by the same factor:</p>
+          <p class="eq">V<sub>DS(sat)</sub> = V<sub>OV</sub>·E<sub>c</sub>L/(V<sub>OV</sub> + E<sub>c</sub>L)&emsp;I<sub>D(sat)</sub> = K<sub>n</sub>V<sub>OV</sub>²·E<sub>c</sub>L/(V<sub>OV</sub> + E<sub>c</sub>L)</p>
+          <p><strong>Worked example.</strong> L = 80 nm, W = 1 µm, t<sub>ox</sub> = 2 nm, V<sub>OV</sub> = 0.6 V. E<sub>c</sub>L = 5 × 0.08 = 0.4 V, so the factor is 0.4/(0.6 + 0.4) = <strong>0.4</strong>. The current falls from 1.55 mA (square law) to <strong>0.62 mA</strong>, and V<sub>DS(sat)</sub> from 0.6 V to 0.24 V.</p>
+          <p>If E<sub>c</sub>L is much smaller than V<sub>OV</sub>, then I<sub>D</sub> ≈ WC<sub>ox</sub>v<sub>sat</sub>V<sub>OV</sub>: <strong>linear</strong> in V<sub>OV</sub>, not squared, and L no longer matters. This is why f<sub>T</sub> grows only as 1/L in short channels (8.9). On the graph, look for evenly spaced curves.</p>
+        </div>
+        <figure class="anim" id="anim2">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+            <div class="slider">
+              <label for="a2l"><span>Channel length L (Play sweeps it)</span><output id="a2lo" for="a2l"></output></label>
+              <input type="range" id="a2l" min="-1.4" max="0.31" step="0.005" value="-1.097">
+            </div>
+          </div>
+          <canvas id="cv2" class="narrow" style="aspect-ratio:600/390" role="img" aria-label="Drain current against drain voltage for overdrives of 0.2, 0.4 and 0.6 volts. Solid curves include velocity saturation; dashed curves are the square law. They agree for long channels and differ strongly for short ones."></canvas>
+          <div class="counters narrow">
+            <div class="ctr gm">E<sub>c</sub>L<b id="c2e"></b></div>
+            <div class="ctr v">V<sub>DS(sat)</sub> at V<sub>OV</sub> = 0.6 V<b id="c2v"></b></div>
+            <div class="ctr cur">I<sub>D(sat)</sub> at V<sub>OV</sub> = 0.6 V<b id="c2i"></b></div>
+            <div class="ctr q">fraction of square law<b id="c2f"></b></div>
+          </div>
+          <p class="rnote">W = 1 µm. The current axis rescales with L. V<sub>T</sub> is held constant and DIBL is left out, so only velocity saturation is shown.</p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: velocity saturation">
+          <h3>Key points</h3>
+          <ul>
+            <li>Electron speed is limited to about 10<sup>7</sup> cm/s.</li>
+            <li>Short channels saturate at a smaller V<sub>DS</sub> and give less current than the square law predicts.</li>
+            <li>In the limit, I<sub>D</sub> is proportional to V<sub>OV</sub> and independent of L.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 3 ================= -->
+      <section id="s3" aria-labelledby="h3s">
+        <h2 id="h3s">Subthreshold leakage</h2>
+        <div class="prose">
+          <p>Below V<sub>T</sub> a few electrons still have enough thermal energy to climb the barrier. The current falls tenfold for every S volts of gate voltage, where S is the subthreshold swing of 8.7:</p>
+          <p class="eq">S = n(kT/q) ln 10&emsp;I<sub>off</sub> ≈ I<sub>0</sub> × 10<sup>−V<sub>T</sub>/S</sup></p>
+          <p>S cannot be less than 60 mV per decade at room temperature, however good the transistor. With n = 1.4 it is 83 mV. I<sub>0</sub> is the current when this line reaches V<sub>T</sub>, taken as 1 µA.</p>
+          <p><strong>Worked example.</strong> V<sub>T</sub> = 0.24 V (our 80 nm transistor at V<sub>DS</sub> = 1 V), 27 °C:</p>
+          <p class="eq">I<sub>off</sub> = 1 µA × 10<sup>−0.24/0.0833</sup> = 1.3 nA</p>
+          <p>That looks harmless, but a chip with <strong>a billion</strong> of these transistors off leaks 1.3 A, or 1.3 W from a 1 V supply, while doing nothing. Two things make it worse:</p>
+          <ul>
+            <li><strong>A lower V<sub>T</sub>.</strong> Every 83 mV less gives 10 times the leakage. Yet a low V<sub>T</sub> is needed for speed at a low supply voltage. This trade-off is central to chip design.</li>
+            <li><strong>Heat.</strong> At 85 °C, V<sub>T</sub> is lower and S is larger. The leakage is about 11 times the 27 °C value.</li>
+          </ul>
+        </div>
+        <figure class="anim" id="anim3">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls">
+            <div class="slider">
+              <label for="a3v"><span>V<sub>T</sub> at 27 °C (Play sweeps it)</span><output id="a3vo" for="a3v"></output></label>
+              <input type="range" id="a3v" min="0.1" max="0.5" step="0.005" value="0.24">
+            </div>
+            <div class="slider">
+              <label for="a3t"><span>Temperature</span><output id="a3to" for="a3t"></output></label>
+              <input type="range" id="a3t" min="-40" max="125" step="1" value="27">
+            </div>
+          </div>
+          <canvas id="cv3" class="narrow" style="aspect-ratio:600/390" role="img" aria-label="Drain current on a logarithmic scale against gate voltage from 0 to 1 volt. A straight line below threshold meets the axis at the off current. A dashed curve shows the worked example."></canvas>
+          <div class="counters narrow">
+            <div class="ctr gm">S per decade<b id="c3s"></b></div>
+            <div class="ctr q">I<sub>off</sub> per transistor<b id="c3i"></b></div>
+            <div class="ctr v">10⁹ transistors at 1 V<b id="c3p"></b></div>
+            <div class="ctr cur">I<sub>on</sub>/I<sub>off</sub><b id="c3r"></b></div>
+          </div>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: subthreshold leakage">
+          <h3>Key points</h3>
+          <ul>
+            <li>I<sub>off</sub> grows tenfold for each S volts that V<sub>T</sub> is lowered.</li>
+            <li>S has a floor of 60 mV/decade at room temperature.</li>
+            <li>Roll-off and DIBL both lower V<sub>T</sub>, so short channels leak more.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 4 ================= -->
+      <section id="s4" aria-labelledby="h4">
+        <h2 id="h4">Other leakage paths, and hot carriers</h2>
+        <div class="prose">
+          <p>An off transistor has several leakage paths. Subthreshold current is usually the largest. The others are shown below, and <strong>GATE TUNNELLING</strong> was the one that forced a change of material. Electrons can tunnel through a very thin oxide, and the current grows about <strong>tenfold for every 0.2 nm</strong> removed. Below about 1.2 nm of SiO<sub>2</sub> it became intolerable. Since 2007, leading chips have used a <strong>high-k</strong> dielectric (hafnium oxide, with about five times the permittivity). It gives the same C<sub>ox</sub> with a thicker layer.</p>
+          <p>The strong field near the drain also does slow damage while the transistor is on. Some electrons gain so much energy that they enter the oxide and stay there: <strong>HOT CARRIERS</strong>. Over years the trapped charge shifts V<sub>T</sub> and the chip slows down. A <strong>lightly doped drain (LDD)</strong> spreads the voltage over a longer distance and weakens the field.</p>
+        </div>
+        <figure class="anim" id="anim4">
+          <div class="ctrls">
+            <button class="btn" type="button" data-act="play">Pause</button>
+            <button class="btn" type="button" data-act="reset">Reset</button>
+          </div>
+          <div class="ctrls" role="group" aria-label="Choose a leakage path">
+            <button class="btn" type="button" data-lk="0">Subthreshold</button>
+            <button class="btn" type="button" data-lk="1">Gate</button>
+            <button class="btn" type="button" data-lk="2">Junction</button>
+            <button class="btn" type="button" data-lk="3">GIDL</button>
+            <button class="btn" type="button" data-lk="4">Punch-through</button>
+          </div>
+          <canvas id="cv4" style="aspect-ratio:700/370" role="img" aria-label="Cross-section of an off transistor with gate, source and body at 0 volts and drain at VDD. Moving electrons show the selected leakage path."></canvas>
+          <p class="rnote" id="n4"></p>
+        </figure>
+        <aside class="keypoints" aria-label="Key points: other leakage">
+          <h3>Key points</h3>
+          <ul>
+            <li>Off-state leakage: subthreshold, gate tunnelling, junction, GIDL and punch-through.</li>
+            <li>High-k dielectrics cut gate tunnelling without reducing C<sub>ox</sub>.</li>
+            <li>Hot carriers age the transistor; an LDD reduces the field that creates them.</li>
+          </ul>
+        </aside>
+      </section>
+      <hr class="sep">
+
+      <!-- ================= SECTION 5 ================= -->
+      <section id="s5" aria-labelledby="h5">
+        <h2 id="h5">Summary</h2>
+        <div class="tblwrap">
+          <table class="cmp">
+            <thead><tr><th scope="col">Effect</th><th scope="col">What you see</th><th scope="col">Remedy</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">V<sub>T</sub> roll-off</th><td>V<sub>T</sub> falls as L shrinks</td><td>Thinner oxide, shallow junctions, extra doping beside source and drain (halo)</td></tr>
+              <tr><th scope="row">DIBL</th><td>V<sub>T</sub> falls as V<sub>DS</sub> rises</td><td>As above; a gate on three sides (FinFET, 9.8)</td></tr>
+              <tr><th scope="row">Velocity saturation</th><td>I<sub>D</sub> ∝ V<sub>OV</sub>, early saturation</td><td>Strained silicon (raises mobility)</td></tr>
+              <tr><th scope="row">Subthreshold</th><td>I<sub>off</sub> × 10 per S volts of V<sub>T</sub></td><td>High-V<sub>T</sub> transistors off the critical path; cut the supply to idle blocks</td></tr>
+              <tr><th scope="row">Gate tunnelling</th><td>Gate current at DC</td><td>High-k dielectric</td></tr>
+              <tr><th scope="row">Hot carriers</th><td>V<sub>T</sub> drifts over years</td><td>LDD, lower V<sub>DD</sub></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="formulas">
+          <h3>Key formulas</h3>
+          <ul>
+            <li>ℓ ≈ √((ε<sub>s</sub>/ε<sub>ox</sub>) t<sub>ox</sub>W<sub>d</sub>)&emsp;want L ≥ about 5ℓ</li>
+            <li>DIBL = ΔV<sub>T</sub>/ΔV<sub>DS</sub> (mV/V)</li>
+            <li>E<sub>c</sub> = 2v<sub>sat</sub>/μ<sub>n</sub></li>
+            <li>I<sub>D(sat)</sub> = K<sub>n</sub>V<sub>OV</sub>²·E<sub>c</sub>L/(V<sub>OV</sub> + E<sub>c</sub>L) → WC<sub>ox</sub>v<sub>sat</sub>V<sub>OV</sub></li>
+            <li>S = n(kT/q) ln 10&emsp;I<sub>off</sub> ≈ I<sub>0</sub> × 10<sup>−V<sub>T</sub>/S</sup></li>
+          </ul>
+        </div>
+        <aside class="keypoints" aria-label="Key points: summary">
+          <h3>Key points</h3>
+          <ul>
+            <li>Short-channel effects appear when the drain competes with the gate for control of the channel.</li>
+            <li>Leakage limits how far V<sub>T</sub>, and with it V<sub>DD</sub>, can be reduced.</li>
+            <li>8.12 shows how these limits shaped scaling and Moore's law.</li>
+          </ul>
+        </aside>
+      </section>
+
+      <nav class="pager" aria-label="Topic navigation">
+        <a href="../8-10-mosfet-switch/index.html"><small>← Previous</small>8.10 MOSFET as a switch</a>
+        <a class="next" href="../index.html"><small>Back to →</small>Unit 8 topics</a>
+      </nav>
+    </div>
+  </main>
+
+  <footer class="site-foot">© 2026 Naveen Bokka</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  const C = {
+    text: '#e6e9ef', muted: '#9aa4b8', v: '#ffd54f', cur: '#81c784', wire: '#cfd8dc', tan: '#ce93d8', q: '#ff8a65',
+    grid: 'rgba(255,255,255,.07)'
+  };
+  const FONT = 'Inter, system-ui, sans-serif';
+  const MONO = '"JetBrains Mono", Consolas, monospace';
+  const RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI * 2;
+  const $ = id => document.getElementById(id);
+  if (RM) $('rmNote').hidden = false;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+
+  const fV = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d == null ? 2 : d) + ' V';
+  const fN = (v, d) => (v < -1e-9 ? '−' : '') + Math.abs(v).toFixed(d || 0);
+  const fmA = i => (i * 1e3).toFixed(2) + ' mA';
+  const fmS = g => (g * 1e3).toFixed(2) + ' mS';
+  const fR = r => !isFinite(r) || r > 1e9 ? '∞' : r >= 1e6 ? (r / 1e6).toFixed(2) + ' MΩ' : r >= 1e3 ? (r / 1e3).toFixed(r >= 1e5 ? 0 : 1) + ' kΩ' : r.toFixed(0) + ' Ω';
+  const fMu = m => !isFinite(m) || m > 1e6 ? '∞' : m >= 100 ? m.toFixed(0) : m.toFixed(1);
+
+  /* ---------- Canvas helpers ---------- */
+  let FS = 1;
+  function Cv(id, W, H, cap) { this.el = $(id); this.W = W; this.H = H; this.cap = cap || 2; this.ctx = this.el.getContext('2d'); }
+  Cv.prototype.begin = function () {
+    const w = this.el.clientWidth; if (!w) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(w * dpr), ph = Math.round(w * dpr * this.H / this.W);
+    if (this.el.width !== pw || this.el.height !== ph) { this.el.width = pw; this.el.height = ph; }
+    const c = this.ctx, s = pw / this.W;
+    FS = Math.min(this.cap, Math.max(1, 1.15 * this.W / w));
+    c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, this.W, this.H);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.globalAlpha = 1; c.setLineDash([]); c.lineCap = 'butt'; c.shadowBlur = 0;
+    return c;
+  };
+  // Watermark: drawn inside the canvas, bottom-right, 13 px on screen at any size.
+  Cv.prototype.wm = function (c) {
+    const k = this.W / this.el.clientWidth, s = 13 * k;
+    c.save(); c.setTransform(this.el.width / this.W, 0, 0, this.el.width / this.W, 0, 0);
+    c.globalAlpha = 1; c.shadowBlur = 0; c.font = '500 ' + s.toFixed(1) + 'px ' + FONT; c.fillStyle = 'rgba(255,255,255,.35)';
+    c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('© Naveen Bokka', this.W - 6 * k, this.H - 4 * k); c.restore();
+  };
+  Cv.prototype.pt = function (e) {
+    const r = this.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * this.W / r.width, y: (e.clientY - r.top) * this.H / r.height };
+  };
+  function circ(c, x, y, r, fill, stroke, lw) {
+    c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU);
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.5; c.stroke(); }
+  }
+  function txt(c, s, x, y, col, size, weight, align, font) {
+    c.font = (weight || 600) + ' ' + ((size || 12) * FS).toFixed(1) + 'px ' + (font || FONT);
+    c.fillStyle = col || C.text; c.textAlign = align || 'left'; c.fillText(s, x, y);
+  }
+  // Label made of [main, subscript] parts, e.g. [['g','m'],[' = 2.5 mS','']]
+  function subs(c, parts, x, y, col, size, align) {
+    const z = (size || 13) * FS, zs = z * 0.72;
+    let w = 0;
+    const ws = parts.map(p => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; const a = c.measureText(p[0]).width;
+      c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; const b = p[1] ? c.measureText(p[1]).width : 0;
+      w += a + b; return [a, b];
+    });
+    let x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+    c.fillStyle = col; c.textAlign = 'left';
+    parts.forEach((p, k) => {
+      c.font = '700 ' + z.toFixed(1) + 'px ' + FONT; c.fillText(p[0], x0, y); x0 += ws[k][0];
+      if (p[1]) { c.font = '700 ' + zs.toFixed(1) + 'px ' + FONT; c.fillText(p[1], x0, y + z * 0.3); x0 += ws[k][1]; }
+    });
+    return w;
+  }
+  function line(c, x0, y0, x1, y1, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  }
+  function pline(c, pts, col, lw, dash) {
+    if (pts.length < 2) return;
+    c.strokeStyle = col; c.lineWidth = lw || 1.5; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.setLineDash([]);
+  }
+  function gline(c, pts, col, lw) { c.save(); c.shadowColor = col; c.shadowBlur = 5; pline(c, pts, col, lw || 2.6); c.restore(); }
+  function arrow(c, x0, y0, x1, y1, col, lw, head) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy); if (L < 2) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(head || 10, L * 0.8), hw = Math.max(hs * 0.55, lw * 0.9);
+    line(c, x0, y0, x1 - ux * hs * 0.9, y1 - uy * hs * 0.9, col, lw || 3);
+    c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1);
+    c.lineTo(x1 - ux * hs - uy * hw, y1 - uy * hs + ux * hw);
+    c.lineTo(x1 - ux * hs + uy * hw, y1 - uy * hs - ux * hw); c.closePath(); c.fill();
+  }
+  function poly(c, pts, fill, stroke, lw) {
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath();
+    if (fill) { c.fillStyle = fill; c.fill(); }
+    if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || 1.2; c.stroke(); }
+  }
+  function qDot(c, x, y, r) {
+    c.save(); c.shadowColor = C.q; c.shadowBlur = 16; circ(c, x, y, r || 7, C.q); c.restore();
+    circ(c, x, y, r || 7, null, '#fff', 1.6);
+  }
+  function segSel(root, attr, val) {
+    root.querySelectorAll('[data-' + attr + ']').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+  }
+  function onDrag(cv, f, start) {
+    let d = false;
+    cv.el.addEventListener('pointerdown', e => { d = true; cv.el.setPointerCapture(e.pointerId); if (start) start(); f(cv.pt(e)); e.preventDefault(); });
+    cv.el.addEventListener('pointermove', e => { if (d) f(cv.pt(e)); });
+    ['pointerup', 'pointercancel'].forEach(tp => cv.el.addEventListener(tp, () => { d = false; }));
+  }
+
+  /* ---------- plotting helpers ---------- */
+  function mkP(l, r, t, b, x0, x1, y0, y1) { const P = { l: l, r: r, t: t, b: b, x0: x0, x1: x1, y0: y0, y1: y1 }; P.X = v => l + (v - x0) / (x1 - x0) * (r - l); P.Y = v => b - (v - y0) / (y1 - y0) * (b - t); P.ix = x => x0 + (x - l) / (r - l) * (x1 - x0); P.iy = y => y0 + (b - y) / (b - t) * (y1 - y0); return P; }
+  // Axes, grid and tick labels; yl is drawn above the y axis, xl under the x axis.
+  function frame(c, P, xs, ys, xf, yf, xl, yl) {
+    xs.forEach(v => { line(c, P.X(v), P.t, P.X(v), P.b, C.grid, 1); if (xf) txt(c, xf(v), P.X(v), P.b + 7 + 6 * FS, C.muted, 10, 500, 'center'); });
+    ys.forEach(v => { line(c, P.l, P.Y(v), P.r, P.Y(v), C.grid, 1); if (yf) txt(c, yf(v), P.l - 7, P.Y(v), C.muted, 10, 500, 'right'); });
+    line(c, P.l, P.b, P.r, P.b, C.muted, 1.5); line(c, P.l, P.t, P.l, P.b, C.muted, 1.5);
+    if (xl) subs(c, xl, (P.l + P.r) / 2, P.b + 16 + 14 * FS, C.muted, 12, 'center');
+    if (yl) subs(c, yl, P.l - 6, P.t - 4 - 8 * FS, C.muted, 12, 'left');
+  }
+  const clip = (c, P) => { c.save(); c.beginPath(); c.rect(P.l, P.t, P.r - P.l, P.b - P.t); c.clip(); };
+  const ticks = (a, b, st) => { const o = []; for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  const XG = [['V', 'GS'], [' (V)', '']], XD = [['V', 'DS'], [' (V)', '']], YI = [['I', 'D'], [' (mA)', '']];
+  const mAf = d => v => (v * 1e3).toFixed(d || 0);
+  // Right-angle slope triangle: hypotenuse A→B on a straight line, legs horizontal (yellow) and vertical (green)
+  function slopeTri(c, A, B, hcol, vcol) {
+    const Rc = [B[0], A[1]];
+    poly(c, [A, Rc, B], 'rgba(206,147,216,.13)');
+    line(c, A[0], A[1], Rc[0], Rc[1], hcol, 2.4); line(c, Rc[0], Rc[1], B[0], B[1], vcol, 2.4);
+    const s = 7 * Math.sign(B[0] - A[0] || 1), u = 7 * Math.sign(B[1] - A[1] || -1);
+    pline(c, [[Rc[0] - s, Rc[1]], [Rc[0] - s, Rc[1] + u], [Rc[0], Rc[1] + u]], 'rgba(255,255,255,.5)', 1);
+    return Rc;
+  }
+
+  /* ---------- Animation framework: own Play/Pause/Reset, runs only while visible ---------- */
+  const anims = [];
+  function Anim(rootId, o) {
+    this.root = $(rootId); this.o = o; this.playing = !RM; this.visible = true; this.dirty = true;
+    this.pb = this.root.querySelector('[data-act="play"]');
+    this.pb.addEventListener('click', () => this.setPlaying(!this.playing));
+    this.root.querySelector('[data-act="reset"]').addEventListener('click', () => { o.reset(); this.setPlaying(!RM); });
+    o.reset(); this.sync(); anims.push(this);
+    if ('IntersectionObserver' in window) {
+      this.visible = false;
+      new IntersectionObserver(es => es.forEach(e => { this.visible = e.isIntersecting; if (this.visible) this.dirty = true; }))
+        .observe(this.root);
+    }
+  }
+  Anim.prototype.setPlaying = function (p) { this.playing = p; this.sync(); this.dirty = true; };
+  Anim.prototype.sync = function () { this.pb.textContent = this.playing ? 'Pause' : 'Play'; };
+
+  const NC = '#2e4a7d', PC = '#7d3a3a', DEP = '#3a3f4f', OX = '#b0bec5', GATE = '#78909c', CH = '#26c6da', EL = '#4fc3f7', HO = '#ff8a65', MET = '#90a4ae';
+  const VPAL = { 2: '#f06292', 3: '#4db6ac', 4: '#9fa8da', 5: '#ffb74d' };
+  function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+  let HATCH = null;
+  function hatch(c) {
+    if (!HATCH) { const p = document.createElement('canvas'); p.width = 10; p.height = 10; const g = p.getContext('2d'); g.fillStyle = DEP; g.fillRect(0, 0, 10, 10); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-2, 12); g.lineTo(12, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(8, 12); g.lineTo(12, 8); g.stroke(); HATCH = p; }
+    return c.createPattern(HATCH, 'repeat');
+  }
+  function ground(c, x, y, s) {
+    s = s || 1; line(c, x, y, x, y + 7 * s, C.wire, 2);
+    line(c, x - 10 * s, y + 7 * s, x + 10 * s, y + 7 * s, C.wire, 2); line(c, x - 6 * s, y + 11 * s, x + 6 * s, y + 11 * s, C.wire, 2); line(c, x - 2 * s, y + 15 * s, x + 2 * s, y + 15 * s, C.wire, 2);
+  }
+  function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // well with a flat top and rounded bottom corners
+  function well(c, x0, x1, y, d, r) {
+    r = Math.min(r, d, (x1 - x0) / 2);
+    c.beginPath(); c.moveTo(x0, y); c.lineTo(x0, y + d - r); c.quadraticCurveTo(x0, y + d, x0 + r, y + d); c.lineTo(x1 - r, y + d); c.quadraticCurveTo(x1, y + d, x1, y + d - r); c.lineTo(x1, y); c.closePath();
+  }
+  function notScale(c, x, y) { txt(c, 'not to scale', x, y, C.muted, 10, 600, 'left'); }
+
+  // A slider that Play sweeps back and forth; keeps its own float value so the slider step does not stall it
+  function Sweep(s, lo, hi, rate) { this.s = s; this.lo = lo; this.hi = hi; this.rate = rate; this.x = +s.value; this.dir = 1; s.addEventListener('input', () => { this.x = +s.value; }); }
+  Sweep.prototype.step = function (dt) {
+    let v = this.x + this.dir * this.rate * dt;
+    if (v >= this.hi) { v = this.hi; this.dir = -1; } else if (v <= this.lo) { v = this.lo; this.dir = 1; }
+    this.x = v; this.s.value = v;
+  };
+  Sweep.prototype.set = function (v) { this.x = v; this.s.value = v; };
+
+  /* =========================================================
+     Device: long-channel VT = 0.45 V, n = 1.4, scale length ℓ = 17 nm at tox = 2 nm (ℓ ∝ √tox).
+     Quasi-2-D channel: barrier(x) = BH − [a·sinh((L−x)/ℓ) + b·sinh(x/ℓ)]/sinh(L/ℓ), a = BH, b = BH + VDS, BH = 0.45 V.
+     The lowering Δ of the barrier top moves the threshold by n·Δ. L and ℓ in nm.
+     ========================================================= */
+  const VL = 0.45, NF = 1.4, BH = 0.45, KS = '#4fc3f7', KD = '#ff8a65';
+  const ell = tox => 17 * Math.sqrt(tox / 2);
+  const bar = (x, L, l, vd) => BH - (BH * Math.sinh((L - x) / l) + (BH + vd) * Math.sinh(x / l)) / Math.sinh(L / l);
+  function top(L, l, vd) { let m = -9, at = 0; for (let k = 0; k <= 300; k++) { const v = bar(L * k / 300, L, l, vd); if (v > m) { m = v; at = L * k / 300; } } return { e: m, x: at }; }
+  const vtL = (L, l, vd) => VL - NF * (BH - top(L, l, vd).e);
+  const swing = T => NF * 8.617e-5 * (T + 273.15) * Math.LN10;
+  function ion(c, x, y, col) { circ(c, x, y, 6, null, col || '#b0bec5', 1.4); line(c, x - 3, y, x + 3, y, col || '#e6e9ef', 1.5); }
+  function fI(i) { return i >= 1e-3 ? (i * 1e3).toFixed(2) + ' mA' : i >= 1e-6 ? (i * 1e6).toFixed(1) + ' µA' : i >= 1e-9 ? (i * 1e9).toFixed(1) + ' nA' : i >= 1e-12 ? (i * 1e12).toFixed(1) + ' pA' : (i * 1e15).toFixed(1) + ' fA'; }
+
+  /* ---------- 0: roll-off ---------- */
+  (function () {
+    const ca = new Cv('cv0', 600, 380), cb = new Cv('cv0b', 600, 380), sL = $('a0l'), sT = $('a0t'), W = new Sweep(sL, 40, 300, 40);
+    let A = null;
+    W.dir = -1;
+    function upd() {
+      const l = ell(+sT.value);
+      $('a0lo').textContent = W.x.toFixed(0) + ' nm'; $('a0to').textContent = (+sT.value).toFixed(1) + ' nm'; $('c0s').textContent = l.toFixed(1) + ' nm'; $('c0r').textContent = (W.x / l).toFixed(1);
+      $('c0v').textContent = fV(vtL(W.x, l, 0.05)); $('c0w').textContent = fV(vtL(W.x, l, 1)); if (A) A.dirty = true;
+    }
+    function draw() {
+      const l = ell(+sT.value), c = ca.begin();
+      if (c) {
+        const h = 190 * W.x / 300 + 18, a = 300 - h, b = 300 + h, y0 = 130, yb = 334, nd = 84, dep = 74, sh = Math.min(2.4 * l * 190 / 300 * 1.4 + 12, 130);
+        c.fillStyle = PC; c.fillRect(20, y0, 560, yb - y0);
+        c.save(); c.beginPath(); c.rect(20, y0, 560, yb - y0); c.clip();
+        c.fillStyle = hatch(c); c.fillRect(a, y0, b - a, dep); well(c, -60, a + 14, y0, nd + 14, 24); c.fill(); well(c, b - 14, 660, y0, nd + 14, 24); c.fill();
+        c.fillStyle = NC; well(c, -60, a, y0, nd, 16); c.fill(); well(c, b, 660, y0, nd, 16); c.fill();
+        c.restore();
+        const n = Math.max(2, Math.round((b - a) / 24));
+        for (let j = 0; j < 4; j++) for (let k = 0; k < n; k++) {
+          const x = a + (k + 0.5) * (b - a) / n, y = y0 + 12 + j * 17, s = sh * (0.35 + 0.65 * j / 3) / 2, L = x - a < s, R = b - x < s;
+          ion(c, x, y, L || R ? KD : KS);
+        }
+        c.fillStyle = OX; c.fillRect(a - 4, y0 - 8, b - a + 8, 8); c.fillStyle = GATE; c.fillRect(a - 4, y0 - 36, b - a + 8, 28);
+        txt(c, 'G', 300, y0 - 22, '#fff', 12, 700, 'center'); txt(c, 'S', 48, y0 + 40, '#fff', 13, 700, 'center'); txt(c, 'D', 552, y0 + 40, '#fff', 13, 700, 'center');
+        arrow(c, 300 - 8, 72, a, 72, C.v, 1.8, 8); arrow(c, 300 + 8, 72, b, 72, C.v, 1.8, 8); txt(c, 'L = ' + W.x.toFixed(0) + ' nm', 300, 50, C.v, 13, 700, 'center');
+        ion(c, 44, yb - 62 , KS); txt(c, 'supported by the gate', 60, yb - 62, '#fff', 11, 600); ion(c, 44, yb - 62 + 20 * FS, KD); txt(c, 'shared with source or drain', 60, yb - 62 + 20 * FS, '#fff', 11, 600);
+        notScale(c, 20, yb + 22); ca.wm(c);
+      }
+      const e = cb.begin();
+      if (e) {
+        const P = mkP(64, 575, 40, 306, 0, 300, -0.1, 0.5), cur = vd => { const p = []; for (let x = 40; x <= 300; x += 2) p.push([P.X(x), P.Y(vtL(x, l, vd))]); return p; };
+        frame(e, P, ticks(0, 300, 50), ticks(-0.1, 0.5, 0.1), x => fN(x), x => fN(x, 1), [['L (nm)', '']], [['V', 'T'], [' (V)', '']]);
+        line(e, P.l, P.Y(0), P.r, P.Y(0), 'rgba(255,255,255,.3)', 1); line(e, P.l, P.Y(VL), P.r, P.Y(VL), C.muted, 1.4, [5, 4]); txt(e, 'long channel', P.r - 4, P.Y(VL) - 11 * FS, C.muted, 11, 600, 'right');
+        clip(e, P); gline(e, cur(0.05), C.v, 2.6); gline(e, cur(1), C.q, 2.6); e.restore();
+        [[C.v, ' = 0.05 V'], [C.q, ' = 1 V']].forEach((z, k) => { const y = P.b - 70 + k * 20 * FS; line(e, 370, y, 396, y, z[0], 2.6); subs(e, [['V', 'DS'], [z[1], '']], 404, y, z[0], 12, 'left'); });
+        line(e, P.X(W.x), P.t, P.X(W.x), P.b, 'rgba(255,255,255,.25)', 1.2);
+        [[0.05, C.v], [1, C.q]].forEach(z => { const v = vtL(W.x, l, z[0]); if (v > -0.1) circ(e, P.X(W.x), P.Y(v), 6, z[1], '#fff', 1.5); });
+        cb.wm(e);
+      }
+    }
+    A = new Anim('anim0', { reset() { sT.value = 2; W.set(RM ? 80 : 300); W.dir = -1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw });
+    sL.addEventListener('input', () => { A.setPlaying(false); upd(); }); sT.addEventListener('input', upd);
+  })();
+
+  /* ---------- 1: DIBL ---------- */
+  (function () {
+    const cv = new Cv('cv1', 600, 390), sD = $('a1d'), sL = $('a1l'), W = new Sweep(sD, 0, 1, 0.2), l = 17, R = rng(5), EN = [];
+    for (let k = 0; k < 46; k++) EN.push({ u: R(), e: -Math.log(1 - 0.995 * R()) * 0.045, p: R() });
+    let A = null, t = 0;
+    function upd() {
+      const L = +sL.value, q = top(L, l, W.x), q0 = top(L, l, 0), v = vtL(L, l, W.x);
+      $('a1do').textContent = fV(W.x); $('a1lo').textContent = L + ' nm'; $('c1b').textContent = q.e.toFixed(3) + ' eV'; $('c1d').textContent = ((q0.e - q.e) * 1e3).toFixed(0) + ' meV'; $('c1t').textContent = fV(v, 3);
+      const r = Math.pow(10, (vtL(L, l, 0.05) - v) / swing(27)); $('c1i').textContent = '× ' + (r >= 10 ? r.toFixed(0) : r.toFixed(2)); if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const L = +sL.value, vd = W.x, a = 150, b = 440, P = mkP(56, 580, 36, 346, 0, 1, -1.15, 0.6), X = x => a + x / L * (b - a), q = top(L, l, vd), q0 = top(L, l, 0);
+      const cur = v => { const p = [[P.l, P.Y(0)]]; for (let k = 0; k <= 150; k++) p.push([X(L * k / 150), P.Y(bar(L * k / 150, L, l, v))]); p.push([P.r, P.Y(-v)]); return p; };
+      arrow(c, P.l - 10, P.b, P.l - 10, P.t - 4, C.muted, 1.5, 8); txt(c, 'electron energy', P.l, P.t - 8, C.muted, 11, 600);
+      [a, b].forEach(x => line(c, x, P.t + 14, x, P.b, C.grid, 1.5, [4, 4]));
+      const cv1 = cur(vd); poly(c, cv1.concat([[P.r, P.b], [P.l, P.b]]), 'rgba(79,195,247,.10)');
+      pline(c, cur(0), C.muted, 1.8, [6, 4]); gline(c, cv1, C.v, 2.8);
+      EN.forEach(z => circ(c, P.l + 4 + z.u * (a - P.l - 8), P.Y(Math.min(0.5, z.e)) - 4, 3.2, EL));
+      // electrons that get over: rate follows the barrier height (compressed so that it stays visible)
+      const n = Math.round(clamp(14 * Math.pow(10, -(q.e - 0.2) / 0.12), 0, 14));
+      for (let k = 0; k < n; k++) { const u = (t * 0.28 + k / n) % 1, x = u * L, y = u < 1 ? Math.min(P.Y(q.e) - 7, P.Y(bar(x, L, l, vd)) - 7) : 0; circ(c, X(x), x < q.x ? P.Y(q.e) - 7 : lerp(P.Y(q.e) - 7, P.Y(bar(x, L, l, vd)) - 7, ease((x - q.x) / (L - q.x + 1e-6))), 3.6, CH); }
+      const dy = P.Y(q.e) - P.Y(q0.e); if (dy > 5) { const xx = X(q.x); line(c, xx - 40, P.Y(q0.e), xx + 80, P.Y(q0.e), C.q, 1.2, [3, 3]); arrow(c, xx + 70, P.Y(q0.e) , xx + 70, P.Y(q.e), C.q, 2.2, 7); txt(c, 'lowered', xx + 80, P.Y(q0.e) - 10 * FS, C.q, 12, 700); }
+      txt(c, 'source', (P.l + a) / 2, P.Y(-0.28), C.text, 12, 700, 'center'); txt(c, 'channel', (a + b) / 2, P.b - 14, C.muted, 12, 700, 'center'); txt(c, 'drain', (b + P.r) / 2, Math.min(P.b - 14, P.Y(-vd) + 22 * FS), C.text, 12, 700, 'center');
+      const ly = P.b + 12 + 5 * FS; line(c, P.l, ly, P.l + 26, ly, C.muted, 1.8, [6, 4]); subs(c, [['V', 'DS'], [' = 0', '']], P.l + 33, ly, C.muted, 11, 'left'); line(c, P.l + 130, ly, P.l + 156, ly, C.v, 2.6); subs(c, [['V', 'DS'], [' = ' + fV(vd), '']], P.l + 163, ly, C.v, 11, 'left');
+      cv.wm(c);
+    }
+    A = new Anim('anim1', { reset() { sL.value = 80; W.set(RM ? 1 : 0); W.dir = 1; upd(); }, step(dt) { t += dt; W.step(dt); upd(); }, draw: draw });
+    sD.addEventListener('input', () => { A.setPlaying(false); upd(); }); sL.addEventListener('input', upd);
+  })();
+
+  /* ---------- 2: velocity saturation (slider is log10 of L in µm) ---------- */
+  (function () {
+    const cv = new Cv('cv2', 600, 390), sL = $('a2l'), W = new Sweep(sL, -1.4, 0.31, 0.22), KP = 400 * 1.7265e-6, EC = 5;   // A/V²
+    let A = null;
+    const Ln = () => Math.pow(10, W.x);
+    const sat = (ov, L) => ov * EC * L / (ov + EC * L);
+    function id(ov, v, L, vs) { const k = KP / L, vm = vs ? sat(ov, L) : ov, x = Math.min(v, vm); return k * (ov * x - x * x / 2) / (vs ? 1 + x / (EC * L) : 1); }
+    function upd() {
+      const L = Ln(), f = EC * L / (0.6 + EC * L);
+      $('a2lo').textContent = L < 1 ? (L * 1e3).toFixed(0) + ' nm' : L.toFixed(2) + ' µm'; $('c2e').textContent = fV(EC * L); $('c2v').textContent = fV(sat(0.6, L)); $('c2i').textContent = fI(id(0.6, 1, L, true)); $('c2f').textContent = (100 * f).toFixed(0) + '%'; if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const L = Ln(), ym = id(0.6, 1, L, false) * 1.12, raw = ym / 4, m = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 5, 10].map(x => x * m).find(x => x >= raw * 0.8), P = mkP(70, 575, 40, 312, 0, 1, 0, ym);
+      const ys = []; for (let k = 0; k * st <= ym; k++) ys.push(k * st);
+      frame(c, P, ticks(0, 1, 0.2), ys, v => fN(v, 1), v => (v * 1e3).toFixed(st < 1e-4 ? 2 : 1), XD, YI);
+      const cur = (ov, vs) => { const p = []; for (let v = 0; v <= 1.0001; v += 0.005) p.push([P.X(v), P.Y(id(ov, v, L, vs))]); return p; };
+      [[0.2, '#4db6ac'], [0.4, '#9fa8da'], [0.6, '#ffb74d']].forEach(z => {
+        c.globalAlpha = 0.7; pline(c, cur(z[0], false), z[1], 1.7, [6, 4]); c.globalAlpha = 1; gline(c, cur(z[0], true), z[1], 2.6);
+        const s = sat(z[0], L); circ(c, P.X(s), P.Y(id(z[0], s, L, true)), 4.5, z[1], '#fff', 1.2);
+        subs(c, [['V', 'OV'], [' = ' + z[0] + ' V', '']], P.r - 4, P.Y(id(z[0], 1, L, true)) - 11 * FS, z[1], 11, 'right');
+      });
+      line(c, P.l + 12, P.t + 8, P.l + 38, P.t + 8, C.text, 2.4); txt(c, 'with velocity saturation', P.l + 46, P.t + 8, C.text, 11, 600); line(c, P.l + 12, P.t + 8 + 18 * FS, P.l + 38, P.t + 8 + 18 * FS, C.muted, 1.8, [6, 4]); txt(c, 'square law', P.l + 46, P.t + 8 + 18 * FS, C.muted, 11, 600);
+      cv.wm(c);
+    }
+    A = new Anim('anim2', { reset() { W.set(Math.log10(0.08)); W.dir = 1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw });
+    sL.addEventListener('input', () => { A.setPlaying(false); upd(); });
+  })();
+
+  /* ---------- 3: subthreshold leakage ---------- */
+  (function () {
+    const cv = new Cv('cv3', 600, 390), sV = $('a3v'), sT = $('a3t'), W = new Sweep(sV, 0.1, 0.5, 0.07), sup = n => String(n).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]);
+    let A = null;
+    const id = (g, v, T) => { const s = swing(T), u = Math.log1p(Math.exp((g - v + 0.001 * (T - 27)) * Math.LN10 / s / 2)); return 1e-6 * u * u; };
+    const off = (v, T) => 1e-6 * Math.pow(10, -(v - 0.001 * (T - 27)) / swing(T));
+    function upd() {
+      const T = +sT.value, i = off(W.x, T), p = i * 1e9, r = id(1, W.x, T) / i;
+      $('a3vo').textContent = fV(W.x, 3); $('a3to').textContent = (T < 0 ? '−' : '') + Math.abs(T) + ' °C'; $('c3s').textContent = (swing(T) * 1e3).toFixed(0) + ' mV'; $('c3i').textContent = fI(i);
+      $('c3p').textContent = p >= 1 ? (p >= 100 ? p.toFixed(0) : p.toFixed(1)) + ' W' : p >= 1e-3 ? (p * 1e3).toFixed(1) + ' mW' : (p * 1e6).toFixed(1) + ' µW'; $('c3r').textContent = '10' + sup(Math.round(Math.log10(r))); if (A) A.dirty = true;
+    }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      const T = +sT.value, P = mkP(76, 575, 40, 312, 0, 1, -13, -3), U = { '-12': '1 pA', '-9': '1 nA', '-6': '1 µA', '-3': '1 mA' };
+      frame(c, P, ticks(0, 1, 0.2), ticks(-12, -3, 3), v => fN(v, 1), v => U[v], XG, [['I', 'D']]);
+      const cur = (v, t) => { const p = []; for (let g = 0; g <= 1.0001; g += 0.01) p.push([P.X(g), P.Y(Math.log10(id(g, v, t)))]); return p; };
+      clip(c, P); pline(c, cur(0.24, 27), C.muted, 1.8, [6, 4]); gline(c, cur(W.x, T), C.cur, 2.8); c.restore();
+      const v = W.x - 0.001 * (T - 27), y = P.Y(Math.log10(off(W.x, T)));
+      if (v > 0) { line(c, P.X(v), P.t, P.X(v), P.b, C.v, 1.4, [5, 4]); subs(c, [['V', 'T']], P.X(v) + 6, P.b - 14, C.v, 12, 'left'); }
+      qDot(c, P.l, clamp(y, P.t, P.b)); subs(c, [['I', 'off']], P.l + 14, clamp(y, P.t, P.b - 34) + 18 * FS, C.q, 13, 'left');
+      const yl = P.Y(-10.3); line(c, 350, yl, 376, yl, C.muted, 1.8, [6, 4]); subs(c, [['V', 'T'], [' = 0.24 V, 27 °C', '']], 384, yl, C.muted, 11, 'left');
+      cv.wm(c);
+    }
+    A = new Anim('anim3', { reset() { sT.value = 27; W.set(0.24); W.dir = -1; upd(); }, step(dt) { W.step(dt); upd(); }, draw: draw });
+    sV.addEventListener('input', () => { A.setPlaying(false); upd(); }); sT.addEventListener('input', upd);
+  })();
+
+  /* ---------- 4: leakage map ---------- */
+  (function () {
+    const cv = new Cv('cv4', 700, 370, 1.6), root = $('anim4'), y0 = 140, yb = 326;
+    // electron paths, drawn in the direction the electrons move
+    const D = [
+      { col: CH, p: [[200, y0 + 8], [480, y0 + 8], [540, y0 + 26]], t: '<b>Subthreshold:</b> electrons with enough thermal energy cross the barrier from source to drain along the surface. Usually the largest leakage.' },
+      { col: '#f06292', p: [[430, y0 - 24], [452, y0 - 5], [474, y0 + 20], [520, y0 + 30]], t: '<b>Gate tunnelling:</b> electrons tunnel through the thin oxide. With the transistor off, as here, they cross from the gate to the drain in the overlap. With it on, they cross between gate and channel.' },
+      { col: '#9fa8da', p: [[560, yb - 14], [560, y0 + 60], [560, y0 + 26]], t: '<b>Junction:</b> the reverse current of the drain–body diode. Small, but it grows with temperature, and heavy doping adds tunnelling across the junction.' },
+      { col: '#ffb74d', p: [[452, y0 + 14], [476, y0 + 18], [540, y0 + 30]], t: '<b>GIDL (gate-induced drain leakage):</b> where the gate at 0 V overlaps the drain at V<sub>DD</sub>, the field is strong enough for electrons to tunnel from the valence band to the conduction band. They leave through the drain.' },
+      { col: '#81c784', p: [[216, y0 + 50], [280, y0 + 84], [420, y0 + 84], [484, y0 + 50]], t: '<b>Punch-through:</b> the source and drain depletion regions meet below the surface, and electrons cross there, out of the gate\'s reach.' }
+    ];
+    let A = null, k = 0, t = 0, ph = 0;
+    function upd() { $('n4').innerHTML = D[k].t; segSel(root, 'lk', k); if (A) A.dirty = true; }
+    function pos(p, u) { const s = []; let L = 0; for (let j = 1; j < p.length; j++) { const d = Math.hypot(p[j][0] - p[j - 1][0], p[j][1] - p[j - 1][1]); s.push(d); L += d; } let d = u * L; for (let j = 0; j < s.length; j++) { if (d <= s[j]) { const f = d / s[j]; return [lerp(p[j][0], p[j + 1][0], f), lerp(p[j][1], p[j + 1][1], f)]; } d -= s[j]; } return p[p.length - 1]; }
+    function draw() {
+      const c = cv.begin(); if (!c) return;
+      c.fillStyle = PC; c.fillRect(34, y0, 632, yb - y0);
+      const g = k === 4 ? 100 : 26; c.fillStyle = hatch(c); c.save(); c.beginPath(); c.rect(34, y0, 632, yb - y0); c.clip(); well(c, 70, 246 + g, y0, 92, 26); c.fill(); well(c, 446 - g, 640, y0, 106, 28); c.fill(); c.fillRect(240, y0, 220, 24); c.restore();
+      c.fillStyle = NC; well(c, 90, 240, y0, 60, 14); c.fill(); well(c, 460, 610, y0, 60, 14); c.fill();
+      c.fillStyle = OX; c.fillRect(220, y0 - 10, 260, 10); c.fillStyle = GATE; c.fillRect(220, y0 - 38, 260, 28);
+      c.fillStyle = MET; c.fillRect(124, y0 - 6, 56, 6); c.fillRect(524, y0 - 6, 56, 6); c.fillRect(34, yb, 632, 5);
+      line(c, 152, y0 - 6, 152, 60, C.wire, 2); line(c, 350, y0 - 38, 350, 60, C.wire, 2); line(c, 552, y0 - 6, 552, 60, C.wire, 2);
+      [['S = 0 V', 152], ['G = 0 V', 350]].forEach(z => txt(c, z[0], z[1], 40, C.text, 13, 700, 'center')); subs(c, [['D = V', 'DD']], 552, 40, C.v, 13, 'center');
+      txt(c, 'n+', 116, y0 + 30, '#fff', 13, 700, 'center'); txt(c, 'n+', 590, y0 + 42, '#fff', 13, 700, 'center'); txt(c, 'p-type body, 0 V', 46, yb - 14, '#fff', 11, 700); notScale(c, 34, yb + 22);
+      const z = D[k], e = z.p[z.p.length - 1], f = z.p[z.p.length - 2], ux = (e[0] - f[0]), uy = (e[1] - f[1]), m = Math.hypot(ux, uy);
+      c.save(); c.globalAlpha = 0.75; pline(c, z.p, z.col, 2.6); arrow(c, e[0] - ux / m * 14, e[1] - uy / m * 14, e[0], e[1], z.col, 2.6, 13); c.restore();
+      for (let j = 0; j < 6; j++) { const q = pos(z.p, (ph * 0.4 + j / 6) % 1); c.save(); c.shadowColor = z.col; c.shadowBlur = 10; circ(c, q[0], q[1], 5, '#fff', z.col, 2); c.restore(); }
+      cv.wm(c);
+    }
+    A = new Anim('anim4', { reset() { k = 0; t = 0; ph = 0; upd(); }, step(dt) { ph += dt; t += dt; if (t > 4) { t = 0; k = (k + 1) % 5; upd(); } }, draw: draw });
+    root.querySelectorAll('[data-lk]').forEach(b => b.addEventListener('click', () => { k = +b.dataset.lk; t = -1e9; upd(); if (!A.playing && !RM) A.setPlaying(true); }));
+    root.querySelector('[data-act="reset"]').addEventListener('click', () => { t = 0; });
+  })();
+
+  /* ---------- sticky mini-nav highlight ---------- */
+  (function () {
+    const links = Array.from(document.querySelectorAll('.toc a'));
+    const secs = links.map(l => document.querySelector(l.getAttribute('href')));
+    function upd() {
+      let cur = 0;
+      secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 120) cur = i; });
+      links.forEach((l, i) => l.classList.toggle('active', i === cur));
+    }
+    window.addEventListener('scroll', upd, { passive: true }); upd();
+  })();
+
+  let last = performance.now();
+  function frameLoop(ts) {
+    const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000)); last = ts;
+    anims.forEach(a => {
+      if (!a.visible) return;
+      if (a.playing) { a.o.step(dt); a.o.draw(); }
+      else if (a.dirty) a.o.draw();
+      a.dirty = false;
+    });
+    requestAnimationFrame(frameLoop);
+  }
+  function onResize() { anims.forEach(a => { a.dirty = true; }); }
+  window.addEventListener('resize', onResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onResize);
+  requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>
