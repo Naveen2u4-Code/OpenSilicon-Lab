@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>P13 · Iterators, generators and decorators · OpenSilicon Lab</title>
+  <meta name="description" content="Lesson P13 of Python for chip engineers: the iterator protocol, generators and yield, generator expressions and lazy pipelines, itertools, closures and decorators, functools and context managers. Runnable code, a generator tracer, a pipeline explorer, a lab that reads huge logs, and Arcade levels 3-6 and 3-7.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p13-iterators-generators-decorators.html" class="active">P13</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P13 Iterators, generators and decorators</div>
+      <h1>P13 · Iterators, generators and decorators</h1>
+      <p class="lede">A regression can leave you a log of 40 GB. Your laptop has 16. This lesson shows how to read it all the same: with <b>generators</b>, functions that can pause and hand over one value at a time. Then come <b>decorators</b>, the lines that begin with <code>@</code>, which add a timer, a cache or a second attempt to any function without changing it, and <b>context managers</b>, which clean up after you whatever goes wrong.</p>
+      <div class="tagline">
+        <span>Phase 3 · Writing real programs</span><span>26 runnable examples</span><span>Generator tracer</span><span>Pipeline explorer</span><span>Lab with a checker</span><span>Arcade levels 3-6 and 3-7</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#iter">Iterators</a></li>
+          <li><a href="#gen">Generators and yield</a></li>
+          <li><a href="#trace">Watch it run</a></li>
+          <li><a href="#lazy">Lazy pipelines</a></li>
+          <li><a href="#pipe">Pipeline explorer</a></li>
+          <li><a href="#tools">itertools</a></li>
+          <li><a href="#deco">Decorators</a></li>
+          <li><a href="#functools">functools</a></li>
+          <li><a href="#ctx">Context managers</a></li>
+          <li><a href="#lab">Lab: a lazy log reader</a></li>
+          <li><a href="#arcade">Arcade: Endless stream</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <!-- ======================================================= -->
+        <section id="iter">
+          <h2>1. Iterators: what a for loop really does</h2>
+          <p>A <code>for</code> loop works on lists, strings, dictionaries, files, <code>range()</code> and <code>zip()</code>. How can one statement know about so many types? It does not. It asks each of them for an <b>iterator</b>, an object with a single skill: to hand over the next item. You can do the same by hand:</p>
+          <div class="pyc" data-title="main.py"><textarea>nets = ["clk", "rst", "data"]
+it = iter(nets)              # ask the list for an iterator
+print(next(it))              # ask the iterator for an item
+print(next(it))
+print(next(it))
+print(next(it))              # there is no fourth</textarea></div>
+          <p>At the end, <code>next()</code> raises <code>StopIteration</code>. So the loop <code>for n in nets: print(n)</code> is short for this:</p>
+          <div class="pyc" data-title="main.py"><textarea>nets = ["clk", "rst", "data"]
+
+it = iter(nets)
+while True:
+    try:
+        n = next(it)
+    except StopIteration:    # no more items: leave the loop, quietly
+        break
+    print(n)</textarea></div>
+          <ul><li>An <b>iterable</b> is anything that <code>iter()</code> accepts: a list, a string, a file. You can loop over it.</li><li>An <b>iterator</b> is what <code>iter()</code> returns. It remembers its place, and <code>next()</code> moves it on.</li></ul>
+          <p>Think of a book and a bookmark. The book is the iterable; you can put many bookmarks in it. Each bookmark only ever moves forward, and one that has reached the end is of no more use:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;3 3&quot;, &quot;3 0&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: zip() gives an iterator, and we use it twice."><textarea>pairs = zip(["a", "b", "c"], [1, 2, 3])
+first = len(list(pairs))
+second = len(list(pairs))
+print(first, second)</textarea></div>
+          <p>The first <code>list()</code> used the iterator up. <code>zip</code>, <code>enumerate</code>, <code>map</code>, <code>filter</code>, <code>reversed</code> and open files all behave like this. <b>If a loop does nothing at all and gives no error, suspect an iterator that is already empty.</b> If you need the items twice, make a list first.</p>
+          <h3>Write your own</h3>
+          <p>Two special methods (P12) make an iterator: <code>__iter__</code>, which returns the object itself, and <code>__next__</code>, which returns the next item or raises <code>StopIteration</code>. Together they are called the <b>iterator protocol</b>.</p>
+          <div class="pyc" data-title="main.py"><textarea>class Doubling:
+    """The numbers start, 2 x start, 4 x start, ... up to a limit."""
+    def __init__(self, start, limit):
+        self.value = start
+        self.limit = limit
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.value &gt; self.limit:
+            raise StopIteration
+        v = self.value
+        self.value = v * 2
+        return v
+
+for load in Doubling(1, 100):
+    print(load, end=" ")
+print()
+print(sum(Doubling(1, 100)))     # sum, max, list, sorted and "in" use the protocol too</textarea></div>
+          <p>It works, but that is a great deal of code for "1, 2, 4, 8". The next section does it in five lines.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="gen">
+          <h2>2. Generators and yield</h2>
+          <p>A function that contains the word <code>yield</code> is a <b>generator function</b>. It can hand over a value, <b>pause</b>, and later carry on from the same place with all its variables as they were:</p>
+          <div class="pyc" data-title="main.py"><textarea>def doubling(start, limit):
+    value = start
+    while value &lt;= limit:
+        yield value          # hand over a value, and pause here
+        value = value * 2    # continue from here at the next next()
+
+for load in doubling(1, 100):
+    print(load, end=" ")</textarea></div>
+          <p>Python writes <code>__iter__</code>, <code>__next__</code> and the <code>StopIteration</code> for you: falling off the end of the function, or a <code>return</code>, ends the loop. Calling the function does something that surprises everybody once:</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;start, called, 1&quot;, &quot;called, start, 1&quot;, &quot;called, 1, start&quot;]" data-answer="1" data-q="Predict first: in which order are the lines printed?"><textarea>def count():
+    print("start")
+    yield 1
+    yield 2
+
+g = count()
+print("called")
+print(next(g))</textarea></div>
+          <p><code>count()</code> ran <b>none</b> of the function. It only made a <b>generator</b>, an iterator that is ready to run. The first <code>next()</code> runs as far as the first <code>yield</code>. This is <b>lazy evaluation</b>: no work until somebody wants the result.</p>
+          <div class="table-scroll"><table>
+            <tr><th></th><th><code>return</code></th><th><code>yield</code></th></tr>
+            <tr><td>hands over</td><td>one value</td><td>as many values as it likes, one at a time</td></tr>
+            <tr><td>afterwards the function</td><td>is finished; its local variables are gone</td><td>is paused; its variables wait</td></tr>
+            <tr><td>calling the function</td><td>runs it</td><td>makes a generator, and runs nothing yet</td></tr>
+          </table></div>
+          <h3>Streams without an end</h3>
+          <p>A generator may go on for ever, because nobody has to take everything. Here is a 4-bit linear-feedback shift register, the circuit that makes pseudo-random test patterns on a chip:</p>
+          <div class="pyc" data-title="lfsr.py"><textarea>def lfsr(state):
+    while True:                          # never ends, and need not
+        yield state
+        bit = (state &gt;&gt; 3 ^ state &gt;&gt; 2) &amp; 1
+        state = (state &lt;&lt; 1 | bit) &amp; 0b1111
+
+for i, pattern in enumerate(lfsr(0b1000)):
+    if i == 6:
+        break                            # the caller decides when to stop
+    print(f"{pattern:04b}", end=" ")</textarea></div>
+          <p>But <code>list(lfsr(8))</code> would never come back. Nor would <code>sum()</code>, <code>max()</code> or <code>sorted()</code>, which need every item.</p>
+          <h3>yield from</h3>
+          <p><code>yield from x</code> yields everything in <code>x</code>, one by one. It is the natural way to walk a tree (P10) or a chip's hierarchy:</p>
+          <div class="pyc" data-title="main.py"><textarea>design = {"top": ["cpu", "uart"], "cpu": ["alu", "regs"], "uart": [], "alu": [], "regs": []}
+
+def walk(block, depth=0):
+    yield "  " * depth + block
+    for child in design[block]:
+        yield from walk(child, depth + 1)
+
+for line in walk("top"):
+    print(line)</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="trace">
+          <h2>3. Watch it run</h2>
+          <p>Step through <b>pause and resume</b>, and watch the highlighted line jump out of the generator at each <code>yield</code> and back in at the next turn of the loop. <code>value</code> is still there when it returns. In <b>two at once</b>, two generators made by the same function each keep their own place.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>In and out of a generator</h3><span class="live">LIVE PYTHON</span></div>
+            <div class="py-trace" data-presets="{&quot;pause and resume&quot;: &quot;def doubling(start, limit):\n    value = start\n    while value &lt;= limit:\n        yield value\n        value = value * 2\n\ntotal = 0\nfor load in doubling(1, 5):\n    total += load\nprint(total)&quot;, &quot;two at once&quot;: &quot;def count(name, n):\n    while True:\n        yield name + str(n)\n        n += 1\n\na = count(\&quot;a\&quot;, 1)\nb = count(\&quot;b\&quot;, 7)\nprint(next(a))\nprint(next(b))\nprint(next(a))\nprint(next(b))&quot;, &quot;a pipeline&quot;: &quot;def numbers():\n    for n in [4, 7, 9]:\n        yield n\n\ndef odd(source):\n    for n in source:\n        if n % 2 == 1:\n            yield n\n\nfor n in odd(numbers()):\n    print(n)&quot;, &quot;a decorator&quot;: &quot;def twice(f):\n    def wrapper(x):\n        return f(f(x))\n    return wrapper\n\n@twice\ndef add_3(n):\n    return n + 3\n\nprint(add_3(10))&quot;}"><textarea></textarea></div>
+          </div>
+          <p class="simnote">In <b>a pipeline</b>, follow the number 4: who asks for it, and where does it end? Come back to <b>a decorator</b> after section 7.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lazy">
+          <h2>4. Generator expressions and lazy pipelines</h2>
+          <p>Write a list comprehension with round brackets and you have a <b>generator expression</b>. It makes the same items, one at a time, when they are asked for:</p>
+          <div class="pyc" data-title="main.py"><textarea>import sys
+
+squares = [n * n for n in range(100_000)]     # a list: 100 000 numbers, now
+lazy    = (n * n for n in range(100_000))     # a generator: a promise
+
+print("list:     ", sys.getsizeof(squares), "bytes, not counting the numbers")
+print("generator:", sys.getsizeof(lazy), "bytes")
+print(sum(lazy))
+print(sum(n * n for n in range(100_000)))     # inside a call, one pair of brackets is enough</textarea></div>
+          <p>A simulation log can be larger than the computer's memory, so it cannot become a list at all. Generators can be joined into a <b>pipeline</b>, with each stage reading from the one before. A file is an iterator already, giving one line at a time, so the first stage is free:</p>
+          <div class="pyc" data-title="main.py" data-files="{&quot;sim.log&quot;: &quot;0 INFO reset released\n120 INFO first write\n340 ERROR fifo overflow\n350 INFO retry\n910 ERROR bad parity\n1300 INFO done\n&quot;}"><textarea>def messages(lines):
+    for line in lines:
+        time, level, text = line.strip().split(maxsplit=2)
+        yield int(time), level, text
+
+def errors(msgs):
+    for time, level, text in msgs:
+        if level == "ERROR":
+            yield time, text
+
+with open("sim.log") as f:
+    for time, text in errors(messages(f)):
+        print(f"{time:&gt;5} ns  {text}")</textarea></div>
+          <p>Each stage is a small function that does one thing and can be tested with a plain list. And the pipeline <b>pulls</b>: the loop asks <code>errors</code> for an item, which asks <code>messages</code>, which asks the file. If the loop stops after the first error, the rest of the file is never read.</p>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;5&quot;, &quot;2&quot;, &quot;1&quot;]" data-answer="1" data-q="Predict first: how many lines are read?"><textarea>def lines():
+    for text in ["ok", "bad", "ok", "bad", "ok"]:
+        counts.append(text)
+        yield text
+
+counts = []
+bad = (x for x in lines() if x == "bad")
+print("found", next(bad))
+print(len(counts), "lines read")</textarea></div>
+          <p>Two things can go wrong. A generator, like any iterator, works <b>once</b>. And because it runs late, it sees things as they are <b>then</b>:</p>
+          <div class="pyc" data-title="broken_late.py"><textarea>with open("sim.log", "w") as f:
+    f.write("340 ERROR fifo overflow")
+
+with open("sim.log") as f:
+    lines = (x.strip() for x in f)    # nothing is read yet
+for x in lines:                       # the file is closed by now
+    print(x)</textarea></div>
+          <p>Use the generator inside the <code>with</code> block, or put the <code>with</code> inside a generator function, as you will do in the lab.</p>
+          <div class="callout"><b>List or generator?</b> Use a list if you need the items more than once, need <code>len()</code> or an index, or there are few of them. Use a generator if there are very many, if you may stop early, or if they arrive one at a time.</div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="pipe">
+          <h2>5. The pipeline explorer</h2>
+          <p>The same job done with lists and with generators. Only the brackets differ. Step through both, and compare the three numbers at the bottom.</p>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Twelve lines, four errors</h3><span class="live">LIVE</span></div>
+            <div class="py-pipe"></div>
+          </div>
+          <p class="simnote">Try these. (1) With <b>generators</b> and <b>1 error</b>, how many lines are read? (2) Change to <b>lists</b>: what is the most items held at any moment? (3) When <b>all</b> the errors are wanted, is there still any advantage in generators?</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="tools">
+          <h2>6. itertools: the box of parts</h2>
+          <p>The module <code>itertools</code> holds ready-made pieces for pipelines. All are lazy, and all are written in C, so they are fast.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Function</th><th>Gives</th></tr>
+            <tr><td><code>islice(it, 3)</code></td><td>the first 3 items: a slice that works on any iterator</td></tr>
+            <tr><td><code>count(10)</code>, <code>cycle("ab")</code>, <code>repeat(0)</code></td><td>10, 11, 12, …; a, b, a, b, …; 0, 0, 0, …: none of them ends</td></tr>
+            <tr><td><code>chain(a, b)</code></td><td>all of <code>a</code>, then all of <code>b</code></td></tr>
+            <tr><td><code>product([0, 1], repeat=3)</code></td><td>(0, 0, 0), (0, 0, 1), …: every combination; nested loops in one line</td></tr>
+            <tr><td><code>combinations("abc", 2)</code></td><td>ab, ac, bc: every pair, whatever the order</td></tr>
+            <tr><td><code>permutations("abc", 2)</code></td><td>ab, ac, ba, bc, ca, cb: every ordered pair</td></tr>
+            <tr><td><code>accumulate([1, 2, 3])</code></td><td>1, 3, 6: running totals</td></tr>
+            <tr><td><code>pairwise([1, 4, 9])</code></td><td>(1, 4), (4, 9): neighbours</td></tr>
+            <tr><td><code>takewhile(f, it)</code>, <code>dropwhile(f, it)</code></td><td>items until <code>f</code> is first false; items from there on</td></tr>
+            <tr><td><code>batched(it, 4)</code></td><td>tuples of 4 items (Python 3.12 and newer)</td></tr>
+            <tr><td><code>groupby(it, key)</code></td><td>runs of neighbours with the same key</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>from itertools import product, pairwise, accumulate, groupby, islice, count
+
+# every input of a 3-input majority gate
+print([int(a + b + c &gt;= 2) for a, b, c in product([0, 1], repeat=3)])
+
+# clock edges (in ns): the periods between them
+edges = [0, 10, 20, 31, 40]
+print([b - a for a, b in pairwise(edges)])
+
+# the arrival time after each stage of a path
+print(list(accumulate([120, 35, 60, 45])))
+
+# a waveform, run-length encoded
+print([(bit, len(list(run))) for bit, run in groupby("0001101111")])
+
+# the first three multiples of 7 above 100
+print(list(islice((n for n in count(101) if n % 7 == 0), 3)))</textarea></div>
+          <div class="callout warn"><b><code>groupby</code> groups neighbours only.</b> To collect everything with the same key, sort by that key first, or use a dictionary as in P07.</div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;[(&#x27;P&#x27;, 3), (&#x27;F&#x27;, 2)]&quot;, &quot;[(&#x27;P&#x27;, 1), (&#x27;F&#x27;, 2), (&#x27;P&#x27;, 2)]&quot;, &quot;[(&#x27;F&#x27;, 2), (&#x27;P&#x27;, 3)]&quot;]" data-answer="1" data-q="Predict first: what does groupby make of this?"><textarea>from itertools import groupby
+print([(k, len(list(g))) for k, g in groupby("PFFPP")])</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="deco">
+          <h2>7. Decorators</h2>
+          <p>You want to know how long each of five functions takes. You could add timing code to all five, and later take it out again. A <b>decorator</b> lets you write it once and attach it with one line. Understanding it takes three small steps.</p>
+          <h3>Step 1: a function is a value</h3>
+          <p>You can put a function in a variable, pass it to another function, and return it from one. <code>sorted(dies, key=speed)</code> did so in P06. Without brackets you have the function; with brackets you call it.</p>
+          <h3>Step 2: a function inside a function</h3>
+          <p>A function defined inside another can use the outer one's variables, <b>even after the outer one has finished</b>. The inner function together with the variables it remembers is called a <b>closure</b>:</p>
+          <div class="pyc" data-title="main.py"><textarea>def make_scaler(factor):
+    def scale(x):
+        return x * factor        # factor belongs to make_scaler
+    return scale                 # no brackets: return the function itself
+
+to_ps = make_scaler(1000)
+half  = make_scaler(0.5)
+print(to_ps(1.2), half(1.2))     # each remembers its own factor</textarea></div>
+          <p>The inner function may read those variables. To <b>assign</b> to one, it must say <code>nonlocal</code> first, or Python will take it for a new local variable:</p>
+          <div class="pyc" data-title="main.py"><textarea>def make_counter():
+    n = 0
+    def tick():
+        nonlocal n               # the n of make_counter; try removing this line
+        n += 1
+        return n
+    return tick
+
+tick = make_counter()
+tick()
+tick()
+print(tick())</textarea></div>
+          <h3>Step 3: take a function, return a better one</h3>
+          <p>A decorator is a function that takes a function and returns another, usually one that does something extra before or after calling the first:</p>
+          <div class="pyc" data-title="main.py"><textarea>def noisy(f):
+    def wrapper(x):
+        print("calling", f.__name__, "with", x)
+        result = f(x)
+        print("it gave", result)
+        return result
+    return wrapper
+
+def square(x):
+    return x * x
+square = noisy(square)           # the name square now means the wrapper
+
+@noisy                           # exactly the same thing, for cube
+def cube(x):
+    return x ** 3
+
+print(square(4) + cube(2))</textarea></div>
+          <p>That is all that <code>@</code> means: <b><code>@noisy</code> above <code>def cube</code> is the same as <code>cube = noisy(cube)</code> below it.</b> Whoever calls <code>cube</code> need not know.</p>
+          <h3>The usual form</h3>
+          <p>A real decorator has two more things. The wrapper takes <code>*args, **kwargs</code> (P05), so that it fits a function with any parameters. And <code>functools.wraps</code> copies the function's name and docstring to the wrapper, which would otherwise call itself "wrapper" in every error message. Copy this pattern:</p>
+          <div class="pyc" data-title="timed.py"><textarea>import functools, time
+
+def timed(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        result = f(*args, **kwargs)
+        ms = (time.perf_counter() - start) * 1000
+        print(f"{f.__name__} took {ms:.1f} ms")
+        return result
+    return wrapper
+
+@timed
+def slow_sum(n, step=1):
+    total = 0
+    for i in range(0, n, step):
+        total += i
+    return total
+
+print(slow_sum(1_000_000))
+print(slow_sum(1_000_000, step=2))
+print(slow_sum.__name__)</textarea></div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;5&quot;, &quot;None&quot;, &quot;An error&quot;]" data-answer="1" data-q="Predict first: the wrapper forgot something."><textarea>def quiet(f):
+    def wrapper(*args):
+        f(*args)
+    return wrapper
+
+@quiet
+def add(a, b):
+    return a + b
+
+print(add(2, 3))</textarea></div>
+          <p>The wrapper called <code>add</code> but did not <b>return</b> its result. It is the commonest mistake in a decorator.</p>
+          <h3>Decorators with arguments</h3>
+          <p><code>@at_most(255)</code> looks different, but the rule holds: Python first calls <code>at_most(255)</code>, and whatever that returns is the decorator. So there is one more layer of function around it:</p>
+          <div class="pyc" data-title="main.py"><textarea>import functools
+
+def at_most(limit):                      # takes the argument
+    def decorate(f):                     # takes the function
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):    # takes the call
+            return min(f(*args, **kwargs), limit)
+        return wrapper
+    return decorate
+
+@at_most(255)
+def saturating_add(a, b):
+    return a + b
+
+print(saturating_add(100, 50), saturating_add(200, 100))</textarea></div>
+          <h3>More than one</h3>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;&lt;b&gt;&lt;i&gt;hi&lt;/i&gt;&lt;/b&gt;&quot;, &quot;&lt;i&gt;&lt;b&gt;hi&lt;/b&gt;&lt;/i&gt;&quot;, &quot;hi&quot;]" data-answer="1" data-q="Predict first: which decorator is applied first?"><textarea>def bold(f):
+    return lambda: "&lt;b&gt;" + f() + "&lt;/b&gt;"
+
+def italic(f):
+    return lambda: "&lt;i&gt;" + f() + "&lt;/i&gt;"
+
+@italic
+@bold
+def greet():
+    return "hi"
+
+print(greet())</textarea></div>
+          <p>The one nearest the <code>def</code> goes first: <code>greet = italic(bold(greet))</code>. You have met decorators already. <code>@property</code>, <code>@abstractmethod</code> and <code>@dataclass</code> in P12 are nothing else, and the last of them decorates a class.</p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="functools">
+          <h2>8. functools: decorators you need not write</h2>
+          <p>The most useful decorator in the library is <code>functools.cache</code>. It remembers every result, and a second call with the same arguments does not run the function at all. (You may have used it in Arcade level 2-14.)</p>
+          <div class="pyc" data-title="main.py"><textarea>import functools
+
+calls = 0
+
+@functools.cache
+def paths(r, c):
+    """The number of shortest routes from a corner of a grid to the square at (r, c)."""
+    global calls
+    calls += 1
+    if r == 0 or c == 0:
+        return 1
+    return paths(r - 1, c) + paths(r, c - 1)
+
+print(paths(16, 16))
+print(calls, "calls")        # take @functools.cache away, and use 8, 8 instead of 16, 16</textarea></div>
+          <p>It works only for functions whose result depends on nothing but their arguments, and the arguments must be hashable (P07): no lists or dictionaries. <code>@functools.lru_cache(maxsize=1000)</code> keeps only the 1000 used most recently.</p>
+          <div class="table-scroll"><table>
+            <tr><th>In functools</th><th>What it does</th></tr>
+            <tr><td><code>@cache</code>, <code>@lru_cache</code></td><td>remember results</td></tr>
+            <tr><td><code>@cached_property</code></td><td>a property (P12) that is worked out once for each object</td></tr>
+            <tr><td><code>@wraps(f)</code></td><td>makes a wrapper look like <code>f</code></td></tr>
+            <tr><td><code>partial(f, x)</code></td><td>a function like <code>f</code>, with its first argument already filled in</td></tr>
+            <tr><td><code>reduce(f, items)</code></td><td>combines the items two by two (P05)</td></tr>
+            <tr><td><code>@total_ordering</code></td><td>give a class <code>__eq__</code> and <code>__lt__</code>; it adds the other comparisons</td></tr>
+          </table></div>
+          <div class="pyc" data-title="main.py"><textarea>from functools import partial
+
+from_binary = partial(int, base=2)       # int(text, base=2), with the base filled in
+print(from_binary("1010"), from_binary("11111111"))</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="ctx">
+          <h2>9. Context managers</h2>
+          <p><code>with open(...) as f:</code> closes the file at the end of the block, even when something goes wrong inside it. Any object can work with <code>with</code> if it has two special methods. <code>__enter__</code> runs at the start, and its result goes into the variable after <code>as</code>. <code>__exit__</code> runs at the end, <b>whatever happens</b>:</p>
+          <div class="pyc" data-title="main.py"><textarea>class Licence:
+    free = 2                                     # two simulator licences, shared by everybody
+
+    def __enter__(self):
+        if Licence.free == 0:
+            raise RuntimeError("no licence left")
+        Licence.free -= 1
+        return self
+
+    def __exit__(self, kind, error, traceback):  # what went wrong, or None three times
+        Licence.free += 1
+        return False                             # False: let any exception go on
+
+try:
+    with Licence():
+        print("simulating with", Licence.free, "licence left")
+        1 / 0
+except ZeroDivisionError:
+    print("the simulation crashed")
+print(Licence.free, "licences free")             # it was given back all the same</textarea></div>
+          <p>If <code>__exit__</code> returns <code>True</code>, the exception is swallowed. You will hardly ever want that.</p>
+          <h3>The short way: a generator</h3>
+          <p>With <code>contextlib.contextmanager</code>, a decorator, you can write one as a generator that yields <b>once</b>. What comes before the <code>yield</code> is the start, and what comes after it is the end. The block runs during the pause:</p>
+          <div class="pyc" data-title="main.py"><textarea>from contextlib import contextmanager
+
+settings = {"corner": "tt", "temp": 25}
+
+@contextmanager
+def override(**changes):
+    old = dict(settings)
+    settings.update(changes)
+    try:
+        yield settings           # the with block runs here
+    finally:                     # and this runs even if it raises
+        settings.clear()
+        settings.update(old)
+
+with override(corner="ss", temp=125):
+    print("inside: ", settings)
+print("outside:", settings)</textarea></div>
+          <p>Here all three ideas of this lesson come together: an iterator made by a generator, improved by a decorator.</p>
+          <div class="callout warn"><b>Do not forget the <code>try</code> and <code>finally</code>.</b> If the block raises an exception, it comes out of the <code>yield</code> line. Without <code>finally</code>, the rest of your function never runs.</div>
+          <div class="pyc" data-title="main.py" data-predict="[&quot;open, close, caught&quot;, &quot;open, caught&quot;, &quot;open, caught, close&quot;]" data-answer="1" data-q="Predict first: there is no try here."><textarea>from contextlib import contextmanager
+
+@contextmanager
+def door():
+    print("open")
+    yield
+    print("close")
+
+try:
+    with door():
+        raise ValueError
+except ValueError:
+    print("caught")</textarea></div>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="lab">
+          <h2>10. Lab: a lazy log reader, and tools to keep</h2>
+          <p>In part 1 you write a set of generators that read a log of any size. They can show what happened just before each error, find bursts of messages and merge several logs into one. Part 2 is a small toolbox of decorators and context managers: a timer, a function that tries again, a cache, a stopwatch, and a file that is written completely or not at all. <code>demo.py</code>, which is finished, makes a log of 300 000 lines and measures what laziness saves.</p>
+          <p><b>Files</b> (<a href="../labs/p13/p13_lab.zip" download>download as a zip</a>):</p>
+          <div class="tabs" data-group="p13lab" role="tablist"><button type="button" data-tab="t0" role="tab">logstream.py</button><button type="button" data-tab="t1" role="tab">tools.py</button><button type="button" data-tab="t2" role="tab">demo.py</button><button type="button" data-tab="t3" role="tab">check_p13.py</button></div>
+<div class="tabpanel" data-group="p13lab" data-tab="t0"><pre data-copy>"""logstream: read a log of any size, one message at a time. P13 lab, part 1.
+
+A line of the log has a time in ns, a level and a text:      340 ERROR fifo overflow
+Every function here is lazy: it takes no more from its input than it needs. Never make a list of the whole input.
+Check:  python3 check_p13.py
+"""
+import gzip
+import heapq
+from collections import deque
+from itertools import islice
+from typing import NamedTuple
+
+RANK = {"INFO": 0, "WARN": 1, "ERROR": 2}
+
+
+class Message(NamedTuple):
+    """One line of the log: a tuple whose items have names, as in m.time. Finished."""
+    time: int
+    level: str
+    text: str
+
+
+def read_lines(path):
+    """A generator: yield the lines of a file one by one, stripped of white space at both ends, without the blank ones.
+    If the path ends in .gz the file is compressed, and gzip.open() reads it; otherwise use open().
+    Both take the arguments (path, "rt", encoding="utf-8")."""
+    return iter([])   # TODO: with ... as f, a loop, and yield
+
+
+def parse(lines):
+    """A generator: yield a Message for each line. Skip a line that is not a whole number, then a level that is in RANK,
+    then some text."""
+    return iter([])   # TODO: line.split(maxsplit=2) makes at most 3 pieces; "340".isdecimal() is True
+
+
+def at_least(messages, level):
+    """The messages whose level is this one or worse: at_least(messages, "WARN") gives the WARNs and the ERRORs."""
+    return iter([])   # TODO: a generator expression is enough
+
+
+def first(items, n):
+    """A list of the first n items (or fewer, if there are not so many). Take n items from the iterator, not n + 1."""
+    return []   # TODO: islice
+
+
+def before_errors(messages, n):
+    """A generator: for each ERROR, yield a tuple (the error, a list of the n messages just before it, oldest first).
+    The list is shorter at the start of the log. It may hold earlier errors."""
+    return iter([])   # TODO: keep the last n messages in a deque(maxlen=n), which drops the oldest by itself
+
+
+def bursts(messages, gap):
+    """A generator: yield lists of messages that came close together. A message belongs to the same list as the one
+    before it if their times differ by gap or less. Yield each list as soon as you know it is complete."""
+    return iter([])   # TODO: do not forget the last list
+
+
+def merge(*streams):
+    """One stream made of several, each already in order of time, so that the result is in order of time too."""
+    return iter([])   # TODO: heapq.merge(*streams, key=...) is lazy; what should the key be?</pre></div>
+<div class="tabpanel" data-group="p13lab" data-tab="t1"><pre data-copy>"""tools: decorators and context managers for everyday use. P13 lab, part 2.
+
+Check:  python3 check_p13.py
+"""
+import functools
+import os
+import time
+from contextlib import contextmanager
+
+
+def timed(f):
+    """A decorator that measures a function. The decorated function has two attributes: calls, how often it has been
+    called, and seconds, the time spent in it altogether. A call that raises an exception counts too, and the exception
+    still reaches the caller. (Use time.perf_counter().)"""
+    return f   # TODO: a wrapper with functools.wraps, and try / finally inside it
+
+
+def retry(times, on=Exception):
+    """A decorator with arguments. With @retry(3, on=OSError), a call that raises OSError is made again, up to 3 calls in
+    all. If the last one fails as well, its exception reaches the caller. Other kinds of exception do so at once."""
+    def decorate(f):
+        return f   # TODO: a wrapper again
+    return decorate
+
+
+def remember(f):
+    """A decorator that remembers results: the second time the function is called with the same arguments, it does not
+    run. The decorated function has an attribute known, a dictionary of argument tuples and results.
+    Positional arguments are enough. Write it yourself, without functools.cache."""
+    return f   # TODO
+
+
+class Stopwatch:
+    """A context manager:   with Stopwatch() as w: ...   and afterwards w.seconds is the time that the block took.
+    Inside the block, w.seconds is None. It is set even if the block raises an exception, which is not swallowed."""
+    # TODO: __enter__ and __exit__
+
+
+@contextmanager
+def safe_write(path):
+    """A context manager that writes a text file all or nothing:   with safe_write("report.rpt") as f: f.write(...)
+    The text goes to a file called report.rpt.part. If the block ends well, that file is closed and renamed to
+    report.rpt, replacing any old one (os.replace). If the block raises, it is closed and deleted (os.remove), the old
+    report.rpt is left as it was, and the exception reaches the caller. Use encoding="utf-8"."""
+    yield open(os.devnull, "w")   # TODO: try, yield, except, and what follows</pre></div>
+<div class="tabpanel" data-group="p13lab" data-tab="t2"><pre data-copy>"""demo: a big log, read in two ways. Finished: nothing to change.
+
+usage:   python3 demo.py            a log of 300 000 lines
+         python3 demo.py 2000000    a log of 2 000 000 lines (some 90 MB; give it a minute)
+"""
+import os
+import random
+import sys
+import tempfile
+import tracemalloc
+
+from logstream import at_least, before_errors, bursts, first, parse, read_lines
+from tools import Stopwatch, safe_write, timed
+
+
+def make_lines(n):
+    """Yield the lines of a log, made up as they are needed."""
+    rng, t = random.Random(13), 0
+    for i in range(n):
+        t += rng.choice([2, 5, 10, 400])
+        level = rng.choices(["INFO", "WARN", "ERROR"], [980, 19, 1])[0]
+        yield f"{t} {level} transaction {i} on port {rng.randrange(8)}\n"
+
+
+@timed
+def all_at_once(path):
+    with open(path, encoding="utf-8") as f:
+        messages = list(parse(f.read().splitlines()))
+    return sum(1 for m in messages if m.level == "ERROR")
+
+
+@timed
+def one_by_one(path):
+    return sum(1 for m in at_least(parse(read_lines(path)), "ERROR"))
+
+
+def peak_mb(f, *args):
+    """Run f, and return its result with the most memory it held at any moment."""
+    tracemalloc.start()
+    result = f(*args)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return result, peak / 1e6
+
+
+if __name__ == "__main__":
+    n = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 300_000
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "big.log")
+        with safe_write(path) as f:
+            f.writelines(make_lines(n))
+        print(f"log: {n} lines, {os.path.getsize(path) / 1e6:.1f} MB")
+
+        for f in (all_at_once, one_by_one):
+            errors, mb = peak_mb(f, path)
+            print(f"{f.__name__:&lt;12} {errors} errors, {mb:8.2f} MB of memory, {f.seconds:.2f} s")
+
+        with Stopwatch() as w:
+            error, recent = first(before_errors(parse(read_lines(path)), 2), 1)[0]
+        print(f"the first error, and the 2 messages before it, found in {w.seconds * 1000:.1f} ms:")
+        for m in recent + [error]:
+            print("   ", m.time, m.level, m.text)
+
+        longest = max(bursts(parse(read_lines(path)), 50), key=len)
+        print(f"the longest burst: {len(longest)} messages, from {longest[0].time} to {longest[-1].time} ns")</pre></div>
+<div class="tabpanel" data-group="p13lab" data-tab="t3"><pre data-copy>#!/usr/bin/env python3
+"""P13 lab checker: feeds your generators streams that never end, and your decorators functions that fail.
+
+usage (in the lab folder):   python3 check_p13.py            checks your programs
+                             python3 check_p13.py solution   checks the reference solutions
+"""
+import gzip, importlib.util, itertools, os, random, subprocess, sys, tempfile, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FOLDER = HERE / "solution" if "solution" in sys.argv[1:] else HERE
+sys.dont_write_bytecode = True
+ok = fail = 0
+
+
+class Wrong(Exception):
+    pass
+
+
+def check(name, test):
+    global ok, fail
+    try:
+        test()
+        detail = ""
+    except Wrong as e:
+        detail = str(e)
+    except Exception as e:
+        detail = f"it stopped with {type(e).__name__}: {e}"
+    ok += not detail
+    fail += bool(detail)
+    print(f"{'FAIL' if detail else 'PASS'}  {name}" + ("\n      " + detail.replace("\n", "\n      ") if detail else ""))
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, FOLDER / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        print(f"FAIL  {name}.py does not load: {type(e).__name__}: {e}")
+        sys.exit(1)
+    return mod
+
+
+L, T = load("logstream"), load("tools")
+M = L.Message
+
+
+def same(got, want, what):
+    if got != want:
+        raise Wrong(f"{what}\ngave     {got!r}\nexpected {want!r}")
+
+
+class Feed:
+    """An iterator that counts what is taken from it, and stops the test if somebody tries to take everything."""
+
+    def __init__(self, items, limit=2000):
+        self.it, self.taken, self.limit = iter(items), 0, limit
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.taken &gt;= self.limit:
+            raise Wrong(f"it took {self.taken} items from a stream that never ends: it is not lazy")
+        x = next(self.it)
+        self.taken += 1
+        return x
+
+
+def lazily(f, items, n, most, what):
+    """f(an endless feed) must give n results, taking no more than `most` items, and nothing before it is asked."""
+    feed = Feed(items)
+    it = iter(f(feed))
+    same(feed.taken, 0, f"{what}: items taken from the input before the first result was asked for")
+    out = list(itertools.islice(it, n))
+    same(len(out), n, f"{what}: how many of the first {n} results came")
+    if feed.taken &gt; most:
+        raise Wrong(f"{what}: for {n} results it took {feed.taken} items, and {most} are enough")
+    return out
+
+
+# ---------------------------------------------------------------- part 1: logstream
+def t_lines():
+    with tempfile.TemporaryDirectory() as d:
+        text = "0 INFO start\n\n   5 WARN hot \n\t\n9 ERROR µA too high"
+        want = ["0 INFO start", "5 WARN hot", "9 ERROR µA too high"]
+        p, z, e = Path(d, "a.log"), Path(d, "b.log.gz"), Path(d, "empty.log")
+        p.write_text(text, encoding="utf-8")
+        with gzip.open(z, "wt", encoding="utf-8") as f:
+            f.write(text)
+        e.write_text("")
+        same(list(L.read_lines(str(p))), want, f"read_lines() of a file holding {text!r}")
+        same(list(L.read_lines(str(z))), want, "read_lines() of the same file compressed, b.log.gz")
+        same(list(L.read_lines(p)), want, "read_lines() of a pathlib.Path")
+        same(list(L.read_lines(str(e))), [], "read_lines() of an empty file")
+        try:
+            g = L.read_lines(str(Path(d, "missing.log")))
+        except FileNotFoundError:
+            raise Wrong("read_lines() opened the file before the first line was asked for: make it a generator")
+        try:
+            next(g)
+        except FileNotFoundError:
+            return
+        raise Wrong("read_lines() of a file that does not exist should raise FileNotFoundError at the first next()")
+
+
+def t_parse():
+    lines = ["0 INFO start", "hello", "12 ERROR", "x9 WARN a", "15 FATAL b", "-3 INFO c", "20  WARN  two  words", "", "7 ERROR z"]
+    same(list(L.parse(lines)), [M(0, "INFO", "start"), M(20, "WARN", "two  words"), M(7, "ERROR", "z")], f"parse({lines})")
+    got = next(iter(L.parse(["5 INFO a"])))
+    if not isinstance(got, M):
+        raise Wrong(f"parse() should yield Message objects, not {type(got).__name__}")
+    lazily(L.parse, (f"{i} INFO m" for i in itertools.count()), 3, 3, "parse()")
+
+
+def t_level():
+    ms = [M(1, "INFO", "a"), M(2, "ERROR", "b"), M(3, "WARN", "c"), M(4, "INFO", "d")]
+    for lev, want in [("INFO", ms), ("WARN", ms[1:3]), ("ERROR", ms[1:2])]:
+        same(list(L.at_least(ms, lev)), want, f"at_least(messages, {lev!r}) of {ms}")
+    endless = (M(i, "ERROR" if i % 10 == 9 else "INFO", "m") for i in itertools.count())
+    lazily(lambda s: L.at_least(s, "ERROR"), endless, 2, 20, "at_least()")
+
+
+def t_first():
+    same(L.first("abcdef", 3), ["a", "b", "c"], "first('abcdef', 3)")
+    same(L.first([1, 2], 5), [1, 2], "first([1, 2], 5)")
+    feed = Feed(itertools.count())
+    same(L.first(feed, 4), [0, 1, 2, 3], "first() of the numbers 0, 1, 2, ... with n = 4")
+    same(feed.taken, 4, "the number of items that first(items, 4) took from its input")
+    same(L.first(feed, 0), [], "first(items, 0)")
+    same(feed.taken, 4, "the number of items taken after first(items, 0) as well")
+
+
+def t_before():
+    m = [M(i, "ERROR" if i in (0, 3, 4) else "INFO", "m") for i in range(6)]
+    same(list(L.before_errors(m, 2)), [(m[0], []), (m[3], [m[1], m[2]]), (m[4], [m[2], m[3]])], "before_errors(messages, 2), with errors at times 0, 3 and 4")
+    same(list(L.before_errors(m[:4], 0)), [(m[0], []), (m[3], [])], "before_errors(messages, 0)")
+    out = list(L.before_errors(m, 1))
+    if len({id(x[1]) for x in out}) != len(out):
+        raise Wrong("every result must have a list of its own: yield list(recent), not the deque itself")
+    endless = (M(i, "ERROR" if i % 10 == 9 else "INFO", "m") for i in itertools.count())
+    lazily(lambda s: L.before_errors(s, 3), endless, 2, 20, "before_errors()")
+
+
+def t_bursts():
+    rng = random.Random(7)
+    for _ in range(200):
+        t, want = 0, []
+        for _ in range(rng.randint(0, 5)):
+            t += rng.randint(11, 40)
+            group = []
+            for k in range(rng.randint(1, 4)):
+                t += rng.randint(0, 10) if k else 0
+                group.append(M(t, "INFO", "m"))
+            want.append(group)
+        flat = [m for g in want for m in g]
+        got = [[m.time for m in g] for g in L.bursts(flat, 10)]
+        same(got, [[m.time for m in g] for g in want], f"bursts() with gap 10 of messages at the times {[m.time for m in flat]}")
+    lazily(lambda s: L.bursts(s, 5), (M(i // 3 * 100, "INFO", "m") for i in itertools.count()), 2, 7, "bursts()")
+
+
+def t_merge():
+    a, b, c = [[M(t, "INFO", n) for t in ts] for n, ts in (("a", [1, 5, 9]), ("b", [2, 3, 10]), ("c", []))]
+    same([m.time for m in L.merge(a, b, c)], [1, 2, 3, 5, 9, 10], "the times in merge(a, b, c)")
+    z, y = M(5, "WARN", "z"), M(5, "INFO", "a")
+    same(list(L.merge([z], [y])), [z, y], "merge() of two messages of the same time (the first stream's comes first: compare the times only)")
+    same(list(L.merge()), [], "merge() of nothing")
+    x = Feed(M(2 * i, "INFO", "x") for i in itertools.count())
+    lazily(lambda s: L.merge(s, x), (M(2 * i + 1, "INFO", "s") for i in itertools.count()), 6, 4, "merge()")
+
+
+# ---------------------------------------------------------------- part 2: tools
+def t_timed():
+    @T.timed
+    def work(a, b=2):
+        """Docs."""
+        time.sleep(0.02)
+        return a * b
+    same((work(3), work(3, b=5)), (6, 15), "the results of a decorated function")
+    same(work.__name__, "work", "the name of a decorated function (functools.wraps keeps it)")
+    same(getattr(work, "calls", "no attribute"), 2, "calls after two calls")
+    if not 0.03 &lt; work.seconds &lt; 1:
+        raise Wrong(f"two calls took about 0.04 s, but seconds is {work.seconds}")
+
+    @T.timed
+    def bad():
+        raise KeyError("x")
+    same((bad.calls, bad.seconds), (0, 0), "calls and seconds of another function, before any call")
+    try:
+        bad()
+    except KeyError:
+        return same(bad.calls, 1, "calls after a call that raised an exception")
+    raise Wrong("the function raised KeyError, and the caller never saw it")
+
+
+def flaky(fails, error):
+    def f(x, y=0):
+        """Docs."""
+        f.calls += 1
+        if f.calls &lt;= fails:
+            raise error(f"call {f.calls}")
+        return x + y
+    f.calls = 0
+    return f
+
+
+def t_retry():
+    for times, fails in [(3, 0), (3, 2), (1, 0), (5, 4)]:
+        f = flaky(fails, OSError)
+        same(T.retry(times)(f)(4, y=1), 5, f"@retry({times}) on a function that fails {fails} times: the result")
+        same(f.calls, fails + 1, f"@retry({times}) on a function that fails {fails} times: the number of calls")
+    f = flaky(9, OSError)
+    g = T.retry(3)(f)
+    same(g.__name__, "f", "the name of a function decorated with @retry(3)")
+    try:
+        got = g(1)
+    except OSError as e:
+        same((str(e), f.calls), ("call 3", 3), "@retry(3) on a function that always fails: the last message and the number of calls")
+    else:
+        raise Wrong(f"@retry(3) on a function that always fails should let the last exception out, but it returned {got!r}")
+
+
+def t_retry_on():
+    f = flaky(1, ValueError)
+    try:
+        T.retry(3, on=OSError)(f)(1)
+    except ValueError:
+        same(f.calls, 1, "@retry(3, on=OSError) on a function that raises ValueError: the number of calls")
+    else:
+        raise Wrong("@retry(3, on=OSError) must not catch a ValueError")
+    f = flaky(2, FileNotFoundError)
+    same(T.retry(3, on=OSError)(f)(1, 1), 2, "@retry(3, on=OSError) with FileNotFoundError, which is a kind of OSError")
+
+
+def t_remember():
+    f = flaky(0, OSError)
+    g = T.remember(f)
+    same([g(1, 2), g(1, 2), g(2, 1), g(1, 2)], [3, 3, 3, 3], "results of a function decorated with @remember")
+    same(f.calls, 2, "how often it ran, for calls with (1, 2), (1, 2), (2, 1) and (1, 2)")
+    same((g.__name__, g.known), ("f", {(1, 2): 3, (2, 1): 3}), "its name, and known")
+
+    @T.remember
+    def none(x):
+        none_ran.append(x)
+    none_ran = []
+    none(1), none(1)
+    same(none_ran, [1], "a function that returns None, called twice with 1: the calls that ran")
+
+    @T.remember
+    def fib(n):
+        return n if n &lt; 2 else fib(n - 1) + fib(n - 2)
+    same(fib(90), 2880067194370816120, "fib(90) with @remember")
+
+
+def t_watch():
+    with T.Stopwatch() as w:
+        inside = w.seconds
+        time.sleep(0.03)
+    same(inside, None, "w.seconds inside the block")
+    if w.seconds is None or not 0.02 &lt; w.seconds &lt; 1:
+        raise Wrong(f"the block took about 0.03 s, but w.seconds is {w.seconds}")
+    w2 = T.Stopwatch()
+    try:
+        with w2:
+            raise ValueError("x")
+    except ValueError:
+        if w2.seconds is None:
+            raise Wrong("w.seconds is not set when the block raises an exception")
+        return
+    raise Wrong("the block raised ValueError, and Stopwatch swallowed it: __exit__ must not return True")
+
+
+def t_safe():
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d, "r.rpt")
+        with T.safe_write(str(p)) as f:
+            f.write("slack 0.1 µs\n")
+            f.flush()
+            same(sorted(os.listdir(d)), ["r.rpt.part"], "the files in the folder while the block is running")
+        same(sorted(os.listdir(d)), ["r.rpt"], "the files in the folder after the block")
+        same(p.read_text(encoding="utf-8"), "slack 0.1 µs\n", "what is in r.rpt")
+        with T.safe_write(p) as f:
+            f.write("new")
+        same(p.read_text(), "new", "what is in r.rpt after it has been written a second time")
+
+
+def t_safe_fail():
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d, "r.rpt")
+        p.write_text("old")
+        try:
+            with T.safe_write(str(p)) as f:
+                f.write("half a rep")
+                raise ValueError("crash")
+        except ValueError:
+            pass
+        else:
+            raise Wrong("the block raised ValueError, and safe_write swallowed it")
+        same(p.read_text(), "old", "what is in r.rpt after the block crashed")
+        same(sorted(os.listdir(d)), ["r.rpt"], "the files in the folder after the block crashed")
+        same(f.closed, True, "whether the file was closed after the crash")
+
+
+def t_demo():
+    p = subprocess.run([sys.executable, "-B", "demo.py", "20000"], cwd=FOLDER, capture_output=True, text=True, timeout=120)
+    if p.stderr:
+        raise Wrong(p.stderr.strip().splitlines()[-1])
+    for s in ("all_at_once  33 errors", "one_by_one   33 errors", "the longest burst: 44 messages"):
+        if s not in p.stdout:
+            raise Wrong(f"the demo should say {s!r}")
+
+
+check("read_lines", t_lines)
+check("parse", t_parse)
+check("at_least", t_level)
+check("first", t_first)
+check("before_errors", t_before)
+check("bursts", t_bursts)
+check("merge", t_merge)
+check("@timed", t_timed)
+check("@retry: how many calls", t_retry)
+check("@retry: which exceptions", t_retry_on)
+check("@remember", t_remember)
+check("Stopwatch", t_watch)
+check("safe_write: the block ends well", t_safe)
+check("safe_write: the block crashes", t_safe_fail)
+check("demo.py runs", t_demo)
+
+print(f"\n{ok} passed, {fail} failed")
+sys.exit(1 if fail else 0)</pre></div>
+
+          <h3 style="margin-top:1.2rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="p13s1" data-key="p13-s1"><label for="p13s1">Run the checker on the unfinished files</label></div>
+          <div class="step-body">
+<pre data-copy>cd p13
+python3 check_p13.py</pre>
+<pre class="mini">...
+FAIL  first
+      first('abcdef', 3)
+      gave     []
+      expected ['a', 'b', 'c']
+...
+0 passed, 15 failed</pre></div>
+          <div class="step"><input type="checkbox" id="p13s2" data-key="p13-s2"><label for="p13s2">Write logstream.py</label></div>
+          <div class="step-body"><p>When you write a generator, delete the <code>return iter([])</code> line: a <code>return</code> that comes first would end the function before its first <code>yield</code>. The checker feeds your functions streams that never end and counts what you take, so a <code>list(messages)</code> anywhere will be found out. In <code>before_errors()</code>, yield <b>before</b> you add the error to the deque, or it will appear among its own predecessors.</p></div>
+          <div class="step"><input type="checkbox" id="p13s3" data-key="p13-s3"><label for="p13s3">Write tools.py</label></div>
+          <div class="step-body"><p>Begin with <code>timed</code>. A wrapper is an object like any other, so after defining it you can write <code>wrapper.calls = 0</code>, and inside it <code>wrapper.calls += 1</code>. In <code>retry</code>, a bare <code>raise</code> inside <code>except</code> raises the same exception again. In <code>remember</code>, do not test the stored result with <code>if result:</code>, because 0 and <code>None</code> are results too. In <code>safe_write</code>, close the file before you rename or delete it: Windows insists.</p></div>
+          <div class="step"><input type="checkbox" id="p13s4" data-key="p13-s4"><label for="p13s4">Run the demo</label></div>
+          <div class="step-body">
+<pre data-copy>python3 check_p13.py
+python3 demo.py</pre>
+<pre class="mini">log: 300000 lines, 13.0 MB
+all_at_once  318 errors,    96.51 MB of memory, 1.62 s
+one_by_one   318 errors,     0.16 MB of memory, 1.36 s
+the first error, and the 2 messages before it, found in 0.4 ms:
+    6249 INFO transaction 64 on port 0
+    6251 INFO transaction 65 on port 4
+    6253 ERROR transaction 66 on port 6
+the longest burst: 44 messages, from 1761169 to 1761431 ns</pre><p>Your times will differ. Look at the memory: the same answer, for about a six-hundredth of it. Run it again with 2 000 000 lines, and the first figure grows while the second stays where it is. And the first error was found in less than a millisecond, because the reading stopped there.</p><details><summary>Reference solutions (after you have tried)</summary><pre>"""logstream: read a log of any size, one message at a time. P13 lab, reference solution."""
+import gzip
+import heapq
+from collections import deque
+from itertools import islice
+from typing import NamedTuple
+
+RANK = {"INFO": 0, "WARN": 1, "ERROR": 2}
+
+
+class Message(NamedTuple):
+    time: int
+    level: str
+    text: str
+
+
+def read_lines(path):
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                yield line
+
+
+def parse(lines):
+    for line in lines:
+        words = line.split(maxsplit=2)
+        if len(words) == 3 and words[0].isdecimal() and words[1] in RANK:
+            yield Message(int(words[0]), words[1], words[2])
+
+
+def at_least(messages, level):
+    return (m for m in messages if RANK[m.level] &gt;= RANK[level])
+
+
+def first(items, n):
+    return list(islice(items, n))
+
+
+def before_errors(messages, n):
+    recent = deque(maxlen=n)
+    for m in messages:
+        if m.level == "ERROR":
+            yield m, list(recent)
+        recent.append(m)
+
+
+def bursts(messages, gap):
+    group = []
+    for m in messages:
+        if group and m.time - group[-1].time &gt; gap:
+            yield group
+            group = []
+        group.append(m)
+    if group:
+        yield group
+
+
+def merge(*streams):
+    return heapq.merge(*streams, key=lambda m: m.time)</pre><pre>"""tools: decorators and context managers for everyday use. P13 lab, reference solution."""
+import functools
+import os
+import time
+from contextlib import contextmanager
+
+
+def timed(f):
+    @functools.wraps(f)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return f(*args, **kwargs)
+        finally:
+            wrapper.calls += 1
+            wrapper.seconds += time.perf_counter() - start
+    wrapper.calls = 0
+    wrapper.seconds = 0.0
+    return wrapper
+
+
+def retry(times, on=Exception):
+    def decorate(f):
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, times + 1):
+                try:
+                    return f(*args, **kwargs)
+                except on:
+                    if attempt == times:
+                        raise
+        return wrapper
+    return decorate
+
+
+def remember(f):
+    known = {}
+
+    @functools.wraps(f)
+    def wrapper(*args):
+        if args not in known:
+            known[args] = f(*args)
+        return known[args]
+    wrapper.known = known
+    return wrapper
+
+
+class Stopwatch:
+    def __enter__(self):
+        self.seconds = None
+        self._start = time.perf_counter()
+        return self
+
+    def __exit__(self, kind, error, traceback):
+        self.seconds = time.perf_counter() - self._start
+        return False
+
+
+@contextmanager
+def safe_write(path):
+    draft = f"{path}.part"
+    f = open(draft, "w", encoding="utf-8")
+    try:
+        yield f
+    except BaseException:
+        f.close()
+        os.remove(draft)
+        raise
+    f.close()
+    os.replace(draft, path)</pre></details></div>
+          <h3>Tasks to submit</h3>
+          <ol><li>Your <code>logstream.py</code> and <code>tools.py</code>, a screenshot of the checker reporting <b>15 passed</b>, and the output of <code>demo.py</code>.</li><li>Run the demo with 100 000, 300 000 and 1 000 000 lines. Make a table of the memory used by the two methods. How does each grow with the length of the log?</li><li>Write a generator <code>follow(path)</code> that yields the lines of a log and, at its end, waits for new ones (<code>time.sleep(0.5)</code>, then read again), like the command <code>tail -f</code>. Join it to <code>parse()</code> and <code>at_least()</code>, and print errors while another program is still writing the file.</li><li>Give <code>retry</code> a third argument <code>wait</code>: the seconds to wait before the second call, doubled each time after that. Why is it better to wait longer and longer than to try again at once?</li><li>Write <code>parse()</code> a second time as a class with <code>__iter__</code> and <code>__next__</code>. How many lines is each? Which would you rather maintain?</li><li>Clear Arcade levels 3-6 and 3-7.</li></ol>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="arcade">
+          <h2>11. Arcade: two more floors of the tower</h2>
+          <p>On the fifth floor you take what you need from a stream that never ends, and not one sample more. On the sixth you decorate a function that fails too easily.</p>
+          <div class="py-cards"><a class="panel py-card" href="arcade.html?level=3-6" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-6</span><span class="py-badge">Play</span></div><h4>Endless stream</h4><p class="py-line">a generator that finds three alarms in endless data</p></a><a class="panel py-card" href="arcade.html?level=3-7" style="border-top-color:#c27a00"><div class="py-card-top"><span class="py-num" style="color:#c27a00">Level 3-7</span><span class="py-badge">Play</span></div><h4>Stubborn probe</h4><p class="py-line">a decorator that tries again</p></a></div>
+          <p style="margin-top:1rem"><a class="btn primary" href="arcade.html?level=3-6">Open the Python Arcade →</a></p>
+        </section>
+
+        <!-- ======================================================= -->
+        <section id="quiz" class="quiz">
+          <h2>12. Check yourself</h2>
+          <details><summary>1. What is the difference between an iterable and an iterator?</summary><p>An iterable can be looped over: <code>iter()</code> gives an iterator for it. An iterator remembers its place and gives the next item to <code>next()</code>. A list is iterable, but not an iterator.</p></details>
+          <details><summary>2. How does a <code>for</code> loop know when to stop?</summary><p><code>next()</code> raises <code>StopIteration</code>, which the loop catches.</p></details>
+          <details><summary>3. Which two methods does a class need to be an iterator?</summary><p><code>__iter__</code>, which returns <code>self</code>, and <code>__next__</code>.</p></details>
+          <details><summary>4. You loop over <code>z = zip(a, b)</code> twice, and the second loop does nothing. Why?</summary><p><code>zip</code> gives an iterator, and the first loop used it up.</p></details>
+          <details><summary>5. What happens when you call a generator function?</summary><p>A generator is made, and none of the function's code runs until the first <code>next()</code>.</p></details>
+          <details><summary>6. What is the difference between <code>return</code> and <code>yield</code>?</summary><p><code>return</code> ends the function. <code>yield</code> hands over a value and pauses it, to go on later with its variables unchanged.</p></details>
+          <details><summary>7. <code>sum([x * x for x in data])</code> or <code>sum(x * x for x in data)</code>?</summary><p>The second. The first builds a whole list just to add it up.</p></details>
+          <details><summary>8. Give two reasons why you might need a list instead of a generator.</summary><p>You need the items more than once; you need their number or an index; you want to sort them.</p></details>
+          <details><summary>9. How do you get the first 5 items of an endless generator <code>g</code>?</summary><p><code>list(islice(g, 5))</code>.</p></details>
+          <details><summary>10. What is <code>@timed</code> above <code>def f</code> short for?</summary><p><code>f = timed(f)</code> after the definition.</p></details>
+          <details><summary>11. What is a closure?</summary><p>A function together with the variables of the enclosing function that it remembers, even after that function has finished.</p></details>
+          <details><summary>12. Why does a wrapper take <code>*args, **kwargs</code>, and why <code>@functools.wraps(f)</code>?</summary><p>The first lets it fit a function with any parameters. The second keeps the name and docstring of <code>f</code>.</p></details>
+          <details><summary>13. After you decorate a function, it always returns <code>None</code>. What is wrong?</summary><p>The wrapper calls the function but does not return its result.</p></details>
+          <details><summary>14. When may you not use <code>functools.cache</code>?</summary><p>When the result can change although the arguments are the same (a file, the time, a random number), or when the arguments are not hashable.</p></details>
+          <details><summary>15. In a <code>@contextmanager</code> function, why put the <code>yield</code> in <code>try</code> / <code>finally</code>?</summary><p>An exception in the <code>with</code> block comes out of the <code>yield</code>. Without <code>finally</code>, the clean-up after it would be skipped.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="p12-classes-objects.html"><small>← Previous</small>P12 · Object-oriented Python</a>
+            <a class="panel" href="index.html#p14" style="text-align:right"><small>Next →</small>P14 · Regular expressions and parsing (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">P13 · Iterators, generators and decorators · The code boxes run CPython 3.13 in your browser (Pyodide); the lab runs on any Python 3.10 or newer.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/trace.js"></script>
+  <script src="../assets/py/pipex.js"></script>
+</body>
+</html>

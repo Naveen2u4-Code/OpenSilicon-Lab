@@ -751,6 +751,62 @@
     return b;
   }
 
+  // World 3, P13: a stream of samples that never ends, drawn as a strip chart while the learner's program takes them one by one
+  function StreamBoard(host) {
+    var b = {}, L, lim, want, res, plot, n;
+    function x(i) { return 14 + i * 13; }
+    function y(v) { return 150 - v * 1.35; }
+    b.draw = function (lv, v) {
+      L = lv; lim = v.limit; want = expectedOf(L, L.show, Math.max(0, (L.variants || []).indexOf(v)));
+      host.innerHTML = '<svg class="pa-stream" viewBox="0 0 400 165" width="100%" role="img" aria-label="A strip chart of the samples taken so far, with a line at the limit"><rect class="bg" width="400" height="165" rx="10"/><line x1="0" x2="400" y1="' + y(lim) + '" y2="' + y(lim) + '"/><text x="394" y="' + (y(lim) - 5) + '">limit ' + lim + "</text><g></g></svg>" +
+        '<div class="pa-diecap"><span>samples taken: <b class="pa-taken">0</b></span><span class="pa-dieres"></span></div>';
+      plot = host.querySelector("g"); res = host.querySelector(".pa-dieres"); b.reset();
+    };
+    b.reset = function () { n = 0; plot.innerHTML = ""; host.querySelector(".pa-taken").textContent = 0; res.textContent = ""; res.className = "pa-dieres"; };
+    b.apply = function (ev) {
+      if (ev[0] === "take") {
+        n++;
+        var c = sv("circle", { cx: x(ev[1]), cy: y(ev[2]), r: 4.5 }, plot);
+        sv("line", { x1: x(ev[1]), x2: x(ev[1]), y1: y(0), y2: y(ev[2]) }, plot).setAttribute("class", "stem" + (ev[2] > lim ? " hot" : ""));
+        if (ev[2] > lim) c.setAttribute("class", "hot");
+        host.querySelector(".pa-taken").textContent = n;
+      }
+      if (ev[0] === "var" && ev[1] === "taken" && typeof ev[2] === "number") host.querySelector(".pa-taken").textContent = ev[2];
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      res.textContent = ev[2] === "__missing__" ? "no variable " + L.show + " yet" : L.show + " = " + ev[2];
+      res.className = "pa-dieres " + (ev[2] === want ? "ok" : "bad");
+    };
+    return b;
+  }
+
+  // World 3, P13: test sites whose contacts fail a few times; a mark for every time the learner's program touches one
+  function ProbeBoard(host) {
+    var b = {}, L, rows, want, res;
+    b.draw = function (lv, v) {
+      L = lv; rows = pyjson(String(v.contacts).replace(/\(/g, "[").replace(/\)/g, "]")) || []; want = expectedOf(L, L.show, Math.max(0, (L.variants || []).indexOf(v)));
+      host.innerHTML = '<div class="pa-sites">' + rows.map(function (r) { return '<div class="pa-site" data-s="' + esc(r[0]) + '"><b>' + esc(r[0]) + '</b><span class="pa-marks"></span><em></em></div>'; }).join("") + "</div>" +
+        '<div class="pa-diecap"><span>✗ no contact &nbsp; ✓ a reading</span><span class="pa-dieres"></span></div>';
+      res = host.querySelector(".pa-dieres");
+    };
+    b.reset = function () {
+      res.textContent = ""; res.className = "pa-dieres";
+      [].forEach.call(host.querySelectorAll(".pa-site"), function (d) { d.className = "pa-site"; d.querySelector(".pa-marks").textContent = ""; d.querySelector("em").textContent = ""; });
+    };
+    b.apply = function (ev) {
+      if (ev[0] === "touch") {
+        var d = host.querySelector('.pa-site[data-s="' + ev[1] + '"]');
+        if (!d) return;
+        d.querySelector(".pa-marks").textContent += ev[2] == null ? "✗" : "✓";
+        d.className = "pa-site " + (ev[2] == null ? "bad" : "ok");
+        if (ev[2] != null) d.querySelector("em").textContent = ev[2] + " V";
+      }
+      if (ev[0] !== "var" || ev[1] !== L.show) return;
+      res.textContent = ev[2] === "__missing__" ? "no list " + L.show + " yet" : ev[2] === want ? L.show + ": all right" : L.show + ": not right yet";
+      res.className = "pa-dieres " + (ev[2] === want ? "ok" : "bad");
+    };
+    return b;
+  }
+
   function Game(root) {
     var cur = null, board, ed, busy = false, speed = 250, runToken = 0;
     root.innerHTML =
@@ -847,7 +903,7 @@
       $(".pa-console").className = "pa-console idle";
       $(".pa-result").hidden = true;
       $(".pa-best").textContent = r.done ? "best " + "★★★".slice(0, r.stars) + "☆☆☆".slice(r.stars) : "";
-      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard };
+      var host = $(".pa-board"), K = { register: RegBoard, die: DieBoard, signal: SignalBoard, pad: PadBoard, wafer: WaferBoard, netlist: NetBoard, jobs: JobBoard, algo: AlgoBoard, graph: GraphBoard, maze: MazeBoard, files: FileBoard, gates: GatesBoard, floor: FloorBoard, stream: StreamBoard, probe: ProbeBoard };
       board = (K[L.kind] || Board)(host);
       board.draw(L, (L.variants || [{}])[0]);
       goals(); worldsBar(); levelsBar();

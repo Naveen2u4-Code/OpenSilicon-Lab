@@ -9,17 +9,19 @@
 
   // Python run before the learner's code: records every line of main.py and the variables before it runs
   var SETUP = [
-    "import sys as _sys",
+    "import sys as _sys, re as _re",
+    "from dis import opmap as _ops",
     "_SKIP = ('module', 'function', 'builtin_function_or_method', 'type')",
     "_N = [0]",
     "def _mine(v):",        // an object of a class written in the learner's program, such as Node
     "    return type(v).__module__ == '__main__' and hasattr(v, '__dict__') and not isinstance(v, (type, list, dict, tuple, set))",
     "def _show(v):",        // <__main__.Node object at 0x1a2b3c> means little to a beginner
-    "    return 'a ' + type(v).__name__ if _mine(v) and type(v).__repr__ is object.__repr__ else repr(v)",
+    "    if _mine(v) and type(v).__repr__ is object.__repr__: return 'a ' + type(v).__name__",
+    "    return 'a generator' if type(v).__name__ == 'generator' else _re.sub(r'^<(function )?(.*?)( object)? at 0x[0-9a-fA-F]+>$', r'<\\1\\2>', repr(v))",
     "def _vars(d):",
     "    out = {}",
     "    for k, v in d.items():",
-    "        if k.startswith('_') or k == 'input' or type(v).__name__ in _SKIP: continue",
+    "        if k.startswith(('_', '.')) or k == 'input' or type(v).__name__ in _SKIP: continue",
     "        r = _show(v)",
     "        out[k] = r if len(r) <= 60 else r[:57] + '...'",
     "    return out",
@@ -32,7 +34,7 @@
     "            depth += f.f_code.co_filename == 'main.py'",
     "            f = f.f_back",
     "        r = _show(arg)",
-    "        _emit('step', frame.f_lineno, _vars(frame.f_locals), frame.f_code.co_name, depth, r if len(r) <= 60 else r[:57] + '...')",
+    "        _emit('step', frame.f_lineno, _vars(frame.f_locals), frame.f_code.co_name, depth, r if len(r) <= 60 else r[:57] + '...', bool(frame.f_code.co_flags & 32) and frame.f_lasti >= 0 and frame.f_code.co_code[frame.f_lasti] in (_ops['YIELD_VALUE'], _ops['RESUME']))",
     "    if event == 'line':",
     "        _N[0] += 1",
     "        if _N[0] > " + LIMIT + ":",
@@ -138,7 +140,7 @@
         steps = []; var printed = "";
         (r.events || []).forEach(function (e) {
           if (e[0] === "out" || e[0] === "err" || e[0] === "in") printed += e[1];
-          if (e[0] === "step") steps.push({ line: e[1], vars: e[2], fn: e[3], depth: e[4] || 0, ret: e.length > 5 ? e[5] : null, out: printed });
+          if (e[0] === "step") steps.push({ line: e[1], vars: e[2], fn: e[3], depth: e[4] || 0, ret: e.length > 5 ? e[5] : null, yields: !!e[6], out: printed });
         });
         err = r.error;
         if (err) steps.push({ line: -1, vars: steps.length ? steps[steps.length - 1].vars : (heap ? [{}, {}] : {}), out: printed, errLine: err.line });
@@ -176,7 +178,7 @@
       });
       // inside a function: say which one, and how many calls deep (for recursion)
       var inFn = s.fn && s.fn !== "<module>" ? ', inside <code>' + escapeHtml(s.fn) + "()</code>" + (s.depth > 1 ? ", " + s.depth + " calls deep" : "") : "";
-      if (s.line > 0 && s.ret != null) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ': <code>' + escapeHtml(s.fn) + "()</code> " + (s.depth > 1 ? "(" + s.depth + " calls deep) " : "") + 'returns <b class="pt-ret">' + escapeHtml(s.ret) + "</b> from line " + s.line;
+      if (s.line > 0 && s.ret != null) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ': <code>' + escapeHtml(s.fn) + "()</code> " + (s.depth > 1 ? "(" + s.depth + " calls deep) " : "") + (s.yields ? 'yields <b class="pt-ret">' + escapeHtml(s.ret) + "</b> and pauses on line " : 'returns <b class="pt-ret">' + escapeHtml(s.ret) + "</b> from line ") + s.line;
       else if (s.line > 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": about to run <b>line " + s.line + "</b>" + inFn;
       else if (s.line === 0) where.innerHTML = "Step <b>" + (k + 1) + "</b> of " + steps.length + ": <b>the program has finished</b>";
       else where.innerHTML = 'Step <b>' + (k + 1) + "</b> of " + steps.length + ': <span class="pt-err">' + err.type + (err.line ? " on line " + err.line : "") + ": " + escapeHtml(err.msg) + "</span>";

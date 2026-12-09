@@ -66,7 +66,7 @@ window.PYCOURSE = {
           topics: ["Classes, objects, attributes and methods", "The constructor __init__ and self", "Inheritance: single, multiple, multilevel, hierarchical", "Method overriding and super()", "Method overloading in Python", "Encapsulation: private attributes and properties", "Polymorphism", "Special methods and dataclasses"],
           lab: "Gate, Net and Circuit classes that evaluate a small circuit; a basic calculator built from classes",
           arcade: "Gate Builder: assemble working logic from your own classes" },
-        { n: 13, title: "Iterators, generators and decorators", page: null,
+        { n: 13, title: "Iterators, generators and decorators", page: "python/p13-iterators-generators-decorators.html",
           topics: ["The iterator protocol", "Generators and yield", "Generator expressions", "itertools and functools", "Decorators", "Context managers"],
           lab: "A lazy reader for huge log files; a @timed decorator",
           arcade: "Endless Stream: process data that never fits in memory" },

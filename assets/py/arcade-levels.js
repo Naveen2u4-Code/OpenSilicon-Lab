@@ -18,6 +18,8 @@
    under them; a check {t:"json", name, values} compares a JSON file the program must write.
    kind "gates" and "floor" (World 3, P12): an XOR made of NANDs; a block of cells drawn to scale. L.after is Python run
    after the learner's program, to try out its classes; it sets variables for the "var" checks.
+   kind "stream" and "probe" (World 3, P13): L.post turns a variant's data into an endless iterator, or into a function that
+   fails a few times, and emits "take" / "touch" events, which the boards draw.
    par: the line limit for the second star (lines that are not blank and not comments). */
 var DIE = {
   // a row of n pads to the right of Bit Bot, along the top edge, above a block of core logic
@@ -383,7 +385,32 @@ window.ARCADE = {
         { t: "var", name: "areas", values: ["[6, 10, 72, 0, 8]", "[16, 18, 0]", "[0, 0]", "[2, 20, 15, 14, 4]"], why: "Those are the areas of the objects in block, from their own area() methods." },
         { t: "var", name: "total", values: [96, 34, 0, 55], why: "The sum of x.area() for every x in block." },
         { t: "printed", text: "{total}" }],
-      hint: "class Macro(Cell): def __init__(self, name, width, height): super().__init__(name, width), then self.height = height; and def area(self): return self.width * self.height. A class is a value like any other, so KIND = {\"cell\": Cell, \"macro\": Macro, \"filler\": Filler} and block = [KIND[k](*rest) for k, *rest in data]." }
+      hint: "class Macro(Cell): def __init__(self, name, width, height): super().__init__(name, width), then self.height = height; and def area(self): return self.width * self.height. A class is a value like any other, so KIND = {\"cell\": Cell, \"macro\": Macro, \"filler\": Filler} and block = [KIND[k](*rest) for k, *rest in data]." },
+
+    { id: "3-6", world: 3, lesson: 13, title: "Endless stream", kind: "stream", show: "alarms",
+      brief: "Fifth floor. A sensor sends <code>samples</code>: an iterator that <b>never ends</b>. Write a <b>generator</b> function <code>over(source, limit)</code> that yields a tuple <code>(position, value)</code> for each value in <code>source</code> that is greater than <code>limit</code>. Positions count from 0. Then put the first three that <code>over(samples, limit)</code> gives in a list <code>alarms</code>, and take <b>not one sample more</b> than that needs: every sample you take is gone, and the next floor wants the rest. Hidden tests use other streams.",
+      variants: [{"limit": 80, "feed": "[41, 55, 83, 62, 80, 91, 77, 85, 60, 95]"}, {"limit": 50, "feed": "[10, 20, 30, 40, 51]"}, {"limit": 5, "feed": "[6]"}, {"limit": 70, "feed": "[12, 69, 70, 71, 33, 90, 8, 64, 2, 15, 44]"}],
+      start: "from itertools import islice\n# samples and limit are already set.\n",
+      par: 6, post: "class _Samples:\n    def __init__(self, feed): self.feed, self.n = feed, 0\n    def __iter__(self): return self\n    def __next__(self):\n        if self.n >= 300: raise RuntimeError('the tower is flooded: you took 300 samples, and the stream never ends')\n        v = self.feed[self.n % len(self.feed)]\n        if self.n < 29: _emit('take', self.n, v)\n        self.n += 1\n        return v\nsamples = _feed = _Samples(feed)\ndel feed",
+      after: "taken = _feed.n\ndef _t6():\n    f = globals().get('over')\n    if not callable(f): return 'write a generator function called over'\n    g = f(iter([7, 3, 9, 8]), 7)\n    if not hasattr(g, '__next__'): return 'over() gave a ' + type(g).__name__ + ', not a generator'\n    return repr(list(g))\ntrial = _t6()",
+      checks: [{ t: "src", re: "\\byield\\b", msg: "Make over() a generator: use yield." },
+        { t: "var", name: "trial", values: ["[(2, 9), (3, 8)]"], why: "That is what list(over(iter([7, 3, 9, 8]), 7)) gives. The position is that in source, and 7 is not greater than 7." },
+        { t: "var", name: "alarms", values: ["[(2, 83), (5, 91), (7, 85)]", "[(4, 51), (9, 51), (14, 51)]", "[(0, 6), (1, 6), (2, 6)]", "[(3, 71), (5, 90), (14, 71)]"], why: "A list of the first three tuples that over(samples, limit) yields." },
+        { t: "var", name: "taken", values: [8, 15, 3, 15], why: "That is how many samples your program took. Stop at the third alarm, before the loop asks for another." }],
+      hint: "def over(source, limit): for i, v in enumerate(source): if v > limit: yield i, v. enumerate() is lazy, so it is safe here. Then alarms = list(islice(over(samples, limit), 3)), which stops as soon as it has three." },
+
+    { id: "3-7", world: 3, lesson: 13, title: "Stubborn probe", kind: "probe", show: "readings",
+      brief: "Sixth floor. A prober measures test sites: <code>touch(site)</code> returns a voltage, but with a dirty contact it raises <code>ContactError</code>, and another touch may work. Write a <b>decorator</b> <code>stubborn</code>. A function decorated with it, if it raises <code>ContactError</code>, is called again, up to <b>three calls in all</b>; if the third fails too, its <code>ContactError</code> reaches the caller. It must work on any function, with any arguments, and keep the function's name. Then make a list <code>readings</code>, with one item for each of the <code>sites</code>: the result of <code>measure(site)</code>, or <code>None</code> if that raises <code>ContactError</code>.",
+      variants: [{"contacts": "[[\"A1\", 0, 1.21], [\"A2\", 2, 1.19], [\"B1\", 1, 1.24], [\"B2\", 5, 1.3], [\"C1\", 0, 1.2]]"}, {"contacts": "[[\"A1\", 0, 0.9], [\"A2\", 0, 0.8]]"}, {"contacts": "[[\"X1\", 3, 1.1], [\"X2\", 2, 1.0], [\"X3\", 9, 1.4]]"}, {"contacts": "[[\"P\", 4, 0.0], [\"Q\", 1, 0.0]]"}],
+      start: "import functools\n# sites, touch() and ContactError are already set. Write stubborn here:\n\n\n@stubborn\ndef measure(site):\n    return touch(site)\n",
+      par: 20, post: "class ContactError(Exception): pass\n_C = {n: [f, v, 0] for n, f, v in contacts}\nsites = list(_C)\ndel contacts\ndef touch(site):\n    c = _C[site]\n    c[2] += 1\n    if c[2] <= c[0]:\n        if c[2] <= 6: _emit('touch', site, None)\n        raise ContactError('no contact at ' + site)\n    if c[2] <= 6: _emit('touch', site, c[1])\n    return c[1]",
+      after: "tries = [c[2] for c in _C.values()]\ndef _t7():\n    g = globals()\n    s, m = g.get('stubborn'), g.get('measure')\n    if not callable(s) or not callable(m): return 'write stubborn and measure', '', ''\n    log = []\n    @s\n    def probe_twice(a, b=0):\n        log.append(1)\n        if len(log) < 3: raise ContactError('x')\n        return a - b\n    try: r = probe_twice(9, b=4)\n    except Exception as e: r = type(e).__name__\n    @s\n    def broken(): raise ContactError('still no contact')\n    try: t = 'gave ' + repr(broken())\n    except Exception as e: t = type(e).__name__ + ': ' + str(e)\n    return getattr(m, '__name__', '?'), r, t\nname, trial, hopeless = _t7()",
+      checks: [{ t: "var", name: "trial", values: [5], why: "That is what a decorated function gave for (9, b=4), after failing twice. Does the wrapper take *args and **kwargs, and return the result?" },
+        { t: "var", name: "hopeless", values: ["ContactError: still no contact"], why: "That is what happened with a function that fails every time." },
+        { t: "var", name: "name", values: ["measure"], why: "That is measure.__name__. Put @functools.wraps(f) on the wrapper." },
+        { t: "var", name: "readings", values: ["[1.21, 1.19, 1.24, None, 1.2]", "[0.9, 0.8]", "[None, 1.0, None]", "[None, 0.0]"], why: "One item for each site, in order: a voltage, or None." },
+        { t: "var", name: "tries", values: ["[1, 3, 2, 3, 1]", "[1, 1]", "[3, 3, 3]", "[3, 2]"], why: "That is how often each site was touched. Measure each site once, and let the decorator do the rest." }],
+      hint: "def stubborn(f): @functools.wraps(f), def wrapper(*args, **kwargs): for attempt in range(3): try: return f(*args, **kwargs), except ContactError: if attempt == 2: raise. After the loop's function, return wrapper. Then for each site: try: readings.append(measure(site)), except ContactError: readings.append(None)." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel
