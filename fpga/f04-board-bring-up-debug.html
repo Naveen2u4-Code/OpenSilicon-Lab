@@ -1,0 +1,1355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <title>F04 · Board bring-up and on-chip debug · OpenSilicon Lab</title>
+  <meta name="description" content="FPGA board bring-up and on-chip debug: configuration modes and JTAG, the TAP state machine, clock and reset bring-up, embedded logic analyzers (ILA, Signal Tap, LiteScope), oscilloscope and logic analyzer use, debug methodology and test reports, with live simulations and a lab in which OpenOCD debugs a simulated iCE40 board.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="fpga">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-fpga" class="active">FPGA Engineering</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-fpga">FPGA Engineering</a> › FPGA fundamentals</div>
+      <h1>F04 · Board bring-up and on-chip debug</h1>
+      <p class="lede">The bitstream is built and timing is met. Then the board arrives, you program it, and nothing happens. Or something happens, but not what the simulation promised. <b>Bring-up</b> is the work of getting a new board, or a new design on a board, from "dead" to "does what the spec says", one verified step at a time. <b>On-chip debug</b> is how you see inside a chip that has no probe points: through JTAG, with a logic analyzer built into the FPGA itself. In this module's lab, real OpenOCD finds a bug in a simulated board that every clean simulation would have passed.</p>
+      <div class="tagline">
+        <span>5 live simulations</span><span>Lab: OpenOCD + Verilator + sigrok</span><span>Prerequisites: F01, F03, D06</span><span>Leads to: F05</span>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#plan">A bring-up plan</a></li>
+          <li><a href="#config">Configuration modes</a></li>
+          <li><a href="#jtag">JTAG inside</a></li>
+          <li><a href="#clkrst">Clock and reset bring-up</a></li>
+          <li><a href="#ila">Embedded logic analyzers</a></li>
+          <li><a href="#instr">Oscilloscope and logic analyzer</a></li>
+          <li><a href="#method">Debug methodology and test reports</a></li>
+          <li><a href="#lab">Lab: debug a board over JTAG</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+      </aside>
+
+      <article class="doc">
+        <section id="plan">
+          <h2>1. A bring-up plan</h2>
+          <p>A full design that fails on a new board can fail for a hundred reasons, and it tells you nothing about which. So you do not start with the full design. You start with the smallest thing that can work, prove it with a measurement, and add one layer at a time. Each layer relies only on layers already proven.</p>
+          <div class="theory">
+            <div class="panel"><h4>1. Power</h4><p>Before the FPGA: are the rails there, at the right voltage, in the right order? Measure each with a multimeter, and the current draw against the expected value. A board that draws 2 A when it should draw 200 mA has a short; switch it off.</p></div>
+            <div class="panel"><h4>2. Configuration</h4><p>Can you load a bitstream, and does the chip say it is configured (the DONE pin; CDONE on the iCE40)? Over JTAG or SPI first, then from the flash, after a power cycle.</p></div>
+            <div class="panel"><h4>3. Clock</h4><p>Is the oscillator running, at the frequency you assumed? A blinking LED proves it runs; a divided test point on an oscilloscope proves its frequency. Then the PLL: does it lock?</p></div>
+            <div class="panel"><h4>4. Reset</h4><p>Does the design start cleanly, every time, after power-up and after the reset button? All flip-flops released on the same edge, and only after the PLL has locked.</p></div>
+            <div class="panel"><h4>5. I/O, one by one</h4><p>An input straight to an LED. A UART that prints a fixed line. Each interface with the simplest possible traffic, before the real protocol.</p></div>
+            <div class="panel"><h4>6. Function</h4><p>Only now the real design, with a debug path into it (a UART console, an embedded logic analyzer) already in place for when it misbehaves.</p></div>
+          </div>
+          <p>The lab follows this order with an iCEBreaker board (an iCE40 UP5K, a 12 MHz oscillator, a button, two LEDs and an FTDI USB chip). Stage 1 is <code>blink.sv</code>: 41 logic cells, no reset, nothing to go wrong except the board itself. Write each stage down as a line in the <b>bring-up plan</b>: what to measure, with what, what result is expected. That list becomes the test report at the end (section 7).</p>
+          <div class="callout tip"><b>Read the schematic first.</b> Which oscillator is on which pin, which LEDs are active low, which I/O banks run at which voltage, how the configuration flash is wired, which mode pins are strapped how. Half of all bring-up problems are an assumption about the board that the schematic would have corrected.</div>
+        </section>
+
+        <section id="config">
+          <h2>2. Configuration modes</h2>
+          <p>An SRAM-based FPGA forgets its design when the power goes. At every power-up it must load its <b>bitstream</b> again, and pins sampled at power-up (the <b>mode pins</b>) tell it from where.</p>
+          <div class="table-scroll"><table>
+            <tr><th>Mode</th><th>Who drives it</th><th>Used for</th></tr>
+            <tr><td><b>Master SPI</b> (×1, ×2, ×4)</td><td>The FPGA clocks its own SPI flash and reads it</td><td>Nearly every board: the design starts by itself at power-up</td></tr>
+            <tr><td><b>JTAG</b></td><td>A cable from the PC (openFPGALoader, Vivado, Quartus)</td><td>Development: load the configuration memory directly, quickly, and again</td></tr>
+            <tr><td><b>Slave SPI / slave serial</b></td><td>A processor or the PC writes the bitstream</td><td>The iCE40's way to load SRAM directly (<code>iceprog -S</code>); boards where a CPU owns the FPGA</td></tr>
+            <tr><td><b>SelectMAP</b> (×8, ×16, ×32), <b>BPI</b></td><td>A processor, or a parallel flash</td><td>Large FPGAs that must load fast</td></tr>
+          </table></div>
+          <p>On a Xilinx 7-series part the pins <code>M[2:0]</code> choose: 001 master SPI, 101 JTAG only, 110 slave SelectMAP, and so on (UG470). JTAG works whatever the mode pins say. Three more pins show the progress: <code>PROGRAM_B</code> (start again), <code>INIT_B</code> (memory cleared; low again on a CRC error), <code>DONE</code> (configured, the design is running). On the iCE40 they are <code>CRESET_B</code> and <code>CDONE</code>, and the level of <code>SPI_SS</code> at reset chooses between reading the flash (master) and being written (slave). <b>The iCE40 UP5K has no JTAG port at all</b>, which is why the lab builds one.</p>
+<pre data-copy><span class="c"># openFPGALoader: one tool for many boards and cables</span>
+openFPGALoader --detect                     <span class="c"># what is on the JTAG chain?</span>
+openFPGALoader -b arty top.bit              <span class="c"># Artix-7: load the configuration memory over JTAG (lost at power-off)</span>
+openFPGALoader -b arty -f top.bit           <span class="c"># write the SPI flash, so it loads by itself</span>
+openFPGALoader -b ice40_generic top.bin     <span class="c"># iCEBreaker: writes the flash (the iCE40 has no JTAG)</span>
+iceprog -S top.bin                          <span class="c"># iCE40: load SRAM directly through the SPI slave port</span></pre>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: how long does configuration take?</h3><span class="live">LIVE</span></div>
+            <div data-sim="config"></div>
+          </div>
+          <p class="simnote">It opens on an Artix-7 35T with Vivado's default configuration clock of 3 MHz and one data line: almost six seconds. Make it fast enough for a PCIe card (about 100 ms), first with four data lines, then with the clock. Then choose the iCE40: its bitstream is the same size for every design.</p>
+<pre data-copy><span class="c"># Vivado (XDC): faster configuration from a quad SPI flash, and the voltage of the configuration bank</span>
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4  [current_design]
+set_property BITSTREAM.CONFIG.CONFIGRATE  33  [current_design]
+set_property BITSTREAM.GENERAL.COMPRESS  TRUE [current_design]
+set_property CONFIG_VOLTAGE 3.3 [current_design]
+set_property CFGBVS VCCO        [current_design]</pre>
+          <div class="eqblock"><math display="block"><msub><mi>t</mi><mtext>config</mtext></msub><mo>≈</mo><mfrac><msub><mi>N</mi><mtext>bits</mtext></msub><mrow><msub><mi>f</mi><mtext>CCLK</mtext></msub><mo>×</mo><mtext>data lines</mtext></mrow></mfrac></math></div>
+        </section>
+
+        <section id="jtag">
+          <h2>3. JTAG inside</h2>
+          <p><b>JTAG</b> (IEEE 1149.1) was invented to test the solder joints of boards: every pin of every chip can be read and driven through a chain of shift registers (<b>boundary scan</b>). It has become the standard back door into chips: configuration, flash programming, processor debug (OpenOCD with a RISC-V or ARM core), and the logic analyzers of section 5 all use it. Four wires: <code>TCK</code> (clock), <code>TMS</code> (mode select), <code>TDI</code> (data in), <code>TDO</code> (data out), and sometimes a fifth, <code>TRST</code>.</p>
+          <div class="theory">
+            <div class="panel"><h4>The TAP controller</h4><p>A 16-state machine in every chip, moved only by TMS at each rising edge of TCK. All chips on a board share TCK and TMS, so they move in step. Five TCKs with TMS = 1 reach Test-Logic-Reset from any state.</p></div>
+            <div class="panel"><h4>IR and DR</h4><p>The <b>instruction register</b> selects which <b>data register</b> sits between TDI and TDO. A scan shifts new bits in while the old ones come out: reading and writing are the same operation. Capture loads the register before the shift, Update acts on what was shifted in.</p></div>
+            <div class="panel"><h4>The chain</h4><p>TDO of one chip goes to TDI of the next. To talk to one, put the others in <b>BYPASS</b> (one flip-flop each). After reset every chip selects IDCODE (or BYPASS), so a tool can count the chips and identify them without knowing anything first.</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the TAP state machine</h3><span class="live">LIVE</span></div>
+            <div data-sim="tap"></div>
+          </div>
+          <p class="simnote">This is the lab's TAP, bit for bit. Clock it by hand: from Run-Test/Idle, reach Shift-DR, and shift 32 times. The IDCODE comes out LSB first, 0x1F04CF03. Then try the buttons. Where does the 4-bit value 0001 that comes out of every IR scan come from?</p>
+          <p>Every JTAG tool works this way. In OpenOCD the same operations are commands, and the lab uses exactly these:</p>
+<pre data-copy>jtag newtap f04 tap -irlen 4 -expected-id 0x1f04cf03   <span class="c"># describe the chain: one TAP, 4-bit IR</span>
+init                                                   <span class="c"># reset the chain, read the IDCODEs, compare</span>
+irscan f04.tap 0xA                                     <span class="c"># instruction 1010: ILA_STATUS</span>
+drscan f04.tap 16 0                                    <span class="c"># shift 16 zeros in, print what came out: 7d04</span></pre>
+          <div class="callout tip"><b>User registers on a vendor FPGA.</b> A Xilinx 7-series chip has its own TAP (6-bit IR) for configuration. Its <code>BSCANE2</code> primitive hands four instructions, USER1 to USER4, to your logic, with the same capture, shift and update signals that the lab's <code>jtag_tap.sv</code> produces. Vivado's debug hub sits on one of them, and every ILA and VIO in the design talks to the PC through it. Intel's Signal Tap uses the equivalent (the SLD hub). The lab's TAP is that idea in 90 lines, on four PMOD pins.</div>
+        </section>
+
+        <section id="clkrst">
+          <h2>4. Clock and reset bring-up</h2>
+          <p><b>Clocks.</b> An LED proves that a clock runs; it does not prove its frequency. Divide the clock in the FPGA by a known number and bring it out to a test pin: the lab's <code>tp</code> is 12 MHz / 12 000 = 1.000 kHz, easy to measure on any oscilloscope, and its accuracy is the oscillator's (say 50 ppm). A 3 kHz <code>tp</code> means a 36 MHz clock, and every baud rate and timer in the design is wrong. For a PLL, bring <code>LOCKED</code> to an LED, and hold the design in reset until it is high. To compare two clocks, count one for a fixed number of cycles of the other inside the FPGA and print the result: a <b>frequency counter</b> in 20 lines.</p>
+          <p><b>Reset.</b> What state is the chip in when the design starts?</p>
+          <ul>
+            <li>After configuration, every flip-flop holds its <b>initial value</b>: the vendor's global set/reset (GSR on Xilinx) sets them as the bitstream says, and on the iCE40 they start at 0. The lab's power-on reset relies on it: a counter that starts at 0 holds <code>rst</code> high for 2<sup>16</sup> clocks (5.5 ms).</li>
+            <li>An external reset (a button, a supervisor chip, the PLL's lock) is asynchronous. <b>Assert it at once, release it on a clock edge</b>, through two flip-flops (D04). Released at a random moment, some flip-flops leave reset one cycle before others; a state machine can start in a state that does not exist.</li>
+            <li>The order: power good → configuration done → PLL locked → reset released, synchronously, in each clock domain → the design runs. Each arrow is a signal you can bring out to an LED or a test point.</li>
+          </ul>
+          <p><b>Inputs.</b> A button is the simplest input on a board, and two things are wrong with it. It is <b>asynchronous</b>: it changes at any moment, and the first flip-flop that samples it can go metastable (D06). And it <b>bounces</b>: the contacts open and close several times in the first milliseconds. The lab's design uses the pin directly, and counts every bounce. Section 8 finds this with the logic analyzer.</p>
+        </section>
+
+        <section id="ila">
+          <h2>5. Embedded logic analyzers</h2>
+          <p>A signal inside an FPGA cannot be probed. But an FPGA can sample its own signals into block RAM, and send the result to the PC afterwards. That is an <b>embedded logic analyzer</b>: in Vivado the <b>ILA</b> (integrated logic analyzer), in Quartus <b>Signal Tap</b>, in LiteX <b>LiteScope</b>. They all have the same parts:</p>
+          <div class="theory">
+            <div class="panel"><h4>Probes</h4><p>The signals to record, sampled on one clock, the design's own. Width × depth must fit in block RAM: 8 probes × 256 samples is one iCE40 block; 64 probes × 8192 samples is 512 kbit.</p></div>
+            <div class="panel"><h4>Trigger</h4><p>A condition on the probes: a value, an edge, a sequence. Without one, a buffer of 256 samples at 12 MHz holds 21 µs out of all of time; the trigger says which 21 µs.</p></div>
+            <div class="panel"><h4>Window</h4><p>How many samples to keep <b>before</b> the trigger (the cause is usually before the symptom), and how often to sample: every clock, or with a sample enable (a storage qualifier) to stretch the window.</p></div>
+            <div class="panel"><h4>Transport</h4><p>The way back to the PC: JTAG (ILA, Signal Tap, the lab), a UART or Ethernet bridge (LiteScope, through <code>litex_server</code>).</p></div>
+          </div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: trigger explorer</h3><span class="live">LIVE</span></div>
+            <div data-sim="ila"></div>
+          </div>
+          <p class="simnote">One press of the lab's button, and the lab's analyzer. It opens with the lab's settings. Count the bounces you can see; now sample every 32 clocks and count again. Trigger on <b>press is 1</b> with one sample every 4 clocks: why does it never fire? Arm it at 492 µs, just before the press: why does it miss the first edge? Then set DEBOUNCE = 1 and trigger on <b>btn_use falls</b>, with 90 % history.</p>
+          <p>In Vivado you mark the nets and let the tool build the ILA, then drive it from the Hardware Manager or from Tcl. These commands are from Vivado's documentation (UG908) and were not run for this page:</p>
+<pre data-copy><span class="c"># in the RTL: keep this net, and offer it to the debug flow</span>
+(* mark_debug = "true" *) logic [7:0] presses;
+
+<span class="c"># after synthesis: Set Up Debug (or create_debug_core u_ila_0 ila ...), implement, then in the Hardware Manager:</span>
+open_hw_manager; connect_hw_server; open_hw_target
+set_property PROGRAM.FILE top.bit [current_hw_device]; program_hw_devices [current_hw_device]
+set ila [get_hw_ilas hw_ila_1]
+set_property CONTROL.TRIGGER_POSITION 128 $ila                     <span class="c"># samples kept before the trigger</span>
+set_property TRIGGER_COMPARE_VALUE eq1'b0 [get_hw_probes btn_n -of_objects $ila]
+run_hw_ila $ila; wait_on_hw_ila $ila
+write_hw_ila_data -csv_file capture.csv [upload_hw_ila_data $ila]</pre>
+          <div class="callout warn"><b>The observer changes the experiment.</b> Adding an analyzer adds logic, block RAM and routing; the placer starts afresh, and a design with an unconstrained path or a marginal timing path may start working, or stop. If a bug vanishes when you add probes, suspect timing (F03) before anything else. Synthesis may also rename or remove the signal you want: <code>mark_debug</code> (or the lab's direct wiring) keeps it.</div>
+        </section>
+
+        <section id="instr">
+          <h2>6. Oscilloscope and logic analyzer</h2>
+          <p>The embedded analyzer sees inside the chip, sampled on the chip's clock. At the pins you need instruments: a <b>logic analyzer</b> sees many digital signals as 0 or 1; an <b>oscilloscope</b> sees a few signals as voltages.</p>
+          <div class="theory">
+            <div class="panel"><h4>Logic analyzer</h4><p>Sample at least 4 times, better 10 times, faster than the fastest signal. A $10 USB analyzer with the fx2lafw firmware samples 8 channels at 24 MS/s: plenty for a UART, I2C or a slow SPI. <b>sigrok</b> (PulseView, <code>sigrok-cli</code>) drives it and decodes over 100 protocols. In the lab it decodes the testbench's pins, from a VCD file.</p></div>
+            <div class="panel"><h4>Oscilloscope</h4><p>For analog questions: levels, rise times, ringing, noise, the exact time between two edges. Its <b>bandwidth</b> limits the fastest edge it can show; its <b>probe</b>, 10× with 10 pF or so at the tip, loads the circuit; and the probe's <b>ground lead</b> is an inductor.</p></div>
+            <div class="panel"><h4>Triggers</h4><p>Both instruments trigger, like the ILA: on an edge, a pulse narrower than t (a glitch trigger), a protocol event. Learn your scope's single-shot mode: one capture, then it stops.</p></div>
+          </div>
+          <div class="eqblock"><math display="block"><msub><mi>t</mi><mtext>r, scope</mtext></msub><mo>≈</mo><mfrac><mn>0.35</mn><mtext>bandwidth</mtext></mfrac><mspace width="2em"/><msub><mi>t</mi><mtext>r, shown</mtext></msub><mo>≈</mo><msqrt><msubsup><mi>t</mi><mtext>r, signal</mtext><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>t</mi><mtext>r, scope</mtext><mn>2</mn></msubsup></msqrt></math></div>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: what the instrument shows</h3><span class="live">LIVE</span></div>
+            <div data-sim="scope"></div>
+          </div>
+          <p class="simnote">Logic analyzer: the first byte of "F04 ready" and a 300 ns glitch from the button. Lower the sample rate until the byte decodes wrong; then find a rate at which the glitch is seen at one sample phase and missed at another. Oscilloscope: a 1 ns edge with a 15 cm ground clip. Where does the ringing come from? Change only the probe ground.</p>
+        </section>
+
+        <section id="method">
+          <h2>7. Debug methodology and test reports</h2>
+          <p>Debugging hardware is an experimental science. The loop:</p>
+          <ol>
+            <li><b>Reproduce</b> the failure, and write down exactly what happens. "It counts wrong" is not a symptom; "one press adds 3 to 5, sometimes 1" is.</li>
+            <li><b>Make a hypothesis</b> that explains all of it, and predict what a measurement would show if it were true. "The button bounces: the pin will change several times within a few milliseconds of a press."</li>
+            <li><b>Measure</b>, with the smallest experiment that can tell the hypotheses apart. Trigger the analyzer on the pin.</li>
+            <li><b>Change one thing</b>, and measure again. Keep a log: time, build (Git hash), what you changed, what you saw.</li>
+            <li><b>Bisect</b> when you have no hypothesis: switch off half the design; go back half way through the Git history (<code>git bisect</code>).</li>
+            <li><b>Fix the cause, then the model.</b> After the fix, ask why the simulation passed. Here: a testbench whose button never bounces. Make the testbench bounce, so the bug can never come back unnoticed. The lab's testbench already does.</li>
+          </ol>
+          <div class="panel simbox">
+            <div class="sim-head"><h3>Simulation: the bring-up doctor</h3><span class="live">LIVE</span></div>
+            <div data-sim="bdoc"></div>
+          </div>
+          <p class="simnote">Nine boards, nine symptoms. For each, choose what to check first. The question is never "what could it be?" but "what must be true before any other check means something?"</p>
+          <p><b>The test report</b> is what bring-up produces, for the team, the customer, and you in six months. For each check: what was expected, what was measured, with which instrument, and the result. It names the build it tested (a Git hash), the board (a serial number) and the setup. And it lists, just as plainly, what was <b>not</b> tested: a report of 20 passes says nothing about the 21st item that nobody ran. The lab's <code>scripts/report.py</code> writes one from the logs, so it is made again after every change:</p>
+<pre class="mini"># F04 bring-up test report
+
+Design: `top` (rtl/top.sv), iCE40 UP5K on an iCEBreaker. Built and checked with the commands of the Makefile; the numbers come from the files in build/.
+
+**15 passed, 1 failed, 4 not run.**
+
+| Area | Check | Expected | Measured | Result |
+|---|---|---|---|---|
+| build | blink.bin is made | a bitstream | 104090 bytes | PASS |
+| build | blink: Fmax of clk | &gt;= 12 MHz | 77.0 MHz | PASS |
+| build | blink: resources | fits | 41/5280 LCs, 0 RAM | PASS |
+| build | top.bin is made | a bitstream | 104090 bytes | PASS |
+| build | top: Fmax of clk | &gt;= 12 MHz | 43.5 MHz | PASS |
+| build | top: Fmax of tck | &gt;= 10 MHz | 37.6 MHz | PASS |
+...
+| bench | tp frequency | 1.000 kHz on an oscilloscope (= 12.000 MHz clock) | - | NOT RUN |</pre>
+        </section>
+
+        <section id="lab">
+          <h2>8. Lab: debug a board over JTAG</h2>
+          <p><b>The design.</b> <code>top.sv</code> counts presses of the iCEBreaker's button and reports them on the UART. It has a power-on reset, a 1 Hz heartbeat LED and a 1 kHz test point. For debug it carries a JTAG TAP (<code>jtag_tap.sv</code>) on four PMOD pins and an 8-probe logic analyzer behind it (<code>ila.sv</code>): 256 samples in one block RAM, a mask/value trigger with an edge option, a history of up to 255 samples, and a sample divider. The first version (<code>DEBOUNCE = 0</code>) has a bug.</p>
+          <p><b>No board needed.</b> <code>sim/rbb_main.cpp</code> turns the design into a board model with Verilator, with a bouncing button, a UART receiver, and a JTAG port that speaks OpenOCD's <b>remote_bitbang</b> protocol over TCP. So the OpenOCD you run is the real program, with the same scripts you would use on hardware; only the cable is simulated. Simulated time moves only while OpenOCD clocks TCK, so every run gives the same result. If you do have a board and a JTAG adapter, the same scripts run with <code>openocd/icebreaker.cfg</code>.</p>
+          <p><b>Files</b> (<a href="../labs/f04/f04_lab.zip" download>download all as a zip</a>):</p>
+          <ul>
+            <li><code>rtl/</code>: <code>blink.sv</code> (stage 1), <code>top.sv</code>, <code>jtag_tap.sv</code>, <code>ila.sv</code>, <code>uart_tx.sv</code>; <code>tb/tb_top.sv</code>: the testbench, with its own JTAG tasks</li>
+            <li><code>constraints/</code>: <code>icebreaker.pcf</code> (pins) and <code>top.sdc</code> (the two clocks, as F03 taught)</li>
+            <li><code>sim/rbb_main.cpp</code>: the board model; <code>openocd/</code>: <code>sim.cfg</code>, <code>icebreaker.cfg</code>, <code>ila.tcl</code>, <code>debug.tcl</code></li>
+            <li><code>scripts/</code>: <code>ila2vcd.py</code> (capture to waveform), <code>vcd4sigrok.py</code>, <code>report.py</code></li>
+          </ul>
+          <div class="panel simbox vlogrun">
+            <div class="sim-head"><h3>Run the testbench in your browser</h3><span class="live">ICARUS VERILOG</span></div>
+            <div data-vlogrun="f04"></div>
+          </div>
+          <div class="tabs" data-group="labfilef4" role="tablist">
+            <button type="button" data-tab="top" role="tab">top.sv</button>
+            <button type="button" data-tab="tap" role="tab">jtag_tap.sv</button>
+            <button type="button" data-tab="ila" role="tab">ila.sv</button>
+            <button type="button" data-tab="tb" role="tab">tb_top.sv</button>
+            <button type="button" data-tab="rbb" role="tab">rbb_main.cpp</button>
+            <button type="button" data-tab="dbg" role="tab">debug.tcl</button>
+            <button type="button" data-tab="itcl" role="tab">ila.tcl</button>
+            <button type="button" data-tab="cfg" role="tab">sim.cfg</button>
+            <button type="button" data-tab="rep" role="tab">report.py</button>
+            <button type="button" data-tab="mk" role="tab">Makefile</button>
+          </div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="top"><pre data-copy>// F04 lab: the design you bring up on the iCEBreaker (iCE40 UP5K), stage by stage.
+//
+//   power-on reset   the flip-flops start at 0 after configuration; a counter holds rst high
+//                    for 2^POR_BITS clocks, then releases it (in step with clk)
+//   heartbeat        green LED blinks at 1 Hz; test point tp toggles at 1 kHz: measure it with
+//                    an oscilloscope and you have measured the 12 MHz oscillator
+//   press counter    counts presses of the user button and reports them on the UART:
+//                    "F04 ready" after reset, then "presses NN" (hex) when the count changes
+//   debug            a soft JTAG TAP on PMOD1A and an 8-probe logic analyzer behind it
+//
+// DEBOUNCE = 0 is the version with the bug the lab hunts for; DEBOUNCE = 1 is the repair.
+// The parameters scale everything down for simulation (see the Makefile and tb/).
+`default_nettype none
+
+module top #(
+  parameter bit DEBOUNCE     = 0,
+  parameter int CLKS_PER_BIT = 104,          // 12 MHz / 115200 baud
+  parameter int POR_BITS     = 16,           // 2^16 clocks = 5.5 ms after configuration
+  parameter int HB_HALF      = 6_000,        // tp toggles every 6000 clocks: 1 kHz
+  parameter int HB_DIV       = 1_000,        // LED toggles every 1000 tp toggles: 1 Hz
+  parameter int DB_CYCLES    = 120_000       // the button must hold still 10 ms to count
+) (
+  input  logic clk,                          // 12 MHz oscillator
+  input  logic btn_n,                        // user button, low when pressed (it bounces)
+  output logic tx,                           // UART to the FTDI chip, 115200 8N1
+  output logic ledg_n, ledr_n,               // LEDs, low = on
+  output logic tp,                           // 1 kHz test point for the oscilloscope
+  input  logic tck, tms, tdi,                // soft JTAG on PMOD1A
+  output logic tdo
+);
+  // ---------------------------------------------------------------- power-on reset
+  logic [POR_BITS-1:0] por = '0;
+  wire  rst = ~&amp;por;
+  always_ff @(posedge clk) if (rst) por &lt;= por + 1'b1;
+
+  // ---------------------------------------------------------------- heartbeat
+  logic [$clog2(HB_HALF)-1:0] hb;
+  logic [$clog2(HB_DIV)-1:0]  hb2;
+  logic                       led;
+  always_ff @(posedge clk)
+    if (rst) begin hb &lt;= '0; hb2 &lt;= '0; tp &lt;= 1'b0; led &lt;= 1'b0; end
+    else if (hb == ($bits(hb))'(HB_HALF - 1)) begin
+      hb &lt;= '0;
+      tp &lt;= ~tp;
+      if (hb2 == ($bits(hb2))'(HB_DIV - 1)) begin hb2 &lt;= '0; led &lt;= ~led; end
+      else hb2 &lt;= hb2 + 1'b1;
+    end else hb &lt;= hb + 1'b1;
+  assign ledg_n = ~led;
+
+  // ---------------------------------------------------------------- the button
+  // The button is asynchronous to clk, and its contacts bounce for a few milliseconds.
+  logic btn_s1, btn_s, btn_use, btn_prev, press;
+  logic [$clog2(DB_CYCLES+1)-1:0] db;
+  always_ff @(posedge clk) begin
+    btn_s1 &lt;= btn_n;
+    btn_s  &lt;= btn_s1;                         // two-flop synchroniser (used when DEBOUNCE = 1)
+  end
+  generate
+    if (DEBOUNCE) begin : g_db
+      // Take a new level only after it has held still for DB_CYCLES clocks.
+      always_ff @(posedge clk)
+        if (rst) begin btn_use &lt;= 1'b1; db &lt;= '0; end
+        else if (btn_s == btn_use) db &lt;= '0;
+        else if (db == ($bits(db))'(DB_CYCLES)) begin btn_use &lt;= btn_s; db &lt;= '0; end
+        else db &lt;= db + 1'b1;
+    end else begin : g_raw
+      // The first version: use the pin directly. Every bounce is a "press".
+      assign btn_use = btn_n;
+      assign db = '0;
+    end
+  endgenerate
+
+  logic [7:0] presses;
+  always_ff @(posedge clk)
+    if (rst) begin btn_prev &lt;= 1'b1; presses &lt;= '0; end
+    else begin
+      btn_prev &lt;= btn_use;
+      if (press) presses &lt;= presses + 1'b1;
+    end
+  assign press  = btn_prev &amp; ~btn_use;        // falling edge = the button went down
+  assign ledr_n = btn_use;                    // red LED on while the button counts as pressed
+
+  // ---------------------------------------------------------------- UART report
+  function automatic logic [7:0] hexch(input logic [3:0] n);
+    hexch = (n &lt; 4'd10) ? 8'h30 + {4'h0, n} : 8'h37 + {4'h0, n};
+  endfunction
+  // Message 0: "F04 ready\r\n" (11 bytes). Message 1: "presses NN\r\n" (12 bytes).
+  function automatic logic [7:0] msg(input logic m, input logic [3:0] i, input logic [7:0] n);
+    if (!m)
+      case (i)
+        4'd0: msg = "F"; 4'd1: msg = "0"; 4'd2: msg = "4"; 4'd3: msg = " "; 4'd4: msg = "r";
+        4'd5: msg = "e"; 4'd6: msg = "a"; 4'd7: msg = "d"; 4'd8: msg = "y"; 4'd9: msg = 8'h0d;
+        default: msg = 8'h0a;
+      endcase
+    else
+      case (i)
+        4'd0: msg = "p"; 4'd1: msg = "r"; 4'd2: msg = "e"; 4'd3: msg = "s"; 4'd4: msg = "s";
+        4'd5: msg = "e"; 4'd6: msg = "s"; 4'd7: msg = " ";
+        4'd8: msg = hexch(n[7:4]); 4'd9: msg = hexch(n[3:0]); 4'd10: msg = 8'h0d;
+        default: msg = 8'h0a;
+      endcase
+  endfunction
+
+  logic       sending, which, ready, valid;
+  logic [3:0] idx;
+  logic [7:0] shown;                          // the count that was last reported
+  always_ff @(posedge clk)
+    if (rst) begin sending &lt;= 1'b1; which &lt;= 1'b0; idx &lt;= '0; shown &lt;= '0; end
+    else if (!sending) begin
+      if (presses != shown) begin sending &lt;= 1'b1; which &lt;= 1'b1; idx &lt;= '0; shown &lt;= presses; end
+    end else if (valid &amp;&amp; ready) begin
+      if (idx == (which ? 4'd11 : 4'd10)) sending &lt;= 1'b0;
+      idx &lt;= idx + 1'b1;
+    end
+  assign valid = sending;
+
+  uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
+    .clk(clk), .rst(rst), .data(msg(which, idx, shown)), .valid(valid), .ready(ready), .tx(tx));
+
+  // ---------------------------------------------------------------- on-chip debug
+  logic [3:0] ir, tap_state;
+  logic       capture_dr, shift_dr, update_dr, ila_tdo;
+  jtag_tap u_tap (
+    .tck(tck), .tms(tms), .tdi(tdi), .tdo(tdo), .ir(ir), .capture_dr(capture_dr),
+    .shift_dr(shift_dr), .update_dr(update_dr), .state(tap_state), .user_tdo(ila_tdo));
+
+  // Probes: 7 the raw pin, 6 after the synchroniser, 5 the level the counter uses,
+  //         4 the one-clock press pulse, 3..0 the low bits of the count.
+  ila #(.W(8)) u_ila (
+    .clk(clk), .probe({btn_n, btn_s, btn_use, press, presses[3:0]}),
+    .tck(tck), .tdi(tdi), .ir(ir), .capture_dr(capture_dr), .shift_dr(shift_dr),
+    .update_dr(update_dr), .tdo(ila_tdo));
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="tap"><pre data-copy>// F04 lab: an IEEE 1149.1 (JTAG) test access port built from FPGA fabric.
+//
+// The iCE40 UP5K has no JTAG port of its own, so this TAP sits on four PMOD pins and an
+// external adapter (an FT2232H, or OpenOCD's remote_bitbang into a simulation) drives it.
+// Xilinx parts give the same thing to user logic through the BSCANE2 primitive; that is how
+// Vivado's ILA reaches the chip's JTAG port.
+//
+//   * 16-state TAP controller, moved by TMS on the rising edge of TCK
+//   * 4-bit instruction register; after reset it holds IDCODE
+//   * IDCODE (32 bits) and BYPASS (1 bit) are here; user data registers live outside,
+//     selected by ir, and feed their bit 0 into user_tdo
+//   * TDO changes on the FALLING edge of TCK, so the adapter can sample it on the rising edge
+`default_nettype none
+
+module jtag_tap #(
+  parameter logic [31:0] IDCODE = 32'h1F04_CF03    // version 1, part F04C, maker 0x781 (none), bit 0 = 1
+) (
+  input  logic       tck, tms, tdi,
+  output logic       tdo,
+  output logic [3:0] ir,              // current instruction
+  output logic       capture_dr,      // one TCK cycle in each state: user registers load ...
+  output logic       shift_dr,        // ... shift (towards bit 0, which goes out on TDO) ...
+  output logic       update_dr,       // ... and act on what was shifted in
+  output logic [3:0] state,           // for the logic analyzer and the testbench
+  input  logic       user_tdo
+);
+  // State encoding as in the 1149.1 standard's state diagram (and in OpenOCD's tap_state_t order).
+  localparam logic [3:0]
+    TLR = 4'hF, RTI = 4'hC,
+    SEL_DR = 4'h7, CAP_DR = 4'h6, SH_DR = 4'h2, EX1_DR = 4'h1, PAU_DR = 4'h3, EX2_DR = 4'h0, UPD_DR = 4'h5,
+    SEL_IR = 4'h4, CAP_IR = 4'hE, SH_IR = 4'hA, EX1_IR = 4'h9, PAU_IR = 4'hB, EX2_IR = 4'h8, UPD_IR = 4'hD;
+
+  localparam logic [3:0] I_IDCODE = 4'h1, I_BYPASS = 4'hF;
+
+  logic [3:0] st = TLR;                     // FPGA flip-flops start in a known state after configuration
+  always_ff @(posedge tck)
+    case (st)
+      TLR:    st &lt;= tms ? TLR    : RTI;
+      RTI:    st &lt;= tms ? SEL_DR : RTI;
+      SEL_DR: st &lt;= tms ? SEL_IR : CAP_DR;
+      CAP_DR: st &lt;= tms ? EX1_DR : SH_DR;
+      SH_DR:  st &lt;= tms ? EX1_DR : SH_DR;
+      EX1_DR: st &lt;= tms ? UPD_DR : PAU_DR;
+      PAU_DR: st &lt;= tms ? EX2_DR : PAU_DR;
+      EX2_DR: st &lt;= tms ? UPD_DR : SH_DR;
+      UPD_DR: st &lt;= tms ? SEL_DR : RTI;
+      SEL_IR: st &lt;= tms ? TLR    : CAP_IR;
+      CAP_IR: st &lt;= tms ? EX1_IR : SH_IR;
+      SH_IR:  st &lt;= tms ? EX1_IR : SH_IR;
+      EX1_IR: st &lt;= tms ? UPD_IR : PAU_IR;
+      PAU_IR: st &lt;= tms ? EX2_IR : PAU_IR;
+      EX2_IR: st &lt;= tms ? UPD_IR : SH_IR;
+      UPD_IR: st &lt;= tms ? SEL_DR : RTI;
+      default: st &lt;= TLR;
+    endcase
+  assign state      = st;
+  assign capture_dr = (st == CAP_DR);
+  assign shift_dr   = (st == SH_DR);
+  assign update_dr  = (st == UPD_DR);
+
+  // Instruction register: Capture-IR loads xx01 (the standard asks for 01 in the two low bits;
+  // OpenOCD checks it to count the devices on the chain).
+  logic [3:0] ir_sr;
+  logic [3:0] ir_q = I_IDCODE;
+  always_ff @(posedge tck) begin
+    if (st == CAP_IR)     ir_sr &lt;= 4'b0001;
+    else if (st == SH_IR) ir_sr &lt;= {tdi, ir_sr[3:1]};
+    if (st == TLR)         ir_q &lt;= I_IDCODE;
+    else if (st == UPD_IR) ir_q &lt;= ir_sr;
+  end
+  assign ir = ir_q;
+
+  // The two data registers every TAP must have.
+  logic [31:0] id_sr;
+  logic        bypass;
+  always_ff @(posedge tck) begin
+    if (st == CAP_DR) begin id_sr &lt;= IDCODE; bypass &lt;= 1'b0; end
+    else if (st == SH_DR) begin id_sr &lt;= {tdi, id_sr[31:1]}; bypass &lt;= tdi; end
+  end
+
+  // TDO: what goes out depends on the state and the instruction; it changes on the falling edge.
+  wire tdo_d = (st == SH_IR)         ? ir_sr[0] :
+               (ir_q == I_IDCODE)    ? id_sr[0] :
+               (ir_q == I_BYPASS)    ? bypass   : user_tdo;
+  always_ff @(negedge tck) tdo &lt;= tdo_d;
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="ila"><pre data-copy>// F04 lab: a small embedded logic analyzer (the same idea as Vivado's ILA, Quartus Signal Tap
+// and LiteX's LiteScope), read and controlled over JTAG.
+//
+//   clk side : every (DIV+1) clocks it writes the probes into a 256-entry circular buffer
+//              (one iCE40 block RAM). Once armed it keeps PRE samples of history, waits for the
+//              trigger, then records the rest of the 256 and stops.
+//   tck side : three JTAG data registers, chosen by the instruction:
+//     IR 8  ILA_CTRL   34 bits, write only  [7:0] value  [15:8] mask  [23:16] pre  [31:24] div
+//                                           [32] edge  [33] arm
+//     IR 10 ILA_STATUS 16 bits, read only   [2:0] state  [15:8] address of the trigger sample
+//     IR 9  ILA_DATA   16 bits, read only   [7:0] sample  [15:8] its index (0 = oldest);
+//                                           every Update-DR moves on to the next sample
+//
+// Trigger: (probe &amp; mask) == (value &amp; mask). With edge = 1, only the sample where that
+// condition BECOMES true triggers. mask = 0 triggers at once, which reads the probes live.
+//
+// Two clock domains: clk (the design) and tck (the JTAG adapter). The settings cross while
+// nothing uses them, and the arm command crosses as a toggle through a two-flop synchroniser
+// (D06). The buffer is a dual-clock RAM that tck reads only once the capture is DONE.
+`default_nettype none
+
+module ila #(
+  parameter int W = 8               // probe width (the buffer is 256 x W)
+) (
+  input  logic         clk,
+  input  logic [W-1:0] probe,
+  // JTAG side, from jtag_tap
+  input  logic         tck, tdi,
+  input  logic [3:0]   ir,
+  input  logic         capture_dr, shift_dr, update_dr,
+  output logic         tdo
+);
+  localparam logic [3:0] I_CTRL = 4'h8, I_DATA = 4'h9, I_STATUS = 4'hA;
+  localparam logic [2:0] S_IDLE = 3'd0, S_PRE = 3'd1, S_WAIT = 3'd2, S_POST = 3'd3, S_DONE = 3'd4;
+
+  // ------------------------------------------------------------------ tck side: registers
+  logic [33:0]  ctrl_sr;
+  logic [15:0]  stat_sr, data_sr;
+  logic [W-1:0] value, mask;
+  logic [7:0]   pre, div;
+  logic         edge_mode;
+  logic         arm_tog = 1'b0;      // flips on every arm command
+  logic [7:0]   rd_ptr;              // which sample ILA_DATA shows next
+  logic [W-1:0] rd_data;
+  logic [2:0]   state_t;             // the clk side's state, synchronised to tck
+  logic [7:0]   trig_t;              // trigger address (stable once DONE)
+
+  always_ff @(posedge tck) begin
+    // ILA_CTRL
+    if (ir == I_CTRL &amp;&amp; shift_dr) ctrl_sr &lt;= {tdi, ctrl_sr[33:1]};
+    if (ir == I_CTRL &amp;&amp; update_dr) begin
+      value     &lt;= ctrl_sr[W-1:0];
+      mask      &lt;= ctrl_sr[8+W-1:8];
+      pre       &lt;= ctrl_sr[23:16];
+      div       &lt;= ctrl_sr[31:24];
+      edge_mode &lt;= ctrl_sr[32];
+      if (ctrl_sr[33]) arm_tog &lt;= ~arm_tog;
+      rd_ptr    &lt;= 8'd0;
+    end
+    // ILA_STATUS
+    if (ir == I_STATUS &amp;&amp; capture_dr) stat_sr &lt;= {trig_t, 5'd0, state_t};
+    else if (ir == I_STATUS &amp;&amp; shift_dr) stat_sr &lt;= {tdi, stat_sr[15:1]};
+    // ILA_DATA
+    if (ir == I_DATA &amp;&amp; capture_dr) data_sr &lt;= {rd_ptr, 8'(rd_data)};
+    else if (ir == I_DATA &amp;&amp; shift_dr) data_sr &lt;= {tdi, data_sr[15:1]};
+    if (ir == I_DATA &amp;&amp; update_dr) rd_ptr &lt;= rd_ptr + 8'd1;
+  end
+
+  assign tdo = (ir == I_STATUS) ? stat_sr[0] : (ir == I_DATA) ? data_sr[0] : ctrl_sr[0];
+
+  // ------------------------------------------------------------------ the buffer
+  logic [W-1:0] mem [256];
+  logic [7:0]   wptr = 8'd0;
+  logic         we;
+  logic [7:0]   trig_addr;
+  always_ff @(posedge clk) if (we) mem[wptr] &lt;= probe;
+  // Sample i of the capture is at trig_addr - pre + i. Read one TCK cycle ahead of Capture-DR.
+  always_ff @(posedge tck) rd_data &lt;= mem[8'(trig_t - pre + rd_ptr)];
+
+  // ------------------------------------------------------------------ clk side: capture
+  logic [2:0] arm_s = 3'b000;        // arm_s[0] may go metastable; arm_s[1] and [2] are safe
+  always_ff @(posedge clk) arm_s &lt;= {arm_s[1:0], arm_tog};
+  wire arm = arm_s[2] ^ arm_s[1];
+
+  logic [2:0] state = S_IDLE;
+  logic [7:0] divcnt = 8'd0, cnt;
+  logic       prev_hit = 1'b0;
+  wire        tick = (divcnt == 8'd0);
+  wire        hit  = ((probe &amp; mask) == (value &amp; mask));
+  wire        trig = hit &amp;&amp; (!edge_mode || !prev_hit);
+  assign we = tick &amp;&amp; (state == S_PRE || state == S_WAIT || state == S_POST);
+
+  always_ff @(posedge clk) begin
+    divcnt &lt;= tick ? div : divcnt - 8'd1;
+    if (tick) prev_hit &lt;= hit;
+    if (arm) begin
+      state  &lt;= (pre == 8'd0) ? S_WAIT : S_PRE;
+      cnt    &lt;= 8'd0;
+      divcnt &lt;= 8'd0;
+      prev_hit &lt;= 1'b1;               // an edge trigger needs to see the condition go false first
+      wptr   &lt;= 8'd0;
+    end else if (tick) begin
+      if (we) wptr &lt;= wptr + 8'd1;
+      case (state)
+        S_PRE:  begin cnt &lt;= cnt + 8'd1; if (cnt + 8'd1 == pre) state &lt;= S_WAIT; end
+        S_WAIT: if (trig) begin
+                  trig_addr &lt;= wptr;
+                  cnt       &lt;= 8'd255 - pre;               // samples still to take after this one
+                  state     &lt;= (pre == 8'd255) ? S_DONE : S_POST;
+                end
+        S_POST: begin cnt &lt;= cnt - 8'd1; if (cnt == 8'd1) state &lt;= S_DONE; end
+        default: ;
+      endcase
+    end
+  end
+
+  // Status back to tck. The state changes a few times per capture and the software only
+  // waits for DONE, so a plain two-flop synchroniser is enough here.
+  logic [2:0] st_s1, st_s2;
+  always_ff @(posedge tck) begin st_s1 &lt;= state; st_s2 &lt;= st_s1; end
+  assign state_t = st_s2;
+  assign trig_t  = trig_addr;         // quasi-static: written once, read after DONE
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="tb"><pre data-copy>// F04 lab: testbench for top.sv. It plays the part of the board and of the JTAG adapter.
+//
+//   * a 12 MHz clock and, unrelated to it, a 10 MHz TCK
+//   * a button whose contacts bounce: 4 to 9 changes, 3 to 60 clocks apart, on press and release
+//   * a UART receiver that prints each line the design sends
+//   * JTAG tasks (reset, IR scan, DR scan) like the ones inside OpenOCD
+//
+// It reads the IDCODE, checks BYPASS, arms the logic analyzer to trigger on the first falling
+// edge of the raw button, presses the button three times, and reads the capture back.
+// The capture goes to ila_capture.txt; scripts/ila2vcd.py turns it into a waveform.
+// The clocks and baud rate are scaled down so that the run is quick (see the parameters).
+`timescale 1ns/1ps
+`default_nettype none
+
+module tb_top;
+`ifdef BUG
+  parameter bit DEBOUNCE = 0;                // the first version of the design (or -Ptb_top.DEBOUNCE=0)
+`else
+  parameter bit DEBOUNCE = 1;
+`endif
+  localparam int DB = 200;                   // debounce time in clocks (the board: 120 000)
+  localparam int CPB = 8;                    // clocks per UART bit (the board: 104)
+  localparam int PRE = 32, DIV = 3;          // logic analyzer: 32 samples before, every 4th clock
+
+  logic clk = 0, btn_n = 1, tck = 0, tms = 1, tdi = 0;
+  wire  tx, ledg_n, ledr_n, tp, tdo;
+  always #41.667 clk = ~clk;                 // 12 MHz
+
+  top #(.DEBOUNCE(DEBOUNCE), .CLKS_PER_BIT(CPB), .POR_BITS(4), .HB_HALF(30), .HB_DIV(4),
+        .DB_CYCLES(DB)) dut (.*);
+
+  int errors = 0;
+  task automatic check(input bit ok, input string what);
+    if (ok) $display("  ok    %s", what);
+    else begin $display("  ERROR %s", what); errors++; end
+  endtask
+
+  // ------------------------------------------------------------ UART receiver model
+  string line = "", last_line = "";
+  int    nlines = 0;
+  initial forever begin
+    logic [7:0] c;
+    @(negedge tx);
+    repeat (CPB / 2) @(posedge clk);         // middle of the start bit
+    for (int i = 0; i &lt; 8; i++) begin repeat (CPB) @(posedge clk); c[i] = tx; end
+    repeat (CPB) @(posedge clk);             // stop bit
+    if (c == 8'h0a) begin $display("  uart  \"%s\"", line); last_line = line; line = ""; nlines++; end
+    else if (c != 8'h0d) line = {line, string'(c)};
+  end
+
+  // ------------------------------------------------------------ the bouncing button
+  int unsigned seed = 4;
+  task automatic bounce(input logic to);
+    int n = 4 + $urandom(seed) % 6;
+    seed = $urandom(seed);
+    for (int i = 0; i &lt; n; i++) begin
+      btn_n = (i % 2 == 0) ? to : ~to;
+      repeat (3 + $urandom(seed) % 58) @(posedge clk);
+      seed = $urandom(seed);
+    end
+    btn_n = to;
+  endtask
+  task automatic press_button;
+    bounce(1'b0);
+    repeat (1500) @(posedge clk);             // held down
+    bounce(1'b1);
+    repeat (1500) @(posedge clk);             // let go
+  endtask
+
+  // ------------------------------------------------------------ JTAG, as an adapter does it
+  // TMS and TDI change while TCK is low; the TAP and the adapter both sample on the rising edge.
+  task automatic clock_tck(input logic m, input logic d, output logic q);
+    tms = m; tdi = d;
+    #50 q = tdo; tck = 1;
+    #50 tck = 0;
+  endtask
+  task automatic tap_reset;                  // five TMS = 1 reach Test-Logic-Reset from anywhere
+    logic q;
+    repeat (5) clock_tck(1, 0, q);
+    clock_tck(0, 0, q);                        // Run-Test/Idle
+  endtask
+  task automatic scan(input bit is_ir, input int n, input logic [63:0] din, output logic [63:0] dout);
+    logic q;
+    clock_tck(1, 0, q);                        // Select-DR-Scan
+    if (is_ir) clock_tck(1, 0, q);             // Select-IR-Scan
+    clock_tck(0, 0, q);                        // Capture
+    clock_tck(0, 0, q);                        // Shift
+    dout = '0;
+    for (int i = 0; i &lt; n; i++) begin
+      clock_tck(i == n - 1, din[i], q);        // the last bit leaves Shift for Exit1
+      dout[i] = q;
+    end
+    clock_tck(1, 0, q);                        // Update
+    clock_tck(0, 0, q);                        // Run-Test/Idle
+  endtask
+  task automatic ir_scan(input logic [3:0] i, output logic [3:0] cap);
+    logic [63:0] o;
+    scan(1, 4, 64'(i), o); cap = o[3:0];
+  endtask
+  task automatic dr_scan(input int n, input logic [63:0] din, output logic [63:0] dout);
+    scan(0, n, din, dout);
+  endtask
+
+  // ------------------------------------------------------------ the test
+  logic [63:0] o;
+  logic [3:0]  icap;
+  logic [7:0]  samples [256];
+  int          fd, polls;
+  initial begin
+    if ($test$plusargs("VCD")) begin
+      $dumpfile("tb_top.vcd");
+      // Only the pins, one bit each, as a logic analyzer on the board would see them.
+      // (sigrok's VCD reader, version 0.5, stops at the first bus or integer in a file.)
+      $dumpvars(0, clk, btn_n, tx, ledg_n, ledr_n, tp, tck, tms, tdi, tdo);
+    end
+    $display("F04 bring-up testbench, DEBOUNCE = %0d", DEBOUNCE);
+    wait (nlines == 1);
+    check(last_line == "F04 ready", "the UART says \"F04 ready\" after reset");
+
+    tap_reset();
+    dr_scan(32, 64'h0, o);
+    $display("  jtag  IDCODE = 0x%08h", o[31:0]);
+    check(o[31:0] == 32'h1F04_CF03, "IDCODE is the default instruction after reset");
+    ir_scan(4'hF, icap);
+    check(icap == 4'b0001, "Capture-IR gives 0001");
+    dr_scan(8, 64'hA5, o);
+    check(o[7:0] == 8'h4A, "BYPASS is one flip-flop: A5 comes out as 4A, one bit late");
+
+    // Arm: trigger when probe 7 (the raw pin) becomes 0. Fields from bit 0 up:
+    // value, mask, pre, div, edge, arm.
+    ir_scan(4'h8, icap);
+    dr_scan(34, {30'(0), 1'b1, 1'b1, 8'(DIV), 8'(PRE), 8'h80, 8'h00}, o);
+    $display("  jtag  logic analyzer armed: probe 7 falls, %0d samples before, every %0d clocks", PRE, DIV + 1);
+
+    repeat (500) @(posedge clk);               // give it time to fill the 32 samples of history
+    repeat (3) press_button();
+    repeat (40 * CPB) @(posedge clk);          // let the last message finish
+
+    ir_scan(4'hA, icap);
+    polls = 0;
+    do begin dr_scan(16, 64'h0, o); polls++; end while (o[2:0] != 3'd4 &amp;&amp; polls &lt; 20);
+    $display("  jtag  status: state %0d, trigger at address %0d", o[2:0], o[15:8]);
+    check(o[2:0] == 3'd4, "the capture is DONE");
+
+    ir_scan(4'h9, icap);
+    fd = $fopen("ila_capture.txt", "w");
+    $fdisplay(fd, "# F04 logic analyzer capture: index probes(hex); trigger at %0d; one sample every %0d clocks", PRE, DIV + 1);
+    $fdisplay(fd, "# probes: 7 btn_n  6 btn_s  5 btn_use  4 press  3..0 presses[3:0]");
+    for (int i = 0; i &lt; 256; i++) begin
+      dr_scan(16, 64'h0, o);
+      samples[i] = o[7:0];
+      if (o[15:8] != 8'(i)) errors++;
+      $fdisplay(fd, "SAMPLE %0d %02h", i, o[7:0]);
+    end
+    $fclose(fd);
+    check(samples[PRE - 1][7] == 1 &amp;&amp; samples[PRE][7] == 0, "the trigger sample is where it should be: probe 7 falls between 31 and 32");
+    $display("  ila   capture written to ila_capture.txt");
+
+    $display("  count 3 presses, the design counted %0d", dut.presses);
+    check(dut.presses == 3, "three presses count as three");
+    check(last_line == $sformatf("presses %02h", dut.presses), "the last UART line shows the count");
+    if (errors == 0) $display("PASS: DEBOUNCE = %0d", DEBOUNCE);
+    else             $display("FAIL: DEBOUNCE = %0d, %0d errors", DEBOUNCE, errors);
+    $finish;
+  end
+
+  initial begin #20ms $display("FAIL: timeout"); $finish; end
+endmodule
+
+`default_nettype wire</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="rbb"><pre data-copy>// F04 lab: the board, simulated by Verilator, with a JTAG port that OpenOCD can drive.
+//
+// OpenOCD's "remote_bitbang" adapter sends one character per pin change over TCP:
+//   '0'..'7'  set TCK, TMS, TDI (value = TCK*4 + TMS*2 + TDI)
+//   'R'       read TDO; we answer '0' or '1'
+//   'B' 'b'   blink an LED (ignored)      'r'..'u' resets (ignored, the TAP has no TRST)
+//   'Q'       quit
+// Every pin change also advances the 12 MHz clock by CLK_PER_CMD cycles, so simulated time
+// moves only while OpenOCD talks to us. A run is therefore the same every time; to let time
+// pass, the OpenOCD script uses "runtest N" (N idle TCK cycles).
+//
+// The button is pressed PRESSES times, with bouncing contacts, and a UART receiver prints
+// what the design sends.
+#include "Vtop.h"
+#include "verilated.h"
+#include &lt;arpa/inet.h&gt;
+#include &lt;cstdio&gt;
+#include &lt;cstdlib&gt;
+#include &lt;cstring&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;string&gt;
+#include &lt;sys/socket.h&gt;
+#include &lt;unistd.h&gt;
+
+static Vtop *top;
+static uint64_t cyc = 0;
+static const int CLK_PER_CMD = 2;
+static const int CLKS_PER_BIT = 104;          // must match the design: 115200 baud at 12 MHz
+static const int PRESSES = 3;
+static const uint64_t FIRST = 150000, EVERY = 60000, HOLD = 20000;
+
+// ---------------------------------------------------------------- the bouncing button
+static uint32_t lcg = 12345;
+static uint32_t rnd(uint32_t n) { lcg = lcg * 1103515245u + 12345u; return (lcg &gt;&gt; 8) % n; }
+static uint64_t next_change = FIRST;
+static int changes_left = 0, phase = 0, level = 1, target = 1;   // phase: 0..2*PRESSES
+
+static void button() {
+  if (phase &gt;= 2 * PRESSES || cyc &lt; next_change) return;
+  if (changes_left == 0) {                     // start a press (even phase) or a release (odd)
+    target = (phase % 2 == 0) ? 0 : 1;
+    changes_left = 4 + rnd(6);
+  }
+  changes_left--;
+  level = (changes_left % 2 == 0) ? target : !target;   // the last change lands on target
+  if (changes_left &gt; 0) next_change = cyc + 20 + rnd(600);  // contacts bounce for a while
+  else {
+    level = target;
+    phase++;
+    next_change = (phase % 2 == 1) ? cyc + HOLD : FIRST + (phase / 2) * EVERY;
+  }
+  top-&gt;btn_n = level;
+}
+
+// ---------------------------------------------------------------- UART receiver
+static int rx_bit = -1, rx_cnt = 0, rx_prev = 1;
+static uint8_t rx_byte = 0;
+static std::string line, last_line;
+static void uart() {
+  int tx = top-&gt;tx;
+  if (rx_bit &lt; 0) {
+    if (rx_prev &amp;&amp; !tx) { rx_bit = 0; rx_cnt = CLKS_PER_BIT / 2; }  // start bit: wait half a bit
+  } else if (--rx_cnt == 0) {
+    rx_cnt = CLKS_PER_BIT;
+    if (rx_bit &gt;= 1 &amp;&amp; rx_bit &lt;= 8) rx_byte = (rx_byte &gt;&gt; 1) | (tx ? 0x80 : 0);
+    if (++rx_bit == 10) {
+      rx_bit = -1;
+      if (rx_byte == '\n') {
+        printf("[%8.3f ms] uart  \"%s\"\n", cyc / 12000.0, line.c_str());
+        fflush(stdout);
+        last_line = line; line.clear();
+      } else if (rx_byte != '\r') line += (char)rx_byte;
+    }
+  }
+  rx_prev = tx;
+}
+
+static void step() {
+  top-&gt;clk = 0; top-&gt;eval();
+  top-&gt;clk = 1; top-&gt;eval();
+  cyc++;
+  button();
+  uart();
+}
+
+int main(int argc, char **argv) {
+  Verilated::commandArgs(argc, argv);
+  top = new Vtop;
+  top-&gt;btn_n = 1; top-&gt;tck = 0; top-&gt;tms = 1; top-&gt;tdi = 0;
+  int port = getenv("RBB_PORT") ? atoi(getenv("RBB_PORT")) : 44853;
+
+  int srv = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+  setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &amp;one, sizeof one);
+  sockaddr_in a{};
+  a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (bind(srv, (sockaddr *)&amp;a, sizeof a) || listen(srv, 1)) { perror("bind"); return 1; }
+  printf("board: waiting for OpenOCD on port %d\n", port); fflush(stdout);
+  int c = accept(srv, nullptr, nullptr);
+  printf("board: OpenOCD connected\n"); fflush(stdout);
+
+  char buf[4096];
+  bool quit = false;
+  while (!quit) {
+    ssize_t n = recv(c, buf, sizeof buf, 0);
+    if (n &lt;= 0) break;
+    std::string reply;
+    for (ssize_t i = 0; i &lt; n; i++) {
+      char ch = buf[i];
+      if (ch &gt;= '0' &amp;&amp; ch &lt;= '7') {
+        int v = ch - '0';
+        top-&gt;tck = (v &gt;&gt; 2) &amp; 1; top-&gt;tms = (v &gt;&gt; 1) &amp; 1; top-&gt;tdi = v &amp; 1;
+        for (int k = 0; k &lt; CLK_PER_CMD; k++) step();
+      } else if (ch == 'R') {
+        top-&gt;eval();
+        reply += top-&gt;tdo ? '1' : '0';
+      } else if (ch == 'Q') {
+        quit = true;
+      }
+    }
+    if (!reply.empty()) send(c, reply.data(), reply.size(), 0);
+  }
+  printf("board: OpenOCD left after %.3f ms of simulated time; last UART line \"%s\"\n",
+         cyc / 12000.0, last_line.c_str());
+  close(c); close(srv);
+  top-&gt;final();
+  delete top;
+  return 0;
+}</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="dbg"><pre data-copy># F04 lab: one debug session, run by "make openocd" (or by hand on the real board).
+#   1. find the TAP and check its IDCODE      2. arm the logic analyzer
+#   3. wait for the trigger                    4. read the capture into a file
+#   5. read the count live
+# On the simulated board time moves only while TCK runs, so waiting is "runtest N".
+# On the real board you would press the button yourself while it waits.
+source [file dirname [info script]]/ila.tcl
+init
+scan_chain
+
+set PRE 32
+set DIV 15
+# trigger: probe 7 (the raw button pin) falls; 32 samples of history; one sample every 16 clocks
+ila_arm 0x00 0x80 $PRE $DIV 1
+echo "ila: armed, waiting for the button"
+
+set waited 0
+while {[ila_state] != 4 &amp;&amp; $waited &lt; 200} {
+    runtest 2000
+    incr waited
+}
+echo "ila: state [ila_state] after $waited polls"
+ila_read build/ila_openocd.txt $PRE $DIV
+echo "ila: capture written to build/ila_openocd.txt"
+
+# Let the other presses happen, then look at the count without stopping the design.
+runtest 100000
+set p [ila_peek]
+echo [format "ila: probes now 0x%02x, presses\[3:0\] = %d" $p [expr {$p &amp; 15}]]
+shutdown</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="itcl"><pre data-copy># F04 lab: commands for the logic analyzer in rtl/ila.sv, written in OpenOCD's Tcl.
+# A JTAG register is read and written in the same scan: drscan shifts our bits in and
+# returns the bits that came out, as hexadecimal, one word per field.
+
+# Arm. Fields go in from bit 0 up, exactly as ila.sv lists them.
+proc ila_arm {value mask pre div edge} {
+    irscan f04.tap 0x8
+    drscan f04.tap 8 $value 8 $mask 8 $pre 8 $div 1 $edge 1 1
+}
+
+# 0 idle, 1 filling the history, 2 waiting for the trigger, 3 after the trigger, 4 done
+proc ila_state {} {
+    irscan f04.tap 0xA
+    set r [drscan f04.tap 16 0]
+    return [expr {"0x$r" &amp; 7}]
+}
+
+# Read all 256 samples, oldest first, into a file that scripts/ila2vcd.py understands.
+proc ila_read {file pre div} {
+    irscan f04.tap 0x9
+    set f [open $file w]
+    puts $f "# F04 logic analyzer capture, read by OpenOCD: index probes(hex); trigger at $pre; one sample every [expr {$div + 1}] clocks"
+    puts $f "# probes: 7 btn_n  6 btn_s  5 btn_use  4 press  3..0 presses\[3:0\]"
+    for {set i 0} {$i &lt; 256} {incr i} {
+        set r [drscan f04.tap 16 0]
+        puts $f "SAMPLE $i [string range $r end-1 end]"
+    }
+    close $f
+}
+
+# The probes right now: mask 0 makes every sample a trigger, so sample `pre` is "now".
+proc ila_peek {} {
+    ila_arm 0 0 0 0 0
+    while {[ila_state] != 4} { runtest 100 }
+    irscan f04.tap 0x9
+    set r [drscan f04.tap 16 0]
+    return [expr {"0x$r" &amp; 0xff}]
+}</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="cfg"><pre data-copy># F04 lab: OpenOCD, connected to the simulated board (sim/rbb_main.cpp) instead of a cable.
+# Everything after the adapter lines is the same as for the real board (icebreaker.cfg).
+adapter driver remote_bitbang
+remote_bitbang host localhost
+remote_bitbang port 44853
+adapter speed 1000
+
+# One TAP on the chain: a 4-bit instruction register, and the IDCODE we expect to read.
+jtag newtap f04 tap -irlen 4 -expected-id 0x1f04cf03</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="rep"><pre data-copy>#!/usr/bin/env python3
+"""F04 lab: write the bring-up test report from the files in build/.
+
+    python3 scripts/report.py build &gt; build/bringup_report.md
+
+A test report says, for each check: what was expected, what was measured, and with what;
+and it says just as clearly what was NOT tested. Every number below is read from a log, so
+the report can be made again after each change, and kept in Git next to the design.
+"""
+import os
+import re
+import sys
+
+B = sys.argv[1] if len(sys.argv) &gt; 1 else "build"
+rows, issues = [], []
+
+
+def read(name):
+    p = os.path.join(B, name)
+    return open(p, errors="replace").read() if os.path.exists(p) else None
+
+
+def row(area, check, expected, measured, result):
+    rows.append((area, check, expected, measured, result))
+
+
+def fmax(log, clock):
+    m = re.findall(r"Max frequency for clock '%s[^']*': ([\d.]+) MHz" % clock, log or "")
+    return float(m[-1]) if m else None
+
+
+# ---------------------------------------------------------------- build
+for name, clocks in (("blink", [("clk", 12)]), ("top", [("clk", 12), ("tck", 10)])):
+    log = read(f"{name}_pnr.log")
+    size = os.path.getsize(os.path.join(B, f"{name}.bin")) if os.path.exists(os.path.join(B, f"{name}.bin")) else None
+    row("build", f"{name}.bin is made", "a bitstream", f"{size} bytes" if size else "missing", "PASS" if size else "NOT RUN")
+    for clk, need in clocks:
+        f = fmax(log, clk)
+        row("build", f"{name}: Fmax of {clk}", f"&gt;= {need} MHz", f"{f:.1f} MHz" if f else "-",
+            "NOT RUN" if f is None else "PASS" if f &gt;= need else "FAIL")
+    if log:
+        m = re.search(r"ICESTORM_LC:\s+(\d+)/\s*(\d+)", log)
+        r = re.search(r"ICESTORM_RAM:\s+(\d+)/\s*(\d+)", log)
+        if m:
+            row("build", f"{name}: resources", "fits", f"{m.group(1)}/{m.group(2)} LCs, {r.group(1) if r else 0} RAM", "PASS")
+
+# ---------------------------------------------------------------- simulation
+for deb in (1, 0):
+    log = read(f"sim_{deb}.log")
+    if log is None:
+        continue
+    m = re.search(r"count 3 presses, the design counted (\d+)", log)
+    counted = int(m.group(1)) if m else None
+    ok = "PASS:" in log
+    row("simulation", f"testbench, DEBOUNCE={deb}", "PASS, 3 presses = 3",
+        f"{'PASS' if ok else 'FAIL'}, counted {counted}", "PASS" if ok else "FAIL")
+    if not ok and counted is not None:
+        issues.append(f"DEBOUNCE={deb}: three presses were counted as {counted}. The pin bounces, and every "
+                      "bounce is a falling edge. The logic analyzer capture shows several edges of btn_n within "
+                      "a few microseconds. Repair: synchronise and debounce (DEBOUNCE=1).")
+
+# ---------------------------------------------------------------- the logic analyzer, as a protocol analyzer sees it
+jt = read("decode_jtag.txt")
+if jt is not None:
+    ids = re.findall(r"DR TDO: [01]{32} \((0x[0-9a-f]+)\)", jt)
+    row("JTAG (sigrok)", "IDCODE on TDO", "0x1f04cf03", ids[0] if ids else "-", "PASS" if ids and ids[0] == "0x1f04cf03" else "FAIL")
+    by = re.search(r"DR TDI: [01]+ \(0xa5\), 8 bits\nDR TDO: [01]+ \((0x[0-9a-f]+)\)", jt)
+    row("JTAG (sigrok)", "BYPASS delays by one bit", "0xa5 in, 0x4a out", by.group(1) + " out" if by else "-",
+        "PASS" if by and by.group(1) == "0x4a" else "FAIL")
+ua = read("decode_uart.txt")
+if ua is not None:
+    first = ua.splitlines()[0] if ua.strip() else "-"
+    row("UART (sigrok)", "first line on tx", '"F04 ready"', f'"{first}"', "PASS" if first == "F04 ready" else "FAIL")
+
+# ---------------------------------------------------------------- OpenOCD on the simulated board
+oc, bd = read("openocd.log"), read("board.log")
+if oc is not None:
+    m = re.search(r"tap/device found: (0x[0-9a-f]+)", oc)
+    row("OpenOCD", "finds the TAP", "0x1f04cf03", m.group(1) if m else "-", "PASS" if m and m.group(1) == "0x1f04cf03" else "FAIL")
+    m = re.search(r"ila: state (\d) after (\d+) polls", oc)
+    row("OpenOCD", "logic analyzer triggers", "state 4 (done)", f"state {m.group(1)}, {m.group(2)} polls" if m else "-",
+        "PASS" if m and m.group(1) == "4" else "FAIL")
+    cap = read("ila_openocd.txt")
+    if cap:
+        s = [int(x, 16) for x in re.findall(r"^SAMPLE \d+ ([0-9a-f]+)", cap, re.M)]
+        edges = sum(1 for a, b in zip(s, s[1:]) if (a ^ b) &amp; 0x80)
+        row("OpenOCD", "capture of the press", "256 samples", f"{len(s)} samples, btn_n changes {edges} times",
+            "PASS" if len(s) == 256 else "FAIL")
+if bd is not None:
+    lines = re.findall(r'uart  "presses ([0-9A-F]{2})"', bd)
+    last = int(lines[-1], 16) if lines else 0
+    row("OpenOCD", "simulated board: 3 presses", "presses 03", f"presses {last:02X}", "PASS" if last == 3 else "FAIL")
+    if last != 3 and not any("three presses were counted" in i for i in issues):
+        issues.append(f"Simulated board: three presses were reported as {last}.")
+
+# ---------------------------------------------------------------- the bench
+for check, how in (("green LED blinks", "1 Hz, by eye against a watch over 60 s"),
+                   ("tp frequency", "1.000 kHz on an oscilloscope (= 12.000 MHz clock)"),
+                   ("UART on the second USB serial port", '"F04 ready" at 115200 8N1'),
+                   ("3.3 V and 1.2 V rails", "within 5 %, measured with a multimeter")):
+    row("bench", check, how, "-", "NOT RUN")
+
+# ---------------------------------------------------------------- write it
+n = {k: sum(1 for r in rows if r[4] == k) for k in ("PASS", "FAIL", "NOT RUN")}
+print("# F04 bring-up test report\n")
+print("Design: `top` (rtl/top.sv), iCE40 UP5K on an iCEBreaker. Built and checked with the commands of the Makefile; "
+      "the numbers come from the files in build/.\n")
+print(f"**{n['PASS']} passed, {n['FAIL']} failed, {n['NOT RUN']} not run.**\n")
+print("| Area | Check | Expected | Measured | Result |\n|---|---|---|---|---|")
+for r in rows:
+    print("| " + " | ".join(r) + " |")
+print("\n## Issues\n")
+print("\n".join(f"{i + 1}. {t}" for i, t in enumerate(issues)) if issues else "None found.")
+print("\n## Not tested\n")
+print("No board was connected: the bench rows above are the checks to make first when one is. "
+      "The OpenOCD rows ran against a Verilator model of the board, not against hardware.")</pre></div>
+          <div class="tabpanel" data-group="labfilef4" data-tab="mk"><pre data-copy># F04 lab: board bring-up and on-chip debug on an iCE40 UP5K (iCEBreaker board).
+#
+# Without a board:
+#   make sim                     testbench: JTAG, logic analyzer, three button presses (DEBOUNCE=1)
+#   make sim DEBOUNCE=0          the same with the first version of the design: watch it fail
+#   make waves                   the testbench's capture as a VCD for GTKWave / PulseView
+#   make decode                  sigrok-cli decodes the UART and JTAG pins of the testbench
+#   make openocd                 real OpenOCD debugs the board simulated by Verilator
+#   make bit / make blink        bitstreams for the full design / for bring-up stage 1
+#   make report                  the bring-up test report, from everything above
+# With a board (not run by the author: no board was connected):
+#   make prog-blink / make prog  write the bitstream to the board's flash with openFPGALoader
+#   make hw-debug                OpenOCD through an FT2232H cable on PMOD1A (openocd/icebreaker.cfg)
+DEBOUNCE ?= 1
+YOSYS    ?= yosys
+NEXTPNR  ?= nextpnr-ice40
+ICEPACK  ?= icepack
+IVERILOG ?= iverilog -g2012
+VERILATOR ?= verilator
+OPENOCD  ?= openocd
+LOADER   ?= openFPGALoader
+SIGROK   ?= sigrok-cli
+PYTHON   ?= python3
+RTL      := rtl/uart_tx.sv rtl/jtag_tap.sv rtl/ila.sv rtl/top.sv
+PNR      := $(NEXTPNR) --up5k --package sg48 --pcf constraints/icebreaker.pcf --freq 12 -q
+SR       := -I vcd:downsample=1000 -i build/pins.vcd
+
+all: sim waves decode openocd bit report
+
+build:
+	@mkdir -p build
+
+sim: | build
+	@$(IVERILOG) -Ptb_top.DEBOUNCE=$(DEBOUNCE) -o build/tb.vvp $(RTL) tb/tb_top.sv
+	@cd build &amp;&amp; vvp -n tb.vvp +VCD | grep -v '^VCD info' | tee sim_$(DEBOUNCE).log
+
+waves: | build
+	@test -f build/ila_capture.txt || $(MAKE) --no-print-directory sim
+	@$(PYTHON) scripts/ila2vcd.py build/ila_capture.txt build/ila.vcd
+
+decode: | build
+	@test -f build/tb_top.vcd || $(MAKE) --no-print-directory sim
+	@$(PYTHON) scripts/vcd4sigrok.py build/tb_top.vcd build/pins.vcd
+	@$(SIGROK) $(SR) -P uart:rx=tx:baudrate=1500000:format=ascii -A uart=rx-data | sed 's/^uart-1: //' | tr -d '\n' | sed 's/\[0D\]//g; s/\[0A\]/\n/g' | tee build/decode_uart.txt
+	@$(SIGROK) $(SR) -P jtag:tdi=tdi:tdo=tdo:tck=tck:tms=tms -A jtag=bitstring-tdi:bitstring-tdo | sed 's/^jtag-1: //' &gt; build/decode_jtag.txt
+	@head -n 14 build/decode_jtag.txt; echo "... $$(wc -l &lt; build/decode_jtag.txt) lines in build/decode_jtag.txt"
+
+build/vl$(DEBOUNCE)/board: $(RTL) sim/rbb_main.cpp | build
+	$(VERILATOR) --cc --exe --build -j 4 -Wno-fatal -Wno-lint -Wno-style --top-module top \
+	  -GDEBOUNCE=$(DEBOUNCE) -GPOR_BITS=8 -GDB_CYCLES=2000 -Mdir build/vl$(DEBOUNCE) -o board \
+	  $(RTL) sim/rbb_main.cpp &gt; build/verilator.log
+
+openocd: build/vl$(DEBOUNCE)/board
+	@build/vl$(DEBOUNCE)/board &gt; build/board.log &amp; sleep 1; \
+	  $(OPENOCD) -f openocd/sim.cfg -f openocd/debug.tcl &gt; build/openocd.log 2&gt;&amp;1; wait
+	@grep -E '^(Info : JTAG tap|Error|ila:)' build/openocd.log; cat build/board.log
+	@$(PYTHON) scripts/ila2vcd.py build/ila_openocd.txt build/ila_openocd.vcd
+
+build/top.json: $(RTL) | build
+	@$(YOSYS) -q -l build/top_yosys.log -p "read_verilog -sv $(RTL); chparam -set DEBOUNCE $(DEBOUNCE) top; \
+	  synth_ice40 -top top -json $@; stat" &gt; /dev/null
+build/blink.json: rtl/blink.sv | build
+	@$(YOSYS) -q -l build/blink_yosys.log -p "read_verilog -sv rtl/blink.sv; synth_ice40 -top blink -json $@; stat" &gt; /dev/null
+
+build/%.bin: build/%.json constraints/icebreaker.pcf
+	@$(PNR) --json $&lt; --asc build/$*.asc -l build/$*_pnr.log
+	@$(ICEPACK) build/$*.asc $@
+	@grep 'Max frequency' build/$*_pnr.log | sed 's/^Info: //; s/\$$SB_IO_IN_\$$glb_clk//' | awk '{last[$$5] = $$0} END {for (c in last) print last[c]}' | sort
+	@ls -l $@ | awk '{print "bitstream: " $$5 " bytes"}'
+
+bit: build/top.bin
+blink: build/blink.bin
+
+prog-blink: build/blink.bin
+	$(LOADER) -b ice40_generic build/blink.bin
+prog: build/top.bin
+	$(LOADER) -b ice40_generic build/top.bin
+hw-debug:
+	$(OPENOCD) -f openocd/icebreaker.cfg -f openocd/debug.tcl
+
+report: | build
+	@$(PYTHON) scripts/report.py build &gt; build/bringup_report.md &amp;&amp; cat build/bringup_report.md
+
+clean:
+	rm -rf build
+
+.PHONY: all sim waves decode openocd bit blink prog-blink prog hw-debug report clean</pre></div>
+
+          <div class="callout tip"><b>Tools.</b> On Ubuntu 24.04 / WSL: <code>sudo apt install yosys nextpnr-ice40 fpga-icestorm iverilog verilator openocd openfpgaloader sigrok-cli pulseview gtkwave make python3</code>. Verified with Yosys 0.33, nextpnr-ice40 0.6, Icarus Verilog 12, Verilator 5.050, OpenOCD 0.12.0 and sigrok-cli 0.7.2. sigrok-cli needs its protocol decoders: if <code>sigrok-cli -L</code> lists none, install <code>libsigrokdecode4</code> or set <code>SIGROKDECODE_DIR</code>. No board was connected: the commands that need one (<code>make prog</code>, <code>make hw-debug</code>) were not run.</div>
+
+          <h3 style="margin-top:1.5rem">Steps</h3>
+          <div class="step"><input type="checkbox" id="s1" data-key="f04-s1"><label for="s1">Stage 1: the smallest design</label></div>
+          <div class="step-body">
+<pre data-copy>unzip f04_lab.zip &amp;&amp; cd f04
+make blink
+make prog-blink               <span class="c"># with a board</span></pre>
+<pre class="mini">Max frequency for clock 'clk': 76.96 MHz (PASS at 12.00 MHz)
+bitstream: 104090 bytes</pre>
+            <p>Read <code>blink.sv</code>. With a board: the green LED should blink at 1 Hz, the red one follow the button, and <code>tp</code> (PMOD1A pin 1) show 1.000 kHz on an oscilloscope. Write each of these as a line of your bring-up plan, with the instrument. Why does this design have no reset, and why is that safe here? Why is the bitstream exactly as big as the full design's will be?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="f04-s2"><label for="s2">Simulate the full design</label></div>
+          <div class="step-body">
+<pre data-copy>make sim</pre>
+<pre class="mini">F04 bring-up testbench, DEBOUNCE = 1
+  uart  "F04 ready"
+  ok    the UART says "F04 ready" after reset
+  jtag  IDCODE = 0x1f04cf03
+  ok    IDCODE is the default instruction after reset
+  ok    Capture-IR gives 0001
+  ok    BYPASS is one flip-flop: A5 comes out as 4A, one bit late
+  jtag  logic analyzer armed: probe 7 falls, 32 samples before, every 4 clocks
+  uart  "presses 01"
+  uart  "presses 02"
+  uart  "presses 03"
+  jtag  status: state 4, trigger at address 125
+  ok    the capture is DONE
+  ok    the trigger sample is where it should be: probe 7 falls between 31 and 32
+  ila   capture written to ila_capture.txt
+  count 3 presses, the design counted 3
+  ok    three presses count as three
+  ok    the last UART line shows the count
+PASS: DEBOUNCE = 1</pre>
+            <p>Read the JTAG tasks in <code>tb_top.sv</code> and follow one <code>dr_scan</code> through the TAP simulation of section 3. Why does 0xA5 come out of BYPASS as 0x4A? In <code>ila.sv</code>, find the two clock domains, and every signal that crosses between them. Which crossing has a two-flop synchroniser, and why are the others safe without one?</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="f04-s3"><label for="s3">The first version: find the bug</label></div>
+          <div class="step-body">
+<pre data-copy>make sim DEBOUNCE=0
+make waves
+gtkwave build/ila.vcd          <span class="c"># or: pulseview -i build/ila.vcd -I vcd</span></pre>
+<pre class="mini">  jtag  logic analyzer armed: probe 7 falls, 32 samples before, every 4 clocks
+  uart  "presses 01"
+  uart  "presses 03"
+  uart  "presses 05"
+  uart  "presses 06"
+  uart  "presses 0A"
+  uart  "presses 0C"
+  uart  "presses 0D"
+  uart  "presses 0E"
+  uart  "presses 0F"
+  jtag  status: state 4, trigger at address 125
+  ok    the capture is DONE
+  ...
+  count 3 presses, the design counted 15
+FAIL: DEBOUNCE = 0, 2 errors
+
+256 samples, 0.33 us apart (85 us in all); trigger at sample 32
+  btn_n      5 changes
+  btn_s      5 changes
+  btn_use    5 changes
+  press      2 changes
+  presses  takes the values 0, 1, 2, 3
+wrote build/ila.vcd</pre>
+            <p>Three presses, 15 counts. The capture is what the analyzer recorded around the first press, triggered on the first falling edge of the raw pin. How many times does <code>btn_n</code> change in it, and how long does the bouncing last? The <code>press</code> probe is a one-clock pulse, sampled every 4 clocks: why does it show 2 changes for several presses? Where does the count of 15 come from: count the falling edges in <code>tb_top.sv</code>'s bounce model.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="f04-s4"><label for="s4">Read the pins with a protocol decoder</label></div>
+          <div class="step-body">
+<pre data-copy>make decode</pre>
+<pre class="mini">F04 ready
+presses 01
+presses 03
+presses 05
+presses 06
+presses 0A
+presses 0C
+presses 0D
+presses 0E
+presses 0F
+DR TDI: 00000000000000000000000000000000 (0x0), 32 bits
+DR TDO: 00011111000001001100111100000011 (0x1f04cf03), 32 bits
+IR TDI: 1111 (0xf), 4 bits
+IR TDO: 0001 (0x1), 4 bits
+DR TDI: 10100101 (0xa5), 8 bits
+...</pre>
+            <p>This is the testbench's run, read the way a logic analyzer on the board pins would read it: sigrok knows nothing of the design, and decodes the UART text and every JTAG scan from the waveforms alone. Find the arm command in <code>decode_jtag.txt</code> and take its 34 bits apart by hand (value, mask, pre, div, edge, arm). Open <code>build/pins.vcd</code> in PulseView and add the UART and JTAG decoders there.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s5" data-key="f04-s5"><label for="s5">Debug the simulated board with OpenOCD</label></div>
+          <div class="step-body">
+<pre data-copy>make openocd DEBOUNCE=0
+make openocd DEBOUNCE=1</pre>
+<pre class="mini">Info : JTAG tap: f04.tap tap/device found: 0x1f04cf03 (mfg: 0x781 (&lt;unknown&gt;), part: 0xf04c, ver: 0x1)
+ila: armed, waiting for the button
+ila: state 4 after 19 polls
+ila: capture written to build/ila_openocd.txt
+ila: probes now 0xe1, presses[3:0] = 1
+board: waiting for OpenOCD on port 44853
+board: OpenOCD connected
+[   0.971 ms] uart  "F04 ready"
+[  13.570 ms] uart  "presses 01"
+[  14.611 ms] uart  "presses 02"
+[  15.652 ms] uart  "presses 05"
+[  18.549 ms] uart  "presses 06"
+[  19.590 ms] uart  "presses 07"
+[  20.631 ms] uart  "presses 0A"
+[  23.542 ms] uart  "presses 0B"
+[  24.583 ms] uart  "presses 0E"
+[  25.624 ms] uart  "presses 11"
+board: OpenOCD left after 48.453 ms of simulated time; last UART line "presses 11"
+256 samples, 1.33 us apart (341 us in all); trigger at sample 32
+  btn_n      3 changes
+  btn_s      3 changes
+  btn_use    3 changes
+  press      2 changes
+  presses  takes the values 0, 1, 2
+wrote build/ila_openocd.vcd</pre>
+            <p>Read <code>debug.tcl</code> and <code>ila.tcl</code>: arm, wait, read 256 samples, then <code>ila_peek</code> reads the probes live by triggering at once. The board model presses three times and reports 0x11 = 17: why is <code>presses[3:0]</code> 1? Compare with <code>DEBOUNCE=1</code>, where the count is 3 and <code>btn_use</code> changes once while <code>btn_n</code> still bounces. Now change the trigger in <code>debug.tcl</code> to catch the <b>release</b> of the second press instead.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s6" data-key="f04-s6"><label for="s6">Build and write the test report</label></div>
+          <div class="step-body">
+<pre data-copy>make bit
+make report</pre>
+<pre class="mini">Max frequency for clock 'clk': 43.45 MHz (PASS at 12.00 MHz)
+Max frequency for clock 'tck': 37.64 MHz (PASS at 12.00 MHz)
+bitstream: 104090 bytes</pre>
+            <p>The full design uses 544 of the 5280 logic cells and one of the 30 block RAMs; the debug logic is most of it. Which rows of the report are proven, which only by a model, and which not at all? Add a row of your own that the report should have.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s7" data-key="f04-s7"><label for="s7">With a board</label></div>
+          <div class="step-body">
+<pre data-copy>make prog                     <span class="c"># write the flash; the design starts at every power-up</span>
+screen /dev/ttyUSB1 115200    <span class="c"># the second serial port: "F04 ready", then "presses NN"</span>
+make hw-debug                 <span class="c"># OpenOCD through an FT2232H on PMOD1A</span></pre>
+            <p>Not run by the author. Wire an FT2232H (or FT232H) board to PMOD1A as <code>openocd/icebreaker.cfg</code> describes, with a common ground. The first command to try is <code>openocd -f openocd/icebreaker.cfg -c init -c shutdown</code>: it must print the IDCODE. Measure <code>tp</code> with an oscilloscope and the button with a logic analyzer, and compare the bounce you see with the model's. On the real board, press the button while <code>debug.tcl</code> waits.</p>
+          </div>
+
+          <h3 style="margin-top:1.5rem">Tasks to submit</h3>
+          <ol>
+            <li><b>A storage qualifier.</b> Add a mode to <code>ila.sv</code> in which a sample is stored only when the probes change. Show that 256 samples now cover the whole of three presses, and give the time of each stored sample (you will need a timestamp).</li>
+            <li><b>A better trigger.</b> Trigger on the N-th occurrence of the condition, or on "condition A, then later condition B". Catch the third press with it.</li>
+            <li><b>A different transport.</b> Read the capture over the UART instead of JTAG, the way LiteScope does: a command byte arms it, the samples come back as text. Write the host side in Python.</li>
+            <li><b>Boundary scan, small.</b> Add an instruction SAMPLE (IR 0010) whose data register captures the design's pins (<code>btn_n</code>, <code>tx</code>, the LEDs, <code>tp</code>). Read it with OpenOCD while the board runs.</li>
+            <li><b>A plan for a real board.</b> For a board of your choice (an Arty A7, a ULX3S, your own), write the bring-up plan: rails and expected current, oscillator and frequency, mode pins and their straps, configuration flash and its bus width, test points. Give the schematic page or data sheet line for each.</li>
+          </ol>
+          <p><b>Deliverables:</b> a Git repository with your RTL, scripts, captures (as VCD) and the generated report, and a README that answers the questions in the steps.</p>
+        </section>
+
+        <section id="quiz" class="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>1. Why bring a board up with a tiny design first, and not the full one?</summary><p>So that a failure has few possible causes. The blinker proves power, configuration, clock and one output; every later stage can then rely on them.</p></details>
+          <details><summary>2. A design works after loading over JTAG, and not after a power cycle. Why?</summary><p>JTAG wrote the configuration memory, which is volatile. At power-up the FPGA loads from where its mode pins say, usually the SPI flash, which was never written (or has the wrong settings).</p></details>
+          <details><summary>3. What do the DONE and INIT_B pins tell you?</summary><p>DONE high: configuration finished and the design is running. INIT_B low after start: the configuration memory is being cleared, or a CRC error occurred.</p></details>
+          <details><summary>4. How do you reach Test-Logic-Reset from an unknown TAP state?</summary><p>Five TCK cycles with TMS = 1. From any state, at most five steps of TMS = 1 lead there, and it stays there.</p></details>
+          <details><summary>5. Why do several chips on one JTAG chain need BYPASS?</summary><p>TDO of one feeds TDI of the next. To scan one chip's register, the others must add as little as possible: one flip-flop each, a known number of bits to skip.</p></details>
+          <details><summary>6. OpenOCD reads an IDCODE of all ones. What do you check?</summary><p>That something drives TDO at all: its wire, the ground, the adapter's reference voltage, the pin assignment. All ones is a floating or undriven TDO.</p></details>
+          <details><summary>7. A 12 MHz clock shows as a 1.000 kHz test point. How was it made, and why not measure 12 MHz directly?</summary><p>A counter toggles tp every 6000 clocks (period 12 000 clocks). It proves the clock reaches the logic and runs it, it is easy to measure with any instrument, and it does not load the oscillator.</p></details>
+          <details><summary>8. Why release a reset synchronously?</summary><p>If reset ends close to a clock edge, some flip-flops see it end before the edge and some after, so the design starts in an inconsistent state. Releasing it on a clock edge, through two flip-flops, makes all of them start on the same edge.</p></details>
+          <details><summary>9. An ILA samples every 4 clocks. What can it miss?</summary><p>Anything shorter than 4 clocks: one-clock pulses, short glitches. Sample every clock to see those, or capture a signal that remembers them (a counter, a sticky flag).</p></details>
+          <details><summary>10. Why keep samples from before the trigger?</summary><p>The trigger is usually the symptom; the cause came earlier. The history shows what led to it.</p></details>
+          <details><summary>11. The bug vanishes when you add an ILA. What do you suspect?</summary><p>Timing: the added logic changed placement and routing, so a marginal or unconstrained path now passes. Also uninitialised registers and unsynchronised crossings. Read the timing reports of both builds.</p></details>
+          <details><summary>12. Your scope has 100 MHz bandwidth. A 1 ns edge looks like?</summary><p>About 3.5 ns: the scope's own rise time is 0.35/100 MHz = 3.5 ns, and √(1² + 3.5²) ≈ 3.6 ns.</p></details>
+          <details><summary>13. A logic analyzer samples a 115200-baud UART at 250 kS/s. Will it decode?</summary><p>Barely, if at all: about 2 samples per bit, so the decoder cannot find the middle of a bit. Use at least 4, better 10 samples per bit (above 1 MS/s).</p></details>
+          <details><summary>14. Why does the simulation pass while the board fails, in this lab?</summary><p>A testbench with a clean button cannot show bouncing. The model was wrong, not the simulator. After a hardware bug, improve the model so that it would have caught it.</p></details>
+          <details><summary>15. What must a test report say besides the results?</summary><p>Which build and which board were tested, with which setup and instruments, and what was not tested.</p></details>
+        </section>
+
+        <section>
+          <div class="pager">
+            <a class="panel" href="f03-constraints-timing-closure.html"><small>← Previous</small>F03 · Constraints and timing closure</a>
+            <a class="panel" href="../index.html#track-fpga" style="text-align:right"><small>Next →</small>F05 · Peripheral interfaces and IP integration (coming soon)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">F04 · Board bring-up and on-chip debug · Lab verified with Yosys 0.33, nextpnr-ice40 0.6, IceStorm, Icarus Verilog 12, Verilator 5.050, OpenOCD 0.12.0 and sigrok-cli 0.7.2, against a simulated board. The commands that need a real board were not run.</div>
+  </footer>
+
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/f04/config.js"></script>
+  <script src="../assets/sims/f04/tap.js"></script>
+  <script src="../assets/sims/f04/ila.js"></script>
+  <script src="../assets/sims/f04/scope.js"></script>
+  <script src="../assets/sims/f04/doctor.js"></script>
+  <script src="../assets/sims/lib/vlogrun.js"></script>
+  <script src="../assets/sims/f04/vlogrun-f04.js"></script>
+</body>
+</html>

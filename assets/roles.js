@@ -102,7 +102,7 @@ window.ROLES = {
             ["Fault models: stuck-at, transition", "n", "{D17}"],
             ["Scan insertion, ATPG, fault coverage", "n", "{D17}: scan insertion and ATPG with Fault, coverage report"],
             ["MBIST", "n", "{D17}"],
-            ["JTAG and boundary scan", "n", "{D17}; JTAG for debug in {F04}"],
+            ["JTAG and boundary scan", "p", "TAP, IR/DR scans and a JTAG TAP in RTL in {F04}; boundary scan for test in {D17}"],
             ["Gate-level simulation of test patterns", "n", "{D15}: GLS with SDF"],
             ["Test-mode timing (shift and capture)", "n", "{D16}: STA across modes and corners"],
             ["Tester (ATE) pattern formats: STIL, WGL", "n", "{D17}: ATPG patterns exported as STIL; pattern count and test time"]
@@ -117,10 +117,10 @@ window.ROLES = {
             ["Linux, Make, Git", "y", "{D02}"],
             ["Python, Tcl and Perl automation", "y", "{D02}; {F01} report and map scripts"],
             ["Regression infrastructure", "p", "{D02} regression runner; regression in CI in {F10}"],
-            ["Board bring-up, JTAG debug", "p", "Clock, reset and UART bring-up order in {F01}; JTAG, RISC-V debug and an OpenOCD configuration in {D09}; debug cores on a board in {F04}"],
+            ["Board bring-up, JTAG debug", "y", "Clock, reset and UART bring-up order in {F01}; JTAG, RISC-V debug and an OpenOCD configuration in {D09}; debug cores on a board in {F04}"],
             ["Register programming and embedded C", "p", "{D07} runs C on a RISC-V core; soft-processor systems in {F06}"],
             ["Serial protocols: UART, SPI, I2C", "y", "{D09}: UART and SPI built and tested, I2C with ACK, stretching and arbitration; UART in {F01}; I2C IP in {F05}"],
-            ["Oscilloscope and logic-analyzer debug", "n", "{F04}"],
+            ["Oscilloscope and logic-analyzer debug", "p", "{F04}: sample rate, bandwidth, probes and sigrok decoding, simulated"],
             ["Knowledge of the full EDA flow", "p", "Open flow end to end in {F01}; ASIC flow in {D15}–{D20}"]
           ]
         }
