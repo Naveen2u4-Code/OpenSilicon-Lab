@@ -28,29 +28,31 @@
     <section class="mod-hero">
       <div class="crumbs"><a href="index.html">Syllabus</a> › Internships</div>
       <h1>Internships for ECE students</h1>
-      <p class="lede">Where and when to apply in 2026–27: semiconductor companies, government labs, IITs, NITs, IIITs and other programs, with their usual application windows, duration, eligibility and official pages. Most VLSI company internships open 6 to 9 months before they start, so the calendar below matters more than any single link. Below the tracker: a directory of VLSI companies in India with their careers pages, and every place internships are posted.</p>
+      <p class="lede">Plan applications to semiconductor companies, government labs, IITs, NITs and IIITs. Compare typical application windows, duration and eligibility, then check the official listing. The directories below the tracker include company careers pages and other places to find internships.</p>
     </section>
 
     <div class="ac-stats" id="in-stats"></div>
 
     <section id="calendar">
       <h2>When applications open</h2>
-      <p class="muted">Each bar counts the programs whose usual application window includes that month (rolling programs, open all year, are not counted). Click a month to filter the tracker.</p>
+      <p class="muted">Each bar counts programs whose usual application window includes that month, including rolling programs. Select a month to filter the tracker. Select it again to clear the month filter.</p>
       <div class="incal" id="in-cal"></div>
     </section>
 
     <section id="tracker">
       <h2>Internship tracker 2026–27</h2>
+      <p class="callout tip"><b>Planning calendar · updated <span id="calendar-date"></span></b><br>
+        Badges show typical application windows relative to this month. Confirm active, upcoming or closed vacancies, dates and eligibility on each official page before applying.</p>
       <div class="toolbar">
         <div class="chips" id="in-cats"></div>
       </div>
       <div class="toolbar">
-        <input id="in-search" class="search" type="search" placeholder="Search organisation, program or city (e.g. IIT, NVIDIA, research)">
-        <label class="incheck"><input type="checkbox" id="in-open"> <span id="in-open-label">Open now</span></label>
-        <span id="in-count" class="muted"></span>
+        <input id="in-search" class="search" type="search" aria-label="Search internships" placeholder="Search organisation, program or category">
+        <label class="incheck"><input type="checkbox" id="in-open"> <span id="in-open-label">Usual window this month</span></label>
+        <span id="in-count" class="muted" role="status"></span>
       </div>
       <div class="table-scroll"><table class="intable" id="in-table"></table></div>
-      <div class="callout warn"><b>Windows shift every year.</b> These are the usual application periods. Companies often post earlier or later, and a link can move when a site is redesigned: if a page does not open, start from the organisation's main careers page. Rolling programs accept applications all year.</div>
+      <div class="callout warn"><b>Windows shift every year.</b> These are the usual application periods. Companies often post earlier or later, and a link can move when a site is redesigned: if a page does not open, start from the organisation's main careers page. Rolling programs may close when positions fill.</div>
     </section>
 
     <section id="companies">
@@ -58,7 +60,7 @@
       <p class="muted">Chip, EDA, fab, design-services and government organisations with VLSI teams in India, each with its official careers page. Search "intern" or "graduate" on the careers page to find student roles.</p>
       <div class="toolbar"><div class="chips" id="co-cats"></div></div>
       <div class="toolbar">
-        <input id="co-search" class="search" type="search" placeholder="Search company, city or focus (e.g. Hyderabad, analog, RISC-V)">
+        <input id="co-search" class="search" type="search" aria-label="Search companies" placeholder="Search company, city or focus (e.g. Hyderabad, analog, RISC-V)">
         <span id="co-count" class="muted"></span>
       </div>
       <div class="table-scroll"><table class="intable" id="co-table"></table></div>
@@ -67,7 +69,7 @@
     <section id="sources">
       <h2>Where internships are posted</h2>
       <div class="toolbar">
-        <input id="src-search" class="search" type="search" placeholder="Search the directory">
+        <input id="src-search" class="search" type="search" aria-label="Search career sources" placeholder="Search the directory">
       </div>
       <div class="insrc" id="in-src"></div>
     </section>
@@ -109,22 +111,23 @@
     function rolling(r) { return r[3].some(function (w) { return w[0] === 1 && w[1] === 12; }); }
     function link(u) { return u ? '<a href="https://' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + "</a>" : '<span class="muted">ask on campus</span>'; }
 
+    document.getElementById("calendar-date").textContent = D.updated;
     document.getElementById("in-updated").textContent = D.updated;
     var nSrc = D.sources.reduce(function (s, g) { return s + g.items.length; }, 0);
     document.getElementById("in-stats").innerHTML =
       '<div class="panel"><b>' + D.tracker.length + '</b><span>programs tracked</span></div>' +
       '<div class="panel"><b>' + D.tracker.filter(function (r) { return openIn(r, now); }).length + '</b><span>usually open in ' + MON[now - 1] + '</span></div>' +
-      '<div class="panel"><b>' + D.tracker.filter(rolling).length + '</b><span>rolling, apply any time</span></div>' +
+      '<div class="panel"><b>' + D.tracker.filter(rolling).length + '</b><span>rolling windows</span></div>' +
       '<div class="panel"><b>' + D.companies.length + '</b><span>VLSI companies in India</span></div>';
 
     // calendar
     var cal = document.getElementById("in-cal");
     function drawCal() {
-      var counts = MON.map(function (_, i) { return D.tracker.filter(function (r) { return openIn(r, i + 1) && !rolling(r); }).length; });
+      var counts = MON.map(function (_, i) { return D.tracker.filter(function (r) { return openIn(r, i + 1); }).length; });
       var max = Math.max.apply(null, counts);
       cal.innerHTML = counts.map(function (n, i) {
-        var m = i + 1, on = state.month === m;
-        return '<button type="button" class="incm' + (on ? " on" : "") + (m === now ? " now" : "") + '" data-m="' + m + '" title="' + n + ' programs open in ' + MON[i] + '">' +
+        var m = i + 1;
+        return '<button type="button" class="incm' + (m === now ? " now" : "") + '" data-m="' + m + '" title="' + n + ' usual windows in ' + MON[i] + '">' +
           '<span class="incbar"><i style="height:' + (max ? 100 * n / max : 0) + '%"></i></span><b>' + n + "</b><small>" + MON[i] + (m === now ? " · now" : "") + "</small></button>";
       }).join("");
       cal.querySelectorAll("button").forEach(function (b) {
@@ -150,12 +153,16 @@
     });
     document.getElementById("in-search").addEventListener("input", function (e) { state.q = e.target.value.trim().toLowerCase(); render(); });
     var openBox = document.getElementById("in-open");
-    document.getElementById("in-open-label").textContent = "Open in " + MON[now - 1];
+    document.getElementById("in-open-label").textContent = "Usual window in " + MON[now - 1];
     openBox.addEventListener("change", function () { state.month = openBox.checked ? (state.month || now) : null; render(); });
 
     function render() {
-      drawCal();
-      document.getElementById("in-open-label").textContent = "Open in " + MON[(state.month || now) - 1];
+      cal.querySelectorAll("button").forEach(function (b) {
+        var active = +b.dataset.m === state.month;
+        b.classList.toggle("on", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      document.getElementById("in-open-label").textContent = "Usual window in " + MON[(state.month || now) - 1];
       var rows = D.tracker.filter(function (r) {
         if (state.cat !== "all" && r[8] !== state.cat) return false;
         if (state.month && !openIn(r, state.month)) return false;
@@ -163,12 +170,15 @@
         return true;
       });
       document.getElementById("in-count").textContent = rows.length + " of " + D.tracker.length + " programs";
-      var h = "<tr><th>Organisation</th><th>Program</th><th>Applications open</th><th>Duration</th><th>Eligibility</th><th>How to apply</th><th>Official page</th></tr>";
+      var h = "<tr><th>Organisation</th><th>Program</th><th>Typical window</th><th>Duration</th><th>Eligibility</th><th>How to apply</th><th>Official page</th></tr>";
       var last = null;
       rows.forEach(function (r) {
         var c = CAT[r[8]];
         if (r[8] !== last) { h += '<tr class="incat"><td colspan="7" style="--cc:' + c.color + '">' + esc(c.name) + "</td></tr>"; last = r[8]; }
-        var open = openIn(r, now) ? (rolling(r) ? '<span class="cov y">rolling</span>' : '<span class="cov y">open now</span>') : "";
+        var upcoming = r[3].some(function (w) { return w[0] > now; });
+        var period = rolling(r) ? "Rolling" : openIn(r, now) ? "Typical this month" :
+          upcoming ? "Upcoming window" : "Window past this year";
+        var open = '<span class="cov">' + period + '</span>';
         h += "<tr><td><b>" + esc(r[0]) + "</b></td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + " " + open + "</td><td>" + esc(r[4]) + "</td><td>" + esc(r[5]) + "</td><td>" + esc(r[6]) + "</td><td>" + link(r[7]) + "</td></tr>";
       });
       if (!rows.length) h += '<tr><td colspan="7" class="muted">No program matches these filters.</td></tr>';
@@ -219,6 +229,7 @@
       document.getElementById("co-table").innerHTML = h;
     }
 
+    drawCal();
     render();
     drawCo();
     drawSrc("");

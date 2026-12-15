@@ -203,7 +203,9 @@
   /* ------------------------------------------------------------------ widget */
   var uid = 0;
   function init(root) {
-    var mid = "moore", o = { ov: true };
+    var requested = new URLSearchParams(location.search).get("fsm");
+    var mid = ["moore", "mealy", "vending", "traffic"].includes(requested) ? requested : "moore";
+    var o = { ov: true };
     var c, cmp, hist, taken, auto = null;
     var diagram = el("div", { class: "fsmbox", "data-uid": String(++uid) });
     var codeBox = el("pre", { class: "mini vcodepre" });
@@ -330,7 +332,10 @@
         inBar.appendChild(runBtn);
         extra.appendChild(el("span", { class: "muted", text: "Timing is scaled down: minimum highway green 8 clocks, maximum farm green 6, yellow 3 (the lab's parameters)." }));
       }
-      inBar.appendChild(el("button", { type: "button", class: "btn small", text: "Reset", onclick: function () { reset(); } }));
+      inBar.appendChild(el("button", { type: "button", class: "btn small", text: "Reset", onclick: function () {
+        reset();
+        if (car) car.set(c.car, true);
+      } }));
     }
 
     var mSeg = UI.seg([["moore", "1011 Moore"], ["mealy", "1011 Mealy"], ["vending", "Vending machine"], ["traffic", "Traffic light"]], mid, function (v) {
