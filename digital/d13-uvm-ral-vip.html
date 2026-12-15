@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <title>D13 · UVM RAL and protocol VIP · OpenSilicon Lab</title>
+  <meta name="description" content="Build a pyuvm register model for AXI4-Lite and APB4. Explore mirror mismatches, debug early responses and close byte-strobe coverage with cocotb and Icarus.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../assets/sims/d13/lesson.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Verification</div>
+      <h1>D13 · UVM RAL and protocol VIP</h1>
+      <p class="lede">A test writes <code>0x11223344</code> to DATA. Another bus master changes two bytes. The test calls <code>update()</code> again, yet the waveform shows no write. Why? Follow a register from the test to the pins, then build a checker that can tell a stale model from faulty hardware.</p>
+      <div class="tagline">
+        <span>3 interactive experiments</span><span>pyuvm · cocotb · Icarus</span><span>Prerequisites · D08 and D12</span>
+      </div>
+      <div class="btnrow">
+        <a class="btn primary" href="#mirror">Try the register model</a>
+        <a class="btn" href="#lab">Run the lab</a>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#map">Build the register map</a></li>
+          <li><a href="#mirror">Desired, mirror and DUT</a></li>
+          <li><a href="#paths">Frontdoor and backdoor</a></li>
+          <li><a href="#vip">AXI4-Lite and APB agents</a></li>
+          <li><a href="#scoreboard">Independent checks</a></li>
+          <li><a href="#coverage">Close coverage</a></li>
+          <li><a href="#lab">Lab and regression</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+        <div class="progress"><div class="bar"><i></i></div><small>Lab progress</small></div>
+        <button class="btn small" type="button" id="reset-progress">Reset lab checklist</button>
+      </aside>
+      <article class="doc">
+        <section id="map">
+          <h2>1. Build the register map</h2>
+          <p>In <a href="d12-uvm.html">D12</a>, a sequence handed a UART item to a driver. A <b>register abstraction layer (RAL)</b> lets the sequence talk about a named register such as DATA. A map supplies the address, an adapter constructs the bus item and the driver performs the handshakes. The same test can use a different bus when the new map and agent describe it.</p>
+          <p>Start with the two separate designs from <a href="d08-on-chip-buses.html">D08</a>. Each accepts 32-bit words. This lab uses aligned byte offsets, with byte lane 0 carrying bits 7 down to 0. The two blocks have different storage.</p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Offset</th><th>AXI4-Lite</th><th>APB4</th><th>What to check</th></tr></thead>
+              <tbody>
+                <tr><td>0x00</td><td>CTRL · RW</td><td>ID · RO</td><td>APB ID defaults to zero. A write must signal an error.</td></tr>
+                <tr><td>0x04</td><td>STATUS · RO</td><td>R1 · RW</td><td>STATUS contains the tag 0xD008 above a 16-bit write counter.</td></tr>
+                <tr><td>0x08</td><td>DATA · RW</td><td>R2 · RW</td><td>Enable individual bytes and preserve the others.</td></tr>
+                <tr><td>0x0C</td><td>SCRATCH · RW</td><td>R3 · RW</td><td>Check that writing another word leaves this one intact.</td></tr>
+                <tr><td>0x10</td><td>Unmapped</td><td>Unmapped</td><td>Both reads and writes must return an error.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Every read/write (RW) word resets to zero. STATUS resets to <code>0xD0080000</code>. Mark the changing count field <b>volatile</b> because a write elsewhere can change it. The fixed tag is an ordinary read-only (RO) field. Splitting the two fields lets a checker apply a different policy to each.</p>
+          <h3>One word in pyuvm</h3>
+          <p>Inside a <code>uvm_reg_block</code>, build the address map once. Each field specifies its size, starting bit, access, volatility and reset behaviour. The map width is in bytes. The register width is in bits.</p>
+<pre data-copy>bus = self.create_map("bus", 0, 4, uvm_endianness_e.UVM_LITTLE_ENDIAN)
+data = uvm_reg("DATA", 32)
+data.configure(self)
+field = uvm_reg_field("value")
+field.configure(data, 32, 0, "RW", volatile=False, reset=0,
+                has_reset=True, is_rand=False, individually_accessible=False)
+bus.add_reg(data, 0x08, "RW")
+# Add the remaining words before locking the address map.
+self.lock_model()</pre>
+          <p>After resetting the hardware, call <code>regs.reset()</code> to restore the model's reset values. Driving the reset pin and resetting the model are separate operations. Read each word before the first write to catch a wrong power-on value.</p>
+        </section>
+
+        <section id="mirror">
+          <h2>2. Desired, mirror and DUT</h2>
+          <p><b>Desired</b> is the value the test wants. The <b>mirror</b> is the model's current estimate of the register. The <b>DUT</b> is the hardware itself. For this RW word, <code>set()</code> changes desired locally and <code>update()</code> writes only when desired differs from the mirror. A successful predicted read refreshes both model values.</p>
+          <div class="panel simbox" data-sim="mirror">
+            <h3>DATA · 0x08 · 32-bit RW</h3>
+            <div class="simbar">
+              <label>Hex word <input type="text" value="11223344" spellcheck="false" autocomplete="off"></label>
+              <div><small>Raw write strobes · B3 to B0</small><div class="bitrow"></div></div>
+            </div>
+            <div class="btnrow">
+              <button type="button" class="btn small" data-op="set">Set desired</button>
+              <button type="button" class="btn small primary" data-op="update">Update</button>
+              <button type="button" class="btn small" data-op="raw">Raw write</button>
+              <button type="button" class="btn small" data-op="inspect">Inspect HDL</button>
+              <button type="button" class="btn small" data-op="check">Read and check</button>
+              <button type="button" class="btn small" data-op="reset">Reset</button>
+            </div>
+            <table class="tt" aria-label="Register values by byte lane">
+              <thead><tr><th>Word</th><th>B3</th><th>B2</th><th>B1</th><th>B0</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div class="readout"></div>
+            <div class="verdict" role="status"></div>
+            <p class="simnote">Yellow bytes differ from the mirror. Only Raw write uses the strobe switches. This single-word model assumes successful transfers and map auto-prediction.</p>
+          </div>
+          <ol>
+            <li>Reset, then press <b>Set desired</b> and <b>Update</b>. All three words should read <code>11 22 33 44</code>.</li>
+            <li>Enter <code>AABBCCDD</code>. Leave B2 and B0 enabled and press <b>Raw write</b>. Predict the two bytes that stay unchanged.</li>
+            <li>Press <b>Update</b> again. The transfer count stays at two. The raw write bypassed the register map, so desired and mirror still agree.</li>
+            <li>Use <b>Inspect HDL</b>, then <b>Read and check</b> twice. The first comparison reports <code>0x11223344</code> versus <code>0x11BB33DD</code>. The second passes because the first read refreshed the mirror.</li>
+          </ol>
+          <div class="callout tip">Save the old mirror before reading. Comparing the returned word with a mirror that has already absorbed that word can hide the very error you wanted to catch.</div>
+        </section>
+
+        <section id="paths">
+          <h2>3. Frontdoor and backdoor access</h2>
+          <div class="theory">
+            <div class="panel"><h4>Frontdoor</h4>
+              <p>A named write travels through the map, adapter, sequencer and driver to the bus pins. It exercises the decoder, byte strobes, permissions and response path. The AXI block also increments its successful-write counter.</p>
+            </div>
+            <div class="panel"><h4>Backdoor</h4>
+              <p>A simulator can inspect internal storage directly. The lab reads <code>int(d.data.value)</code> in cocotb after the write has settled. This raw HDL sample generates no bus activity and leaves the mirror unchanged. It depends on the RTL hierarchy.</p>
+            </div>
+          </div>
+          <p>In SystemVerilog UVM, a configured register <code>peek()</code> can update the model through prediction. A raw HDL probe has no such connection. For a register with read-to-clear behaviour, a passive inspection is useful when you need to see a pending event before software clears it. A direct deposit into storage also bypasses bus side effects.</p>
+          <h3>Which component maintains the mirror?</h3>
+          <p>The lab enables <code>set_auto_predict(True)</code>. After a successful map access, RAL updates that register. This keeps a simple environment small. Traffic issued directly on the agent and hardware changes to STATUS can leave the mirror stale.</p>
+          <p>For multiple masters, a common alternative is to turn off map auto-prediction and connect an explicit <code>uvm_reg_predictor</code> to the monitor. Give it the same address map and a bus adapter. Reconstruct complete transactions, handle errors, and apply byte enables and field policies once. Predict side effects on other registers separately or read them when needed.</p>
+          <details><summary>How does a write-one-to-clear field change the calculation?</summary>
+            <p>Suppose four pending bits read <code>1101</code>. A write of <code>0101</code> clears the selected ones, leaving <code>1000</code> if no event arrives. For this W1C field the model computes <code>old &amp; ~written</code> on enabled bits. Copying the bus payload directly into the mirror would give <code>0101</code>. The D08 blocks use RW and RO fields only.</p>
+          </details>
+        </section>
+
+        <section id="vip">
+          <h2>4. AXI4-Lite and APB agents</h2>
+          <p><b>Verification IP (VIP)</b> packages reusable bus behaviour. An active agent drives requests through a sequencer and driver while its monitor observes pins. A passive agent keeps the monitor when another master drives the interface. The lab agents handle one aligned, outstanding transfer at a time.</p>
+          <p>The adapter's <code>reg2bus()</code> turns the operation, address and data into a <code>Transfer</code>. The driver writes response status and read data into that same item before <code>item_done()</code>. Then <code>bus2reg()</code> returns them to RAL. Raw sequences use the same driver to vary masks and timing or attempt illegal accesses.</p>
+          <div class="theory">
+            <div class="panel"><h4>AXI4-Lite · five channels</h4>
+              <p>Sample each channel on a rising edge with VALID and READY high. Save the write address (AW) and data with strobes (W) separately. Either can arrive first. The target can assert BVALID only after accepting both. Publish a write on the B handshake. Pair a read address (AR) with its R handshake.</p>
+            </div>
+            <div class="panel"><h4>APB4 · two phases</h4>
+              <p>Capture the request in SETUP with PSEL high and PENABLE low. In ACCESS, hold address, control and write payload stable while PREADY is low. Sample the response once when PSEL, PENABLE and PREADY are all high. PSTRB is zero during reads.</p>
+            </div>
+          </div>
+          <div class="panel simbox" data-sim="timing">
+            <h3>When can the monitor publish a write?</h3>
+            <div class="simbar">
+              <label>Bus <select><option value="axi">AXI4-Lite</option><option value="apb">APB4</option></select></label>
+              <label><span class="delay"></span><input type="range" name="waits" min="0" max="4" value="2"></label>
+              <button type="button" class="btn small">Reset timing</button>
+            </div>
+            <div class="simbar axi-only">
+              <label><span class="offset"></span><input type="range" name="skew" min="-3" max="3" value="3"></label>
+              <label><input type="checkbox" name="bug"> Inject BUG_W_ORDER</label>
+            </div>
+            <canvas class="wavecanvas" aria-label="Sampled bus timing. Event cycles are listed below."></canvas>
+            <div class="verdict" role="status"></div>
+            <p class="simnote">Each column is a rising-edge sample. “Fire” means VALID and READY coincide. This illustrative AXI target takes two cycles from the later request handshake to visible BVALID. The requester pulses BREADY at the chosen response edge.</p>
+          </div>
+          <p>At the default skew, AW fires at cycle 1 and W at cycle 4. Inject the bug. BVALID appears at cycle 3, even though the master can delay accepting it. Now move W ahead of AW. The same faulty logic can pass that case because W is already buffered. Switch to APB and add four waits. Count the completed writes.</p>
+          <div class="callout warn">A monitor for pipelined traffic needs queues for outstanding requests and independent read and write tracking. These teaching agents deliberately serialize requests. The 40-cycle driver timeout is a lab diagnostic, not a bus timing limit.</div>
+        </section>
+
+        <section id="scoreboard">
+          <h2>5. Check the data independently</h2>
+          <p>The monitor sends each completed transaction to a scoreboard. Its reference state starts from the specification. It never reads the DUT's internal storage or asks RAL what data to expect. This separation lets the scoreboard catch wrong read data even after RAL has predicted it.</p>
+          <h3>Work a masked write by hand</h3>
+          <p>Each strobe bit expands to eight bits of mask. For <code>0101</code>, select bytes 2 and 0. Keep the other bytes from the previous word.</p>
+<pre data-copy>old     = 0x11223344
+payload = 0xAABBCCDD
+mask    = 0x00FF00FF
+kept    = old &amp; ~mask       # 0x11003300
+new     = payload &amp; mask    # 0x00BB00DD
+expected = kept | new       # 0x11BB33DD</pre>
+          <ol>
+            <li>Predict the response from the address and direction. A write to STATUS or ID must fail. A read from offset 0x10 must also fail. Check AXI SLVERR (<code>10</code> in binary) or APB PSLVERR (<code>1</code>).</li>
+            <li>On a rejected access, preserve the reference state. On a successful write, merge enabled lanes. For this AXI block, increment the low half of STATUS modulo 65,536 even when WSTRB is zero.</li>
+            <li>On a valid read, compare against the saved word. For example, after the two successful AXI writes in the mirror experiment, STATUS should be <code>0xD0080002</code>.</li>
+          </ol>
+          <p>Use the first disagreement to choose the next probe. An early BVALID points to channel ordering. A correct internal word with an incorrect bus read points toward the read path. A correct bus read with a stale mirror points toward prediction. Check the transaction history before assigning the fault.</p>
+        </section>
+
+        <section id="coverage">
+          <h2>6. Close byte-strobe coverage</h2>
+          <p>Cross the three writable addresses with all 16 four-bit masks, including zero. That gives <b>48 bins per design</b>. Count a hit only after a successful write. Keep the three expected errors in a separate check so they cannot inflate the cross.</p>
+          <div class="panel simbox" data-sim="coverage">
+            <h3>AXI4-Lite · writable register × WSTRB</h3>
+            <p>Load the initial hits from either lab seed. Choose any hex mask to model a successful directed write. A filled cell is a hit.</p>
+            <div class="btnrow">
+              <button class="btn small" type="button" data-seed="7">Merge seed 7</button>
+              <button class="btn small" type="button" data-seed="42">Merge seed 42</button>
+              <button class="btn small primary" type="button" data-next>Fill next hole</button>
+              <button class="btn small" type="button" data-reset>Reset coverage</button>
+            </div>
+            <div class="bins"></div>
+            <progress value="0" max="48" aria-label="Covered register and strobe combinations"></progress>
+            <div class="readout"></div>
+            <p class="simnote" role="status"></p>
+          </div>
+          <p>Seed 7 covers 22 bins after the two example writes and 24 random writes. Merging the same seed twice cannot fill a hole. The script enumerates missing pairs in sorted order and issues one write and one readback for each. Try filling CTRL with mask 0. The word must hold its value even though the AXI counter advances.</p>
+          <p>A full cross says nothing about every data pattern, reset during a transfer or simultaneous read and write requests. To extend the plan, cross the observed AW/W order with response stalls, then ensure the scoreboard still passes. Record any excluded combinations and the design reason for each exclusion.</p>
+        </section>
+
+        <section id="lab">
+          <h2>7. Lab · verify both D08 register blocks</h2>
+          <p><a class="btn primary" href="../labs/d13/d13_lab.zip" download>Download D13 lab ZIP</a></p>
+          <p>The archive includes both RTL designs. Use Linux or Ubuntu under WSL with Python 3.12, venv, Make, unzip and Icarus Verilog. The bench uses a 10 ns clock. No FPGA board is needed.</p>
+          <details><summary>Browse or download individual files</summary>
+            <ul>
+              <li>Read the D08 RTL in <a href="../labs/d13/rtl/axil_regs.sv" download>axil_regs.sv</a> and <a href="../labs/d13/rtl/apb_regs.sv" download>apb_regs.sv</a>.</li>
+              <li>Trace the map and adapter in <a href="../labs/d13/tb/ral.py" download>tb/ral.py</a> and the protocol agents in <a href="../labs/d13/tb/vip.py" download>tb/vip.py</a>.</li>
+              <li>Follow the test, scoreboard and coverage in <a href="../labs/d13/tb/test_regs.py" download>tb/test_regs.py</a>.</li>
+              <li>Run the <a href="../labs/d13/Makefile" download>top Makefile</a>, <a href="../labs/d13/tb/Makefile" download>cocotb Makefile</a> and <a href="../labs/d13/regress.py" download>regression script</a>.</li>
+            </ul>
+          </details>
+          <div class="step"><input type="checkbox" id="s1" data-key="d13-s1"><label for="s1">Set up an isolated environment and run AXI4-Lite</label></div>
+          <div class="step-body">
+<pre data-copy>sudo apt update
+sudo apt install iverilog make unzip python3-venv
+python3 -m venv ~/venvs/d13
+source ~/venvs/d13/bin/activate
+python -m pip install pyuvm==5.0.0 cocotb==2.1.0
+unzip d13_lab.zip -d d13
+cd d13
+make BUS=axi SEED=7</pre>
+            <p>Run the unzip command from the folder containing the download. In a new terminal, activate the same environment and return to the extracted folder. Look for these lines in the simulation output.</p>
+<pre>mirror=11223344 storage=11BB33DD
+seed=7 initial=22/48 missing=26
+D13 PASS checked=114 coverage=48/48 errors_checked=3</pre>
+            <p>The 114 bus transactions include 14 fixed operations and 50 write/read pairs. Of the pairs, 24 are random and 26 target uncovered bins. The direct HDL sample and the skipped second update generate no transfers.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="d13-s2"><label for="s2">Change the bus and stretch ACCESS</label></div>
+          <div class="step-body">
+<pre data-copy>make BUS=apb WAITS=0 SEED=7
+make BUS=apb WAITS=2 SEED=7</pre>
+            <p>Both runs should check 114 transfers. The second inserts two wait cycles per access. The monitor checks that the request holds and that each transfer has the configured wait count. The D08 counter supports 0 through 15 waits.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="d13-s3"><label for="s3">Reproduce and explain the early response</label></div>
+          <div class="step-body">
+<pre data-copy>make BUS=axi SEED=7 BUG=1</pre>
+            <p><b>This command should fail.</b> The build defines <code>BUG_W_ORDER</code>. At 230 ns in the reference run, the assertion reports <code>early BVALID before AW and W were both accepted</code>. Locate <code>do_write</code> in the RTL. The faulty expression tests the saved address and response availability but omits the saved data flag.</p>
+            <p>Record the first failing edge, address and missing handshake. Recreate the skew of three in the <a href="#vip">timing experiment</a>. Then restore the correct logic by running the clean build below. Separate build directories keep the compile options apart.</p>
+<pre data-copy>make BUS=axi SEED=7 BUG=0</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="d13-s4"><label for="s4">Run the Linux regression and inspect a log</label></div>
+          <div class="step-body">
+<pre data-copy>make regress
+grep -H -E 'initial=|D13 PASS|AssertionError' build/logs/*.log
+head -1 build/logs/apb-w2-s42.log</pre>
+            <p>Expect six passes across seeds 7 and 42 with AXI4-Lite, APB with zero waits and APB with two waits. Seed 42 starts at 21/48 and checks 116 transfers. Each log starts with its replay command. The runner exits with an error if Make fails or the pass marker is absent.</p>
+            <p>For a failure, preserve the log and revision before rerunning. Replay the first line, locate the first protocol or data mismatch, and reduce the sequence while keeping that mismatch. After a fix, replay the seed and rerun all six cases. Submit a before-and-after log, your masked-write calculation and one additional coverage goal.</p>
+          </div>
+        </section>
+
+        <section id="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>Why can update() skip a write while storage is wrong?</summary><p>It compares desired with mirrored state. A raw write may have changed storage without informing either model value. A checked read exposes the difference.</p></details>
+          <details><summary>What does WSTRB = 1010 write into 0x11223344 with payload 0xAABBCCDD?</summary><p>Bytes 3 and 1 change. The result is <code>0xAA22CC44</code>.</p></details>
+          <details><summary>Can a late BREADY make an early BVALID legal?</summary><p>No. The target must accept AW and W before asserting BVALID. The timing of response acceptance cannot repair that dependency.</p></details>
+          <details><summary>How many APB cycles does a transfer with three wait states occupy?</summary><p>Five cycles. One SETUP, three stalled ACCESS cycles and one completing ACCESS cycle. The monitor emits one transaction.</p></details>
+          <details><summary>How do you check that a read-only register rejects a write?</summary><p>Issue a raw bus write so it reaches the target. Check the error response and confirm that the reference state survives a subsequent read.</p></details>
+          <details><summary>What can still fail after all 48 bins have been hit?</summary><p>A design that always writes every byte can reach every strobe bin. Only checking the resulting word reveals that it corrupted disabled lanes. Channel timing and volatile status also need their own checks.</p></details>
+          <h3>Reference material</h3>
+          <p>Compare the <a href="https://github.com/accellera-official/uvm-core/blob/main/src/reg/uvm_reg.svh">Accellera UVM register implementation</a> with <a href="https://github.com/pyuvm/pyuvm">pyuvm</a>. For the interface rules, see Arm's <a href="https://developer.arm.com/documentation/ihi0022/h/">AXI and ACE specification</a> and <a href="https://developer.arm.com/documentation/ihi0024/latest/">APB specification</a>.</p>
+        </section>
+        <section>
+          <div class="pager">
+            <a class="panel" href="d12-uvm.html"><small>← Previous</small>D12 · UVM</a>
+            <a class="panel" href="../index.html#D14" style="text-align:right"><small>Next →</small>D14 · Formal and high-speed protocols (planned)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer><div class="wrap">D13 · Lab verified on Ubuntu under WSL with pyuvm 5.0.0, cocotb 2.1.0 and Icarus Verilog 12.0.</div></footer>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/lib/ui.js"></script>
+  <script src="../assets/sims/lib/wave.js"></script>
+  <script src="../assets/sims/d13/mirror.js"></script>
+  <script src="../assets/sims/d13/timing.js"></script>
+  <script src="../assets/sims/d13/coverage.js"></script>
+</body>
+</html>

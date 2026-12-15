@@ -48,7 +48,7 @@ window.ROLES = {
             ["SystemVerilog OOP, constrained-random, functional coverage", "y", "{D11}: classes, mailboxes, constraints, covergroups"],
             ["SystemVerilog assertions (SVA)", "p", "{D11} (SVA), {D14} (formal proofs with SymbiYosys)"],
             ["UVM: agents, sequences, factory, config_db, TLM", "y", "{D12}: UVM environment for a UART in pyuvm and SystemVerilog UVM (Verilator): agents, virtual sequences, factory overrides, bug matrix"],
-            ["UVM RAL and protocol VIP (AXI, APB)", "n", "{D13}: register model, AXI4-Lite and APB agents, coverage closure"],
+            ["UVM RAL and protocol VIP (AXI, APB)", "y", "{D13} covers the register model, AXI4-Lite and APB agents, coverage closure and regression triage"],
             ["Formal verification", "n", "{D14}: SymbiYosys proofs and cover properties on the FIFO"],
             ["Protocols: Ethernet, PCIe, USB", "n", "{D14}: Ethernet MAC frame CRC checker, PCIe TLP/DLLP, USB, CXL"],
             ["Gate-level simulation with SDF", "n", "{D15}: GLS in Icarus"],
