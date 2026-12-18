@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <title>P21 · Python for verification · OpenSilicon Lab</title>
+  <meta name="description" content="Build a Python FIFO model, drive the D10 RTL with cocotb, replay random tests and cover simultaneous push and pop at the boundaries.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../assets/py/fifox.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/python-course.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body class="py">
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav"><a href="index.html">Python</a><a href="p21-verification.html" class="active">P21</a></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="index.html">Python for chip engineers</a> › P21 Python for verification</div>
+      <h1>P21 · Python for verification</h1>
+      <p class="lede">An empty FIFO receives a push and a pop on the same clock edge. The waveform shows zero entries afterwards. Did the byte pass straight through, or did the design lose it? Write a Python model that answers from the specification, then compare it with hardware on every edge.</p>
+      <div class="tagline">
+        <span>Phase 4 · Advanced</span><span>6 runnable examples</span><span>FIFO experiment</span>
+        <span>cocotb · Icarus Verilog</span><span>Arcade 4-9</span>
+        <span id="pyrt-badge" class="pyrt-badge">Python starts when you scroll to the first example</span>
+      </div>
+      <div class="btnrow">
+        <a class="btn primary" href="#experiment">Try the FIFO</a>
+        <a class="btn" href="#lab">Run the RTL lab</a>
+        <a class="btn" href="arcade.html?level=4-9">Play Verification Arena</a>
+      </div>
+    </section>
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#contract">Read the contract</a></li>
+          <li><a href="#model">Reference model</a></li>
+          <li><a href="#experiment">Find the first failure</a></li>
+          <li><a href="#timing">Coroutines and triggers</a></li>
+          <li><a href="#check">Check the pins</a></li>
+          <li><a href="#coverage">Random tests and coverage</a></li>
+          <li><a href="#lab">Run the cocotb lab</a></li>
+          <li><a href="#arcade">Verification Arena</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+        <div class="progress"><div class="bar"><i></i></div><small>Lab progress</small></div>
+        <button type="button" id="reset-progress" class="btn small">Reset lab checklist</button>
+      </aside>
+      <article class="doc">
+        <section id="contract">
+          <h2>1. Read the contract</h2>
+          <p>In <a href="../digital/d10-verification-fundamentals.html">D10</a>, the design under test (DUT) is a synchronous first-in, first-out queue. Its SystemVerilog implementation uses pointers. A Python testbench can describe the same behaviour with a <a href="p08-stacks-queues-heaps.html">deque</a>. This gives us two independent ways to decide what the oldest byte should be.</p>
+          <p>The FIFO holds eight bytes. Its output <code>rdata</code> shows the head whenever the queue has data. An accepted pop removes that byte. Both permissions use the occupancy <b>before</b> the rising edge.</p>
+          <table>
+            <thead><tr><th>Starting count</th><th>Both requested</th><th>Next count</th></tr></thead>
+            <tbody>
+              <tr><td>0</td><td>Push only</td><td>1</td></tr>
+              <tr><td>1–7</td><td>Pop the old head and append the new byte</td><td>Unchanged</td></tr>
+              <tr><td>8</td><td>Pop only</td><td>7</td></tr>
+            </tbody>
+          </table>
+          <p>Run the example. Try changing the requests to a push alone. A request is what the driver applies. A transfer is what the FIFO accepts.</p>
+          <div class="pyc" data-title="permissions.py"><textarea>push, pop = True, True
+for n in (0, 1, 7, 8):
+    put = push and n &lt; 8
+    take = pop and n &gt; 0
+    print(n, "→", n + put - take, "write", put, "read", take)</textarea></div>
+          <p>The browser runs ordinary Python. The lab runs the same ideas alongside a hardware simulator. You can start here with <a href="p05-functions.html">functions</a>, <a href="p12-classes-objects.html">classes</a> and basic clocked logic.</p>
+        </section>
+
+        <section id="model">
+          <h2>2. Build a reference model</h2>
+          <p>Keep one copy of the expected bytes. Capture <code>put</code> and <code>take</code> first. If you pop before deciding whether a push fits, you accidentally create a free slot on a full edge. A bounded deque can also silently discard the oldest byte when you append to a full queue.</p>
+          <div class="pyc" data-title="step.py"><textarea>from collections import deque
+
+def step(q, push, pop, data, depth=8):
+    put = push and len(q) &lt; depth
+    take = pop and bool(q)
+    removed = q.popleft() if take else None
+    if put:
+        q.append(data)
+    return removed
+
+q = deque()
+for byte in (0, 42, 99):
+    removed = step(q, True, True, byte)
+    print("removed", removed, "remaining", list(q))</textarea></div>
+          <p>The first pop is rejected, the second removes zero, and the third removes 42. Use <code>is None</code> for “no byte”. A test such as <code>if removed</code> would miss a real transfer of zero.</p>
+          <p>The model also needs a snapshot. Looking at a signal must leave the queue untouched. Try the same call twice.</p>
+          <div class="pyc" data-title="snapshot.py"><textarea>from collections import deque
+
+def snapshot(q, depth=8):
+    n = len(q)
+    return n, n == 0, n == depth, q[0] if n else None
+
+for q in (deque(), deque([0]), deque(range(8))):
+    print(snapshot(q), snapshot(q))</textarea></div>
+        </section>
+
+        <section id="experiment">
+          <h2>3. Find the first failure</h2>
+          <p>Select defect 3 and press <b>Both</b> on an empty FIFO. Then run the directed test. Why does the same failure move from edge 1 to edge 3?</p>
+          <div class="panel simbox" id="fifo-demo">
+            <label>FIFO behaviour
+              <select>
+                <option value="0">Correct design</option>
+                <option value="1">1 · Early full flag</option>
+                <option value="2">2 · Truncated count</option>
+                <option value="3">3 · Pop at empty with push</option>
+                <option value="4">4 · Push at full with pop</option>
+              </select>
+            </label>
+            <div class="btnrow">
+              <button class="btn small" type="button" data-op="idle">Idle</button>
+              <button class="btn small" type="button" data-op="push">Push</button>
+              <button class="btn small" type="button" data-op="pop">Pop</button>
+              <button class="btn small" type="button" data-op="both">Both</button>
+            </div>
+            <small>Expected bytes in hex · oldest at left</small>
+            <div class="slots"></div>
+            <table aria-label="Post-edge comparison">
+              <thead><tr><th>After</th><th>Count</th><th>Empty</th><th>Full</th><th>Head</th></tr></thead>
+              <tbody><tr class="model"></tr><tr class="observed"></tr></tbody>
+            </table>
+            <div class="verdict" role="status"></div>
+            <b>Coverage · <span class="coverage"></span></b>
+            <table aria-label="Pre-edge occupancy crossed with request">
+              <thead><tr><th>Before</th><th>Idle</th><th>Push</th><th>Pop</th><th>Both</th></tr></thead>
+              <tbody class="bins"></tbody>
+            </table>
+            <div class="btnrow">
+              <button class="btn small primary" type="button" data-run>Run 26 directed edges</button>
+              <button class="btn small" type="button" data-reset>Reset FIFO</button>
+            </div>
+            <p class="simnote">This browser model reproduces the D10 behaviours up to the first mismatch. Each button advances one edge. Write data is the low byte of the edge number. A check mark means a request occurred in that starting state. Changing the design or running the sequence starts from empty.</p>
+          </div>
+          <p>The directed test begins with idle, pop, then both. Its first two edges leave the model empty. Try defect 4 with eight pushes followed by both. The model drops to seven and discards the new byte. The faulty design accepts both requests and stays full.</p>
+        </section>
+
+        <section id="timing">
+          <h2>4. Schedule a test with cocotb</h2>
+          <p>A coroutine is a function declared with <code>async def</code>. Calling it creates work that can pause. In cocotb, <code>await</code> hands control to the simulator until a trigger fires. A clock must run alongside the test. The following snippets belong in a simulator and are included in the download.</p>
+<pre data-copy>from cocotb.clock import Clock
+from cocotb.triggers import FallingEdge, RisingEdge, ReadOnly
+
+cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())</pre>
+          <p>The test holds the active-low reset at zero across two rising edges. It checks the empty state and releases reset at a falling edge. Each subsequent operation follows the same schedule.</p>
+          <table>
+            <thead><tr><th>Trigger</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td><code>FallingEdge</code></td><td>Drive requests and data half a cycle before the active edge.</td></tr>
+              <tr><td><code>ReadOnly</code></td><td>Sample the settled pre-edge state, including the byte about to be removed.</td></tr>
+              <tr><td><code>RisingEdge</code></td><td>Advance the Python queue once. HDL updates can still be pending.</td></tr>
+              <tr><td><code>ReadOnly</code></td><td>Compare settled post-edge signals. Wait for the next falling edge before writing again.</td></tr>
+            </tbody>
+          </table>
+<pre data-copy>await FallingEdge(dut.clk)
+dut.push.value = int(push)
+dut.pop.value = int(pop)
+dut.wdata.value = data
+await ReadOnly()
+compare(dut, model, "pre")
+await RisingEdge(dut.clk)
+model.step(push, pop, data)
+await ReadOnly()
+compare(dut, model, "post")</pre>
+          <p>With <code>[0x11, 0x22]</code> queued, a pop transfers <code>0x11</code>. The settled post-edge head is <code>0x22</code>. Comparing that new head with the removed byte creates a false failure. See the <a href="https://docs.cocotb.org/en/stable/timing_model.html">cocotb timing model</a> for the simulator phases.</p>
+        </section>
+
+        <section id="check">
+          <h2>5. Check the pins and report the first difference</h2>
+          <p>A scoreboard compares each expected value with its observed counterpart. In this trace, count and flags match on both edges. Which signal catches the fault? Change the last 17 to 34 to repair the trace.</p>
+          <div class="pyc" data-title="scoreboard.py"><textarea>names = ("count", "empty", "full", "rdata")
+expected = [(2, 0, 0, 17), (1, 0, 0, 34)]
+observed = [(2, 0, 0, 17), (1, 0, 0, 17)]
+for edge, (want, got) in enumerate(zip(expected, observed, strict=True), 1):
+    for name, x, y in zip(names, want, got, strict=True):
+        if x is not None and x != y:
+            print(f"edge={edge} {name} expected={x} got={y}")
+            break
+    else:
+        continue
+    break
+else:
+    print("PASS")</textarea></div>
+          <p>In the lab, <code>getattr(dut, name).value</code> reads a pin by name. A value containing X or Z can be unresolved. The checker tests <code>is_resolvable</code> before integer conversion. Only an invalid head in the <em>expected</em> empty state is skipped. Even if the DUT wrongly asserts empty, the model still demands the correct flag.</p>
+        </section>
+
+        <section id="coverage">
+          <h2>6. Randomise requests and measure coverage</h2>
+          <p>Record the seed, operation count and code revision with a failure. Use a private random generator so an extra random choice elsewhere cannot disturb your sequence. This example draws both an operation and a byte on every cycle, just like the lab.</p>
+          <div class="pyc" data-title="stimulus.py"><textarea>from random import Random
+
+def stimulus(seed, n):
+    rng = Random(seed)
+    for _ in range(n):
+        yield rng.choice(("idle", "push", "pop", "both")), rng.randrange(256)
+
+trace = list(stimulus(7, 5))
+print(trace)
+print("Replay matches:", trace == list(stimulus(7, 5)))</textarea></div>
+          <p>Coverage asks which situations a test reached. Cross the four requests with three starting states. A rejected request still counts as an attempt at the boundary. Record it before computing the new count.</p>
+          <div class="pyc" data-title="coverage.py"><textarea>from random import Random
+
+ops = ("idle", "push", "pop", "both")
+goals = {(state, op) for state in ("empty", "middle", "full") for op in ops}
+hits = set()
+rng = Random(7)
+count = 0
+for _ in range(100):
+    op = rng.choice(ops)
+    data = rng.randrange(256)
+    state = "empty" if count == 0 else "full" if count == 8 else "middle"
+    hits.add((state, op))
+    put = op in ("push", "both") and count &lt; 8
+    take = op in ("pop", "both") and count &gt; 0
+    count += put - take
+print(f"Coverage {len(hits)}/{len(goals)}")
+print("Missing", sorted(goals - hits))
+print("Bytes left", count)</textarea></div>
+          <p>With seed 7 the reference run hits 9 of 12 combinations and leaves two bytes. The lab drains them before starting the 26-edge directed test. That gives 100 + 2 + 26 = 128 checked request edges. Change the seed to 42 and the length to 200. Does a complete set of bins prove every byte emerged in order?</p>
+          <p>Even a swapped byte can leave every occupancy bin covered. Data checks establish correctness for the observed sequence. For a proof over arbitrary input sequences on a smaller instance, see <a href="../digital/d14-formal-protocols.html#proof">D14</a>.</p>
+        </section>
+
+        <section id="lab">
+          <h2>7. Run the D10 FIFO with cocotb</h2>
+          <div class="btnrow">
+            <a class="btn primary" href="../labs/p21/p21_lab.zip" download>Download P21 lab · ZIP</a>
+            <a class="btn" href="../labs/p21/test_fifo.py">Read the testbench</a>
+            <a class="btn" href="../labs/p21/rtl/sync_fifo.sv">Inspect the RTL</a>
+          </div>
+          <div class="step"><input type="checkbox" id="s1" data-key="p21-s1"><label for="s1">Complete the Python model</label></div>
+          <div class="step-body">
+            <p>Start in the download folder on Ubuntu or WSL. The checker needs only Python 3.10 or newer. Keep assertions enabled.</p>
+<pre data-copy>python3 -m zipfile -e p21_lab.zip p21
+cd p21
+python3 check_p21.py</pre>
+            <p>The starter raises <code>NotImplementedError</code>. Edit <code>model.py</code> to implement <code>snapshot()</code> and <code>step()</code> using <code>self.q</code> and <code>self.depth</code>. Run the checker again. It uses depth three to catch hard-coded assumptions. Expect <code>Model PASS · 10 edges</code>.</p>
+            <details><summary>Reference solution</summary><pre data-copy>"""Specification model for the D10 fall-through FIFO."""
+from collections import deque
+
+
+class Fifo:
+    def __init__(self, depth=8):
+        self.depth = depth
+        self.q = deque()
+
+    def snapshot(self):
+        n = len(self.q)
+        return n, n == 0, n == self.depth, self.q[0] if n else None
+
+    def step(self, push, pop, data):
+        put = push and len(self.q) &lt; self.depth
+        take = pop and bool(self.q)
+        removed = self.q.popleft() if take else None
+        if put:
+            self.q.append(data)
+        return removed</pre></details>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="p21-s2"><label for="s2">Set up the simulator and run the clean design</label></div>
+          <div class="step-body">
+<pre data-copy>sudo apt update
+sudo apt install make iverilog python3-venv
+python3 -m venv ~/venvs/p21
+source ~/venvs/p21/bin/activate
+python -m pip install cocotb==2.1.0
+python check_p21.py solution
+make SOLUTION=1 N=0
+make N=0</pre>
+            <p>The first simulation imports the reference solution. The second imports your model. With zero random operations both should report <code>P21 PASS seed=7 edges=26 coverage=12/12</code>. If you start a new shell, activate the environment again and return to the extracted folder.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="p21-s3"><label for="s3">Replay two seeds and close coverage</label></div>
+          <div class="step-body">
+<pre data-copy>make SEED=7 N=100
+make SEED=42 N=200</pre>
+            <p>Compare the random phase with the final result. The directed test always runs, even if the random phase already covered every bin.</p>
+<pre>seed=7 random=100 coverage=9/12
+P21 PASS seed=7 edges=128 coverage=12/12
+seed=42 random=200 coverage=12/12
+P21 PASS seed=42 edges=227 coverage=12/12</pre>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="p21-s4"><label for="s4">Find four defects and restore the clean build</label></div>
+          <div class="step-body">
+            <p>Run each command separately. The first four should fail with an assertion in the scoreboard. The Makefile compiles each switch in a separate directory. A compiler or import error does not count as catching a defect.</p>
+<pre data-copy>make N=0 BUG=1
+make N=0 BUG=2
+make N=0 BUG=3
+make N=0 BUG=4
+make N=0 BUG=0</pre>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Defect</th><th>First edge</th><th>Post-edge comparison</th></tr></thead>
+                <tbody>
+                  <tr><td>1 · Early full</td><td>13</td><td>full expected=0 got=1</td></tr>
+                  <tr><td>2 · Short count</td><td>14</td><td>count expected=8 got=0</td></tr>
+                  <tr><td>3 · Empty overlap</td><td>3</td><td>count expected=1 got=0</td></tr>
+                  <tr><td>4 · Full overlap</td><td>17</td><td>count expected=7 got=8</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Submit your model, one reproducible failure log and the shortest sequence you found in the <a href="#experiment">experiment</a> that exposes it. Explain why the requested operation and accepted operation differ. Add one more coverage goal for an accepted write of zero followed by a read of that byte.</p>
+          </div>
+        </section>
+        <section id="arcade">
+          <h2>8. Verification Arena</h2>
+          <p>The simulator has left a CSV file of requests and reported counts. Start with an empty eight-entry queue. Predict each count independently and identify the first bad row. Hidden traces include a correct run and a simultaneous request at full.</p>
+          <a class="btn primary" href="arcade.html?level=4-9">Play level 4-9</a>
+        </section>
+        <section id="quiz">
+          <h2>9. Check yourself</h2>
+          <details><summary>Why avoid the DUT’s full flag when predicting a write?</summary><p>An early full flag would suppress the write in both the DUT and the checker. Use the reference occupancy.</p></details>
+          <details><summary>Can a legal pop return zero?</summary><p>Yes. Zero is an eight-bit value. Reserve None for a rejected pop.</p></details>
+          <details><summary>Why does a full FIFO need four count bits here?</summary><p>Occupancy includes both 0 and 8. Three bits encode only 0 through 7.</p></details>
+          <details><summary>When is rdata allowed to be unknown?</summary><p>When the expected FIFO is empty. A nonempty FIFO must present the oldest byte.</p></details>
+          <details><summary>Can I drive a new request immediately after ReadOnly?</summary><p>Wait for a writable phase. The lab waits for the next falling edge.</p></details>
+          <details><summary>Why record the starting occupancy?</summary><p>A simultaneous request at empty changes occupancy to one. Recording the ending state would misclassify that boundary test as a middle case.</p></details>
+          <details><summary>What if the same seed produces different requests?</summary><p>Check the Python version, sequence of generator calls, starting state and test revision. Keep the failing trace for exact replay.</p></details>
+          <details><summary>Can 12/12 coverage coexist with a data bug?</summary><p>Yes. These bins describe occupancy and requests. The head check detects incorrect bytes. Neither replaces the other.</p></details>
+        </section>
+        <section>
+          <div class="pager">
+            <a class="panel" href="p17-pandas.html"><small>← Previous available lesson</small>P17 · Data analysis with pandas</a>
+            <a class="panel" href="index.html#p22" style="text-align:right"><small>Next →</small>P22 · Final project (planned)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer><div class="wrap">P21 · Lab tested on Ubuntu under WSL with Python 3.12, cocotb 2.1.0 and Icarus Verilog 12.0.</div></footer>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/py/runtime.js"></script>
+  <script src="../assets/py/cells.js"></script>
+  <script src="../assets/py/fifox.js"></script>
+</body>
+</html>

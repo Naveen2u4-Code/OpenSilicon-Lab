@@ -510,7 +510,20 @@ window.ARCADE = {
       par: 12,
       after: "_x = globals().get('revenue')\nif hasattr(_x, 'to_dict'):\n    _x = _x.to_dict()\nif isinstance(_x, dict):\n    try: revenue = {str(k): round(float(v), 2) for k, v in sorted(_x.items())}\n    except Exception: revenue = str(_x)",
       checks: [{ t: "var", name: "revenue", values: ["{'W1': 45.0, 'W2': 20.0}", "{'A': 20.0, 'B': 0.0}", "{'X': 7.0, 'Y': 5.0}", "{'Q1': 100.0, 'Q2': 2.0, 'Q3': 0.0}"], why: "What the chips of each wafer are worth." }],
-      hint: "t = pd.read_csv(\"tests.csv\").drop_duplicates([\"wafer\", \"die\"], keep=\"last\"). Make a column: t[\"grade\"] = \"reject\", then t.loc[t[\"fmax\"] >= 800, \"grade\"] = \"standard\", and the same for fast. t.merge(prices, on=\"grade\", how=\"left\") adds the prices, and keeps the rejects, with NaN. Then groupby(\"wafer\")[\"price\"].sum()." }
+      hint: "t = pd.read_csv(\"tests.csv\").drop_duplicates([\"wafer\", \"die\"], keep=\"last\"). Make a column: t[\"grade\"] = \"reject\", then t.loc[t[\"fmax\"] >= 800, \"grade\"] = \"standard\", and the same for fast. t.merge(prices, on=\"grade\", how=\"left\") adds the prices, and keeps the rejects, with NaN. Then groupby(\"wafer\")[\"price\"].sum()." },
+
+    { id: "4-9", world: 4, lesson: 21, title: "Verification Arena", kind: "files", show: "first_bad",
+      brief: "An eight-entry FIFO starts empty. Each row in <code>trace.csv</code> gives push, pop and the reported count after that edge. Decide both permissions from the old count. Ignore pushes at eight and pops at zero. Set <code>first_bad</code> to the first incorrect row number (data rows start at 1), or 0 for a clean trace.",
+      variants: [
+        { $files: { "trace.csv": "push,pop,count\n1,0,1\n1,1,1\n0,1,0\n1,1,0\n1,0,2\n" } },
+        { $files: { "trace.csv": "push,pop,count\n0,1,0\n1,1,1\n0,0,1\n0,1,0\n" } },
+        { $files: { "trace.csv": "push,pop,count\n1,0,1\n1,0,2\n1,0,3\n1,0,4\n1,0,5\n1,0,6\n1,0,7\n1,0,8\n1,0,8\n1,1,8\n" } },
+        { $files: { "trace.csv": "push,pop,count\n1,0,0\n0,0,0\n" } }
+      ],
+      start: "import csv\n\nfirst_bad = 0\nn = 0\nwith open('trace.csv') as f:\n    rows = csv.reader(f)\n    next(rows)  # header\n    for edge, row in enumerate(rows, 1):\n        push, pop, count = map(int, row)\n        # Predict, compare, and stop at the first mismatch.\n",
+      par: 14,
+      checks: [{ t: "var", name: "first_bad", values: [4, 0, 10, 1], why: "Use the count before the edge for both decisions. Stop at the first mismatch." }],
+      hint: "Compute put = push and n < 8 and take = pop and n > 0 on separate lines. Then n += put - take. When n differs from count, save edge and break." }
   ],
 
   // the commands Bit Bot understands, shown in the game's reference panel
