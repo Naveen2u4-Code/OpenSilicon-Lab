@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10.6 · RC phase-shift oscillator · Electronic Devices &amp; Circuits</title>
+  <meta name="description" content="Combine a common-emitter amplifier with three interacting RC sections and measure the required gain.">
+  <link rel="stylesheet" href="../unit.css">
+  <script defer src="../../../assets/sims/edc/unit-10.js"></script>
+</head>
+<body>
+  <nav class="toc" aria-label="Sections">
+    <ul>
+      <li><a href="#ladder-network">RC ladder</a></li>
+      <li><a href="#derive">Derivation</a></li>
+      <li><a href="#amplifier">Amplifier</a></li>
+      <li><a href="#lab">ngspice lab</a></li>
+      <li><a href="#review">Review</a></li>
+    </ul>
+  </nav>
+  <main>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a> / <a href="../index.html">Unit 10</a> / 10.6</nav>
+    <p class="eyebrow">TOPIC 10.6</p>
+    <h1>RC phase-shift oscillator</h1>
+    <p class="subtitle">Combine a common-emitter amplifier with three interacting RC sections and measure the required gain.</p>
+    <section id="ladder-network">
+      <h2>Recover the phase lost in an inverting stage</h2>
+      <p>A common-emitter stage inverts its input in the midband. To make the complete loop reinforcing, choose a network that contributes another 180°. Here each section uses a series capacitor and a shunt resistor.</p>
+      <figure id="ladder" class="anim" aria-label="RC phase-shift oscillator experiment">
+        <div class="controls">
+          <label for="v0"><span>Resistance R</span> <output for="v0"></output>
+            <input type="range" id="v0" min="1" max="50" step="1" value="10" data-unit="kΩ">
+          </label>
+          <label for="v1"><span>Capacitance C</span> <output for="v1"></output>
+            <input type="range" id="v1" min="1" max="100" step="1" value="10" data-unit="nF">
+          </label>
+          <label for="v2"><span>Drive relative to f₀</span> <output for="v2"></output>
+            <input type="range" id="v2" min="25" max="200" step="5" value="100" data-unit="%">
+          </label>
+          <button type="button" data-play>Play</button> <button type="button" data-reset>Reset</button>
+        </div>
+        <div class="diagram"></div>
+        <div class="chart"></div>
+        <div class="metrics" aria-live="polite"></div>
+        <figcaption>Blue is the 1 V peak drive. Dashed gold is the return after the three-section network and an ideal gain of −29. The graph rescales vertically. At 100% the two curves coincide.</figcaption>
+        <noscript>Enable JavaScript to adjust this model.</noscript>
+      </figure>
+      <p>Move the drive off the design frequency. A larger return amplitude alone cannot sustain a sine wave at the new frequency because its phase has changed too. The phase display wraps from −180° to +180°. These two angles represent the same direction.</p>
+    </section>
+    <section id="derive">
+      <h2>Why does the number 29 appear?</h2>
+      <p>Each stage loads the preceding one. Label the three nodes a, b and c, starting at the drive end. Put u = sRC. At node c, current through the final capacitor equals current through the final resistor. Work backwards using Kirchhoff’s current law.</p>
+      <p class="eq">u(V<sub>b</sub> − V<sub>c</sub>) = V<sub>c</sub></p>
+      <p>At the last node V<sub>b</sub> = (1 + 1/u)V<sub>c</sub>. At the middle node V<sub>a</sub> = (2 + 1/u)V<sub>b</sub> − V<sub>c</sub>. At the first node V<sub>in</sub> = (2 + 1/u)V<sub>a</sub> − V<sub>b</sub>. Substitution gives the inverse transfer.</p>
+      <p class="eq">1/β = V<sub>in</sub>/V<sub>c</sub> = 1 + 6/u + 5/u² + 1/u³</p>
+      <p>Set u = jx with x = ωRC. The imaginary part is 1/x³ − 6/x. At x = 1/√6 this vanishes and the real part becomes 1 − 5 × 6 = −29.</p>
+      <p class="eq">f₀ = 1/(2πRC√6) &nbsp; and &nbsp; β = −1/29</p>
+      <p>The amplifier must invert and supply a magnitude of 29 in steady operation. A practical design needs startup margin. Finite output resistance and the transistor input resistance change the ladder loading. Buffering the sections also changes this result.</p>
+    </section>
+    <section id="amplifier">
+      <h2>Close the loop with an inverting amplifier</h2>
+      <p>An op amp provides a convenient way to test the ideal result. Keep the first two shunt resistors. Connect the third resistor from node c to the inverting input. With the non-inverting input grounded, negative feedback holds the inverting input near zero volts during linear operation. The third resistor therefore still loads the ladder as if it went to ground.</p>
+      <figure>
+        <svg class="schematic" viewBox="0 0 400 270" role="img" aria-label="Three high-pass RC sections from output to node c drive a virtual ground through R. The resistor Rf connects output to the inverting input.">
+          <g fill="none" stroke-width="2" stroke="#cfd8dc">
+            <path d="M214 137V237L300 187ZM300 187H385M214 210H186V233m-12 0h24m-20 5h16m-12 5h8"/>
+            <path stroke="#4fc3f7" d="M346 187V38H306m-10 0H211m-10 0H116m-10 0H48V163H87l6 -8 10 16 10 -16 10 16 10 -16 6 8H214"/>
+            <path stroke="#4fc3f7" d="M306 25v26m-10 0V25M211 25v26m-10 0V25M116 25v26m-10 0V25"/>
+            <path stroke="#4fc3f7" d="M254 38v13l-8 5 16 9 -16 9 16 9 -16 9 8 6v9M159 38v13l-8 5 16 9 -16 9 16 9 -16 9 8 6v9"/>
+            <path d="M242 107h24m-20 5h16m-12 5h8M147 107h24m-20 5h16m-12 5h8"/>
+            <path stroke="#ffd54f" d="M166 163V258H224l6 -8 10 16 10 -16 10 16 10 -16 6 8H346V187"/>
+          </g>
+          <g fill="#cfd8dc"><circle cx="346" cy="187" r="4"/><circle cx="254" cy="38" r="4"/><circle cx="159" cy="38" r="4"/><circle cx="166" cy="163" r="4"/></g>
+          <text x="220" y="168">−</text><text x="220" y="215">+</text><text x="355" y="176">Out</text>
+          <text x="295" y="19">C</text><text x="200" y="19">C</text><text x="105" y="19">C</text>
+          <text x="249" y="27">a</text><text x="154" y="27">b</text><text x="43" y="27">c</text>
+          <text x="272" y="80">R</text><text x="177" y="80">R</text><text x="108" y="144">R</text><text x="241" y="241">Rf</text>
+        </svg>
+        <figcaption>Follow the blue path from Out through a, b and c. The gold feedback resistor sets the inverting gain together with the resistor at node c. Supply connections are omitted.</figcaption>
+      </figure>
+      <p>For R = 10 kΩ, choose R<sub>f</sub> = 290 kΩ to get −R<sub>f</sub>/R = −29. The nominal design balances the loop. A real implementation needs a little more small-signal gain and a way to reduce it as the amplitude grows.</p>
+    </section>
+    <section id="lab">
+      <h2>Measure three circuits in one AC sweep</h2>
+      <p>Download <a href="../../../labs/edc/unit-10/feedback.cir" download>feedback.cir</a>. Run this command from the download folder with <a href="../../../install-native.html">ngspice installed</a>. The source applies a 1 V AC test signal to three independent paths.</p>
+      <pre>ngspice -b feedback.cir</pre>
+      <p>The first path uses a transconductance source driving a parallel RC load, with an ideal voltage sampler. The other two paths measure the unloaded Wien and ladder returns. The control block locates each zero crossing of the imaginary part and reads the signed real part there.</p>
+      <table>
+        <thead><tr><th>Path</th><th>Frequency</th><th>Ratio</th></tr></thead>
+        <tbody>
+          <tr><td>Amplifier</td><td>10 kHz cutoff</td><td>10 V/V at 1 Hz</td></tr>
+          <tr><td>Wien</td><td>1591.55 Hz</td><td>+0.33333</td></tr>
+          <tr><td>RC ladder</td><td>649.75 Hz</td><td>−0.03448</td></tr>
+        </tbody>
+      </table>
+      <p>These are rounded ngspice 42 results with the supplied file. Change Ra, Rb and Rc to 20k and repeat. Predict the new frequency and return fraction first. Then change only Rc back to 10k to test the equal-section assumption.</p>
+      <p>This AC sweep measures small-signal transfer. To observe startup, close the loop with an active device, supply a disturbance and run a transient simulation.</p>
+    </section>
+    <section id="review">
+      <h2>Check yourself</h2>
+      <details><summary>Why does −1/29 require an inverting gain?</summary><p>Multiplying −1/29 by −29 gives +1. A positive gain of 29 leaves a 180° phase error.</p></details>
+      <details><summary>What happens when all three resistors double?</summary><p>The zero crossing moves to about 324.87 Hz. The return fraction stays at −1/29 for equal sections and an ideal drive.</p></details>
+      <aside class="keypoints"><h3>Key points</h3><p>An unbuffered high-pass ladder has interacting sections. For equal R and C the design frequency is the Wien frequency divided by √6.</p></aside>
+    </section>
+    <p><small>Further reading · <a href="https://sites.science.oregonstate.edu/~giebultt/COURSES/ph412/Reading/oscillators-1p.pdf">Oregon State University, Oscillator Circuits</a></small></p>
+    <nav class="pager" aria-label="Topic navigation">
+      <a href="../10-5-wien-bridge/index.html"><small>← Previous</small>10.5 Wien bridge oscillator</a>
+      <a class="next" href="../10-7-lc-oscillators/index.html"><small>Next →</small>10.7 Hartley and Colpitts oscillators</a>
+    </nav>
+  </main>
+  <footer>© 2026 Naveen Bokka</footer>
+</body>
+</html>

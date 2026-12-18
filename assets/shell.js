@@ -52,7 +52,7 @@
     // EDC units: keep in step with builtUnits/units in edc/index.html
     var EDC_UNITS = ["Semiconductor Fundamentals", "PN Junction Diode", "Special Purpose Diodes", "Rectifiers and Filters", "BJT",
       "Transistor Biasing and Stabilization", "Small Signal BJT Analysis", "Field Effect Transistors", "Special Devices", "Feedback Amplifiers and Oscillators"];
-    var EDC_BUILT = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    var EDC_BUILT = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     function edcMenu() {
       var items = EDC_UNITS.map(function (title, i) {
         var n = i + 1;
@@ -62,7 +62,7 @@
       }).join("");
       return '<div class="ac-menu" style="--tc:var(--edc)"><button type="button" class="ac-link" aria-haspopup="true">EDC</button>' +
         '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'edc/index.html" style="display:block;text-decoration:none">Electronic Devices &amp; Circuits' +
-        "<small>Semiconductors, diodes, BJTs and FETs. Open the course home.</small></a>" +
+        "<small>From semiconductor devices to feedback amplifiers and oscillators. Open the course home.</small></a>" +
         '<div class="ac-mhead">Units</div>' + items + "</div></div>";
     }
 
