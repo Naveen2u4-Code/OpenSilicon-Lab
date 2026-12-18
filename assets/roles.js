@@ -49,8 +49,8 @@ window.ROLES = {
             ["SystemVerilog assertions (SVA)", "p", "{D11} (SVA), {D14} (formal proofs with SymbiYosys)"],
             ["UVM: agents, sequences, factory, config_db, TLM", "y", "{D12}: UVM environment for a UART in pyuvm and SystemVerilog UVM (Verilator): agents, virtual sequences, factory overrides, bug matrix"],
             ["UVM RAL and protocol VIP (AXI, APB)", "y", "{D13} covers the register model, AXI4-Lite and APB agents, coverage closure and regression triage"],
-            ["Formal verification", "n", "{D14}: SymbiYosys proofs and cover properties on the FIFO"],
-            ["Protocols: Ethernet, PCIe, USB", "n", "{D14}: Ethernet MAC frame CRC checker, PCIe TLP/DLLP, USB, CXL"],
+            ["Formal verification", "y", "{D14} proves FIFO safety properties and explores cover traces and counterexamples with SymbiYosys"],
+            ["Protocols: Ethernet, PCIe, USB", "p", "{D14} tests an Ethernet FCS checker and introduces PCIe TLP/DLLP, USB and CXL transactions"],
             ["Gate-level simulation with SDF", "n", "{D15}: GLS in Icarus"],
             ["C for SoC tests", "p", "{D07} compiles C programs with riscv-gcc and runs them on the core; boot code in {D09}"],
             ["Python verification with cocotb", "y", "{D02} introduces cocotb; {D10}: a layered cocotb testbench; {D12}: UVM in Python with pyuvm; cocotb environments in {F10}"]
