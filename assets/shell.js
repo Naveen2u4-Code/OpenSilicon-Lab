@@ -32,7 +32,9 @@
     var onRF = isPage("rf.html");
     var onCap = isPage("capstone.html");
     var onPy = /\/python\//.test(here());
-    var onIndex = !cur && !onInstall && !onCareer && !onShuttle && !onFab && !onRF && !onCap && !onPy;
+    var onMaterials = isPage("materials.html");
+    var onVlsi = isPage("vlsi-design.html");
+    var onIndex = !cur && !onInstall && !onCareer && !onShuttle && !onFab && !onRF && !onCap && !onPy && !onMaterials && !onVlsi;
 
     function menu(t) {
       var items = t.phases.map(function (ph) {
@@ -44,7 +46,10 @@
             : '<span class="ac-mi off"><span class="ac-n">' + m.n + "</span>" + esc(m.title) + "<em>Soon</em></span>";
         }).join("");
       }).join("");
-      var active = cur && cur.t === t ? " on" : "";
+      if (t.code === "D") {
+        items = '<a class="ac-mi" href="' + ROOT + 'vlsi-design.html">VLSI Design Syllabus<em class="ok">Index</em></a>' + items;
+      }
+      var active = (cur && cur.t === t) || (onVlsi && t.code === "D") ? " on" : "";
       return '<div class="ac-menu" style="--tc:var(--' + t.id + ')"><button type="button" class="ac-link' + active + '" aria-haspopup="true">' +
         esc({ D: "Digital", F: "FPGA", A: "Analog" }[t.code] || t.title.replace(" Design", "")) + '</button><div class="ac-drop"><div class="ac-dtitle">' + esc(t.title) + "<small>" + esc(t.blurb) + "</small></div>" + items + "</div></div>";
     }
@@ -60,9 +65,10 @@
           ? '<a class="ac-mi" href="' + ROOT + "edc/unit-" + n + '/index.html"><span class="ac-n open">' + n + "</span>" + esc(title) + '<em class="ok">Open</em></a>'
           : '<span class="ac-mi off"><span class="ac-n">' + n + "</span>" + esc(title) + "<em>Soon</em></span>";
       }).join("");
-      return '<div class="ac-menu" style="--tc:var(--edc)"><button type="button" class="ac-link" aria-haspopup="true">EDC</button>' +
+      return '<div class="ac-menu" style="--tc:var(--edc)"><button type="button" class="ac-link' + (onMaterials ? " on" : "") + '" aria-haspopup="true">EDC</button>' +
         '<div class="ac-drop"><a class="ac-dtitle" href="' + ROOT + 'edc/index.html" style="display:block;text-decoration:none">Electronic Devices &amp; Circuits' +
         "<small>From semiconductor devices to feedback amplifiers and oscillators. Open the course home.</small></a>" +
+        '<a class="ac-mi" href="' + ROOT + 'materials.html">Semiconductor Materials<em class="ok">Index</em></a>' +
         '<div class="ac-mhead">Units</div>' + items + "</div></div>";
     }
 
