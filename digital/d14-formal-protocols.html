@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <title>D14 · Formal and high-speed protocols · OpenSilicon Lab</title>
+  <meta name="description" content="Prove a synchronous FIFO with SymbiYosys, inspect a counterexample and test an Ethernet CRC-32 checker with cocotb. Read PCIe, USB and CXL transactions.">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../assets/sims/d14/lesson.css">
+  <script src="../assets/syllabus.js"></script>
+  <script src="../assets/shell.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="inner">
+      <a class="brand" href="../index.html"><span class="chip"></span>OpenSilicon Lab</a>
+      <nav class="nav">
+        <a href="../index.html">Syllabus</a>
+        <a href="../install.html">Install EDA tools</a>
+        <a href="../index.html#track-digital" class="active">Digital VLSI</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="mod-hero">
+      <div class="crumbs"><a href="../index.html">Syllabus</a> › <a href="../index.html#track-digital">Digital VLSI</a> › Verification</div>
+      <h1>D14 · Formal and high-speed protocols</h1>
+      <p class="lede">An Ethernet receiver has four bytes queued. On the next clock, one byte arrives and one leaves. Can the receiver lose a byte even when the frame passed its CRC check? Find the shortest failing trace, prove the FIFO’s actual contract and decide where to put each checker.</p>
+      <div class="tagline">
+        <span>2 interactive experiments</span><span>SymbiYosys · cocotb · Icarus</span><span>Prerequisites · D06, D10 and D11</span>
+      </div>
+      <div class="btnrow">
+        <a class="btn primary" href="#fifo">Find a counterexample</a>
+        <a class="btn" href="#crc">Calculate a frame CRC</a>
+        <a class="btn" href="#lab">Run the lab</a>
+      </div>
+    </section>
+
+    <div class="doc-grid">
+      <aside class="panel toc">
+        <b>Topics</b>
+        <ol>
+          <li><a href="#contract">Specify the FIFO</a></li>
+          <li><a href="#fifo">Search for a trace</a></li>
+          <li><a href="#proof">Prove data order</a></li>
+          <li><a href="#crc">Ethernet CRC-32</a></li>
+          <li><a href="#receiver">Check a byte stream</a></li>
+          <li><a href="#protocols">PCIe, USB and CXL</a></li>
+          <li><a href="#lab">Lab and waveforms</a></li>
+          <li><a href="#quiz">Check yourself</a></li>
+        </ol>
+        <div class="progress"><div class="bar"><i></i></div><small>Lab progress</small></div>
+        <button class="btn small" type="button" id="reset-progress">Reset lab checklist</button>
+      </aside>
+      <article class="doc">
+        <section id="contract">
+          <h2>1. Specify the FIFO</h2>
+          <p>Return to the <a href="d06-memories-fifo-cdc.html">D06 synchronous FIFO</a>. Set the address width to two bits for four entries of eight bits each. Its output continuously shows the oldest byte when the queue contains data. A consumer samples that byte on an accepted pop.</p>
+          <p>Decide acceptance from the flags <b>before</b> the rising edge. A write needs space and a read needs data. The FIFO has no bypass from its input to an empty queue’s reader.</p>
+<pre>put = push &amp;&amp; !full
+take = pop &amp;&amp; !empty
+next_count = count + put − take</pre>
+          <table>
+            <thead><tr><th>Before</th><th>Push and pop both requested</th><th>After</th></tr></thead>
+            <tbody>
+              <tr><td>0</td><td>Store the new byte. Ignore the pop.</td><td>1</td></tr>
+              <tr><td>1 to 3</td><td>Remove the head and append the new byte.</td><td>Unchanged</td></tr>
+              <tr><td>4</td><td>Remove the head. Ignore the push.</td><td>3</td></tr>
+            </tbody>
+          </table>
+          <p>For example, start with <code>[A, B, C, D]</code> and request a push of E together with a pop. The reader gets A and the queue becomes <code>[B, C, D]</code>. A producer that discards E after simply requesting the push loses it. The producer must retain E for another attempt or provide buffering and report overflow.</p>
+        </section>
+
+        <section id="fifo">
+          <h2>2. Search for a trace</h2>
+          <p>Try the claim that simultaneous requests at full preserve the count. How many active clock edges must a search include before it can disprove that claim? Start at empty, after reset.</p>
+          <form class="panel simbox" id="search-fifo">
+            <h3>Four-entry FIFO · shortest trace</h3>
+            <label>Search goal
+              <select name="goal">
+                <option value="claim">Disprove “both at full keeps 4”</option>
+                <option value="cover">Cover both requests at full</option>
+                <option value="drain">Cover fill then drain</option>
+              </select>
+            </label>
+            <label>Search depth in edges · <output>5</output>
+              <input name="depth" type="range" min="1" max="10" value="5">
+            </label>
+            <label><input type="checkbox" name="restrict"> Assume the producer never pushes when full</label>
+            <div class="verdict" role="status"></div>
+            <table aria-label="Shortest FIFO trace after reset">
+              <thead><tr><th>Edge</th><th>Before</th><th>Request</th><th>Accepted</th><th>After</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div class="btnrow"><button type="reset" class="btn small">Reset search</button></div>
+            <p class="simnote">This browser model explores idle, push, pop and both. It keeps one shortest path to each combination of count and whether the queue has ever been full. The hardware proof below also checks byte values.</p>
+          </form>
+          <p>Set depth to four. The queue can fill, but testing the next request takes another edge. Increase depth to five, then enable the assumption. Now even a longer search cannot reach the trigger. This is a <b>vacuous pass</b> if you prove the implication under that assumption.</p>
+          <p>Switch to the fill-and-drain goal with depth eight. The witness survives the assumption. Which part of the original claim did the assumption hide?</p>
+        </section>
+
+        <section id="proof">
+          <h2>3. Prove data order</h2>
+          <p>In <a href="d10-verification-fundamentals.html">D10</a>, a scoreboard followed the transfers chosen by a test. Here the formal harness leaves the requests and write data free on every active edge. It holds reset low for one edge, then releases it permanently. The solver considers the legal input choices together.</p>
+          <dl>
+            <dt><b>Assume</b></dt><dd>Constrain the environment. For example, <code>assume (!full || !push)</code> excludes full writes. Our harness deliberately allows them.</dd>
+            <dt><b>Assert</b></dt><dd>Require a condition on every allowed trace. A single violation gives a counterexample.</dd>
+            <dt><b>Cover</b></dt><dd>Ask for a witness that reaches a condition. Two separate covers can use different traces. Keep a history bit when order matters.</dd>
+          </dl>
+          <p>The <a href="../labs/d14/fifo_formal.sv">formal harness</a> stores expected bytes in a shift queue. The DUT uses circular pointers. The reference accepts requests using its own occupancy so a broken DUT flag cannot silently change both models.</p>
+<pre>assert (count == used);
+assert (empty == (used == 0));
+assert (full == (used == 4));
+if (used != 0) assert (rdata == queue[7:0]);
+
+if (full) seen_full &lt;= 1;
+cover (full &amp;&amp; push &amp;&amp; pop);
+cover (seen_full &amp;&amp; empty);</pre>
+          <p>At each edge the assertions inspect the current state. An accepted read shifts the reference by eight bits. A simultaneous write goes into slot <code>used − take</code> of the updated queue. At occupancy two, popping A and appending C changes <code>[A, B]</code> into <code>[B, C]</code>. Checking just the count would miss a swap.</p>
+          <h3>Read the solver’s answer</h3>
+          <p>The <a href="../labs/d14/fifo.sby">SymbiYosys tasks</a> select three searches. Bounded model checking looks for an assertion failure within a depth. Cover mode looks for witnesses within its bound. The proof task uses ABC’s property-directed reachability algorithm (PDR) to establish an invariant that excludes failures for any run length.</p>
+          <p>A proof here covers the four-entry, single-clock instance under the stated reset sequence. It says nothing about the asynchronous FIFO, repeated resets, or eventual delivery if the consumer stops reading. A timeout or an inconclusive solver result leaves the claim open.</p>
+        </section>
+
+        <section id="crc">
+          <h2>4. Ethernet CRC-32</h2>
+          <p>The Ethernet media access control (MAC) layer sends a four-byte frame check sequence (FCS). For this untagged Ethernet II example, compute the CRC from the first destination byte through the last data or pad byte. Leave out the preamble and start frame delimiter.</p>
+          <table>
+            <thead><tr><th>Byte offsets</th><th>Sample field</th><th>Value</th></tr></thead>
+            <tbody>
+              <tr><td>0–5</td><td>Destination</td><td><code>02 00 00 00 00 02</code></td></tr>
+              <tr><td>6–11</td><td>Source</td><td><code>02 00 00 00 00 01</code></td></tr>
+              <tr><td>12–13</td><td>EtherType</td><td><code>88 B5</code></td></tr>
+              <tr><td>14–22</td><td>Data</td><td>ASCII digits 1 through 9</td></tr>
+              <tr><td>23–59</td><td>Pad</td><td>37 zero bytes</td></tr>
+              <tr><td>60–63</td><td>FCS</td><td>Four bytes, low byte first in this representation</td></tr>
+            </tbody>
+          </table>
+          <p>The reflected CRC register starts at <code>0xFFFFFFFF</code>. XOR the incoming byte into its low eight bits. Shift right eight times, XORing <code>0xEDB88320</code> after each shift whose outgoing bit was one. Complement the final 32-bit register to get the transmitted CRC value.</p>
+          <form class="panel simbox" id="frame">
+            <h3>CRC-32 · transmitter and receiver</h3>
+            <label>Input mode
+              <select name="mode">
+                <option value="frame">Ethernet II · add header and pad</option>
+                <option value="raw">Raw bytes · no header or pad</option>
+              </select>
+            </label>
+            <label>Data in hex · 0 to 1500 bytes
+              <textarea name="payload" rows="2" spellcheck="false" aria-describedby="hex-error">31 32 33 34 35 36 37 38 39</textarea>
+            </label>
+            <div class="error" id="hex-error" role="alert"></div>
+            <div class="results">
+              <label><input type="checkbox" name="corrupt"> Flip bit 0 of the first data byte in transit</label>
+              <div class="sizes"></div>
+              <div class="numbers">
+                <div><small>Transmitter CRC-32</small><b class="crc"></b></div>
+                <div><small>FCS in byte order</small><b class="fcs"></b></div>
+              </div>
+              <label>Receiver byte · <output></output>
+                <input type="range" name="position" min="0" max="63" value="14">
+              </label>
+              <small>Register before and after this byte</small>
+              <div class="transition"></div>
+              <div class="verdict" role="status"></div>
+            </div>
+            <div class="btnrow"><button type="reset" class="btn small">Reset frame</button></div>
+          </form>
+          <p><b>Check the byte order.</b> In raw mode the nine digits yield the standard check value <code>0xCBF43926</code>. In Ethernet mode the same data yields <code>0xDD337F81</code>. The receiver sees <code>81 7F 33 DD</code> at the end of the frame. Move to byte 63 to see the final register.</p>
+          <p><b>Inject a fault.</b> At offset 14, flipping the bit changes <code>31</code> to <code>30</code> after transmission. Compare that with editing the input to <code>30</code> with the fault disabled. Editing regenerates the FCS, so the new frame passes.</p>
+        </section>
+
+        <section id="receiver">
+          <h2>5. Check a byte stream</h2>
+          <p>The <a href="../labs/d14/rtl/eth_fcs.sv">RTL receiver</a> runs the same recurrence over the body <em>and</em> the four transmitted FCS bytes. For a correct frame the register before final inversion always ends at <code>0xDEBB20E3</code>. This constant is the residue for this CRC convention. Software that applies the final XOR reports <code>0x2144DF1C</code> instead.</p>
+          <p>Each clock with <code>valid</code> high consumes one byte. Assert <code>last</code> alongside the fourth FCS byte. On that edge the checker compares <code>next_crc</code> with the residue, pulses <code>done</code> and reports the result on <code>good</code>. Comparing the old register would omit the final byte.</p>
+<pre>done &lt;= valid &amp;&amp; last;
+good &lt;= valid &amp;&amp; last &amp;&amp; next_crc == RESIDUE;
+if (valid) crc &lt;= last ? INIT : next_crc;</pre>
+          <p>Gaps leave the register untouched. The final edge reloads the initial value so the next clock can begin a new frame. The lab checks CRC only. A MAC also needs framing and length checks, and a receiver must decide what to do with bytes already forwarded when a bad FCS arrives.</p>
+          <h3>Where can the byte disappear?</h3>
+          <p>Place the checker ahead of the four-entry FIFO. It can see every incoming byte and report success while a full FIFO drops E. Add a separate check at the queue input for any incoming byte without storage. At the output, compare the drained sequence with the bytes that were actually accepted. These checks distinguish link corruption, overflow and reordering.</p>
+        </section>
+
+        <section id="protocols">
+          <h2>6. PCIe, USB and CXL</h2>
+          <p>When a monitor reports success, ask which component acknowledged what. The same question separates a link retry from an application receiving a second copy. For the clocks, equalization and sampling behind these interfaces, see <a href="../analog/a16-plls-high-speed-io-rf.html">A16</a>.</p>
+          <h3>PCI Express · follow one read</h3>
+          <p>In conventional non-FLIT PCIe, a transaction layer packet (TLP) carries a request or completion. A data link layer packet (DLLP) carries link-local information such as an ACK, NAK or flow-control update. Track the following simplified read of one aligned 32-bit word.</p>
+          <table>
+            <thead><tr><th>Observation</th><th>Scoreboard action</th></tr></thead>
+            <tbody>
+              <tr><td>Memory Read TLP, requester R, tag 7</td><td>Save the address and expected word under (R, 7).</td></tr>
+              <tr><td>ACK DLLP covers the request’s sequence number</td><td>Retire the link replay entry. Keep the read outstanding.</td></tr>
+              <tr><td>Successful Completion with Data TLP for (R, 7)</td><td>Check status, byte count and data. Retire this one-word read.</td></tr>
+            </tbody>
+          </table>
+          <p>A link CRC error can cause replay. Check that a retransmission does not create a duplicate transaction above the link layer. Larger reads can return multiple completions, so track the remaining bytes. An ordinary posted Memory Write has no matching completion TLP.</p>
+          <h3>USB 2.0 · retry a full-speed bulk OUT</h3>
+          <p>The host sends an OUT token naming the device and endpoint, then a DATA0 packet. The endpoint responds NAK because it has no buffer space. The host later retries the same DATA0 payload and receives ACK. Count one delivery. The next new packet on that pipe uses DATA1.</p>
+          <p>Now lose the ACK after the endpoint accepts DATA0. The host retries DATA0. The endpoint recognizes the old toggle, acknowledges the duplicate and avoids a second write. A monitor that counts every valid data CRC as a delivery will overcount.</p>
+          <h3>Compute Express Link · choose the transaction to check</h3>
+          <p>Consider a host configuring an accelerator, then sharing memory with it. Match the checker to the protocol the device implements.</p>
+          <ul>
+            <li><b>CXL.io</b> handles PCIe-based discovery and configuration. Check that the host accesses the intended function and register.</li>
+            <li><b>CXL.cache</b> lets a device cache host memory coherently. After an invalidation has completed, check that the device cannot reuse a stale copy.</li>
+            <li><b>CXL.mem</b> lets the host access device-attached memory. For an isolated write followed by an ordered read, check the address mapping and returned bytes.</li>
+          </ul>
+          <p>These examples are transaction-level exercises. The downloadable RTL implements the FIFO and Ethernet FCS checker.</p>
+        </section>
+
+        <section id="lab">
+          <h2>7. Lab and waveforms</h2>
+          <div class="btnrow">
+            <a class="btn primary" href="../labs/d14/d14_lab.zip" download>Download D14 lab · ZIP</a>
+            <a class="btn" href="../labs/d14/tb/test_fcs.py">Read the cocotb test</a>
+          </div>
+          <div class="step"><input type="checkbox" id="s1" data-key="d14-s1"><label for="s1">Prepare Ubuntu 24.04 or WSL</label></div>
+          <div class="step-body">
+            <p>Start in the download folder. These commands pair Ubuntu 24.04’s Yosys 0.33 with the matching SBY tag. If you already have a matched Yosys and SBY toolchain with ABC and Z3, skip the clone and SBY installation.</p>
+<pre data-copy>sudo apt update
+sudo apt install make git unzip yosys z3 iverilog python3-venv
+python3 -m venv ~/venvs/d14
+source ~/venvs/d14/bin/activate
+python -m pip install click cocotb==2.1.0
+git clone --depth 1 --branch yosys-0.33 https://github.com/YosysHQ/sby.git d14-sby
+make -C d14-sby install PREFIX="$VIRTUAL_ENV"
+unzip d14_lab.zip -d d14
+cd d14
+yosys -V
+cocotb-config --version</pre>
+            <p>In a new terminal, reactivate the environment and return to the extracted <code>d14</code> folder. Each formal run replaces its own previous output directory. Save any traces you want to compare first.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s2" data-key="d14-s2"><label for="s2">Prove the FIFO and inspect both witnesses</label></div>
+          <div class="step-body">
+<pre data-copy>make prove
+make cover
+cat fifo_cover/PASS
+ls fifo_cover/engine_0/*.vcd</pre>
+            <p>Expect <code>DONE (PASS, rc=0)</code> for each task. In the reference run, the solver reached simultaneous requests at full in step 6 and a fill followed by a drain in step 10. Solver steps include reset and property sampling. Compare the active transfers with the browser’s five and eight edges.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s3" data-key="d14-s3"><label for="s3">Explain the failing assertion</label></div>
+          <div class="step-body">
+<pre data-copy>make challenge</pre>
+            <p><b>Expect a nonzero exit.</b> The challenge enables a deliberately false assertion that the count stays at four after simultaneous requests at full. Look for <code>DONE (FAIL, rc=2)</code>. With GTKWave installed, open the counterexample.</p>
+<pre data-copy>gtkwave fifo_challenge/engine_0/trace.vcd</pre>
+            <p>Add <code>rst_n</code>, <code>push</code>, <code>pop</code>, <code>full</code>, <code>count</code> and <code>used</code>. Find the edge that rejects the push and the following sample with count three. Change the challenge’s expected count to three and rerun it. Explain why this bounded pass alone cannot establish the rule for every future edge.</p>
+          </div>
+          <div class="step"><input type="checkbox" id="s4" data-key="d14-s4"><label for="s4">Check the Ethernet receiver</label></div>
+          <div class="step-body">
+<pre data-copy>make sim</pre>
+            <p>The Python transmitter uses <code>zlib.crc32</code> and appends the result in little-endian order. Look for these lines among the case logs.</p>
+<pre>padded bytes=64 good=1
+flipped pad bytes=64 good=0
+after reset bytes=1518 good=1
+D14 PASS · 3 accepted, 5 rejected</pre>
+            <p>Three valid frames exercise padding, gaps and recovery after a mid-frame reset. Four single-bit faults target the header, data, pad and FCS. The fifth bad frame reverses the FCS bytes. The test checks both outputs on every driven cycle.</p>
+            <p><b>Submit</b> the failing FIFO trace with the rejected request marked, both cover results and the FCS bytes for a payload of your choice. Add that payload to the test and compare the Python result with the calculator.</p>
+          </div>
+        </section>
+
+        <section id="quiz">
+          <h2>8. Check yourself</h2>
+          <details><summary>Why exclude the empty FIFO from the head-byte assertion?</summary><p>The output can expose stale memory when empty. The contract only promises a valid head while at least one byte is queued.</p></details>
+          <details><summary>Do separate covers for full and empty demonstrate a drain?</summary><p>No. Reset already witnesses empty. Require empty after a remembered full event in the same trace.</p></details>
+          <details><summary>What changes when the payload grows from 45 to 46 bytes?</summary><p>The final pad byte becomes data. The total stays at 64 bytes. If the new byte is zero, the transmitted bytes and CRC are identical.</p></details>
+          <details><summary>Does a good Ethernet FCS rule out a dropped byte downstream?</summary><p>No. The FCS only checks the sequence seen at that observation point. A downstream queue can still overflow.</p></details>
+          <details><summary>Can an ACK DLLP retire the expected data for a PCIe read?</summary><p>No. The request has crossed a link. Keep the expected data until the corresponding completion or error arrives.</p></details>
+          <details><summary>Which USB retry can follow a successful delivery?</summary><p>Loss of the ACK can cause the host to repeat a packet the endpoint already accepted. Check the data toggle before counting another delivery.</p></details>
+          <h3>Reference material</h3>
+          <p>See the <a href="https://yosyshq.readthedocs.io/projects/sby/en/latest/reference.html">SBY task reference</a>, Intel’s <a href="https://cdrdv2-public.intel.com/654678/10g_ethernet_user_guide.pdf">Ethernet MAC guide</a> and the <a href="https://reveng.sourceforge.io/crc-catalogue/17plus.htm#crc.cat.crc-32-iso-hdlc">CRC-32/ISO-HDLC parameters</a>.</p>
+          <p>For packet formats and transaction rules, consult <a href="https://cdrdv2-public.intel.com/655011/an-456-1_2.pdf">Intel’s PCI Express reference design</a>, the <a href="https://www.usb.org/document-library/usb-20-specification">USB 2.0 specification</a> and the <a href="https://computeexpresslink.org/wp-content/uploads/2024/02/CXL-3.0-Specification.pdf">CXL 3.0 specification</a>.</p>
+        </section>
+        <section>
+          <div class="pager">
+            <a class="panel" href="d13-uvm-ral-vip.html"><small>← Previous</small>D13 · UVM RAL and protocol VIP</a>
+            <a class="panel" href="../index.html#D15"><small>Next →</small>D15 · Synthesis, LEC, GLS and CDC sign-off (planned)</a>
+          </div>
+        </section>
+      </article>
+    </div>
+  </main>
+  <footer><div class="wrap">D14 · Reference runs under WSL with Yosys 0.33, SBY tag yosys-0.33, Z3 4.8.12, Icarus Verilog 12.0 and cocotb 2.1.0.</div></footer>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/sims/d14/fifo.js"></script>
+  <script src="../assets/sims/d14/crc.js"></script>
+</body>
+</html>
