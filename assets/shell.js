@@ -46,10 +46,7 @@
             : '<span class="ac-mi off"><span class="ac-n">' + m.n + "</span>" + esc(m.title) + "<em>Soon</em></span>";
         }).join("");
       }).join("");
-      if (t.code === "D") {
-        items = '<a class="ac-mi" href="' + ROOT + 'vlsi-design.html">VLSI Design Syllabus<em class="ok">Index</em></a>' + items;
-      }
-      var active = (cur && cur.t === t) || (onVlsi && t.code === "D") ? " on" : "";
+      var active = cur && cur.t === t ? " on" : "";
       return '<div class="ac-menu" style="--tc:var(--' + t.id + ')"><button type="button" class="ac-link' + active + '" aria-haspopup="true">' +
         esc({ D: "Digital", F: "FPGA", A: "Analog" }[t.code] || t.title.replace(" Design", "")) + '</button><div class="ac-drop"><div class="ac-dtitle">' + esc(t.title) + "<small>" + esc(t.blurb) + "</small></div>" + items + "</div></div>";
     }
@@ -70,6 +67,20 @@
         "<small>From semiconductor devices to feedback amplifiers and oscillators. Open the course home.</small></a>" +
         '<a class="ac-mi" href="' + ROOT + 'materials.html">Semiconductor Materials<em class="ok">Index</em></a>' +
         '<div class="ac-mhead">Units</div>' + items + "</div></div>";
+    }
+
+    function vlsiMenu() {
+      var course = ROOT + "vlsi-design.html";
+      var units = ["Introduction to CMOS technology", "VLSI circuit design process", "Gate-level design",
+        "Datapath subsystems", "Programmable logic devices"];
+      var items = units.map(function (title, i) {
+        var n = i + 1;
+        return '<a class="ac-mi" href="' + course + '#unit-' + n + '"><span class="ac-n open">' + n + '</span>' + esc(title) + '</a>';
+      }).join("");
+      return '<div class="ac-menu" style="--tc:var(--digital)"><button type="button" class="ac-link' + (onVlsi ? " on" : "") + '" aria-haspopup="true">VLSI Design</button>' +
+        '<div class="ac-drop"><a class="ac-dtitle" href="' + course + '" style="display:block;text-decoration:none">VLSI Design' +
+        '<small>Open the full course · 5 units · 50 hours</small></a>' +
+        '<div class="ac-mhead">Units</div>' + items + '</div></div>';
     }
 
     // Fabrication page sections: keep in step with the section ids in fabrication.html
@@ -158,6 +169,7 @@
       '<a class="ac-link' + (onInstall ? " on" : "") + '" href="' + ROOT + 'install.html">Setup</a>' +
       (S ? S.tracks.map(menu).join("") : "") +
       edcMenu() +
+      vlsiMenu() +
       fabMenu() +
       rfMenu() +
       pyMenu() +
